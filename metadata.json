@@ -1,0 +1,12 @@
+{
+  "name": "chatfxp.com — פורטל הקהילות הישראלי",
+  "description": "פורטל קהילות ישראלי מתקדם בעברית עם טאבים להחלקה בין תת-דומיינים: פורומים, לוח יד שנייה, היכרויות, טיפים, שאל את העם, חדשות וכלי אבטחה ומימים, עם כניסה מאוחדת בגוגל וצ'אט חברים בזמן אמת.",
+  "requestFramePermissions": [
+    "geolocation",
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

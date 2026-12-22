@@ -1,0 +1,1531 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function hasUserRoleDoc() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/userRoles/$(request.auth.uid));
+    }
+
+    function userRoleDoc() {
+      return get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data;
+    }
+
+    function isFounder() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'karmakurastudio@gmail.com' ||
+        (hasUserRoleDoc() && userRoleDoc().role == 'founder')
+      );
+    }
+
+    function isGlobalAdmin() {
+      return isFounder() || (isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (hasUserRoleDoc() && userRoleDoc().role == 'admin')
+      ));
+    }
+
+    function isAdmin() {
+      return isGlobalAdmin();
+    }
+
+    function isSystemUser() {
+      return isFounder() || (hasUserRoleDoc() && userRoleDoc().role == 'system_user');
+    }
+
+    function isSubCommunityAdmin(subsite) {
+      return isGlobalAdmin() || (
+        hasUserRoleDoc() &&
+        userRoleDoc().role == 'sub_admin' &&
+        subsite in userRoleDoc().assignedSubsites
+      );
+    }
+
+    function isFemaleOrAdmin() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)) &&
+        'gender' in get(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data &&
+        get(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.gender == 'female'
+      );
+    }
+
+    function isValidStringList(listVal, maxLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 80));
+    }
+
+    // Entity validation blueprints (aligned verbatim with firebase-blueprint.json)
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'handle', 'avatarUrl', 'bio', 'city',
+          'topics', 'flowers', 'postsCount', 'datingActive', 'datingAge',
+          'datingLookingFor', 'isDiscoverable', 'isOnline', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'handle', 'avatarUrl', 'bio', 'city',
+          'topics', 'flowers', 'postsCount', 'datingActive', 'datingAge',
+          'datingLookingFor', 'isDiscoverable', 'isOnline', 'gender', 'ageGroup',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+        data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 32 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.bio is string && data.bio.size() <= 240 &&
+        data.city is string && data.city.size() <= 60 &&
+        isValidStringList(data.topics, 8) &&
+        data.flowers is number && data.flowers >= 0 && data.flowers <= 1000000 &&
+        data.postsCount is number && data.postsCount >= 0 && data.postsCount <= 1000000 &&
+        data.datingActive is bool &&
+        data.datingAge is number && data.datingAge >= 18 && data.datingAge <= 99 &&
+        data.datingLookingFor is string && data.datingLookingFor.size() <= 80 &&
+        data.isDiscoverable is bool &&
+        data.isOnline is bool &&
+        (!('gender' in data) || (data.gender is string && data.gender in ['unspecified', 'female', 'male', 'other'])) &&
+        (!('ageGroup' in data) || (data.ageGroup is string && data.ageGroup in ['14-18', '18-21', '21-25', '25+'])) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHandleClaim(data) {
+      return data.keys().hasAll(['uid', 'handle', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'handle', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 32 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateUser(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'autoGpsEnabled', 'theme', 'savedPostIds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'autoGpsEnabled', 'theme', 'savedPostIds',
+          'savedPlaylistUrls', 'hobbies', 'pets', 'moodStatus',
+          'consentAnalytics', 'consentMarketing', 'consentUpdatedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 160 &&
+        data.autoGpsEnabled is bool &&
+        data.theme is string && data.theme in ['light', 'dark'] &&
+        isValidStringList(data.savedPostIds, 50) &&
+        (!('savedPlaylistUrls' in data) || (
+          data.savedPlaylistUrls is list &&
+          data.savedPlaylistUrls.size() <= 20 &&
+          (data.savedPlaylistUrls.size() == 0 || (
+            data.savedPlaylistUrls[0] is string && data.savedPlaylistUrls[0].size() <= 240
+          ))
+        )) &&
+        (!('hobbies' in data) || isValidStringList(data.hobbies, 8)) &&
+        (!('pets' in data) || isValidStringList(data.pets, 6)) &&
+        (!('moodStatus' in data) || (data.moodStatus is string && data.moodStatus.size() <= 60)) &&
+        (!('consentAnalytics' in data) || data.consentAnalytics is bool) &&
+        (!('consentMarketing' in data) || data.consentMarketing is bool) &&
+        (!('consentUpdatedAt' in data) || data.consentUpdatedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPortalPost(data) {
+      return data.keys().hasAll([
+          'subsite', 'category', 'title', 'body', 'authorId', 'authorName',
+          'authorAvatar', 'city', 'price', 'imageUrl', 'isAnonymous',
+          'pollOptions', 'likesCount', 'commentsCount', 'isPublic',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'subsite', 'category', 'title', 'body', 'authorId', 'authorName',
+          'authorAvatar', 'city', 'price', 'imageUrl', 'isAnonymous',
+          'pollOptions', 'likesCount', 'commentsCount', 'isPublic',
+          'isPinned', 'isOfficialEditorial', 'postedAsPersonaId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.subsite is string && data.subsite in [
+          'forum', 'marketplace', 'tips', 'ask', 'meme',
+          'jobs', 'partners', 'nightlife', 'proud', 'stage', 'schoolsux',
+          'hevre', 'mekusharim', 'sector51'
+        ] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 48 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 2500 &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        data.authorAvatar is string && data.authorAvatar.size() <= 500 &&
+        data.city is string && data.city.size() <= 60 &&
+        data.price is number && data.price >= 0 && data.price <= 50000000 &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        data.isAnonymous is bool &&
+        isValidStringList(data.pollOptions, 4) &&
+        data.likesCount is number && data.likesCount >= 0 && data.likesCount <= 10000000 &&
+        data.commentsCount is number && data.commentsCount >= 0 && data.commentsCount <= 10000000 &&
+        data.isPublic is bool &&
+        (!('isPinned' in data) || data.isPinned is bool) &&
+        (!('isOfficialEditorial' in data) || data.isOfficialEditorial is bool) &&
+        (!('postedAsPersonaId' in data) || (data.postedAsPersonaId is string && data.postedAsPersonaId.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGirlsPost(data) {
+      return data.keys().hasAll([
+          'category', 'title', 'body', 'authorId', 'authorName',
+          'authorAvatar', 'city', 'imageUrl', 'isAnonymous',
+          'likesCount', 'commentsCount', 'isPublic',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'category', 'title', 'body', 'authorId', 'authorName',
+          'authorAvatar', 'city', 'imageUrl', 'isAnonymous',
+          'likesCount', 'commentsCount', 'isPublic',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 48 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 2500 &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        data.authorAvatar is string && data.authorAvatar.size() <= 500 &&
+        data.city is string && data.city.size() <= 60 &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        data.isAnonymous is bool &&
+        data.likesCount is number && data.likesCount >= 0 && data.likesCount <= 10000000 &&
+        data.commentsCount is number && data.commentsCount >= 0 && data.commentsCount <= 10000000 &&
+        data.isPublic is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPostComment(data, postId) {
+      return data.keys().hasAll([
+          'postId', 'authorId', 'authorName', 'authorAvatar', 'body', 'isAnonymous', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'postId', 'authorId', 'authorName', 'authorAvatar', 'body', 'isAnonymous', 'createdAt'
+        ]) &&
+        isValidId(data.postId) && data.postId == postId &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        data.authorAvatar is string && data.authorAvatar.size() <= 500 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+        data.isAnonymous is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPostReaction(data, postId) {
+      return data.keys().hasAll(['postId', 'userId', 'type', 'voteIndex', 'createdAt']) &&
+        data.keys().hasOnly(['postId', 'userId', 'type', 'voteIndex', 'createdAt']) &&
+        isValidId(data.postId) && data.postId == postId &&
+        isValidId(data.userId) &&
+        data.type is string && data.type in ['like', 'flower', 'vote'] &&
+        data.voteIndex is number && data.voteIndex >= -1 && data.voteIndex <= 3 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDatingLike(data) {
+      return data.keys().hasAll(['fromUid', 'toUid', 'createdAt']) &&
+        data.keys().hasOnly(['fromUid', 'toUid', 'createdAt']) &&
+        isValidId(data.fromUid) &&
+        isValidId(data.toUid) &&
+        data.fromUid != data.toUid &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidChatRoom(data) {
+      return data.keys().hasAll([
+          'type', 'name', 'topic', 'isPublic', 'participantIds',
+          'lastMessageText', 'lastMessageAt', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'type', 'name', 'topic', 'isPublic', 'participantIds',
+          'lastMessageText', 'lastMessageAt', 'createdBy', 'createdAt'
+        ]) &&
+        data.type is string && data.type in ['topic', 'direct'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.topic is string && data.topic.size() <= 48 &&
+        data.isPublic is bool &&
+        isValidStringList(data.participantIds, 2) &&
+        ((data.type == 'topic' && data.isPublic == true && data.participantIds.size() == 0) ||
+         (data.type == 'direct' && data.isPublic == false && data.participantIds.size() == 2)) &&
+        data.lastMessageText is string && data.lastMessageText.size() <= 200 &&
+        data.lastMessageAt is timestamp &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidChatMessage(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt'
+        ]) &&
+        isValidId(data.roomId) && data.roomId == roomId &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.senderAvatar is string && data.senderAvatar.size() <= 500 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCallPeer(data, roomId, peerUid) {
+      return data.keys().hasAll([
+          'roomId', 'uid', 'displayName', 'avatarUrl', 'mode',
+          'camEnabled', 'micEnabled', 'screenSharing', 'joinedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'uid', 'displayName', 'avatarUrl', 'mode',
+          'camEnabled', 'micEnabled', 'screenSharing', 'joinedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.roomId) && data.roomId == roomId &&
+        isValidId(data.uid) && data.uid == peerUid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.mode is string && data.mode in ['video', 'audio'] &&
+        data.camEnabled is bool &&
+        data.micEnabled is bool &&
+        data.screenSharing is bool &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCallSignal(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'fromUid', 'toUid', 'type', 'sdp', 'candidate',
+          'sdpMid', 'sdpMLineIndex', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'fromUid', 'toUid', 'type', 'sdp', 'candidate',
+          'sdpMid', 'sdpMLineIndex', 'createdAt'
+        ]) &&
+        isValidId(data.roomId) && data.roomId == roomId &&
+        isValidId(data.fromUid) &&
+        isValidId(data.toUid) &&
+        data.fromUid != data.toUid &&
+        data.type is string && data.type in ['offer', 'answer', 'ice', 'bye'] &&
+        data.sdp is string && data.sdp.size() <= 16000 &&
+        data.candidate is string && data.candidate.size() <= 2000 &&
+        data.sdpMid is string && data.sdpMid.size() <= 64 &&
+        data.sdpMLineIndex is number && data.sdpMLineIndex >= -1 && data.sdpMLineIndex <= 64 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFriendship(data) {
+      return data.keys().hasAll([
+          'requesterId', 'recipientId', 'participantIds', 'status', 'sharedTopic', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requesterId', 'recipientId', 'participantIds', 'status', 'sharedTopic', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.requesterId) &&
+        isValidId(data.recipientId) &&
+        data.requesterId != data.recipientId &&
+        data.participantIds is list && data.participantIds.size() == 2 &&
+        data.requesterId in data.participantIds &&
+        data.recipientId in data.participantIds &&
+        data.status is string && data.status in ['pending', 'accepted', 'declined'] &&
+        data.sharedTopic is string && data.sharedTopic.size() <= 48 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoomMember(data, roomId, memberUid) {
+      return data.keys().hasAll([
+          'roomId', 'uid', 'displayName', 'avatarUrl', 'city', 'subsite', 'joinedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'uid', 'displayName', 'avatarUrl', 'city', 'subsite', 'joinedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.roomId) && data.roomId == roomId &&
+        isValidId(data.uid) && data.uid == memberUid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.city is string && data.city.size() <= 60 &&
+        data.subsite is string && data.subsite.size() <= 32 &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCallInvite(data) {
+      return data.keys().hasAll([
+          'roomId', 'callerUid', 'callerName', 'callerAvatar', 'calleeUid', 'calleeName',
+          'participantIds', 'mode', 'subsite', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'callerUid', 'callerName', 'callerAvatar', 'calleeUid', 'calleeName',
+          'participantIds', 'mode', 'subsite', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.roomId) &&
+        isValidId(data.callerUid) &&
+        isValidId(data.calleeUid) &&
+        data.callerUid != data.calleeUid &&
+        data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 60 &&
+        data.callerAvatar is string && data.callerAvatar.size() <= 500 &&
+        data.calleeName is string && data.calleeName.size() >= 1 && data.calleeName.size() <= 60 &&
+        data.participantIds is list && data.participantIds.size() == 2 &&
+        data.callerUid in data.participantIds &&
+        data.calleeUid in data.participantIds &&
+        data.mode is string && data.mode in ['video', 'audio'] &&
+        data.subsite is string && data.subsite.size() <= 32 &&
+        data.status is string && data.status in ['ringing', 'accepted', 'rejected', 'cancelled', 'ended'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPostStat(data, postId) {
+      return data.keys().hasAll([
+          'postId', 'subsite', 'authorId', 'viewsCount',
+          'originCenter', 'originNorth', 'originJerusalem', 'originSouth', 'originAbroad',
+          'age14_18', 'age18_21', 'age21_25', 'age25_34', 'age35Plus', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'postId', 'subsite', 'authorId', 'viewsCount',
+          'originCenter', 'originNorth', 'originJerusalem', 'originSouth', 'originAbroad',
+          'age14_18', 'age18_21', 'age21_25', 'age25_34', 'age35Plus', 'updatedAt'
+        ]) &&
+        isValidId(data.postId) && data.postId == postId &&
+        data.subsite is string && data.subsite in [
+          'forum', 'marketplace', 'tips', 'ask', 'meme',
+          'jobs', 'partners', 'nightlife', 'proud', 'stage', 'schoolsux',
+          'hevre', 'mekusharim', 'sector51'
+        ] &&
+        isValidId(data.authorId) &&
+        data.viewsCount is number && data.viewsCount >= 0 && data.viewsCount <= 100000000 &&
+        data.originCenter is number && data.originCenter >= 0 && data.originCenter <= 100000000 &&
+        data.originNorth is number && data.originNorth >= 0 && data.originNorth <= 100000000 &&
+        data.originJerusalem is number && data.originJerusalem >= 0 && data.originJerusalem <= 100000000 &&
+        data.originSouth is number && data.originSouth >= 0 && data.originSouth <= 100000000 &&
+        data.originAbroad is number && data.originAbroad >= 0 && data.originAbroad <= 100000000 &&
+        data.age14_18 is number && data.age14_18 >= 0 && data.age14_18 <= 100000000 &&
+        data.age18_21 is number && data.age18_21 >= 0 && data.age18_21 <= 100000000 &&
+        data.age21_25 is number && data.age21_25 >= 0 && data.age21_25 <= 100000000 &&
+        data.age25_34 is number && data.age25_34 >= 0 && data.age25_34 <= 100000000 &&
+        data.age35Plus is number && data.age35Plus >= 0 && data.age35Plus <= 100000000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserRoleAssignment(data, targetUid) {
+      return data.keys().hasAll([
+          'uid', 'role', 'assignedSubsites', 'assignedBy', 'assignedByEmail', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'role', 'assignedSubsites', 'assignedBy', 'assignedByEmail', 'note', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) && data.uid == targetUid &&
+        data.role is string && data.role in ['founder', 'admin', 'sub_admin', 'system_user', 'user'] &&
+        isValidStringList(data.assignedSubsites, 20) &&
+        isValidId(data.assignedBy) &&
+        data.assignedByEmail is string && data.assignedByEmail.size() <= 160 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidModeratorApplication(data) {
+      return data.keys().hasAll([
+          'applicantUid', 'applicantName', 'applicantHandle', 'applicantAvatar',
+          'subsite', 'accountAgeDays', 'postsCount', 'reason', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'applicantUid', 'applicantName', 'applicantHandle', 'applicantAvatar',
+          'subsite', 'accountAgeDays', 'postsCount', 'reason', 'status',
+          'reviewedBy', 'reviewNote', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.applicantUid) &&
+        data.applicantName is string && data.applicantName.size() >= 1 && data.applicantName.size() <= 60 &&
+        data.applicantHandle is string && data.applicantHandle.size() <= 36 &&
+        data.applicantAvatar is string && data.applicantAvatar.size() <= 500 &&
+        data.subsite is string && data.subsite in [
+          'forum', 'marketplace', 'tips', 'ask', 'meme',
+          'jobs', 'partners', 'nightlife', 'proud', 'stage', 'schoolsux',
+          'hevre', 'mekusharim', 'sector51', 'girls', 'dating', 'chat'
+        ] &&
+        data.accountAgeDays is number && data.accountAgeDays >= 0 && data.accountAgeDays <= 50000 &&
+        data.postsCount is number && data.postsCount >= 0 && data.postsCount <= 1000000 &&
+        data.reason is string && data.reason.size() >= 10 && data.reason.size() <= 600 &&
+        data.status is string && data.status in ['pending', 'approved', 'rejected'] &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+        (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSystemPersona(data, personaId) {
+      return data.keys().hasAll([
+          'id', 'displayName', 'handle', 'avatarUrl', 'badgeLabel',
+          'bio', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'displayName', 'handle', 'avatarUrl', 'badgeLabel',
+          'bio', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == personaId &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+        data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 36 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.badgeLabel is string && data.badgeLabel.size() >= 2 && data.badgeLabel.size() <= 36 &&
+        data.bio is string && data.bio.size() <= 240 &&
+        data.isActive is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'actorUid', 'actorName', 'actorRole', 'action',
+          'targetType', 'targetId', 'details', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'actorUid', 'actorName', 'actorRole', 'action',
+          'targetType', 'targetId', 'details', 'createdAt'
+        ]) &&
+        isValidId(data.actorUid) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+        data.actorRole is string && data.actorRole in ['founder', 'admin', 'sub_admin', 'system_user', 'user'] &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 40 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.details is string && data.details.size() <= 400 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGlobalPortalConfig(data) {
+      return data.keys().hasAll([
+          'monetizationEnabled', 'adsEnabled', 'affiliateCardsEnabled',
+          'globalAnnouncementText', 'globalAnnouncementActive',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'monetizationEnabled', 'adsEnabled', 'affiliateCardsEnabled',
+          'slotForumFeedEnabled', 'slotChatLobbyEnabled', 'slotNewsEnabled', 'slotMediaEnabled',
+          'globalAnnouncementText', 'globalAnnouncementActive',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.monetizationEnabled is bool &&
+        data.adsEnabled is bool &&
+        data.affiliateCardsEnabled is bool &&
+        (!('slotForumFeedEnabled' in data) || data.slotForumFeedEnabled is bool) &&
+        (!('slotChatLobbyEnabled' in data) || data.slotChatLobbyEnabled is bool) &&
+        (!('slotNewsEnabled' in data) || data.slotNewsEnabled is bool) &&
+        (!('slotMediaEnabled' in data) || data.slotMediaEnabled is bool) &&
+        data.globalAnnouncementText is string && data.globalAnnouncementText.size() <= 240 &&
+        data.globalAnnouncementActive is bool &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTriageItem(data) {
+      return data.keys().hasAll([
+          'kind', 'title', 'details', 'subsite', 'status',
+          'taggedFounder', 'sourcePath', 'reporterUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'kind', 'title', 'details', 'subsite', 'status',
+          'taggedFounder', 'taggedByUid', 'sourcePath', 'reporterUid',
+          'resolutionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.kind is string && data.kind in [
+          'error', 'auth_failure', 'broken_link', 'media_failure', 'flagged_post', 'mod_application'
+        ] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.details is string && data.details.size() <= 1000 &&
+        data.subsite is string && data.subsite.size() >= 2 && data.subsite.size() <= 32 &&
+        data.status is string && data.status in ['waiting', 'in_progress', 'resolved'] &&
+        data.taggedFounder is bool &&
+        (!('taggedByUid' in data) || (data.taggedByUid is string && data.taggedByUid.size() <= 128)) &&
+        data.sourcePath is string && data.sourcePath.size() <= 240 &&
+        isValidId(data.reporterUid) &&
+        (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 400)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAffiliateLink(data, slugId) {
+      return data.keys().hasAll([
+          'slug', 'partnerName', 'destinationUrl', 'trackingId', 'fallbackUrl',
+          'isPaused', 'clicksCount', 'impressionsCount', 'placementSurfaces',
+          'imageUrl', 'headlineHe', 'summaryHe', 'ctaHe', 'tagLabelHe',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slug', 'partnerName', 'destinationUrl', 'trackingId', 'fallbackUrl',
+          'isPaused', 'expiresAtIso', 'clicksCount', 'impressionsCount', 'placementSurfaces',
+          'imageUrl', 'headlineHe', 'summaryHe', 'ctaHe', 'tagLabelHe',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.slug is string && data.slug == slugId &&
+        data.slug.size() >= 2 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.partnerName is string && data.partnerName.size() >= 2 && data.partnerName.size() <= 80 &&
+        data.destinationUrl is string && data.destinationUrl.size() >= 8 && data.destinationUrl.size() <= 500 &&
+        data.trackingId is string && data.trackingId.size() <= 120 &&
+        data.fallbackUrl is string && data.fallbackUrl.size() <= 500 &&
+        data.isPaused is bool &&
+        (!('expiresAtIso' in data) || (data.expiresAtIso is string && data.expiresAtIso.size() <= 40)) &&
+        data.clicksCount is number && data.clicksCount >= 0 && data.clicksCount <= 100000000 &&
+        data.impressionsCount is number && data.impressionsCount >= 0 && data.impressionsCount <= 100000000 &&
+        isValidStringList(data.placementSurfaces, 8) &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        data.headlineHe is string && data.headlineHe.size() <= 140 &&
+        data.summaryHe is string && data.summaryHe.size() <= 260 &&
+        data.ctaHe is string && data.ctaHe.size() <= 48 &&
+        data.tagLabelHe is string && data.tagLabelHe in ['תוכן מקודם', 'שותף'] &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNativeSlotCard(data) {
+      return data.keys().hasAll([
+          'slug', 'partnerName', 'internalPath', 'imageUrl', 'headlineHe',
+          'summaryHe', 'ctaHe', 'tagLabelHe', 'placementSurfaces',
+          'isActive', 'viewsCount', 'clicksCount', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slug', 'partnerName', 'internalPath', 'imageUrl', 'headlineHe',
+          'summaryHe', 'ctaHe', 'tagLabelHe', 'placementSurfaces',
+          'isActive', 'viewsCount', 'clicksCount', 'updatedAt'
+        ]) &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.partnerName is string && data.partnerName.size() >= 2 && data.partnerName.size() <= 80 &&
+        data.internalPath is string && data.internalPath.size() >= 4 && data.internalPath.size() <= 120 &&
+        data.internalPath.matches('^/go/[a-z0-9\\-]+$') &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        data.headlineHe is string && data.headlineHe.size() >= 2 && data.headlineHe.size() <= 140 &&
+        data.summaryHe is string && data.summaryHe.size() <= 260 &&
+        data.ctaHe is string && data.ctaHe.size() >= 2 && data.ctaHe.size() <= 48 &&
+        data.tagLabelHe is string && data.tagLabelHe in ['תוכן מקודם', 'שותף'] &&
+        isValidStringList(data.placementSurfaces, 8) &&
+        data.isActive is bool &&
+        data.viewsCount is number && data.viewsCount >= 0 && data.viewsCount <= 100000000 &&
+        data.clicksCount is number && data.clicksCount >= 0 && data.clicksCount <= 100000000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEditorialArticle(data) {
+      return data.keys().hasAll([
+          'personaId', 'personaName', 'personaAvatar', 'personaBadge',
+          'subsite', 'category', 'title', 'body', 'imageUrl',
+          'isPinned', 'status', 'authorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'personaId', 'personaName', 'personaAvatar', 'personaBadge',
+          'subsite', 'category', 'title', 'body', 'imageUrl',
+          'affiliateSlug', 'isPinned', 'status', 'scheduledForIso',
+          'publishedPostId', 'authorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.personaId) &&
+        data.personaName is string && data.personaName.size() >= 2 && data.personaName.size() <= 60 &&
+        data.personaAvatar is string && data.personaAvatar.size() <= 500 &&
+        data.personaBadge is string && data.personaBadge.size() <= 36 &&
+        data.subsite is string && data.subsite in [
+          'forum', 'marketplace', 'tips', 'ask', 'meme',
+          'jobs', 'partners', 'nightlife', 'proud', 'stage', 'schoolsux',
+          'hevre', 'mekusharim', 'sector51'
+        ] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 48 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 2500 &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        (!('affiliateSlug' in data) || (data.affiliateSlug is string && data.affiliateSlug.size() <= 64)) &&
+        data.isPinned is bool &&
+        data.status is string && data.status in ['draft', 'scheduled', 'published'] &&
+        (!('scheduledForIso' in data) || (data.scheduledForIso is string && data.scheduledForIso.size() <= 40)) &&
+        (!('publishedPostId' in data) || (data.publishedPostId is string && data.publishedPostId.size() <= 128)) &&
+        isValidId(data.authorUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAbExperiment(data) {
+      return data.keys().hasAll([
+          'name', 'key', 'surface', 'isActive',
+          'variantALabel', 'variantBLabel', 'variantAConfig', 'variantBConfig',
+          'impressionsA', 'clicksA', 'conversionsA',
+          'impressionsB', 'clicksB', 'conversionsB',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'key', 'surface', 'isActive',
+          'variantALabel', 'variantBLabel', 'variantAConfig', 'variantBConfig',
+          'impressionsA', 'clicksA', 'conversionsA',
+          'impressionsB', 'clicksB', 'conversionsB',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.key is string && data.key.size() >= 2 && data.key.size() <= 64 && data.key.matches('^[a-z0-9_\\-]+$') &&
+        data.surface is string && data.surface in ['feed', 'chat_lobby', 'news', 'media', 'home'] &&
+        data.isActive is bool &&
+        data.variantALabel is string && data.variantALabel.size() >= 1 && data.variantALabel.size() <= 60 &&
+        data.variantBLabel is string && data.variantBLabel.size() >= 1 && data.variantBLabel.size() <= 60 &&
+        data.variantAConfig is string && data.variantAConfig.size() <= 160 &&
+        data.variantBConfig is string && data.variantBConfig.size() <= 160 &&
+        data.impressionsA is number && data.impressionsA >= 0 && data.impressionsA <= 100000000 &&
+        data.clicksA is number && data.clicksA >= 0 && data.clicksA <= 100000000 &&
+        data.conversionsA is number && data.conversionsA >= 0 && data.conversionsA <= 100000000 &&
+        data.impressionsB is number && data.impressionsB >= 0 && data.impressionsB <= 100000000 &&
+        data.clicksB is number && data.clicksB >= 0 && data.clicksB <= 100000000 &&
+        data.conversionsB is number && data.conversionsB >= 0 && data.conversionsB <= 100000000 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContextMedia(data, contextKey) {
+      return data.keys().hasAll([
+          'contextKey', 'scopeType', 'targetId', 'subsite',
+          'provider', 'mediaKind', 'sourceUrl', 'embedUrl',
+          'titleHe', 'subtitleHe', 'isActive', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'contextKey', 'scopeType', 'targetId', 'subsite',
+          'provider', 'mediaKind', 'sourceUrl', 'embedUrl',
+          'titleHe', 'subtitleHe', 'isActive', 'updatedBy', 'updatedAt'
+        ]) &&
+        isValidId(data.contextKey) &&
+        data.contextKey == contextKey &&
+        data.contextKey.size() >= 2 && data.contextKey.size() <= 64 &&
+        data.scopeType is string && data.scopeType in ['section', 'room'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 48 &&
+        data.subsite is string && data.subsite.size() >= 2 && data.subsite.size() <= 32 &&
+        data.provider is string && data.provider in ['spotify', 'youtube'] &&
+        data.mediaKind is string && data.mediaKind in ['track', 'album', 'playlist', 'episode', 'show', 'video', 'short', 'live'] &&
+        data.sourceUrl is string && data.sourceUrl.size() >= 12 && data.sourceUrl.size() <= 500 &&
+        data.embedUrl is string && data.embedUrl.size() >= 20 && data.embedUrl.size() <= 500 &&
+        ((data.provider == 'spotify' && data.embedUrl.matches('^https://open\\.spotify\\.com/embed/(track|album|playlist|episode|show)/[a-zA-Z0-9]+(\\?.*)?$')) ||
+         (data.provider == 'youtube' && data.embedUrl.matches('^https://www\\.youtube-nocookie\\.com/embed/[a-zA-Z0-9_\\-]+(\\?.*)?$'))) &&
+        data.titleHe is string && data.titleHe.size() >= 2 && data.titleHe.size() <= 120 &&
+        data.subtitleHe is string && data.subtitleHe.size() <= 160 &&
+        data.isActive is bool &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function canAccessRoomMembers(roomId) {
+      return (exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+        (parentRoom(roomId).isPublic == true ||
+          (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds))) ||
+        (!exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          roomId.matches('^topic-[a-zA-Z0-9_-]+$'));
+    }
+
+    function parentPost(postId) {
+      return get(/databases/$(database)/documents/posts/$(postId)).data;
+    }
+
+    function parentGirlsPost(postId) {
+      return get(/databases/$(database)/documents/girlsPosts/$(postId)).data;
+    }
+
+    function parentRoom(roomId) {
+      return get(/databases/$(database)/documents/chatRooms/$(roomId)).data;
+    }
+
+    // Admins collection (read-only for self check, never client-writable)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isOwner(adminUid);
+      allow list, create, update, delete: if false;
+    }
+
+    // Public discoverable member profiles (no PII)
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || existing().isDiscoverable == true || isAdmin());
+      allow list: if existing().isDiscoverable == true || isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPublicProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().flowers <= 5 &&
+        incoming().postsCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidPublicProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'handle', 'avatarUrl', 'bio', 'city', 'topics',
+            'datingActive', 'datingAge', 'datingLookingFor', 'isOnline',
+            'gender', 'ageGroup', 'updatedAt'
+          ])) ||
+          (isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['postsCount', 'updatedAt']) &&
+            incoming().postsCount == existing().postsCount + 1)
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Private user account data (PII strictly owner-only: no other role may read, export, edit, or delete another user's My Data)
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPrivateUser(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidPrivateUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'autoGpsEnabled', 'theme', 'savedPostIds',
+          'savedPlaylistUrls', 'hobbies', 'pets', 'moodStatus',
+          'consentAnalytics', 'consentMarketing', 'consentUpdatedAt', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    // Community posts across forum, marketplace, jobs, partners, nightlife, proud, tips, ask, meme
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && (existing().isPublic == true || isOwner(existing().authorId) || isAdmin());
+      allow list: if existing().isPublic == true || isAdmin() ||
+        (isVerifiedUser() && existing().authorId == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(postId) &&
+        isValidPortalPost(incoming()) &&
+        incoming().likesCount == 0 &&
+        incoming().commentsCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (incoming().authorId == request.auth.uid &&
+            (!('isOfficialEditorial' in incoming()) || incoming().isOfficialEditorial == false) &&
+            (!('isPinned' in incoming()) || incoming().isPinned == false) &&
+            exists(/databases/$(database)/documents/publicProfiles/$(request.auth.uid))) ||
+          (isSystemUser() &&
+            incoming().isOfficialEditorial == true &&
+            'postedAsPersonaId' in incoming() &&
+            isValidId(incoming().postedAsPersonaId) &&
+            incoming().authorId == 'persona_' + incoming().postedAsPersonaId &&
+            exists(/databases/$(database)/documents/systemPersonas/$(incoming().postedAsPersonaId)))
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(postId) &&
+        isValidPortalPost(incoming()) &&
+        incoming().subsite == existing().subsite &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().authorId == existing().authorId) ||
+          (isSubCommunityAdmin(existing().subsite) &&
+            incoming().authorId == existing().authorId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isPinned', 'updatedAt'])) ||
+          (isOwner(existing().authorId) &&
+            incoming().authorId == existing().authorId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'body', 'category', 'city', 'price', 'imageUrl', 'updatedAt'
+            ])) ||
+          (isOwner(existing().authorId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'authorId', 'authorName', 'authorAvatar', 'isAnonymous', 'updatedAt'
+            ]) &&
+            incoming().authorId == 'deleted_user' &&
+            incoming().authorName == 'משתמש שנמחק' &&
+            incoming().authorAvatar == '' &&
+            incoming().isAnonymous == true) ||
+          (incoming().authorId == existing().authorId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+            incoming().likesCount == existing().likesCount + 1 &&
+            existsAfter(/databases/$(database)/documents/posts/$(postId)/reactions/$(request.auth.uid))) ||
+          (incoming().authorId == existing().authorId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+            incoming().commentsCount == existing().commentsCount + 1)
+        );
+      allow delete: if isVerifiedUser() && isValidId(postId) &&
+        (isOwner(existing().authorId) || isSubCommunityAdmin(existing().subsite));
+
+      match /comments/{commentId} {
+        allow get: if isValidId(postId) && isValidId(commentId) &&
+          exists(/databases/$(database)/documents/posts/$(postId)) &&
+          parentPost(postId).isPublic == true;
+        allow list: if isValidId(postId) &&
+          exists(/databases/$(database)/documents/posts/$(postId)) &&
+          parentPost(postId).isPublic == true;
+        allow create: if isVerifiedUser() &&
+          isValidId(postId) &&
+          isValidId(commentId) &&
+          isValidPostComment(incoming(), postId) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/posts/$(postId)) &&
+          parentPost(postId).isPublic == true;
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(postId) && isValidId(commentId) &&
+          (isOwner(existing().authorId) || isSubCommunityAdmin(parentPost(postId).subsite));
+      }
+
+      match /reactions/{userId} {
+        allow get: if isValidId(postId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && isValidId(postId) && existing().userId == request.auth.uid;
+        allow create: if isVerifiedUser() &&
+          isValidId(postId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidPostReaction(incoming(), postId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if isVerifiedUser() &&
+          isValidId(postId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidPostReaction(incoming(), postId) &&
+          incoming().userId == existing().userId &&
+          incoming().postId == existing().postId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['voteIndex', 'type']);
+        allow delete: if isVerifiedUser() && isValidId(postId) && isValidId(userId) &&
+          (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Protected Female-Only & Admin Community Posts for girls.chatfxp.com
+    match /girlsPosts/{postId} {
+      allow get: if isVerifiedUser() && isValidId(postId) && isFemaleOrAdmin() &&
+        (existing().isPublic == true || isOwner(existing().authorId) || isAdmin());
+      allow list: if isVerifiedUser() && isFemaleOrAdmin() && existing().isPublic == true;
+      allow create: if isVerifiedUser() &&
+        isValidId(postId) &&
+        isValidGirlsPost(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().likesCount == 0 &&
+        incoming().commentsCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isFemaleOrAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(postId) &&
+        isValidGirlsPost(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isFemaleOrAdmin() && (
+          isAdmin() ||
+          (isOwner(existing().authorId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'body', 'category', 'city', 'imageUrl', 'updatedAt'
+          ])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+            incoming().likesCount == existing().likesCount + 1) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+            incoming().commentsCount == existing().commentsCount + 1)
+        );
+      allow delete: if isVerifiedUser() && isValidId(postId) && isFemaleOrAdmin() &&
+        (isOwner(existing().authorId) || isAdmin());
+
+      match /comments/{commentId} {
+        allow get: if isVerifiedUser() && isValidId(postId) && isValidId(commentId) &&
+          isFemaleOrAdmin() &&
+          exists(/databases/$(database)/documents/girlsPosts/$(postId)) &&
+          parentGirlsPost(postId).isPublic == true;
+        allow list: if isVerifiedUser() && isValidId(postId) &&
+          isFemaleOrAdmin() &&
+          exists(/databases/$(database)/documents/girlsPosts/$(postId)) &&
+          parentGirlsPost(postId).isPublic == true;
+        allow create: if isVerifiedUser() &&
+          isValidId(postId) &&
+          isValidId(commentId) &&
+          isValidPostComment(incoming(), postId) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isFemaleOrAdmin() &&
+          exists(/databases/$(database)/documents/girlsPosts/$(postId)) &&
+          parentGirlsPost(postId).isPublic == true;
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(postId) && isValidId(commentId) &&
+          isFemaleOrAdmin() &&
+          (isOwner(existing().authorId) || isAdmin());
+      }
+    }
+
+    // Dating likes / mutual matches
+    match /datingLikes/{likeId} {
+      allow get: if isVerifiedUser() && isValidId(likeId) &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(likeId) &&
+        isValidDatingLike(incoming()) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(likeId) &&
+        (existing().fromUid == request.auth.uid || isAdmin());
+    }
+
+    // Real-time topic & direct chat rooms
+    match /chatRooms/{roomId} {
+      allow get: if isValidId(roomId) && (
+        existing().isPublic == true ||
+        (isSignedIn() && request.auth.uid in existing().participantIds) ||
+        isAdmin()
+      );
+      allow list: if existing().isPublic == true ||
+        (isSignedIn() && request.auth.uid in existing().participantIds);
+      allow create: if isVerifiedUser() &&
+        isValidId(roomId) &&
+        isValidChatRoom(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().lastMessageAt == request.time &&
+        (incoming().isPublic == true || request.auth.uid in incoming().participantIds);
+      allow update: if isVerifiedUser() &&
+        isValidId(roomId) &&
+        isValidChatRoom(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().type == existing().type &&
+        incoming().isPublic == existing().isPublic &&
+        incoming().participantIds == existing().participantIds &&
+        incoming().lastMessageAt == request.time && (
+          isAdmin() ||
+          ((existing().isPublic == true || request.auth.uid in existing().participantIds) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageAt']))
+        );
+      allow delete: if isAdmin() && isValidId(roomId);
+
+      match /messages/{messageId} {
+        allow get: if isValidId(roomId) && isValidId(messageId) &&
+          exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          (parentRoom(roomId).isPublic == true ||
+            (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds));
+        allow list: if isValidId(roomId) &&
+          exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          (parentRoom(roomId).isPublic == true ||
+            (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds));
+        allow create: if isVerifiedUser() &&
+          isValidId(roomId) &&
+          isValidId(messageId) &&
+          isValidChatMessage(incoming(), roomId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          (getAfter(/databases/$(database)/documents/chatRooms/$(roomId)).data.isPublic == true ||
+            request.auth.uid in getAfter(/databases/$(database)/documents/chatRooms/$(roomId)).data.participantIds);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(roomId) && isValidId(messageId) && (
+          isOwner(existing().senderId) ||
+          isGlobalAdmin() ||
+          (parentRoom(roomId).isPublic == true && isSubCommunityAdmin(parentRoom(roomId).topic))
+        );
+      }
+
+      // Live 1-on-1 & Group Webcam/Mic Call Participants
+      match /callPeers/{peerUid} {
+        allow get: if isValidId(roomId) && isValidId(peerUid) &&
+          exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          (parentRoom(roomId).isPublic == true ||
+            (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds));
+        allow list: if isValidId(roomId) &&
+          exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          (parentRoom(roomId).isPublic == true ||
+            (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds));
+        allow create: if isVerifiedUser() &&
+          isValidId(roomId) &&
+          isValidId(peerUid) &&
+          isOwner(peerUid) &&
+          isValidCallPeer(incoming(), roomId, peerUid) &&
+          incoming().uid == request.auth.uid &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          (getAfter(/databases/$(database)/documents/chatRooms/$(roomId)).data.isPublic == true ||
+            request.auth.uid in getAfter(/databases/$(database)/documents/chatRooms/$(roomId)).data.participantIds);
+        allow update: if isVerifiedUser() &&
+          isValidId(roomId) &&
+          isValidId(peerUid) &&
+          isOwner(peerUid) &&
+          isValidCallPeer(incoming(), roomId, peerUid) &&
+          incoming().uid == existing().uid &&
+          incoming().roomId == existing().roomId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          (parentRoom(roomId).isPublic == true ||
+            request.auth.uid in parentRoom(roomId).participantIds) &&
+          (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+            'mode', 'camEnabled', 'micEnabled', 'screenSharing', 'updatedAt'
+          ]));
+        allow delete: if isVerifiedUser() && isValidId(roomId) && isValidId(peerUid) &&
+          (isOwner(peerUid) || isAdmin());
+      }
+
+      // Live Users Currently Inside This Chat Room
+      match /members/{memberUid} {
+        allow get: if isValidId(roomId) && isValidId(memberUid) && canAccessRoomMembers(roomId);
+        allow list: if isValidId(roomId) && canAccessRoomMembers(roomId);
+        allow create: if isVerifiedUser() &&
+          isValidId(roomId) &&
+          isValidId(memberUid) &&
+          isOwner(memberUid) &&
+          isValidRoomMember(incoming(), roomId, memberUid) &&
+          incoming().uid == request.auth.uid &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          canAccessRoomMembers(roomId);
+        allow update: if isVerifiedUser() &&
+          isValidId(roomId) &&
+          isValidId(memberUid) &&
+          isOwner(memberUid) &&
+          isValidRoomMember(incoming(), roomId, memberUid) &&
+          incoming().uid == existing().uid &&
+          incoming().roomId == existing().roomId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          canAccessRoomMembers(roomId);
+        allow delete: if isVerifiedUser() && isValidId(roomId) && isValidId(memberUid) &&
+          (isOwner(memberUid) || isAdmin());
+      }
+
+      // Targeted Peer-to-Peer WebRTC Signaling Envelopes (SDP Offer/Answer & ICE)
+      match /callSignals/{signalId} {
+        allow get: if isVerifiedUser() && isValidId(roomId) && isValidId(signalId) &&
+          (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid || isAdmin());
+        allow list: if isVerifiedUser() && isValidId(roomId) &&
+          (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(roomId) &&
+          isValidId(signalId) &&
+          isValidCallSignal(incoming(), roomId) &&
+          incoming().fromUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          (parentRoom(roomId).isPublic == true ||
+            request.auth.uid in parentRoom(roomId).participantIds);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(roomId) && isValidId(signalId) &&
+          (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Peer-to-Peer Video/Audio Call Requests (Approve / Reject State Machine)
+    match /callInvites/{inviteId} {
+      allow get: if isVerifiedUser() && isValidId(inviteId) &&
+        (request.auth.uid in existing().participantIds || isAdmin());
+      allow list: if isVerifiedUser() && request.auth.uid in existing().participantIds;
+      allow create: if isVerifiedUser() &&
+        isValidId(inviteId) &&
+        isValidCallInvite(incoming()) &&
+        incoming().callerUid == request.auth.uid &&
+        incoming().status == 'ringing' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(inviteId) &&
+        isValidCallInvite(incoming()) &&
+        incoming().roomId == existing().roomId &&
+        incoming().callerUid == existing().callerUid &&
+        incoming().callerName == existing().callerName &&
+        incoming().callerAvatar == existing().callerAvatar &&
+        incoming().calleeUid == existing().calleeUid &&
+        incoming().calleeName == existing().calleeName &&
+        incoming().participantIds == existing().participantIds &&
+        incoming().mode == existing().mode &&
+        incoming().subsite == existing().subsite &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && (
+          isAdmin() ||
+          (existing().status == 'ringing' &&
+            request.auth.uid == existing().calleeUid &&
+            incoming().status in ['accepted', 'rejected']) ||
+          (existing().status == 'ringing' &&
+            request.auth.uid == existing().callerUid &&
+            incoming().status == 'cancelled') ||
+          (existing().status == 'accepted' &&
+            request.auth.uid in existing().participantIds &&
+            incoming().status == 'ended')
+        );
+      allow delete: if isVerifiedUser() && isValidId(inviteId) &&
+        (request.auth.uid in existing().participantIds || isAdmin());
+    }
+
+    // Friendships around shared topics (with terminal state locking)
+    match /friendships/{friendshipId} {
+      allow get: if isVerifiedUser() && isValidId(friendshipId) &&
+        (request.auth.uid in existing().participantIds || isAdmin());
+      allow list: if isVerifiedUser() && request.auth.uid in existing().participantIds;
+      allow create: if isVerifiedUser() &&
+        isValidId(friendshipId) &&
+        isValidFriendship(incoming()) &&
+        incoming().requesterId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(friendshipId) &&
+        isValidFriendship(incoming()) &&
+        incoming().requesterId == existing().requesterId &&
+        incoming().recipientId == existing().recipientId &&
+        incoming().participantIds == existing().participantIds &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().status == 'pending' &&
+            request.auth.uid == existing().recipientId &&
+            incoming().status in ['accepted', 'declined'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(friendshipId) &&
+        (request.auth.uid in existing().participantIds || isAdmin());
+    }
+
+    // Global @handle uniqueness registry (prevents handle theft across users)
+    match /handles/{handleId} {
+      allow get: if isValidId(handleId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(handleId) &&
+        isValidHandleClaim(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(handleId) &&
+        isValidHandleClaim(incoming()) &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(handleId) &&
+        (isOwner(existing().uid) || isAdmin());
+    }
+
+    // Aggregate non-PII Post View Counters & Viewer Demographics (Origin + Age Brackets)
+    match /postStats/{postId} {
+      allow get: if isValidId(postId);
+      allow list: if existing().viewsCount >= 0;
+      allow create: if isVerifiedUser() &&
+        isValidId(postId) &&
+        isValidPostStat(incoming(), postId) &&
+        incoming().viewsCount == 1 &&
+        (incoming().originCenter + incoming().originNorth + incoming().originJerusalem + incoming().originSouth + incoming().originAbroad == 1) &&
+        (incoming().age14_18 + incoming().age18_21 + incoming().age21_25 + incoming().age25_34 + incoming().age35Plus == 1) &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(postId) &&
+        isValidPostStat(incoming(), postId) &&
+        incoming().postId == existing().postId &&
+        incoming().subsite == existing().subsite &&
+        incoming().authorId == existing().authorId &&
+        incoming().updatedAt == request.time &&
+        incoming().viewsCount == existing().viewsCount + 1 &&
+        (incoming().originCenter + incoming().originNorth + incoming().originJerusalem + incoming().originSouth + incoming().originAbroad ==
+          existing().originCenter + existing().originNorth + existing().originJerusalem + existing().originSouth + existing().originAbroad + 1) &&
+        (incoming().age14_18 + incoming().age18_21 + incoming().age21_25 + incoming().age25_34 + incoming().age35Plus ==
+          existing().age14_18 + existing().age18_21 + existing().age21_25 + existing().age25_34 + existing().age35Plus + 1) &&
+        incoming().originCenter >= existing().originCenter &&
+        incoming().originNorth >= existing().originNorth &&
+        incoming().originJerusalem >= existing().originJerusalem &&
+        incoming().originSouth >= existing().originSouth &&
+        incoming().originAbroad >= existing().originAbroad &&
+        incoming().age14_18 >= existing().age14_18 &&
+        incoming().age18_21 >= existing().age18_21 &&
+        incoming().age21_25 >= existing().age21_25 &&
+        incoming().age25_34 >= existing().age25_34 &&
+        incoming().age35Plus >= existing().age35Plus;
+      allow delete: if isAdmin() && isValidId(postId);
+    }
+
+    // 5-Tier RBAC Role Assignments (Founder-managed, database-enforced)
+    match /userRoles/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isGlobalAdmin());
+      allow list: if isGlobalAdmin();
+      allow create, update: if isFounder() &&
+        isValidId(userId) &&
+        isValidUserRoleAssignment(incoming(), userId) &&
+        incoming().assignedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isFounder() || isOwner(userId));
+    }
+
+    // Self-Serve Sub-Community Admin Applications Queue
+    match /moderatorApplications/{appId} {
+      allow get: if isVerifiedUser() && isValidId(appId) &&
+        (existing().applicantUid == request.auth.uid || isGlobalAdmin());
+      allow list: if isVerifiedUser() &&
+        (isGlobalAdmin() || existing().applicantUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(appId) &&
+        isValidModeratorApplication(incoming()) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isGlobalAdmin() &&
+        isValidId(appId) &&
+        isValidModeratorApplication(incoming()) &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().subsite == existing().subsite &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reviewedBy', 'reviewNote', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(appId) &&
+        (existing().applicantUid == request.auth.uid || isGlobalAdmin());
+    }
+
+    // Official Verified Editorial Alter-User Accounts (System / Editorial Personas)
+    match /systemPersonas/{personaId} {
+      allow get: if isValidId(personaId);
+      allow list: if existing().isActive == true || isSystemUser() || isGlobalAdmin();
+      allow create: if isFounder() &&
+        isValidId(personaId) &&
+        isValidSystemPersona(incoming(), personaId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isFounder() &&
+        isValidId(personaId) &&
+        isValidSystemPersona(incoming(), personaId) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isFounder() && isValidId(personaId);
+    }
+
+    // Global Portal Configuration (Founder controls monetization; Admin may update announcements only)
+    match /globalConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create: if isFounder() &&
+        isValidId(configId) &&
+        isValidGlobalPortalConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) &&
+        isValidGlobalPortalConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time && (
+          isFounder() ||
+          (isGlobalAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'globalAnnouncementText', 'globalAnnouncementActive', 'updatedBy', 'updatedAt'
+          ]))
+        );
+      allow delete: if false;
+    }
+
+    // Immutable Governance Audit Logs (append-only for Founder/Admin)
+    match /auditLogs/{logId} {
+      allow get, list: if isGlobalAdmin();
+      allow create: if isGlobalAdmin() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Automatic Task, Error & Friction Triage Queue (strictly hidden from guests & regular users)
+    match /triageItems/{itemId} {
+      allow get: if isValidId(itemId) && (
+        isGlobalAdmin() ||
+        (hasUserRoleDoc() &&
+          userRoleDoc().role == 'sub_admin' &&
+          existing().subsite in userRoleDoc().assignedSubsites)
+      );
+      allow list: if isGlobalAdmin() ||
+        (hasUserRoleDoc() &&
+          userRoleDoc().role == 'sub_admin' &&
+          existing().subsite in userRoleDoc().assignedSubsites);
+      allow create: if isVerifiedUser() &&
+        isValidId(itemId) &&
+        isValidTriageItem(incoming()) &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'waiting' &&
+        (incoming().taggedFounder == false || isGlobalAdmin() || isSubCommunityAdmin(incoming().subsite)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) &&
+        isValidTriageItem(incoming()) &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().kind == existing().kind &&
+        incoming().subsite == existing().subsite &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isGlobalAdmin() || isSubCommunityAdmin(existing().subsite)) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'taggedFounder', 'taggedByUid', 'resolutionNote', 'updatedAt'
+        ]);
+      allow delete: if isFounder() && isValidId(itemId);
+    }
+
+    // Private Affiliate & Partner /go/:slug Link Settings (strictly Founder & System/Editorial only)
+    match /affiliateLinks/{slug} {
+      allow get, list: if isFounder() || isSystemUser();
+      allow create: if (isFounder() || isSystemUser()) &&
+        isValidId(slug) &&
+        isValidAffiliateLink(incoming(), slug) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().clicksCount == 0 &&
+        incoming().impressionsCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if (isFounder() || isSystemUser()) &&
+        isValidId(slug) &&
+        isValidAffiliateLink(incoming(), slug) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isFounder() && isValidId(slug);
+    }
+
+    // Public Adblock-Resilient Native Community Cards (zero tracking secrets; Founder writes, verified users count views/clicks)
+    match /nativeSlots/{slotId} {
+      allow get: if isValidId(slotId) && (existing().isActive == true || isFounder() || isSystemUser());
+      allow list: if existing().isActive == true || isFounder() || isSystemUser();
+      allow create: if (isFounder() || isSystemUser()) &&
+        isValidId(slotId) &&
+        isValidNativeSlotCard(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(slotId) &&
+        isValidNativeSlotCard(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isFounder() ||
+          isSystemUser() ||
+          (isVerifiedUser() &&
+            incoming().slug == existing().slug &&
+            incoming().partnerName == existing().partnerName &&
+            incoming().internalPath == existing().internalPath &&
+            incoming().isActive == existing().isActive &&
+            ((incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'updatedAt']) &&
+              incoming().viewsCount == existing().viewsCount + 1) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['clicksCount', 'updatedAt']) &&
+              incoming().clicksCount == existing().clicksCount + 1)))
+        );
+      allow delete: if isFounder() && isValidId(slotId);
+    }
+
+    // System / Alter-User Editorial Articles & Scheduled Queue (strictly Founder, Admin & System Users)
+    match /editorialArticles/{articleId} {
+      allow get, list: if isFounder() || isSystemUser() || isGlobalAdmin();
+      allow create: if (isFounder() || isSystemUser()) &&
+        isValidId(articleId) &&
+        isValidEditorialArticle(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if (isFounder() || isSystemUser()) &&
+        isValidId(articleId) &&
+        isValidEditorialArticle(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if (isFounder() || isSystemUser()) && isValidId(articleId);
+    }
+
+    // Consent-Respecting First-Party Cookie A/B Variations & Experimentation
+    match /abExperiments/{expId} {
+      allow get: if isValidId(expId) && (isFounder() || existing().isActive == true);
+      allow list: if isFounder() || existing().isActive == true;
+      allow create: if isFounder() &&
+        isValidId(expId) &&
+        isValidAbExperiment(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().impressionsA == 0 &&
+        incoming().clicksA == 0 &&
+        incoming().conversionsA == 0 &&
+        incoming().impressionsB == 0 &&
+        incoming().clicksB == 0 &&
+        incoming().conversionsB == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(expId) &&
+        isValidAbExperiment(incoming()) &&
+        incoming().key == existing().key &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isFounder() ||
+          (isVerifiedUser() && existing().isActive == true && (
+            (incoming().diff(existing()).affectedKeys().hasOnly(['impressionsA', 'updatedAt']) &&
+              incoming().impressionsA == existing().impressionsA + 1) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['clicksA', 'updatedAt']) &&
+              incoming().clicksA == existing().clicksA + 1) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['conversionsA', 'updatedAt']) &&
+              incoming().conversionsA == existing().conversionsA + 1) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['impressionsB', 'updatedAt']) &&
+              incoming().impressionsB == existing().impressionsB + 1) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['clicksB', 'updatedAt']) &&
+              incoming().clicksB == existing().clicksB + 1) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['conversionsB', 'updatedAt']) &&
+              incoming().conversionsB == existing().conversionsB + 1)
+          ))
+        );
+      allow delete: if isFounder() && isValidId(expId);
+    }
+
+    // Context-Based Default Media per Section & Sub-Community Room ("מדיה לפי הקשר")
+    // Public reads active cues; Founder, Admin, and assigned Sub-Community Admins manage their scoped contexts.
+    match /contextMedia/{contextKey} {
+      allow get: if isValidId(contextKey) && (
+        existing().isActive == true ||
+        isGlobalAdmin() ||
+        isSubCommunityAdmin(existing().subsite)
+      );
+      allow list: if existing().isActive == true ||
+        isGlobalAdmin() ||
+        (hasUserRoleDoc() &&
+          userRoleDoc().role == 'sub_admin' &&
+          existing().subsite in userRoleDoc().assignedSubsites);
+      allow create: if isVerifiedUser() &&
+        isValidId(contextKey) &&
+        isValidContextMedia(incoming(), contextKey) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (isGlobalAdmin() || isSubCommunityAdmin(incoming().subsite));
+      allow update: if isVerifiedUser() &&
+        isValidId(contextKey) &&
+        isValidContextMedia(incoming(), contextKey) &&
+        incoming().contextKey == existing().contextKey &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (isGlobalAdmin() || (isSubCommunityAdmin(existing().subsite) && incoming().subsite == existing().subsite));
+      allow delete: if isVerifiedUser() &&
+        isValidId(contextKey) &&
+        (isGlobalAdmin() || isSubCommunityAdmin(existing().subsite));
+    }
+  }
+}

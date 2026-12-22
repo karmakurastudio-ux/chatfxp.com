@@ -1,0 +1,1156 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Publicly visible community profile for a chatfxp.com member without private PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\u0590-\\u05FF\\-]+$"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "topics": {
+          "type": "array",
+          "description": "Up to 8 favorite Hebrew community topics"
+        },
+        "flowers": {
+          "type": "number",
+          "description": "Community helpfulness reputation count"
+        },
+        "postsCount": {
+          "type": "number"
+        },
+        "datingActive": {
+          "type": "boolean"
+        },
+        "datingAge": {
+          "type": "number"
+        },
+        "datingLookingFor": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "isDiscoverable": {
+          "type": "boolean"
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["unspecified", "female", "male", "other"],
+          "description": "Optional member gender used for girls.chatfxp.com female-only lounge access control"
+        },
+        "ageGroup": {
+          "type": "string",
+          "enum": ["14-18", "18-21", "21-25", "25+"],
+          "description": "Optional youth/army/adult community stage"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "handle",
+        "avatarUrl",
+        "bio",
+        "city",
+        "topics",
+        "flowers",
+        "postsCount",
+        "datingActive",
+        "datingAge",
+        "datingLookingFor",
+        "isDiscoverable",
+        "isOnline",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateUserAccount": {
+      "title": "PrivateUserAccount",
+      "description": "Private user account data and preferences strictly accessible only to the owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "autoGpsEnabled": {
+          "type": "boolean"
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "savedPostIds": {
+          "type": "array",
+          "description": "Up to 50 bookmarked post IDs"
+        },
+        "savedPlaylistUrls": {
+          "type": "array",
+          "description": "Up to 20 saved Spotify/YouTube playlist URLs synced across sessions"
+        },
+        "hobbies": {
+          "type": "array",
+          "description": "Up to 8 selected hobby IDs for personalization"
+        },
+        "pets": {
+          "type": "array",
+          "description": "Up to 6 selected pet tags for personalization"
+        },
+        "moodStatus": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Short personal mood status synced across sessions"
+        },
+        "consentAnalytics": {
+          "type": "boolean",
+          "description": "Optional user consent for analytics and personalization"
+        },
+        "consentMarketing": {
+          "type": "boolean",
+          "description": "Optional user consent for marketing and attribution"
+        },
+        "consentUpdatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "autoGpsEnabled",
+        "theme",
+        "savedPostIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortalPost": {
+      "title": "PortalPost",
+      "description": "Community post across forum, marketplace, tips, ask, and meme subsites.",
+      "type": "object",
+      "properties": {
+        "subsite": {
+          "type": "string",
+          "enum": ["forum", "marketplace", "tips", "ask", "meme", "jobs", "partners", "nightlife", "proud", "stage", "schoolsux", "hevre", "mekusharim", "sector51"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 2500
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "authorAvatar": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "price": {
+          "type": "number"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isAnonymous": {
+          "type": "boolean"
+        },
+        "pollOptions": {
+          "type": "array",
+          "description": "Up to 4 advice poll options for ask.chatfxp.com"
+        },
+        "likesCount": {
+          "type": "number"
+        },
+        "commentsCount": {
+          "type": "number"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "isOfficialEditorial": {
+          "type": "boolean"
+        },
+        "postedAsPersonaId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "subsite",
+        "category",
+        "title",
+        "body",
+        "authorId",
+        "authorName",
+        "authorAvatar",
+        "city",
+        "price",
+        "imageUrl",
+        "isAnonymous",
+        "pollOptions",
+        "likesCount",
+        "commentsCount",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PostComment": {
+      "title": "PostComment",
+      "description": "Community reply or advice comment on a portal post.",
+      "type": "object",
+      "properties": {
+        "postId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "authorAvatar": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "isAnonymous": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "postId",
+        "authorId",
+        "authorName",
+        "authorAvatar",
+        "body",
+        "isAnonymous",
+        "createdAt"
+      ]
+    },
+    "PostReaction": {
+      "title": "PostReaction",
+      "description": "Like, flower, or poll vote cast by a user on a portal post.",
+      "type": "object",
+      "properties": {
+        "postId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["like", "flower", "vote"]
+        },
+        "voteIndex": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["postId", "userId", "type", "voteIndex", "createdAt"]
+    },
+    "DatingLike": {
+      "title": "DatingLike",
+      "description": "Dating interest signal between two members on dating.chatfxp.com.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["fromUid", "toUid", "createdAt"]
+    },
+    "ChatRoom": {
+      "title": "ChatRoom",
+      "description": "Real-time topic room or direct friend messaging room.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["topic", "direct"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "participantIds": {
+          "type": "array",
+          "description": "Up to 2 user IDs for direct friend chats, empty for public topic rooms"
+        },
+        "lastMessageText": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "topic",
+        "isPublic",
+        "participantIds",
+        "lastMessageText",
+        "lastMessageAt",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time message sent inside a topic or direct friend chat room.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "senderAvatar": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomId",
+        "senderId",
+        "senderName",
+        "senderAvatar",
+        "text",
+        "createdAt"
+      ]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Friend connection between two members around shared topics.",
+      "type": "object",
+      "properties": {
+        "requesterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantIds": {
+          "type": "array",
+          "description": "Exactly 2 user IDs"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "sharedTopic": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requesterId",
+        "recipientId",
+        "participantIds",
+        "status",
+        "sharedTopic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CallPeer": {
+      "title": "CallPeer",
+      "description": "Active participant in a 1-on-1 or group webcam/microphone WebRTC session within a chat room.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["video", "audio"]
+        },
+        "camEnabled": {
+          "type": "boolean"
+        },
+        "micEnabled": {
+          "type": "boolean"
+        },
+        "screenSharing": {
+          "type": "boolean"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomId",
+        "uid",
+        "displayName",
+        "avatarUrl",
+        "mode",
+        "camEnabled",
+        "micEnabled",
+        "screenSharing",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "CallSignal": {
+      "title": "CallSignal",
+      "description": "Targeted WebRTC offer, answer, or ICE candidate signaling record between two peers inside a chat room.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["offer", "answer", "ice", "bye"]
+        },
+        "sdp": {
+          "type": "string",
+          "maxLength": 16000
+        },
+        "candidate": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "sdpMid": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "sdpMLineIndex": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomId",
+        "fromUid",
+        "toUid",
+        "type",
+        "sdp",
+        "candidate",
+        "sdpMid",
+        "sdpMLineIndex",
+        "createdAt"
+      ]
+    },
+    "GirlsPost": {
+      "title": "GirlsPost",
+      "description": "Protected female-only and admin-accessible community post on girls.chatfxp.com.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 2500 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorAvatar": { "type": "string", "maxLength": 500 },
+        "city": { "type": "string", "maxLength": 60 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "isAnonymous": { "type": "boolean" },
+        "likesCount": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "category", "title", "body", "authorId", "authorName", "authorAvatar",
+        "city", "imageUrl", "isAnonymous", "likesCount", "commentsCount",
+        "isPublic", "createdAt", "updatedAt"
+      ]
+    },
+    "GirlsComment": {
+      "title": "GirlsComment",
+      "description": "Protected female-only and admin-accessible reply on girls.chatfxp.com.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorAvatar": { "type": "string", "maxLength": 500 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "isAnonymous": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "postId", "authorId", "authorName", "authorAvatar", "body", "isAnonymous", "createdAt"
+      ]
+    },
+    "HandleClaim": {
+      "title": "HandleClaim",
+      "description": "Global uniqueness lock reserving a normalized @handle exclusively for one Firebase Auth UID so no other user can claim or steal it.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handle": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "handle", "createdAt", "updatedAt"]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "Real-time presence record for a user currently inside a chat room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "city": { "type": "string", "maxLength": 60 },
+        "subsite": { "type": "string", "maxLength": 32 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "uid", "displayName", "avatarUrl", "city", "subsite", "joinedAt", "updatedAt"]
+    },
+    "CallInvite": {
+      "title": "CallInvite",
+      "description": "Peer-to-peer video/audio call invitation requiring explicit approve or reject from the callee.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "callerAvatar": { "type": "string", "maxLength": 500 },
+        "calleeUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "calleeName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "participantIds": { "type": "array", "items": { "type": "string" } },
+        "mode": { "type": "string", "enum": ["video", "audio"] },
+        "subsite": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "rejected", "cancelled", "ended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomId", "callerUid", "callerName", "callerAvatar", "calleeUid", "calleeName",
+        "participantIds", "mode", "subsite", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "PostStat": {
+      "title": "PostStat",
+      "description": "Aggregated non-PII post view counter with geographic origin and viewer age group breakdowns.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subsite": {
+          "type": "string",
+          "enum": ["forum", "marketplace", "tips", "ask", "meme", "jobs", "partners", "nightlife", "proud", "stage", "schoolsux", "hevre", "mekusharim", "sector51"]
+        },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "viewsCount": { "type": "number" },
+        "originCenter": { "type": "number" },
+        "originNorth": { "type": "number" },
+        "originJerusalem": { "type": "number" },
+        "originSouth": { "type": "number" },
+        "originAbroad": { "type": "number" },
+        "age14_18": { "type": "number" },
+        "age18_21": { "type": "number" },
+        "age21_25": { "type": "number" },
+        "age25_34": { "type": "number" },
+        "age35Plus": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "postId", "subsite", "authorId", "viewsCount",
+        "originCenter", "originNorth", "originJerusalem", "originSouth", "originAbroad",
+        "age14_18", "age18_21", "age21_25", "age25_34", "age35Plus", "updatedAt"
+      ]
+    },
+    "UserRoleAssignment": {
+      "title": "UserRoleAssignment",
+      "description": "Server-enforced 5-tier RBAC role assignment (founder, admin, sub_admin, system_user, user) and assigned sub-communities.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["founder", "admin", "sub_admin", "system_user", "user"] },
+        "assignedSubsites": { "type": "array", "items": { "type": "string" } },
+        "assignedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedByEmail": { "type": "string", "maxLength": 160 },
+        "note": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "assignedSubsites", "assignedBy", "assignedByEmail", "updatedAt"]
+    },
+    "ModeratorApplication": {
+      "title": "ModeratorApplication",
+      "description": "Self-serve Sub-Community Admin application recording account age, post history, and applicant reason.",
+      "type": "object",
+      "properties": {
+        "applicantUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "applicantName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "applicantHandle": { "type": "string", "maxLength": 36 },
+        "applicantAvatar": { "type": "string", "maxLength": 500 },
+        "subsite": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "accountAgeDays": { "type": "number" },
+        "postsCount": { "type": "number" },
+        "reason": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "applicantUid", "applicantName", "applicantHandle", "applicantAvatar",
+        "subsite", "accountAgeDays", "postsCount", "reason", "status",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "SystemPersona": {
+      "title": "SystemPersona",
+      "description": "Official verified editorial alter-user account used by Founder/System accounts to publish platform news without exposing the Founder profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "handle": { "type": "string", "minLength": 2, "maxLength": 36 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "badgeLabel": { "type": "string", "minLength": 2, "maxLength": 36 },
+        "bio": { "type": "string", "maxLength": 240 },
+        "isActive": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "displayName", "handle", "avatarUrl", "badgeLabel",
+        "bio", "isActive", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable Founder/Admin governance audit trail recording role assignments, application reviews, persona actions, and config updates.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorRole": { "type": "string", "enum": ["founder", "admin", "sub_admin", "system_user", "user"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "targetType", "targetId", "details", "createdAt"]
+    },
+    "GlobalPortalConfig": {
+      "title": "GlobalPortalConfig",
+      "description": "Global platform configuration for Founder monetization toggles, native surface switches, and Admin global announcements.",
+      "type": "object",
+      "properties": {
+        "monetizationEnabled": { "type": "boolean" },
+        "adsEnabled": { "type": "boolean" },
+        "affiliateCardsEnabled": { "type": "boolean" },
+        "slotForumFeedEnabled": { "type": "boolean" },
+        "slotChatLobbyEnabled": { "type": "boolean" },
+        "slotNewsEnabled": { "type": "boolean" },
+        "slotMediaEnabled": { "type": "boolean" },
+        "globalAnnouncementText": { "type": "string", "maxLength": 240 },
+        "globalAnnouncementActive": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "monetizationEnabled", "adsEnabled", "affiliateCardsEnabled",
+        "globalAnnouncementText", "globalAnnouncementActive", "updatedBy", "updatedAt"
+      ]
+    },
+    "TriageItem": {
+      "title": "TriageItem",
+      "description": "Captured runtime error, failed login, broken link, media failure, or flagged post routed into the Founder & Admin Triage Queue.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["error", "auth_failure", "broken_link", "media_failure", "flagged_post", "mod_application"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "subsite": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["waiting", "in_progress", "resolved"] },
+        "taggedFounder": { "type": "boolean" },
+        "taggedByUid": { "type": "string", "maxLength": 128 },
+        "sourcePath": { "type": "string", "maxLength": 240 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "resolutionNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "kind", "title", "details", "subsite", "status",
+        "taggedFounder", "sourcePath", "reporterUid", "createdAt", "updatedAt"
+      ]
+    },
+    "AffiliateLink": {
+      "title": "AffiliateLink",
+      "description": "Founder-managed partner redirect settings backing /go/:slug links with pause toggle and fallback URL.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-z0-9\\-]+$" },
+        "partnerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "destinationUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "trackingId": { "type": "string", "maxLength": 120 },
+        "fallbackUrl": { "type": "string", "maxLength": 500 },
+        "isPaused": { "type": "boolean" },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "clicksCount": { "type": "number" },
+        "impressionsCount": { "type": "number" },
+        "placementSurfaces": { "type": "array", "items": { "type": "string" } },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "headlineHe": { "type": "string", "maxLength": 140 },
+        "summaryHe": { "type": "string", "maxLength": 260 },
+        "ctaHe": { "type": "string", "maxLength": 48 },
+        "tagLabelHe": { "type": "string", "enum": ["תוכן מקודם", "שותף"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug", "partnerName", "destinationUrl", "trackingId", "fallbackUrl",
+        "isPaused", "clicksCount", "impressionsCount", "placementSurfaces",
+        "imageUrl", "headlineHe", "summaryHe", "ctaHe", "tagLabelHe",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "NativeSlotCard": {
+      "title": "NativeSlotCard",
+      "description": "Public safe display card for adblock-resilient organic community recommendations linking via internal /go/:slug paths.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-z0-9\\-]+$" },
+        "partnerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "internalPath": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "headlineHe": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "summaryHe": { "type": "string", "maxLength": 260 },
+        "ctaHe": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "tagLabelHe": { "type": "string", "enum": ["תוכן מקודם", "שותף"] },
+        "placementSurfaces": { "type": "array", "items": { "type": "string" } },
+        "isActive": { "type": "boolean" },
+        "viewsCount": { "type": "number" },
+        "clicksCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug", "partnerName", "internalPath", "imageUrl", "headlineHe",
+        "summaryHe", "ctaHe", "tagLabelHe", "placementSurfaces",
+        "isActive", "viewsCount", "clicksCount", "updatedAt"
+      ]
+    },
+    "EditorialArticle": {
+      "title": "EditorialArticle",
+      "description": "Official portal article draft, scheduled publication, or published entry authored under a verified System/Alter-User account.",
+      "type": "object",
+      "properties": {
+        "personaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personaName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "personaAvatar": { "type": "string", "maxLength": 500 },
+        "personaBadge": { "type": "string", "maxLength": 36 },
+        "subsite": { "type": "string", "enum": ["forum", "marketplace", "tips", "ask", "meme", "jobs", "partners", "nightlife", "proud", "stage", "schoolsux", "hevre", "mekusharim", "sector51"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 2500 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "affiliateSlug": { "type": "string", "maxLength": 64 },
+        "isPinned": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "scheduled", "published"] },
+        "scheduledForIso": { "type": "string", "maxLength": 40 },
+        "publishedPostId": { "type": "string", "maxLength": 128 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "personaId", "personaName", "personaAvatar", "personaBadge",
+        "subsite", "category", "title", "body", "imageUrl",
+        "isPinned", "status", "authorUid", "createdAt", "updatedAt"
+      ]
+    },
+    "AbExperiment": {
+      "title": "AbExperiment",
+      "description": "Consent-respecting first-party A/B layout or native placement experiment managed by the Founder.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "key": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "surface": { "type": "string", "enum": ["feed", "chat_lobby", "news", "media", "home"] },
+        "isActive": { "type": "boolean" },
+        "variantALabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "variantBLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "variantAConfig": { "type": "string", "maxLength": 160 },
+        "variantBConfig": { "type": "string", "maxLength": 160 },
+        "impressionsA": { "type": "number" },
+        "clicksA": { "type": "number" },
+        "conversionsA": { "type": "number" },
+        "impressionsB": { "type": "number" },
+        "clicksB": { "type": "number" },
+        "conversionsB": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name", "key", "surface", "isActive",
+        "variantALabel", "variantBLabel", "variantAConfig", "variantBConfig",
+        "impressionsA", "clicksA", "conversionsA",
+        "impressionsB", "clicksB", "conversionsB",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "ContextMediaSetting": {
+      "title": "ContextMediaSetting",
+      "description": "Zero-API context-based default Spotify or privacy-enhanced YouTube embed attached to a main portal section or sub-community chat room.",
+      "type": "object",
+      "properties": {
+        "contextKey": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scopeType": { "type": "string", "enum": ["section", "room"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "subsite": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "provider": { "type": "string", "enum": ["spotify", "youtube"] },
+        "mediaKind": { "type": "string", "enum": ["track", "album", "playlist", "episode", "show", "video", "short", "live"] },
+        "sourceUrl": { "type": "string", "minLength": 12, "maxLength": 500 },
+        "embedUrl": { "type": "string", "minLength": 20, "maxLength": 500 },
+        "titleHe": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "subtitleHe": { "type": "string", "maxLength": 160 },
+        "isActive": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "contextKey", "scopeType", "targetId", "subsite",
+        "provider", "mediaKind", "sourceUrl", "embedUrl",
+        "titleHe", "subtitleHe", "isActive", "updatedBy", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public discoverable profiles for members across all chatfxp.com subsites."
+    },
+    "/handles/{handleId}": {
+      "schema": { "$ref": "#/entities/HandleClaim" },
+      "description": "Uniqueness registry mapping normalized lowercase handles to their exclusive owner UID."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PrivateUserAccount" },
+      "description": "Owner-only private account data, privacy consent preferences, and settings (PII strictly isolated)."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/PortalPost" },
+      "description": "Community threads, marketplace listings, jobs, travel partners, nightlife galleries, pride posts, tips, dilemmas, and memes."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Replies and answers attached to a portal post."
+    },
+    "/posts/{postId}/reactions/{userId}": {
+      "schema": { "$ref": "#/entities/PostReaction" },
+      "description": "User likes, flowers, and dilemma poll votes."
+    },
+    "/girlsPosts/{postId}": {
+      "schema": { "$ref": "#/entities/GirlsPost" },
+      "description": "Protected female-only and admin community posts for girls.chatfxp.com."
+    },
+    "/girlsPosts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/GirlsComment" },
+      "description": "Protected female-only and admin replies on girls.chatfxp.com."
+    },
+    "/datingLikes/{likeId}": {
+      "schema": { "$ref": "#/entities/DatingLike" },
+      "description": "Member interest likes for dating.chatfxp.com matching."
+    },
+    "/chatRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Real-time shared topic rooms and 1-on-1 direct friend rooms."
+    },
+    "/chatRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages within a topic or direct chat room."
+    },
+    "/chatRooms/{roomId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/RoomMember" },
+      "description": "Live users currently viewing and participating inside a chat room."
+    },
+    "/chatRooms/{roomId}/callPeers/{peerUid}": {
+      "schema": { "$ref": "#/entities/CallPeer" },
+      "description": "Live webcam/microphone call participants currently connected to a 1-on-1 or group chat room."
+    },
+    "/chatRooms/{roomId}/callSignals/{signalId}": {
+      "schema": { "$ref": "#/entities/CallSignal" },
+      "description": "Peer-to-peer WebRTC SDP and ICE signaling envelopes between call participants in a chat room."
+    },
+    "/callInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/CallInvite" },
+      "description": "Peer-to-peer video/audio call requests with approve and reject state transitions."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Friend connections and requests around shared topics."
+    },
+    "/postStats/{postId}": {
+      "schema": { "$ref": "#/entities/PostStat" },
+      "description": "Public aggregate view counters, geographic origin buckets, and viewer age distribution for posts."
+    },
+    "/userRoles/{userId}": {
+      "schema": { "$ref": "#/entities/UserRoleAssignment" },
+      "description": "Server-enforced 5-tier RBAC role assignments managed strictly by the Founder."
+    },
+    "/moderatorApplications/{applicationId}": {
+      "schema": { "$ref": "#/entities/ModeratorApplication" },
+      "description": "Self-serve Sub-Community Admin applications queue reviewed by Founder and Admins."
+    },
+    "/systemPersonas/{personaId}": {
+      "schema": { "$ref": "#/entities/SystemPersona" },
+      "description": "Official verified editorial alter-user accounts for system updates and news."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable governance audit log for Founder and Admin actions."
+    },
+    "/globalConfig/{configId}": {
+      "schema": { "$ref": "#/entities/GlobalPortalConfig" },
+      "description": "Global platform configuration for monetization toggles, native surface switches, and site-wide announcements."
+    },
+    "/triageItems/{itemId}": {
+      "schema": { "$ref": "#/entities/TriageItem" },
+      "description": "Captured errors, failed logins, broken links, media failures, and flagged posts for Founder/Admin triage."
+    },
+    "/affiliateLinks/{slug}": {
+      "schema": { "$ref": "#/entities/AffiliateLink" },
+      "description": "Founder/System-User restricted partner redirect settings backing /go/:slug links."
+    },
+    "/nativeSlots/{slotId}": {
+      "schema": { "$ref": "#/entities/NativeSlotCard" },
+      "description": "Public adblock-resilient native community recommendation cards managed by the Founder."
+    },
+    "/editorialArticles/{articleId}": {
+      "schema": { "$ref": "#/entities/EditorialArticle" },
+      "description": "Draft, scheduled, and published editorial articles managed by Founder and System Users."
+    },
+    "/abExperiments/{experimentId}": {
+      "schema": { "$ref": "#/entities/AbExperiment" },
+      "description": "Consent-respecting first-party A/B layout and native placement experiments."
+    },
+    "/contextMedia/{contextKey}": {
+      "schema": { "$ref": "#/entities/ContextMediaSetting" },
+      "description": "Context-based default zero-API Spotify or YouTube media cue per portal section or sub-community chat room."
+    }
+  }
+}

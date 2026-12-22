@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "chatfxp-portal",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "chatfxp.com", "custom_domain": true },
+    { "pattern": "www.chatfxp.com", "custom_domain": true },
+    { "pattern": "forum.chatfxp.com", "custom_domain": true },
+    { "pattern": "jobs.chatfxp.com", "custom_domain": true },
+    { "pattern": "partners.chatfxp.com", "custom_domain": true },
+    { "pattern": "nightlife.chatfxp.com", "custom_domain": true },
+    { "pattern": "proud.chatfxp.com", "custom_domain": true },
+    { "pattern": "girls.chatfxp.com", "custom_domain": true },
+    { "pattern": "marketplace.chatfxp.com", "custom_domain": true },
+    { "pattern": "dating.chatfxp.com", "custom_domain": true },
+    { "pattern": "shlish.chatfxp.com", "custom_domain": true },
+    { "pattern": "babylee.chatfxp.com", "custom_domain": true },
+    { "pattern": "tips.chatfxp.com", "custom_domain": true },
+    { "pattern": "ask.chatfxp.com", "custom_domain": true },
+    { "pattern": "news.chatfxp.com", "custom_domain": true },
+    { "pattern": "meme.chatfxp.com", "custom_domain": true },
+    { "pattern": "stage.chatfxp.com", "custom_domain": true },
+    { "pattern": "schoolsux.chatfxp.com", "custom_domain": true },
+    { "pattern": "hevre.chatfxp.com", "custom_domain": true },
+    { "pattern": "mekusharim.chatfxp.com", "custom_domain": true },
+    { "pattern": "sector51.chatfxp.com", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/sitemap.xml", "/robots.txt", "/rss.xml", "/"]
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "AI_MODEL": "@cf/meta/llama-3.1-8b-instruct",
+    "ROOT_DOMAIN": "chatfxp.com"
+  }
+}

@@ -1,0 +1,1315 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Award,
+  Ban,
+  Bookmark,
+  Check,
+  ChevronLeft,
+  Crown,
+  Edit3,
+  Eye,
+  EyeOff,
+  FileText,
+  Flame,
+  Globe,
+  Headphones,
+  Heart,
+  KeyRound,
+  LogIn,
+  LogOut,
+  MapPin,
+  MessageCircle,
+  Moon,
+  Palette,
+  Plus,
+  Radio,
+  Share2,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Sun,
+  Trees,
+  User as UserIcon,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { AMBIANCE_THEMES, type AmbianceThemeId } from '../config/ambianceThemes';
+import {
+  GLOBAL_TRAVEL_ZONES,
+  PORTAL_INTERESTS,
+  getGlobalTravelZone,
+  type GlobalTravelZoneId,
+} from '../config/interestsAndTravel';
+import { PORTAL_HUBS } from '../config/portalHubs';
+import { SUBSITES, type PortalPost, type PublicProfile, type UserRoleTier } from '../types/portal';
+import { formatHebrewTimeAgo } from '../utils/formatters';
+import { UserAvatar } from './PortalLogo';
+import { YouSocialCircleSection } from './YouSocialCircleSection';
+import tropicalCoverImg from '../assets/images/tropical_profile_cover_1797340555725.jpg';
+
+export type ProfileMainTab = 'overview' | 'circle' | 'posts' | 'upvotes' | 'saved' | 'settings';
+export type ProfileSettingsSection = 'account' | 'profile' | 'content' | 'privacy' | 'preferences';
+
+interface ProfilePrefsState {
+  onlineStatus: boolean;
+  showFollowers: boolean;
+  curateVisibility: 'all' | 'community' | 'private';
+  hideFromSearch: boolean;
+  hideSensitive: boolean;
+  coverVariant: 'tropical' | 'emerald' | 'gold' | 'midnight';
+}
+
+const PREFS_STORAGE_KEY = 'chatfxp-profile-social-prefs-v1';
+const STATUS_STORAGE_KEY = 'chatfxp-profile-live-status-v1';
+
+const DEFAULT_PREFS: ProfilePrefsState = {
+  onlineStatus: true,
+  showFollowers: true,
+  curateVisibility: 'all',
+  hideFromSearch: false,
+  hideSensitive: true,
+  coverVariant: 'tropical',
+};
+
+function loadProfilePrefs(): ProfilePrefsState {
+  if (typeof window === 'undefined') return DEFAULT_PREFS;
+  try {
+    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return DEFAULT_PREFS;
+    return { ...DEFAULT_PREFS, ...(JSON.parse(raw) as Partial<ProfilePrefsState>) };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+interface YouAccountViewProps {
+  isSignedIn: boolean;
+  signingIn: boolean;
+  authMethodLabel?: string;
+  userEmail: string | null;
+  profile: PublicProfile | null;
+  actualRole: UserRoleTier;
+  canOpenGovernance: boolean;
+  detectedCity: string;
+  streakDays: number;
+  karmaPoints: number;
+  myPostsCount: number;
+  savedCount: number;
+  theme: 'light' | 'dark';
+  ambianceId: AmbianceThemeId;
+  cookieDomainLabel: string;
+  jungleAudioOn?: boolean;
+  crittersVisible?: boolean;
+  travelZoneId?: GlobalTravelZoneId;
+  initialSection?: ProfileMainTab;
+  initialSettingsSection?: ProfileSettingsSection;
+  myPosts?: PortalPost[];
+  savedPosts?: PortalPost[];
+  upvotedPosts?: PortalPost[];
+  pinnedInterests?: string[];
+  blockedTags?: string[];
+  onTogglePinInterest?: (interestId: string) => void;
+  onToggleBlockPolitical?: () => void;
+  onRemoveBlockedTag?: (tag: string) => void;
+  onSelectTravelZone?: (zoneId: GlobalTravelZoneId) => void;
+  onOpenPost?: (post: PortalPost) => void;
+  onOpenNewPost?: () => void;
+  onShareProfile?: () => void;
+  onToggleJungleAudio?: () => void;
+  onToggleCritters?: () => void;
+  onSignInGoogle: () => void;
+  onSignOut: () => void;
+  onOpenEditProfile: () => void;
+  onOpenPrivacyData: () => void;
+  onOpenMyPosts: () => void;
+  onOpenPersonalSpace: () => void;
+  onOpenMediaDock: () => void;
+  onOpenGovernance: () => void;
+  onToggleTheme: () => void;
+  onSelectAmbiance: (id: AmbianceThemeId) => void;
+  communityMembers?: PublicProfile[];
+  onOpenProfilePeek?: (profile: PublicProfile) => void;
+  onStartDirectChat?: (uid: string, displayName: string, prompt?: string) => void;
+  onSendFlowerXp?: (displayName: string) => void;
+  onFeedAnimal?: () => void;
+}
+
+const ROLE_LABELS_HE: Record<UserRoleTier, string> = {
+  founder: 'מייסד הפורטל',
+  admin: 'מנהל ראשי',
+  sub_admin: 'מנהל מתחם',
+  system_user: 'עורך מערכת',
+  user: 'חבר קהילה',
+};
+
+const LIVE_STATUS_OPTIONS = [
+  'בישראל · זמין לדיונים והמלצות',
+  'בבנגקוק · פנוי למפגש',
+  'בקופנגן / קוסמוי',
+  'באירופה · טיול סופ״ש',
+  'ביפן ואסיה',
+  'בחדר אוזניות · בואו לדבר',
+] as const;
+
+const COVER_STYLES: Record<ProfilePrefsState['coverVariant'], { labelHe: string; className: string }> = {
+  tropical: { labelHe: 'ג׳ונגל טרופי', className: 'bg-[#071310]' },
+  emerald: { labelHe: 'אזמרגד עמוק', className: 'bg-gradient-to-l from-[#06281c] via-[#0f5e43] to-[#1a7a59]' },
+  gold: { labelHe: 'שקיעה מוזהבת', className: 'bg-gradient-to-l from-[#3c2708] via-[#8c621b] to-[#c79236]' },
+  midnight: { labelHe: 'לילה גלובלי', className: 'bg-gradient-to-l from-[#091526] via-[#0f2942] to-[#0f5e43]' },
+};
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+        checked ? 'bg-[#0f5e43] dark:bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+      }`}
+    >
+      <span
+        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform ${
+          checked ? '-translate-x-5.5' : '-translate-x-1'
+        }`}
+      />
+    </button>
+  );
+}
+
+/**
+ * Social Profile & Settings Studio taking the best ergonomics from Facebook (Cover + Tabs + Intro),
+ * Reddit (Curate Profile + Achievements + Clean Settings Tabs), and 9GAG (Upvotes/Saved + Privacy & Tags),
+ * crafted natively in Tropical Emerald & Warm Gold Hebrew RTL.
+ */
+export function YouAccountView({
+  isSignedIn,
+  signingIn,
+  authMethodLabel = 'Google SSO',
+  userEmail,
+  profile,
+  actualRole,
+  canOpenGovernance,
+  detectedCity,
+  streakDays,
+  karmaPoints,
+  myPostsCount,
+  savedCount,
+  theme,
+  ambianceId,
+  jungleAudioOn = false,
+  crittersVisible = true,
+  travelZoneId = 'israel',
+  initialSection = 'overview',
+  initialSettingsSection = 'profile',
+  myPosts = [],
+  savedPosts = [],
+  upvotedPosts = [],
+  pinnedInterests = [],
+  blockedTags = [],
+  onTogglePinInterest,
+  onToggleBlockPolitical,
+  onRemoveBlockedTag,
+  onSelectTravelZone,
+  onOpenPost,
+  onOpenNewPost,
+  onShareProfile,
+  onToggleJungleAudio,
+  onToggleCritters,
+  onSignInGoogle,
+  onSignOut,
+  onOpenEditProfile,
+  onOpenPrivacyData,
+  onOpenMyPosts,
+  onOpenPersonalSpace,
+  onOpenMediaDock,
+  onOpenGovernance,
+  onToggleTheme,
+  onSelectAmbiance,
+  communityMembers = [],
+  onOpenProfilePeek,
+  onStartDirectChat,
+  onSendFlowerXp,
+  onFeedAnimal,
+}: YouAccountViewProps) {
+  const [activeTab, setActiveTab] = useState<ProfileMainTab>(initialSection);
+  const [settingsTab, setSettingsTab] = useState<ProfileSettingsSection>(initialSettingsSection);
+  const [prefs, setPrefs] = useState<ProfilePrefsState>(loadProfilePrefs);
+  const [liveStatus, setLiveStatus] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(STATUS_STORAGE_KEY) || LIVE_STATUS_OPTIONS[0];
+    } catch {
+      return LIVE_STATUS_OPTIONS[0];
+    }
+  });
+
+  useEffect(() => {
+    setActiveTab(initialSection);
+  }, [initialSection]);
+
+  useEffect(() => {
+    setSettingsTab(initialSettingsSection);
+  }, [initialSettingsSection]);
+
+  const activeZone = getGlobalTravelZone(travelZoneId);
+  const isPoliticalBlocked = blockedTags.includes('פוליטיקה');
+
+  const updatePref = <K extends keyof ProfilePrefsState>(key: K, value: ProfilePrefsState[K]) => {
+    setPrefs((prev) => {
+      const next = { ...prev, [key]: value };
+      try {
+        window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleSelectStatus = (next: string) => {
+    setLiveStatus(next);
+    try {
+      window.localStorage.setItem(STATUS_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const cycleCoverVariant = () => {
+    const order: ProfilePrefsState['coverVariant'][] = ['tropical', 'emerald', 'gold', 'midnight'];
+    const idx = order.indexOf(prefs.coverVariant);
+    updatePref('coverVariant', order[(idx + 1) % order.length]);
+  };
+
+  const achievements = useMemo(() => {
+    const list: Array<{ id: string; titleHe: string; descHe: string; unlocked: boolean }> = [
+      {
+        id: 'streak',
+        titleHe: `רצף ${Math.max(1, streakDays)} ימים`,
+        descHe: 'נוכחות קבועה בקהילה',
+        unlocked: streakDays >= 1,
+      },
+      {
+        id: 'creator',
+        titleHe: 'יוצר בקהילה',
+        descHe: 'פרסם דיון או פוסט',
+        unlocked: myPostsCount > 0,
+      },
+      {
+        id: 'traveler',
+        titleHe: `דרכון · ${activeZone.shortHe}`,
+        descHe: 'מחובר לקהילות בעולם',
+        unlocked: true,
+      },
+      {
+        id: 'curator',
+        titleHe: 'אוצר תוכן',
+        descHe: 'נעץ תחומי עניין אישיים',
+        unlocked: pinnedInterests.length > 0,
+      },
+    ];
+    return list;
+  }, [streakDays, myPostsCount, activeZone.shortHe, pinnedInterests.length]);
+
+  const renderPostStream = (items: PortalPost[], emptyTitle: string, emptyHint: string) => {
+    if (items.length === 0) {
+      return (
+        <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-8 text-center space-y-2.5">
+          <div className="text-sm font-bold text-slate-900 dark:text-white">{emptyTitle}</div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">{emptyHint}</p>
+          {onOpenNewPost && (
+            <button
+              type="button"
+              onClick={onOpenNewPost}
+              className="mt-1 min-h-[38px] px-4 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>פרסם פוסט חדש</span>
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-2.5">
+        {items.slice(0, 15).map((post) => {
+          const hubCfg = SUBSITES.find((s) => s.id === post.subsite);
+          return (
+            <button
+              key={post.id}
+              type="button"
+              onClick={() => onOpenPost?.(post)}
+              className="w-full rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43] dark:hover:border-emerald-400 p-4 text-right space-y-1.5 transition-colors shadow-2xs"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-bold text-[#0f5e43] dark:text-emerald-400">
+                    {hubCfg?.shortLabelHe || post.category}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{post.authorName}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{formatHebrewTimeAgo(post.createdAt)}</span>
+                </div>
+                <span className="font-mono tabular-nums inline-flex items-center gap-2 shrink-0">
+                  <span className="inline-flex items-center gap-0.5">
+                    <Heart className="w-3 h-3 text-[#c79236]" />
+                    {post.likesCount}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5">
+                    <MessageCircle className="w-3 h-3" />
+                    {post.commentsCount}
+                  </span>
+                </span>
+              </div>
+              <div className="text-sm font-bold text-slate-950 dark:text-white line-clamp-1">
+                {post.title}
+              </div>
+              {post.body && (
+                <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                  {post.body}
+                </p>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <section dir="rtl" aria-label="פרופיל אישי והגדרות" className="space-y-4 pb-24">
+      {/* ── FACEBOOK-INSPIRED HERO COVER + OVERLAPPING AVATAR + TABS ── */}
+      <div className="rounded-3xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] overflow-hidden shadow-sm">
+        {/* Cover Banner */}
+        <div className={`relative h-36 sm:h-48 w-full overflow-hidden ${COVER_STYLES[prefs.coverVariant].className}`}>
+          {prefs.coverVariant === 'tropical' && (
+            <img
+              src={tropicalCoverImg}
+              alt="תמונת נושא פרופיל"
+              className="w-full h-full object-cover opacity-90"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#06140f]/80 via-[#06140f]/20 to-transparent" />
+
+          {/* Cover Action Buttons */}
+          <div className="absolute top-3 left-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={cycleCoverVariant}
+              className="h-8 px-3 rounded-xl bg-black/45 hover:bg-black/65 backdrop-blur-md text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>נושא כיסוי: {COVER_STYLES[prefs.coverVariant].labelHe}</span>
+            </button>
+          </div>
+
+          <div className="absolute bottom-3 left-4 hidden sm:flex items-center gap-2 text-xs text-emerald-100/95">
+            <Radio className="w-3.5 h-3.5 text-[#e2b35b]" />
+            <span>{liveStatus}</span>
+          </div>
+        </div>
+
+        {/* Overlapping Avatar + Identity + Facebook-style Primary CTA Cluster */}
+        <div className="px-5 pt-0 pb-4">
+          {isSignedIn && profile ? (
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 -mt-10 sm:-mt-12 relative z-10">
+              <div className="flex items-end gap-4 min-w-0">
+                <div className="relative shrink-0">
+                  <div className="ring-4 ring-white dark:ring-[#0d1e19] rounded-full bg-white dark:bg-[#0d1e19]">
+                    <UserAvatar src={profile.avatarUrl} name={profile.displayName} size="lg" />
+                  </div>
+                  {prefs.onlineStatus && (
+                    <span
+                      title="מחובר עכשיו"
+                      className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#0d1e19]"
+                    />
+                  )}
+                </div>
+
+                <div className="min-w-0 pt-10 sm:pt-12 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="font-display text-xl sm:text-2xl font-extrabold text-slate-950 dark:text-white truncate">
+                      {profile.displayName}
+                    </h1>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg theme-gold-soft">
+                      {ROLE_LABELS_HE[actualRole]}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600 dark:text-slate-300">
+                    <span dir="ltr" className="font-mono font-semibold text-[#0f5e43] dark:text-emerald-400">
+                      @{profile.handle}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-[#c79236]" />
+                      <span>{profile.city || detectedCity}</span>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <Globe className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                      <span>דרכון: {activeZone.shortHe}</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenNewPost && (
+                  <button
+                    type="button"
+                    onClick={onOpenNewPost}
+                    className="min-h-[40px] px-4 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>פרסום חדש</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenEditProfile}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#eff3ee] dark:bg-[#132922] hover:bg-[#e3ebe1] dark:hover:bg-[#19352c] text-slate-900 dark:text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>ערוך פרופיל</span>
+                </button>
+                {onShareProfile && (
+                  <button
+                    type="button"
+                    onClick={onShareProfile}
+                    className="min-h-[40px] px-3 rounded-xl border border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200 hover:border-[#0f5e43] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>שתף</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="py-6 text-center space-y-3">
+              <div className="w-14 h-14 rounded-2xl theme-accent-soft mx-auto flex items-center justify-center">
+                <UserIcon className="w-7 h-7" />
+              </div>
+              <div className="space-y-1">
+                <h1 className="font-display text-lg sm:text-xl font-bold text-slate-950 dark:text-white">
+                  חשבון אחד לכל פורטל chatfxp · ישראל והעולם
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                  התחבר עם Google או קוד חד-פעמי לאימייל כדי לנהל פרופיל אישי, לשמור פוסטים, לנעוץ תחומי עניין ולהצטרף לחדרי שיחה בכל {PORTAL_HUBS.length} המתחמים.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={signingIn}
+                onClick={onSignInGoogle}
+                className="min-h-[46px] px-6 rounded-xl theme-accent-btn text-sm font-bold inline-flex items-center gap-2 disabled:opacity-50"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{signingIn ? 'מתחבר...' : 'כניסה עם Google או קוד לאימייל (v3)'}</span>
+              </button>
+            </div>
+          )}
+
+          {profile?.bio && (
+            <p className="mt-3 text-sm text-slate-700 dark:text-slate-300 leading-relaxed max-w-2xl">
+              {profile.bio}
+            </p>
+          )}
+        </div>
+
+        {/* Facebook / Reddit / 9GAG Horizontal Profile Tabs */}
+        <div className="px-4 border-t border-[#e2e5dc] dark:border-[#1c352c] flex items-center gap-1 overflow-x-auto">
+          {(
+            [
+              { id: 'overview', label: 'סקירה', count: null },
+              { id: 'circle', label: 'חברים, פרחים ו-3D', count: null },
+              { id: 'posts', label: 'פוסטים שלי', count: myPostsCount },
+              { id: 'upvotes', label: 'הצבעות ואהבתי', count: upvotedPosts.length },
+              { id: 'saved', label: 'שמורים', count: savedCount },
+              { id: 'settings', label: 'הגדרות ופרטיות', count: null },
+            ] as const
+          ).map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative min-h-[46px] px-3.5 text-xs sm:text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'text-[#0f5e43] dark:text-emerald-400'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && tab.count > 0 && (
+                  <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-md bg-[#eff3ee] dark:bg-[#132922]">
+                    {tab.count}
+                  </span>
+                )}
+                {active && (
+                  <span className="absolute bottom-0 inset-x-2 h-[3px] rounded-t-full bg-[#0f5e43] dark:bg-emerald-400" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── TWO-COLUMN SOCIAL PROFILE WORKSPACE (MAIN + REDDIT/FB SIDE CARD) ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_316px] gap-4 items-start">
+        {/* MAIN CONTENT COLUMN */}
+        <div className="space-y-4 min-w-0">
+          {activeTab === 'overview' && (
+            <>
+              {/* Live Presence & Quick Status Picker */}
+              <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                    <Radio className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                    <span>איפה אתה עכשיו? (עדכון סטטוס מיידי)</span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {prefs.curateVisibility === 'all'
+                      ? 'מציג את כל הפעילות'
+                      : prefs.curateVisibility === 'community'
+                        ? 'גלוי לחברי קהילה'
+                        : 'פרופיל מוסתר'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  {LIVE_STATUS_OPTIONS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => handleSelectStatus(opt)}
+                      className={`min-h-[34px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                        liveStatus === opt
+                          ? 'theme-accent-btn font-semibold'
+                          : 'bg-[#f4f2eb] dark:bg-[#132922] text-slate-700 dark:text-slate-300 hover:bg-[#eae6da] dark:hover:bg-[#19352c]'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Compact Social Circle & 3D Pet Bonds Summary */}
+              <YouSocialCircleSection
+                communityMembers={communityMembers}
+                crittersVisible={crittersVisible}
+                onOpenProfilePeek={onOpenProfilePeek}
+                onStartDirectChat={onStartDirectChat}
+                onSendFlowerXp={onSendFlowerXp}
+                onFeedAnimal={onFeedAnimal}
+                onToggleCritters={onToggleCritters}
+                compactSummaryOnly
+                onOpenFullCircleTab={() => setActiveTab('circle')}
+              />
+
+              {/* Activity Feed Preview */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    פעילות אחרונה שלך בקהילה
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('settings')}
+                    className="text-xs font-semibold text-[#0f5e43] dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>נהל הגדרות ותצוגה</span>
+                  </button>
+                </div>
+                {renderPostStream(
+                  myPosts.length > 0 ? myPosts : upvotedPosts,
+                  'עדיין אין פעילות פומבית להצגה',
+                  'פרסם פוסט ראשון, הצבע לדיונים או שמור פוסטים מעניינים כדי לבנות את ציר הזמן האישי שלך.',
+                )}
+              </div>
+            </>
+          )}
+
+          {activeTab === 'circle' && (
+            <YouSocialCircleSection
+              communityMembers={communityMembers}
+              crittersVisible={crittersVisible}
+              onOpenProfilePeek={onOpenProfilePeek}
+              onStartDirectChat={onStartDirectChat}
+              onSendFlowerXp={onSendFlowerXp}
+              onFeedAnimal={onFeedAnimal}
+              onToggleCritters={onToggleCritters}
+            />
+          )}
+
+          {activeTab === 'posts' &&
+            renderPostStream(
+              myPosts,
+              'עדיין לא פרסמת פוסטים',
+              'שתף שאלה, חוויה מהטיול, תמונה או דיון מכל אחד מ-19 מתחמי הפורטל.',
+            )}
+
+          {activeTab === 'upvotes' &&
+            renderPostStream(
+              upvotedPosts,
+              'עדיין לא סימנת אהבתי על פוסטים',
+              'פוסטים שתפרגן להם בהצבעה או לייק יופיעו כאן אוטומטית.',
+            )}
+
+          {activeTab === 'saved' &&
+            renderPostStream(
+              savedPosts,
+              'אין לך פוסטים שמורים עדיין',
+              'לחץ על כפתור השמירה בכל פוסט כדי לשמור אותו לקריאה מאוחרת באוסף שלך.',
+            )}
+
+          {/* ── REDDIT + 9GAG + FACEBOOK INSPIRED SETTINGS CONSOLE ── */}
+          {activeTab === 'settings' && (
+            <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] overflow-hidden shadow-2xs">
+              {/* Settings Category Strip */}
+              <div className="px-4 py-3 border-b border-[#e2e5dc] dark:border-[#1c352c] bg-[#f8f7f2] dark:bg-[#0a1915] flex items-center gap-1.5 overflow-x-auto">
+                {(
+                  [
+                    { id: 'account', label: 'חשבון וחיבור' },
+                    { id: 'profile', label: 'פרופיל ותצוגה' },
+                    { id: 'content', label: 'תוכן ותגיות' },
+                    { id: 'privacy', label: 'פרטיות ובטיחות' },
+                    { id: 'preferences', label: 'אווירה וג׳ונגל' },
+                  ] as const
+                ).map((sec) => (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    onClick={() => setSettingsTab(sec.id)}
+                    className={`h-9 px-3.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                      settingsTab === sec.id
+                        ? 'theme-accent-btn'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132922]'
+                    }`}
+                  >
+                    {sec.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="p-5 space-y-5">
+                {settingsTab === 'account' && (
+                  <div className="space-y-4">
+                    <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                      פרטי התחברות (Login v3)
+                    </div>
+                    <div className="divide-y divide-[#e2e5dc] dark:divide-[#1c352c]">
+                      <div className="py-3 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            אימייל מחובר
+                          </div>
+                          <div dir="ltr" className="text-xs text-slate-500 dark:text-slate-400 font-mono text-right">
+                            {userEmail || 'אורח (לא מחובר)'}
+                          </div>
+                        </div>
+                        <span className="text-xs font-bold px-2.5 py-1 rounded-lg theme-accent-soft inline-flex items-center gap-1">
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>{isSignedIn ? authMethodLabel : 'לא מחובר'}</span>
+                        </span>
+                      </div>
+
+                      <div className="py-3 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            סנכרון אחוד בין כל המתחמים
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            חשבון, דואר והתראות משותפים לכל {PORTAL_HUBS.length} המתחמים
+                          </div>
+                        </div>
+                        <span className="text-xs font-bold text-[#0f5e43] dark:text-emerald-400">פעיל</span>
+                      </div>
+                    </div>
+
+                    {isSignedIn ? (
+                      <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={onOpenPrivacyData}
+                          className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline"
+                        >
+                          ניהול נתונים ומחיקת חשבון
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onSignOut}
+                          className="min-h-[40px] px-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>התנתק מהחשבון</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onSignInGoogle}
+                        className="min-h-[42px] px-5 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-2"
+                      >
+                        <LogIn className="w-4 h-4" />
+                        <span>התחבר עם Google או קוד לאימייל</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {settingsTab === 'profile' && (
+                  <div className="space-y-4">
+                    <div className="text-xs font-bold text-slate-400">
+                      כללי (עריכת זהות ונראות)
+                    </div>
+                    <div className="divide-y divide-[#e2e5dc] dark:divide-[#1c352c]">
+                      <button
+                        type="button"
+                        onClick={onOpenEditProfile}
+                        className="w-full py-3 flex items-center justify-between gap-3 text-right hover:opacity-80"
+                      >
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            שם תצוגה, ביו, עיר ואווטאר
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            שינוי שם תצוגה אינו משנה את שם המשתמש הייחודי שלך
+                          </div>
+                        </div>
+                        <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={onOpenPersonalSpace}
+                        className="w-full py-3 flex items-center justify-between gap-3 text-right hover:opacity-80"
+                      >
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            המרחב האישי שלי (פלייליסטים ותחביבים)
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            נהל מוזיקה מועדפת, סרטונים וכרטיס אישי
+                          </div>
+                        </div>
+                        <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                      </button>
+
+                      <div className="py-3 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            אוצרות תוכן בפרופיל (מי רואה את הפעילות שלך)
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            שלוט בפוסטים והקהילות שמוצגים למבקרים בפרופיל
+                          </div>
+                        </div>
+                        <select
+                          value={prefs.curateVisibility}
+                          onChange={(e) =>
+                            updatePref(
+                              'curateVisibility',
+                              e.target.value as ProfilePrefsState['curateVisibility'],
+                            )
+                          }
+                          className="h-9 px-2.5 rounded-xl bg-[#f8f7f2] dark:bg-[#071310] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-semibold text-slate-800 dark:text-slate-100"
+                        >
+                          <option value="all">הצג הכל</option>
+                          <option value="community">חברי קהילה בלבד</option>
+                          <option value="private">מוסתר</option>
+                        </select>
+                      </div>
+
+                      <div className="py-3 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            סטטוס מחובר (Online Status)
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            הצג נקודה ירוקה ליד האווטאר כשאתה פעיל באתר
+                          </div>
+                        </div>
+                        <ToggleSwitch
+                          checked={prefs.onlineStatus}
+                          onChange={(v) => updatePref('onlineStatus', v)}
+                          label="סטטוס מחובר"
+                        />
+                      </div>
+
+                      <div className="py-3 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            הצג סטטיסטיקות ומונה עוקבים
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            הצג קארמה, רצף ימים וכמות פרסומים בכרטיס הציבורי
+                          </div>
+                        </div>
+                        <ToggleSwitch
+                          checked={prefs.showFollowers}
+                          onChange={(v) => updatePref('showFollowers', v)}
+                          label="הצג סטטיסטיקות"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {settingsTab === 'content' && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-3 py-2 border-b border-[#e2e5dc] dark:border-[#1c352c]">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                          סינון תוכן פוליטי בפיד
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          הסתר אוטומטית פוסטים ותגיות פוליטיקה מהפיד הראשי
+                        </div>
+                      </div>
+                      <ToggleSwitch
+                        checked={isPoliticalBlocked}
+                        onChange={() => onToggleBlockPolitical?.()}
+                        label="סינון תוכן פוליטי"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 py-2 border-b border-[#e2e5dc] dark:border-[#1c352c]">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                          טשטש תוכן רגיש (Sensitive Content)
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          הצג אזהרה לפני חשיפת מדיה שעלולה להיות רגישה
+                        </div>
+                      </div>
+                      <ToggleSwitch
+                        checked={prefs.hideSensitive}
+                        onChange={(v) => updatePref('hideSensitive', v)}
+                        label="סינון תוכן רגיש"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        תחומי העניין הנעוצים שלי (לחץ להוספה/הסרה מתוך 25 תחומים)
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {PORTAL_INTERESTS.map((item) => {
+                          const pinned = pinnedInterests.includes(item.id);
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => onTogglePinInterest?.(item.id)}
+                              className={`min-h-[32px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border transition-colors ${
+                                pinned
+                                  ? 'theme-accent-btn border-transparent'
+                                  : 'bg-[#f8f7f2] dark:bg-[#0a1915] border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200 hover:border-[#0f5e43]'
+                              }`}
+                            >
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: pinned ? '#e2b35b' : item.accentHex }}
+                              />
+                              <span>{item.labelHe}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {blockedTags.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c]">
+                        <div className="text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1">
+                          <Ban className="w-3.5 h-3.5 text-rose-500" />
+                          <span>תגיות חסומות כרגע</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {blockedTags.map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => onRemoveBlockedTag?.(tag)}
+                              className="h-7 px-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1"
+                            >
+                              <span>{tag}</span>
+                              <span>×</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {settingsTab === 'privacy' && (
+                  <div className="space-y-4">
+                    <div className="rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] border border-[#e2e5dc] dark:border-[#1c352c] p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <div className="text-sm font-bold text-slate-900 dark:text-white">
+                          הנתונים שלי ב-chatfxp (ייצוא ומחיקה)
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          בקש עותק מסודר של כל הנתונים האישיים שלך או נהל הסכמות פרטיות
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onOpenPrivacyData}
+                        className="min-h-[38px] px-4 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Shield className="w-3.5 h-3.5" />
+                        <span>בקש את הנתונים שלי</span>
+                      </button>
+                    </div>
+
+                    <div className="py-2 flex items-center justify-between gap-3 border-b border-[#e2e5dc] dark:border-[#1c352c]">
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                          הסתר את הפרופיל שלי ממנועי חיפוש
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          מונע אינדוקס של עמוד הפרופיל הציבורי בגוגל ומנועי חיפוש חיצוניים
+                        </div>
+                      </div>
+                      <ToggleSwitch
+                        checked={prefs.hideFromSearch}
+                        onChange={(v) => updatePref('hideFromSearch', v)}
+                        label="הסתר ממנועי חיפוש"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {settingsTab === 'preferences' && (
+                  <div className="space-y-4">
+                    {/* Global Travel Passport Default Zone */}
+                    {onSelectTravelZone && (
+                      <div className="space-y-2 pb-3 border-b border-[#e2e5dc] dark:border-[#1c352c]">
+                        <div className="text-xs font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                          <span>יעד הדרכון הגלובלי המועדף שלך</span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                          {GLOBAL_TRAVEL_ZONES.map((z) => (
+                            <button
+                              key={z.id}
+                              type="button"
+                              onClick={() => onSelectTravelZone(z.id)}
+                              className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold text-right border transition-colors ${
+                                z.id === travelZoneId
+                                  ? 'theme-gold-btn border-transparent'
+                                  : 'bg-[#f8f7f2] dark:bg-[#0a1915] border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              {z.labelHe}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Theme, Jungle Sound & Critters Toggles */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={onToggleTheme}
+                        className="min-h-[38px] px-3.5 rounded-xl bg-[#f4f2eb] dark:bg-[#132922] text-xs font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5"
+                      >
+                        {theme === 'dark' ? (
+                          <Sun className="w-3.5 h-3.5 text-[#e2b35b]" />
+                        ) : (
+                          <Moon className="w-3.5 h-3.5 text-[#0f5e43]" />
+                        )}
+                        <span>{theme === 'dark' ? 'עבור למצב יום' : 'עבור למצב לילה'}</span>
+                      </button>
+
+                      {onToggleJungleAudio && (
+                        <button
+                          type="button"
+                          onClick={onToggleJungleAudio}
+                          className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                            jungleAudioOn
+                              ? 'theme-accent-btn'
+                              : 'bg-[#f4f2eb] dark:bg-[#132922] text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          {jungleAudioOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                          <span>{jungleAudioOn ? 'צלילי ג׳ונגל פעילים' : 'הפעל צלילי ג׳ונגל'}</span>
+                        </button>
+                      )}
+
+                      {onToggleCritters && (
+                        <button
+                          type="button"
+                          onClick={onToggleCritters}
+                          className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                            crittersVisible
+                              ? 'theme-gold-soft border border-[#c79236]/40'
+                              : 'bg-[#f4f2eb] dark:bg-[#132922] text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          <Trees className="w-3.5 h-3.5" />
+                          <span>{crittersVisible ? 'חיות בשול: פעיל' : 'חיות בשול: מוסתר'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Color Palette Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {AMBIANCE_THEMES.map((amb) => {
+                        const active = amb.id === ambianceId;
+                        return (
+                          <button
+                            key={amb.id}
+                            type="button"
+                            onClick={() => onSelectAmbiance(amb.id)}
+                            className={`min-h-[52px] px-3 py-2 rounded-xl border text-right flex items-center justify-between gap-2 transition-all ${
+                              active
+                                ? 'border-[#0f5e43] dark:border-emerald-400 bg-[#0f5e43]/8 dark:bg-emerald-500/15 font-semibold text-slate-950 dark:text-white'
+                                : 'border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-300 hover:bg-[#f8f7f2] dark:hover:bg-[#132922]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {amb.backdropImageUrl ? (
+                                <img
+                                  src={amb.backdropImageUrl}
+                                  alt={amb.labelHe}
+                                  referrerPolicy="no-referrer"
+                                  className="w-8 h-8 rounded-lg object-cover border border-black/15 shrink-0"
+                                />
+                              ) : (
+                                <span
+                                  className="w-6 h-6 rounded-full border border-black/15 shrink-0"
+                                  style={{
+                                    background: `linear-gradient(135deg, ${amb.swatchPrimary} 50%, ${amb.swatchSecondary} 50%)`,
+                                  }}
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold truncate">{amb.labelHe}</div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                  {amb.audienceHe}
+                                </div>
+                              </div>
+                            </div>
+                            {active && <Check className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── REDDIT & FACEBOOK INSPIRED SIDE IDENTITY / STATS / ACHIEVEMENTS CARD ── */}
+        <aside className="space-y-4 lg:sticky lg:top-20">
+          {/* 2x2 Stats + Achievements Card */}
+          <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900 dark:text-white">
+                כרטיס קהילה והישגים
+              </span>
+              {prefs.onlineStatus ? (
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                  <Eye className="w-3 h-3" />
+                  <span>גלוי</span>
+                </span>
+              ) : (
+                <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                  <EyeOff className="w-3 h-3" />
+                  <span>שקט</span>
+                </span>
+              )}
+            </div>
+
+            {prefs.showFollowers && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] p-3">
+                  <div className="text-lg font-extrabold font-mono tabular-nums text-[#0f5e43] dark:text-emerald-400">
+                    {karmaPoints}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">קארמה</div>
+                </div>
+                <div className="rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] p-3">
+                  <div className="text-lg font-extrabold font-mono tabular-nums text-slate-950 dark:text-white">
+                    {myPostsCount}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">פוסטים</div>
+                </div>
+                <div className="rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] p-3">
+                  <div className="text-lg font-extrabold font-mono tabular-nums text-slate-950 dark:text-white inline-flex items-center gap-1">
+                    <Flame className="w-4 h-4 text-[#c79236]" />
+                    <span>{streakDays}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">ימי רצף</div>
+                </div>
+                <div className="rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] p-3">
+                  <div className="text-lg font-extrabold font-mono tabular-nums text-slate-950 dark:text-white inline-flex items-center gap-1">
+                    <Bookmark className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                    <span>{savedCount}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">שמורים</div>
+                </div>
+              </div>
+            )}
+
+            {/* Achievements */}
+            <div className="pt-3 border-t border-[#e2e5dc] dark:border-[#1c352c] space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1">
+                  <Award className="w-3.5 h-3.5 text-[#c79236]" />
+                  <span>הישגים בקהילה</span>
+                </span>
+                <span className="font-mono text-[11px] text-slate-400">
+                  {achievements.filter((a) => a.unlocked).length}/{achievements.length}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {achievements.map((ach) => (
+                  <div
+                    key={ach.id}
+                    className={`rounded-xl p-2 border text-right ${
+                      ach.unlocked
+                        ? 'bg-[#fbf7ee] dark:bg-[#13261f] border-[#c79236]/40'
+                        : 'bg-slate-50 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800 opacity-55'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
+                      {ach.titleHe}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {ach.descHe}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Reddit-style Quick Update Shortcuts */}
+            <div className="pt-3 border-t border-[#e2e5dc] dark:border-[#1c352c] space-y-2">
+              <div className="text-[11px] font-bold text-slate-400">עדכון מהיר</div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 py-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Edit3 className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        פרופיל ואווטאר
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">שם, עיר וכרטיס היכרויות</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenEditProfile}
+                    className="h-7 px-2.5 rounded-lg bg-[#eff3ee] dark:bg-[#132922] hover:bg-[#e1ebe0] text-[11px] font-bold text-slate-800 dark:text-slate-100 shrink-0"
+                  >
+                    עדכן
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 py-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sparkles className="w-4 h-4 text-[#c79236] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        המרחב האישי
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">פלייליסטים ותחביבים</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenPersonalSpace}
+                    className="h-7 px-2.5 rounded-lg bg-[#eff3ee] dark:bg-[#132922] hover:bg-[#e1ebe0] text-[11px] font-bold text-slate-800 dark:text-slate-100 shrink-0"
+                  >
+                    פתח
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 py-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        מגירת הפוסטים שלי
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">עריכה וסטטיסטיקות צפייה</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenMyPosts}
+                    className="h-7 px-2.5 rounded-lg bg-[#eff3ee] dark:bg-[#132922] hover:bg-[#e1ebe0] text-[11px] font-bold text-slate-800 dark:text-slate-100 shrink-0"
+                  >
+                    צפה
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 py-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Headphones className="w-4 h-4 text-[#c79236] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        נגן מוזיקה ופודקאסטים
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">האזנה רציפה ברקע</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenMediaDock}
+                    className="h-7 px-2.5 rounded-lg bg-[#eff3ee] dark:bg-[#132922] hover:bg-[#e1ebe0] text-[11px] font-bold text-slate-800 dark:text-slate-100 shrink-0"
+                  >
+                    נגן
+                  </button>
+                </div>
+
+                {canOpenGovernance && (
+                  <div className="flex items-center justify-between gap-2 py-1 pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Crown className="w-4 h-4 text-[#c79236] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          פאנל ניהול ו-Founder
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">הרשאות, תור תקלות ואבטחה</div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onOpenGovernance}
+                      className="h-7 px-2.5 rounded-lg theme-gold-btn text-[11px] font-bold shrink-0"
+                    >
+                      נהל
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}

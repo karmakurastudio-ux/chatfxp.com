@@ -1,0 +1,5551 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User as FirebaseUser,
+} from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  increment,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type Timestamp,
+} from 'firebase/firestore';
+import {
+  ArrowRight,
+  Bell,
+  Bookmark,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  Crown,
+  Feather,
+  Film,
+  Gamepad2,
+  Headphones,
+  Heart,
+  Home,
+  Inbox,
+  LogIn,
+  LogOut,
+  Menu,
+  MessageCircle,
+  MessageSquare,
+  Moon,
+  Music2,
+  Newspaper,
+  Palette,
+  Plus,
+  Radar,
+  Search,
+  SlidersHorizontal,
+  Sun,
+  Tag,
+  Trees,
+  TrendingUp,
+  User as UserIcon,
+  Users,
+  Video,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
+import {
+  DEFAULT_TOPIC_ROOMS,
+  INITIAL_BABYLEE_PROFILES,
+  INITIAL_COMMUNITY_POSTS,
+  INITIAL_COMMUNITY_PROFILES,
+  INITIAL_SHLISH_PROFILES,
+  SEED_POST_COMMENTS,
+} from './data/portalSeed';
+import { STAGE_SEED_POSTS } from './data/stageSeed';
+import { GIRLS_SEED_POSTS, NEW_SUBSITES_SEED_POSTS } from './data/newSubsitesSeed';
+import { NEW_THREE_SUBSITES_POSTS } from './data/hevreMekusharimSectorSeed';
+import { loadCustomDomainMap } from './config/domains';
+import {
+  PORTAL_HUBS,
+  getPortalHubById,
+  resolveInitialSubsiteFromUrl,
+  syncBrowserUrlForHub,
+} from './config/portalHubs';
+import {
+  AMBIANCE_THEMES,
+  getAmbianceSpec,
+  loadSavedAmbiance,
+  loadSavedMilkGlass,
+  saveAmbiance,
+  saveMilkGlass,
+  type AmbianceThemeId,
+} from './config/ambianceThemes';
+import { JungleBackdropLayer } from './components/JungleBackdropLayer';
+import {
+  PORTAL_INTERESTS,
+  getGlobalTravelZone,
+  loadBlockedTags,
+  loadPinnedInterests,
+  loadSavedTravelZone,
+  saveBlockedTags,
+  savePinnedInterests,
+  saveTravelZone,
+  type GlobalTravelZoneId,
+  type PortalInterestSpec,
+  type UnifiedFeedSortMode,
+} from './config/interestsAndTravel';
+import {
+  loadPersonalSpace,
+  savePersonalSpace,
+  type PersonalSpaceData,
+} from './data/ageAndPersonalSpace';
+import { loadUserBelonging } from './data/siteManifest';
+import {
+  ENRICHED_AVATARS,
+  VALIDATION_LIMITS,
+  type AbExperiment,
+  type AffiliateLink,
+  type AuditLogEntry,
+  type CallMode,
+  type ChatRoom,
+  type ContextMediaSetting,
+  type EditorialArticle,
+  type GirlsPost,
+  type GlobalPortalConfig,
+  type IsraelPulseData,
+  type MemberGender,
+  type ModeratorApplication,
+  type NativeSlotCard,
+  type PortalPost,
+  type PostComment,
+  type PostStat,
+  type PostSubsiteId,
+  type PublicProfile,
+  type RssArticle,
+  type SubsiteId,
+  type SystemPersona,
+  type TriageItem,
+  type UserPrivacyConsent,
+  type UserRoleAssignment,
+  type UserRoleTier,
+} from './types/portal';
+import {
+  findNearestIsraelCity,
+  formatHebrewTimeAgo,
+  normalizeHandleKey,
+  sanitizeHandle,
+} from './utils/formatters';
+import { reportPortalFriction } from './utils/triageReporter';
+import { extractMentionedSimProfile } from './components/ProfileMentionPicker';
+import { ProfilePeekDrawer } from './components/ProfilePeekDrawer';
+import { clearFirstPartyExperimentCookies } from './utils/firstPartyAnalytics';
+import {
+  clearCrossSubdomainSsoSession,
+  getCrossSubdomainSsoInfo,
+  subscribeCrossSubdomainSso,
+  syncCrossSubdomainSsoSession,
+} from './utils/crossSubdomainSso';
+import { useRoomCall } from './hooks/useRoomCall';
+import { useSubsiteSeo } from './hooks/useSubsiteSeo';
+import { usePostAnalytics } from './hooks/usePostAnalytics';
+import { useFollowNotifications, type PortalNotification } from './hooks/useFollowNotifications';
+import { useUserStreakAndKarma } from './hooks/useUserStreak';
+import { ChatFxpMark, UserAvatar } from './components/PortalLogo';
+import type { PersonaAliasState } from './components/UniversalSectionEngine';
+import { PortalHubsDrawer, type HubSubItemAction } from './components/PortalHubsDrawer';
+import { CrossHubInboxView } from './components/CrossHubInboxView';
+import {
+  YouAccountView,
+  type ProfileMainTab,
+  type ProfileSettingsSection,
+} from './components/YouAccountView';
+import { LoginV3Modal, type LoginV3OtpSession } from './components/LoginV3Modal';
+import { FeedSortAndInterestsBar } from './components/FeedSortAndInterestsBar';
+import {
+  AdaptiveHubComposerModal,
+  type AdaptiveComposerPayload,
+  type AdaptiveComposerPrefill,
+} from './components/AdaptiveHubComposerModal';
+import { subscribeTopicFromMedia } from './utils/zeroApiMedia';
+import { PortalHomeHub } from './components/PortalHomeHub';
+import type { ElaborationTabId } from './components/LiveElaborationModal';
+import {
+  CompanionAndRetentionEngine,
+  loadCompanionState,
+  saveCompanionState,
+  type CompanionProfileState,
+} from './components/CompanionAndRetentionEngine';
+import type { BrokerTrendsPayload } from './server/googleDataBroker';
+import { PostFeedSubsite, type EditPostPayload, type NewPostDraft } from './components/PostFeedSubsite';
+import type { DatingConnectionIntent } from './components/DatingSubsite';
+import { RealTimeChatPanel } from './components/RealTimeChatPanel';
+import { ContextMediaDock, type MediaPlaybackStatus } from './components/ContextMediaDock';
+import { ContextMediaQuickModal } from './components/ContextMediaManagerPanel';
+import { FloatingTtsPill } from './components/SpeechControls';
+import { ContextRssAutoFlipBar, HeaderCompactPulseChip } from './components/LivePulseAndRssBar';
+import { InteractiveScrollEnhancer } from './components/JungleCrittersBar';
+import { IsraelPrideFlagEasterEgg } from './components/IsraelPrideFlagEasterEgg';
+import { jungleAudioEngine } from './utils/jungleAudioEngine';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { useSimDmLoop } from './hooks/useSimDmLoop';
+import { useSimPostReactions } from './hooks/useSimPostReactions';
+import { bumpDailyMission } from './utils/communityMissionsAndLeaderboard';
+import {
+  findSimulatedProfile,
+  getSimDmRoomId,
+  isSimulatedDmRoomId,
+  isSimulatedProfileUid,
+  saveSimDmRooms,
+  type LocalSimRoomMeta,
+} from './utils/simSocialEngine';
+import {
+  SYSTEM_SIMULATED_PROFILES_50,
+  SIMULATED_COMMUNITY_POSTS_PACK,
+  buildPlannedScheduleAhead,
+  generateFull50x50MessageMatrix,
+  loadSimulationOrchestratorState,
+  saveSimulationOrchestratorState,
+  runSiteSubsystemValidation,
+  type ScheduledSimAction,
+  type SimulationOrchestratorState,
+} from './data/systemProfiles50';
+import { ProfileStudioModal } from './components/ProfileStudioModal';
+import { MyPostsDrawer } from './components/MyPostsDrawer';
+import { MyPersonalSpaceModal } from './components/MyPersonalSpaceModal';
+import type { RolePreviewState } from './components/GovernanceConsoleModal';
+import { ApplyModeratorModal } from './components/ApplyModeratorModal';
+import { LiveCallStage, RemoteAudioBridge } from './components/LiveCallStage';
+import { P2PCallInviteOverlay } from './components/P2PCallInviteOverlay';
+
+// Lazy-loaded heavy hubs, modals & Three.js 3D animals for much faster initial load
+const ReelsAndVideoHub = lazy(() =>
+  import('./components/ReelsAndVideoHub').then((m) => ({ default: m.ReelsAndVideoHub })),
+);
+const GamesHubSubsite = lazy(() =>
+  import('./components/GamesHubSubsite').then((m) => ({ default: m.GamesHubSubsite })),
+);
+const LiveElaborationModal = lazy(() =>
+  import('./components/LiveElaborationModal').then((m) => ({ default: m.LiveElaborationModal })),
+);
+const JobsSubsite = lazy(() =>
+  import('./components/JobsSubsite').then((m) => ({ default: m.JobsSubsite })),
+);
+const PartnersSubsite = lazy(() =>
+  import('./components/PartnersSubsite').then((m) => ({ default: m.PartnersSubsite })),
+);
+const NightlifeSubsite = lazy(() =>
+  import('./components/NightlifeSubsite').then((m) => ({ default: m.NightlifeSubsite })),
+);
+const ProudSubsite = lazy(() =>
+  import('./components/ProudSubsite').then((m) => ({ default: m.ProudSubsite })),
+);
+const GirlsSubsite = lazy(() =>
+  import('./components/GirlsSubsite').then((m) => ({ default: m.GirlsSubsite })),
+);
+const DatingSubsite = lazy(() =>
+  import('./components/DatingSubsite').then((m) => ({ default: m.DatingSubsite })),
+);
+const ShlishSubsite = lazy(() =>
+  import('./components/ShlishSubsite').then((m) => ({ default: m.ShlishSubsite })),
+);
+const BabyleeSubsite = lazy(() =>
+  import('./components/BabyleeSubsite').then((m) => ({ default: m.BabyleeSubsite })),
+);
+const NewsSecuritySubsite = lazy(() =>
+  import('./components/NewsSecuritySubsite').then((m) => ({ default: m.NewsSecuritySubsite })),
+);
+const StageSubsite = lazy(() =>
+  import('./components/StageSubsite').then((m) => ({ default: m.StageSubsite })),
+);
+const SchoolSuxSubsite = lazy(() =>
+  import('./components/SchoolSuxSubsite').then((m) => ({ default: m.SchoolSuxSubsite })),
+);
+const HevreSubsite = lazy(() =>
+  import('./components/HevreSubsite').then((m) => ({ default: m.HevreSubsite })),
+);
+const MekusharimSubsite = lazy(() =>
+  import('./components/MekusharimSubsite').then((m) => ({ default: m.MekusharimSubsite })),
+);
+const Sector51Subsite = lazy(() =>
+  import('./components/Sector51Subsite').then((m) => ({ default: m.Sector51Subsite })),
+);
+const NanoMicro3DAnimalsLayer = lazy(() =>
+  import('./components/NanoMicro3DAnimalsLayer').then((m) => ({ default: m.NanoMicro3DAnimalsLayer })),
+);
+const GovernanceConsoleModal = lazy(() =>
+  import('./components/GovernanceConsoleModal').then((m) => ({ default: m.GovernanceConsoleModal })),
+);
+import type { YouTubeEpisode } from './components/YouTubePodcastTab';
+
+const FOUNDER_EMAIL = 'karmakurastudio@gmail.com';
+const THEME_STORAGE_KEY = 'chatfxp-theme';
+const LIKES_STORAGE_KEY = 'chatfxp-liked-posts-v2';
+const FAVORITES_STORAGE_KEY = 'chatfxp-fav-posts-v2';
+const VOTED_POLLS_STORAGE_KEY = 'chatfxp-voted-polls-v1';
+const ALIAS_STORAGE_KEY = 'chatfxp-persona-alias-v1';
+const WORKSPACE_PLACE_STORAGE_KEY = 'chatfxp-workspace-place-v1';
+
+type ShellTabId = 'home' | 'video' | 'games' | 'inbox' | 'you';
+
+interface SavedWorkspacePlace {
+  activeSubsite?: SubsiteId;
+  activeTab?: ShellTabId;
+  showHomeHubOverview?: boolean;
+  stageCategory?: string;
+  globalSortMode?: UnifiedFeedSortMode;
+  activeInterestId?: string | null;
+  desktopChatDocked?: boolean;
+}
+
+function hasExplicitUrlHubSelection(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('hub') || params.get('subsite')) return true;
+  if (window.location.pathname && window.location.pathname !== '/') return true;
+  return false;
+}
+
+function loadSavedWorkspacePlace(): SavedWorkspacePlace {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(WORKSPACE_PLACE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<SavedWorkspacePlace>;
+    const validSubsite =
+      typeof parsed.activeSubsite === 'string' &&
+      PORTAL_HUBS.some((h) => h.id === parsed.activeSubsite)
+        ? (parsed.activeSubsite as SubsiteId)
+        : undefined;
+    const validTab: ShellTabId | undefined =
+      parsed.activeTab === 'home' ||
+      parsed.activeTab === 'video' ||
+      parsed.activeTab === 'games' ||
+      parsed.activeTab === 'inbox' ||
+      parsed.activeTab === 'you'
+        ? parsed.activeTab
+        : undefined;
+    const validSort: UnifiedFeedSortMode | undefined =
+      parsed.globalSortMode === 'best' ||
+      parsed.globalSortMode === 'hot' ||
+      parsed.globalSortMode === 'trending' ||
+      parsed.globalSortMode === 'new' ||
+      parsed.globalSortMode === 'top' ||
+      parsed.globalSortMode === 'rising'
+        ? parsed.globalSortMode
+        : undefined;
+    return {
+      activeSubsite: validSubsite,
+      activeTab: validTab,
+      showHomeHubOverview:
+        typeof parsed.showHomeHubOverview === 'boolean' ? parsed.showHomeHubOverview : undefined,
+      stageCategory:
+        typeof parsed.stageCategory === 'string' && parsed.stageCategory.trim()
+          ? parsed.stageCategory.trim().slice(0, 32)
+          : undefined,
+      globalSortMode: validSort,
+      activeInterestId:
+        typeof parsed.activeInterestId === 'string' || parsed.activeInterestId === null
+          ? parsed.activeInterestId
+          : undefined,
+      desktopChatDocked:
+        typeof parsed.desktopChatDocked === 'boolean' ? parsed.desktopChatDocked : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+const DEFAULT_GLOBAL_CONFIG: GlobalPortalConfig = {
+  monetizationEnabled: true,
+  adsEnabled: true,
+  affiliateCardsEnabled: true,
+  slotForumFeedEnabled: true,
+  slotChatLobbyEnabled: true,
+  slotNewsEnabled: true,
+  slotMediaEnabled: true,
+  globalAnnouncementText: '',
+  globalAnnouncementActive: false,
+};
+
+function loadStringSet(key: string): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(
+      Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [],
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function loadNumberMap(key: string): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function loadInitialTheme(): 'light' | 'dark' {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+function loadPersonaAlias(): PersonaAliasState {
+  if (typeof window === 'undefined') {
+    return { enabled: false, aliasName: 'אורח לילה' };
+  }
+  try {
+    const raw = window.localStorage.getItem(ALIAS_STORAGE_KEY);
+    if (!raw) return { enabled: false, aliasName: 'אורח לילה' };
+    const parsed = JSON.parse(raw) as Partial<PersonaAliasState>;
+    return {
+      enabled: Boolean(parsed.enabled),
+      aliasName:
+        typeof parsed.aliasName === 'string' && parsed.aliasName.trim()
+          ? parsed.aliasName.trim().slice(0, 32)
+          : 'אורח לילה',
+    };
+  } catch {
+    return { enabled: false, aliasName: 'אורח לילה' };
+  }
+}
+
+function tsToMs(val: Timestamp | string | undefined): number | undefined {
+  if (!val) return undefined;
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  if (typeof val.toMillis === 'function') {
+    return val.toMillis();
+  }
+  return undefined;
+}
+
+export function App() {
+  // ── Shared Multi-Subdomain Shell State (Restores Saved Place & Customization) ──
+  const [initialPlace] = useState<SavedWorkspacePlace>(() => loadSavedWorkspacePlace());
+  const [customDomains, setCustomDomains] = useState<Partial<Record<SubsiteId, string>>>(() =>
+    loadCustomDomainMap(),
+  );
+  const [activeSubsite, setActiveSubsite] = useState<SubsiteId>(() => {
+    if (hasExplicitUrlHubSelection()) {
+      return resolveInitialSubsiteFromUrl(loadCustomDomainMap());
+    }
+    return initialPlace.activeSubsite ?? resolveInitialSubsiteFromUrl(loadCustomDomainMap());
+  });
+  const [activeTab, setActiveTab] = useState<ShellTabId>(() => initialPlace.activeTab ?? 'home');
+  const [showHomeHubOverview, setShowHomeHubOverview] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    if (hasExplicitUrlHubSelection()) return false;
+    return initialPlace.showHomeHubOverview ?? true;
+  });
+  const activeHub = useMemo(() => getPortalHubById(activeSubsite), [activeSubsite]);
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(loadInitialTheme);
+  const [ambianceId, setAmbianceId] = useState<AmbianceThemeId>(loadSavedAmbiance);
+  const [milkGlassEnabled, setMilkGlassEnabled] = useState<boolean>(loadSavedMilkGlass);
+  const activeAmbiance = useMemo(() => getAmbianceSpec(ambianceId), [ambianceId]);
+  const [ambiancePickerOpen, setAmbiancePickerOpen] = useState(false);
+
+  const [jungleAudioOn, setJungleAudioOn] = useState(false);
+  const [crittersVisible, setCrittersVisible] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('chatfxp-jungle-critters-v1');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    return () => {
+      jungleAudioEngine.stop();
+    };
+  }, []);
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerPinned, setDrawerPinned] = useState(false);
+  const drawerHoverTimerRef = useRef<number | null>(null);
+  const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [desktopChatDocked, setDesktopChatDocked] = useState<boolean>(
+    () => initialPlace.desktopChatDocked ?? false,
+  );
+  const [isPageScrolled, setIsPageScrolled] = useState(false);
+  const [pulseHotEvents, setPulseHotEvents] = useState<IsraelPulseData['events']>([]);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [composerPrefill, setComposerPrefill] = useState<AdaptiveComposerPrefill | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [headerSearchFocused, setHeaderSearchFocused] = useState(false);
+  const [stageCategory, setStageCategory] = useState(() => initialPlace.stageCategory ?? 'הכל');
+  const [requestedDatingIntent, setRequestedDatingIntent] = useState<
+    'הכל' | DatingConnectionIntent | null
+  >(null);
+  const [highlightedArticleId, setHighlightedArticleId] = useState<string | null>(null);
+  const [prefillForumDraft, setPrefillForumDraft] = useState<Partial<NewPostDraft> | null>(null);
+  const [toastMsg, setToastMsg] = useState('');
+
+  // Track vertical mouse scroll to smoothly compact bars into numbers & visual cues
+  useEffect(() => {
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const scrolled = window.scrollY > 40;
+        setIsPageScrolled((prev) => (prev === scrolled ? prev : scrolled));
+      });
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  const [mediaPlayback, setMediaPlayback] = useState<MediaPlaybackStatus>({
+    isPlaying: false,
+    isHidden: false,
+    mode: 'minimized',
+    titleHe: '',
+    provider: 'spotify',
+  });
+
+  // ── Persona Alias (18+ Dating & Nightlife) ────────────────────────
+  const [personaAlias, setPersonaAlias] = useState<PersonaAliasState>(loadPersonaAlias);
+
+  // ── Auth, Profile, Login v3 (Google SSO + In-Memory Email OTP) ────
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
+  const [otpSession, setOtpSession] = useState<LoginV3OtpSession | null>(null);
+  const [loginV3ModalOpen, setLoginV3ModalOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [messengerPopoverOpen, setMessengerPopoverOpen] = useState(false);
+  const [notificationsPopoverOpen, setNotificationsPopoverOpen] = useState(false);
+  const [peekProfile, setPeekProfile] = useState<PublicProfile | null>(null);
+  const [feedAnimalSignal, setFeedAnimalSignal] = useState(0);
+  const [profileInitialTab, setProfileInitialTab] = useState<ProfileMainTab>('overview');
+  const [profileInitialSettingsTab, setProfileInitialSettingsTab] =
+    useState<ProfileSettingsSection>('profile');
+
+  // ── 25 Interests, Unified Reddit/9GAG Sorting & Global Travel Passport ──
+  const [travelZoneId, setTravelZoneId] = useState<GlobalTravelZoneId>(loadSavedTravelZone);
+  const [globalSortMode, setGlobalSortMode] = useState<UnifiedFeedSortMode>(
+    () => initialPlace.globalSortMode ?? 'best',
+  );
+  const [activeInterestId, setActiveInterestId] = useState<string | null>(
+    () => initialPlace.activeInterestId ?? null,
+  );
+  const [pinnedInterests, setPinnedInterests] = useState<string[]>(loadPinnedInterests);
+
+  // Persist user's current workspace location & personalization automatically
+  useEffect(() => {
+    try {
+      const payload: SavedWorkspacePlace = {
+        activeSubsite,
+        activeTab,
+        showHomeHubOverview,
+        stageCategory,
+        globalSortMode,
+        activeInterestId,
+        desktopChatDocked,
+      };
+      window.localStorage.setItem(WORKSPACE_PLACE_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    activeSubsite,
+    activeTab,
+    showHomeHubOverview,
+    stageCategory,
+    globalSortMode,
+    activeInterestId,
+    desktopChatDocked,
+  ]);
+  const [blockedTags, setBlockedTags] = useState<string[]>(loadBlockedTags);
+
+  const [signingIn, setSigningIn] = useState(false);
+  const [currentUserProfile, setCurrentUserProfile] = useState<PublicProfile | null>(null);
+  const [detectedCity, setDetectedCity] = useState<string>('תל אביב-יפו');
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+
+  // ── Autonomous Live Google Data Broker, Elaboration Drawers & Companion Engine ──
+  const [brokerTrends, setBrokerTrends] = useState<BrokerTrendsPayload | null>(null);
+  const [elaborationModal, setElaborationModal] = useState<{
+    open: boolean;
+    tab: ElaborationTabId;
+  }>({ open: false, tab: 'broker' });
+  const [companionState, setCompanionState] = useState<CompanionProfileState>(() =>
+    loadCompanionState(),
+  );
+  const [companionToast, setCompanionToast] = useState<{
+    id: number;
+    textHe: string;
+    xpGain?: number;
+  } | null>(null);
+
+  const openElaboration = useCallback((tab: ElaborationTabId) => {
+    setElaborationModal({ open: true, tab });
+  }, []);
+
+  const updateCompanionState = useCallback((patch: Partial<CompanionProfileState>) => {
+    setCompanionState((prev) => {
+      const next = { ...prev, ...patch };
+      saveCompanionState(next);
+      return next;
+    });
+  }, []);
+
+  const awardCompanionXp = useCallback((amount: number, reasonHe: string) => {
+    setCompanionState((prev) => {
+      const next = { ...prev, xp: prev.xp + Math.max(1, amount) };
+      saveCompanionState(next);
+      return next;
+    });
+    const toastId = Date.now();
+    setCompanionToast({ id: toastId, textHe: reasonHe, xpGain: amount });
+    window.setTimeout(() => {
+      setCompanionToast((curr) => (curr && curr.id === toastId ? null : curr));
+    }, 4200);
+  }, []);
+
+  // Auto-sync per-function themed scrollbar & active tab inner light silhouette
+  useEffect(() => {
+    let themeKey = 'home';
+    if (activeTab === 'video') themeKey = 'video';
+    else if (activeTab === 'games') themeKey = 'games';
+    else if (activeTab === 'inbox') themeKey = 'inbox';
+    else if (activeTab === 'you') themeKey = 'you';
+    else if (!showHomeHubOverview) {
+      if (
+        ['news', 'stage', 'dating', 'nightlife', 'forum', 'sector51'].includes(activeSubsite)
+      ) {
+        themeKey = activeSubsite;
+      } else {
+        themeKey = 'forum';
+      }
+    }
+    document.documentElement.setAttribute('data-hub-theme', themeKey);
+  }, [activeTab, showHomeHubOverview, activeSubsite]);
+
+  // Autonomous self-fetch of live Google-grounded trends, daily trivia & enriched animals DB
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/broker/trends?city=${encodeURIComponent(detectedCity)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: BrokerTrendsPayload | null) => {
+        if (active && data && Array.isArray(data.trendingTopics)) {
+          setBrokerTrends(data);
+        }
+      })
+      .catch(() => {
+        // Non-blocking enrichment; fallback works offline seamlessly
+      });
+    return () => {
+      active = false;
+    };
+  }, [detectedCity]);
+
+  const [privacyConsent, setPrivacyConsent] = useState<UserPrivacyConsent>({
+    essentialLocked: true,
+    analyticsPersonalization: true,
+    marketingAttribution: false,
+  });
+
+  // ── Personal Space, Modals & Drawers ──────────────────────────────
+  const [personalSpace, setPersonalSpace] = useState<PersonalSpaceData>(() =>
+    loadPersonalSpace(null),
+  );
+  const [myPostsOpen, setMyPostsOpen] = useState(false);
+  const [personalSpaceOpen, setPersonalSpaceOpen] = useState(false);
+  const [personalSpaceTab, setPersonalSpaceTab] = useState<
+    'avatar' | 'music' | 'videos' | 'hobbies'
+  >('avatar');
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileModalTab, setProfileModalTab] = useState<
+    'profile' | 'privacy' | 'youtube' | 'cloudflare'
+  >('profile');
+
+  // ── RBAC & Governance State ───────────────────────────────────────
+  const [userRoleDoc, setUserRoleDoc] = useState<UserRoleAssignment | null>(null);
+  const [rolePreview, setRolePreview] = useState<RolePreviewState | null>(null);
+  const [governanceOpen, setGovernanceOpen] = useState(false);
+  const [governanceInitialTab, setGovernanceInitialTab] = useState<
+    | 'triage'
+    | 'simulation'
+    | 'roles'
+    | 'applications'
+    | 'editorial'
+    | 'personas'
+    | 'media'
+    | 'platform'
+    | 'security'
+    | 'audit'
+  >('triage');
+
+  // ── 3-Click Logo Pride Israel Flag Easter Egg State ───────────────
+  const [prideEggKey, setPrideEggKey] = useState(0);
+  const logoClickTimestampsRef = useRef<number[]>([]);
+
+  // ── In-House 50-Profile Simulation & 50x50 Messaging Orchestrator ─
+  const [simState, setSimState] = useState<SimulationOrchestratorState>(() =>
+    loadSimulationOrchestratorState(),
+  );
+  const [scheduledSimActions, setScheduledSimActions] = useState<ScheduledSimAction[]>(() =>
+    buildPlannedScheduleAhead(loadSimulationOrchestratorState().activeProfileIds),
+  );
+  const [executedSimActions, setExecutedSimActions] = useState<ScheduledSimAction[]>([]);
+  const [simGeneratedPosts, setSimGeneratedPosts] = useState<PortalPost[]>([]);
+
+  const simMatrixResult = useMemo(
+    () => generateFull50x50MessageMatrix(simState.matrixSeedNonce),
+    [simState.matrixSeedNonce],
+  );
+
+  const handleChangeSimState = useCallback((next: SimulationOrchestratorState) => {
+    setSimState(next);
+    saveSimulationOrchestratorState(next);
+    setScheduledSimActions((prev) =>
+      prev.length >= 6 ? prev : buildPlannedScheduleAhead(next.activeProfileIds),
+    );
+  }, []);
+
+  const handleExecuteNextSimAction = useCallback(() => {
+    setScheduledSimActions((prev) => {
+      const queue =
+        prev.length > 0 ? prev : buildPlannedScheduleAhead(simState.activeProfileIds);
+      const [nextAction, ...rest] = queue;
+      if (!nextAction) return queue;
+      const doneAction: ScheduledSimAction = {
+        ...nextAction,
+        status: 'executed',
+        executedAt: new Date().toISOString(),
+      };
+      setExecutedSimActions((execPrev) => [doneAction, ...execPrev].slice(0, 40));
+
+      if (nextAction.kind === 'forum_post' || nextAction.kind === 'page_review') {
+        const actor = SYSTEM_SIMULATED_PROFILES_50.find((p) => p.uid === nextAction.actorUid);
+        if (actor) {
+          const newPost: PortalPost = {
+            id: `sim-live-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            subsite: nextAction.kind === 'page_review' ? 'stage' : 'forum',
+            category: actor.topics[0] || 'קהילה',
+            title: nextAction.summaryHe,
+            body: nextAction.payloadTextHe,
+            authorId: actor.uid,
+            authorName: actor.displayName,
+            authorAvatar: actor.avatarUrl,
+            city: actor.city,
+            price: 0,
+            imageUrl: '',
+            isAnonymous: false,
+            pollOptions: [],
+            likesCount: 3 + Math.floor(Math.random() * 18),
+            commentsCount: 1 + Math.floor(Math.random() * 6),
+            isPublic: true,
+            createdAt: new Date().toISOString(),
+            isDemo: true,
+          };
+          setSimGeneratedPosts((postsPrev) => [newPost, ...postsPrev].slice(0, 18));
+        }
+      }
+
+      setSimState((s) => {
+        const updated: SimulationOrchestratorState = {
+          ...s,
+          executedActionCount: s.executedActionCount + 1,
+          lastRunAt: new Date().toISOString(),
+        };
+        saveSimulationOrchestratorState(updated);
+        return updated;
+      });
+
+      return rest.length >= 6 ? rest : [...rest, ...buildPlannedScheduleAhead(simState.activeProfileIds)];
+    });
+  }, [simState.activeProfileIds]);
+
+  const handleRunFullSimMatrix = useCallback(() => {
+    setSimState((prev) => {
+      const next: SimulationOrchestratorState = {
+        ...prev,
+        matrixSeedNonce: prev.matrixSeedNonce + 1,
+        lastRunAt: new Date().toISOString(),
+      };
+      saveSimulationOrchestratorState(next);
+      return next;
+    });
+  }, []);
+
+  // Periodic ahead-of-time scheduled activity runner (strictly in-house, zero Firestore writes)
+  useEffect(() => {
+    if (!simState.enabled || !simState.running) return;
+    const intervalMs =
+      simState.speed === 'fast' ? 10_000 : simState.speed === 'slow' ? 45_000 : 22_000;
+    const timer = window.setInterval(() => {
+      handleExecuteNextSimAction();
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [simState.enabled, simState.running, simState.speed, handleExecuteNextSimAction]);
+
+  const [applyModSubsite, setApplyModSubsite] = useState<SubsiteId | 'chat' | null>(null);
+  const [appliedSubsites, setAppliedSubsites] = useState<Set<string>>(() => new Set());
+  const [contextMediaModalOpen, setContextMediaModalOpen] = useState(false);
+  const [dockOpenSignal, setDockOpenSignal] = useState(0);
+  const [dockStopSignal, setDockStopSignal] = useState(0);
+  const [dockExternalRequest, setDockExternalRequest] = useState<{
+    url: string;
+    title?: string;
+    nonce: number;
+  } | null>(null);
+
+  // ── Firestore Live Collections (All Connected to Exact Rules Paths) ──
+  const [livePosts, setLivePosts] = useState<PortalPost[]>([]);
+  const [liveGirlsPosts, setLiveGirlsPosts] = useState<GirlsPost[]>([]);
+  const [liveCommentsByPost, setLiveCommentsByPost] = useState<Record<string, PostComment[]>>({});
+  const [liveProfiles, setLiveProfiles] = useState<PublicProfile[]>([]);
+  const [livePublicRooms, setLivePublicRooms] = useState<ChatRoom[]>([]);
+  const [liveDirectRooms, setLiveDirectRooms] = useState<ChatRoom[]>([]);
+  const [activeRoomId, setActiveRoomId] = useState<string>(activeHub.defaultRoomId);
+  const [datingLikedUids, setDatingLikedUids] = useState<Set<string>>(() => new Set());
+  const [datingInboundLikes, setDatingInboundLikes] = useState<Set<string>>(() => new Set());
+  const [contextMediaSettings, setContextMediaSettings] = useState<ContextMediaSetting[]>([]);
+  const [nativeSlots, setNativeSlots] = useState<NativeSlotCard[]>([]);
+  const [systemPersonas, setSystemPersonas] = useState<SystemPersona[]>([]);
+  const [globalConfig, setGlobalConfig] = useState<GlobalPortalConfig>(DEFAULT_GLOBAL_CONFIG);
+
+  // ── Admin / Founder Collections (Subscribed Strictly When Authorized) ──
+  const [roleAssignments, setRoleAssignments] = useState<Record<string, UserRoleAssignment>>({});
+  const [applications, setApplications] = useState<ModeratorApplication[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [triageItems, setTriageItems] = useState<TriageItem[]>([]);
+  const [affiliateLinks, setAffiliateLinks] = useState<AffiliateLink[]>([]);
+  const [editorialArticles, setEditorialArticles] = useState<EditorialArticle[]>([]);
+  const [abExperiments, setAbExperiments] = useState<AbExperiment[]>([]);
+
+  // ── Local Interaction Sets ────────────────────────────────────────
+  const [likedPostIds, setLikedPostIds] = useState<Set<string>>(() =>
+    loadStringSet(LIKES_STORAGE_KEY),
+  );
+  const [favoritePostIds, setFavoritePostIds] = useState<Set<string>>(() =>
+    loadStringSet(FAVORITES_STORAGE_KEY),
+  );
+  const [votedPollMap, setVotedPollMap] = useState<Record<string, number>>(() =>
+    loadNumberMap(VOTED_POLLS_STORAGE_KEY),
+  );
+
+  const toastTimerRef = useRef<number | null>(null);
+  const notify = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(''), 3400);
+  }, []);
+
+  // ── Sync Theme, Persona Alias & Browser Back/Forward Navigation ───
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-ambiance', ambianceId);
+  }, [ambianceId]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-milk-glass', milkGlassEnabled ? 'on' : 'off');
+    saveMilkGlass(milkGlassEnabled);
+  }, [milkGlassEnabled]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-milk-glass', milkGlassEnabled ? 'on' : 'off');
+    saveMilkGlass(milkGlassEnabled);
+  }, [milkGlassEnabled]);
+
+  useEffect(() => {
+    return subscribeTopicFromMedia((detail) => {
+      const prefix = detail.provider === 'youtube' ? 'מה דעתכם על הסרטון?' : 'תשמעו את זה';
+      const suggestedTitle = detail.titleHe ? `${prefix} · ${detail.titleHe}` : prefix;
+      setActiveTab('home');
+      setShowHomeHubOverview(false);
+      if (
+        activeSubsite === 'dating' ||
+        activeSubsite === 'shlish' ||
+        activeSubsite === 'babylee'
+      ) {
+        setActiveSubsite('forum');
+      }
+      setComposerPrefill({
+        title: suggestedTitle.slice(0, VALIDATION_LIMITS.titleMax),
+        mediaUrl: detail.url,
+        focusMode: 'default',
+      });
+      setComposerOpen(true);
+    });
+  }, [activeSubsite]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ALIAS_STORAGE_KEY, JSON.stringify(personaAlias));
+    } catch {
+      // ignore
+    }
+  }, [personaAlias]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const resolved = resolveInitialSubsiteFromUrl(customDomains);
+      setActiveSubsite(resolved);
+      setActiveRoomId(getPortalHubById(resolved).defaultRoomId);
+      setShowHomeHubOverview(false);
+      setActiveTab('home');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [customDomains]);
+
+  // ── Derived RBAC Permissions (Mirroring Server-Side firestore.rules) ──
+  const isFounderEmail =
+    Boolean(authUser?.emailVerified) &&
+    (authUser?.email || '').toLowerCase() === FOUNDER_EMAIL;
+
+  const actualRole: UserRoleTier = useMemo(() => {
+    if (!authUser) return 'user';
+    if (isFounderEmail) return 'founder';
+    return userRoleDoc?.role || 'user';
+  }, [authUser, isFounderEmail, userRoleDoc]);
+
+  const isActualFounder = actualRole === 'founder';
+  const isActualGlobalAdmin = actualRole === 'founder' || actualRole === 'admin';
+  const actualAssignedSubsites = useMemo(
+    () => (userRoleDoc?.assignedSubsites ? [...userRoleDoc.assignedSubsites] : []),
+    [userRoleDoc],
+  );
+
+  const effectiveRole: UserRoleTier =
+    isActualFounder && rolePreview ? rolePreview.role : actualRole;
+  const effectiveAssignedSubsites: string[] =
+    isActualFounder && rolePreview
+      ? rolePreview.role === 'sub_admin'
+        ? [rolePreview.subsite]
+        : []
+      : actualAssignedSubsites;
+
+  const canOpenGovernance =
+    isActualGlobalAdmin ||
+    actualRole === 'system_user' ||
+    (actualRole === 'sub_admin' && actualAssignedSubsites.length > 0);
+
+  const canModerateActiveSubsite = useMemo(() => {
+    if (!authUser) return false;
+    if (effectiveRole === 'founder' || effectiveRole === 'admin') return true;
+    if (effectiveRole === 'sub_admin') {
+      return effectiveAssignedSubsites.includes(activeSubsite);
+    }
+    return false;
+  }, [authUser, effectiveRole, effectiveAssignedSubsites, activeSubsite]);
+
+  const canUseEditorialPersonas =
+    Boolean(authUser) && (effectiveRole === 'founder' || effectiveRole === 'system_user');
+
+  const canManageContextMedia =
+    Boolean(authUser) &&
+    (isActualGlobalAdmin ||
+      (actualRole === 'sub_admin' &&
+        (actualAssignedSubsites.includes(activeSubsite) ||
+          actualAssignedSubsites.includes('chat'))));
+
+  const canAccessGirls =
+    Boolean(authUser) &&
+    (isActualGlobalAdmin || currentUserProfile?.gender === 'female');
+
+  const ssoInfo = useMemo(() => getCrossSubdomainSsoInfo(authUser), [authUser]);
+
+  // ── Shared Google Auth + Cross-Subdomain SSO Sync ─────────────────
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+
+      if (!user) {
+        setCurrentUserProfile(null);
+        setUserRoleDoc(null);
+        setRolePreview(null);
+        setPersonalSpace(loadPersonalSpace(null));
+        return;
+      }
+
+      setPersonalSpace(loadPersonalSpace(user.uid));
+      void syncCrossSubdomainSsoSession(user);
+
+      try {
+        const pubRef = doc(db, 'publicProfiles', user.uid);
+        const pubSnap = await getDoc(pubRef);
+
+        if (pubSnap.exists()) {
+          const data = pubSnap.data() as PublicProfile;
+          setCurrentUserProfile({
+            ...data,
+            uid: user.uid,
+            createdAtMs: tsToMs(data.createdAt),
+          });
+        } else {
+          const rawName = (user.displayName || user.email?.split('@')[0] || 'חבר קהילה')
+            .trim()
+            .slice(0, VALIDATION_LIMITS.displayNameMax);
+          const displayName = rawName.length >= 2 ? rawName : 'חבר קהילה';
+          const baseHandle = sanitizeHandle(
+            (user.email?.split('@')[0] || displayName).slice(0, 18),
+            `member_${user.uid.slice(0, 6)}`,
+          );
+          const uniqueHandle = `${baseHandle}_${user.uid.slice(0, 4)}`.slice(
+            0,
+            VALIDATION_LIMITS.handleMax,
+          );
+          const handleKey = normalizeHandleKey(uniqueHandle);
+          const avatarUrl = (user.photoURL || ENRICHED_AVATARS[0].url).slice(
+            0,
+            VALIDATION_LIMITS.avatarUrlMax,
+          );
+
+          const batch = writeBatch(db);
+          batch.set(pubRef, {
+            uid: user.uid,
+            displayName,
+            handle: uniqueHandle,
+            avatarUrl,
+            bio: '',
+            city: 'תל אביב-יפו',
+            topics: ['טכנולוגיה', 'מוזיקה'],
+            flowers: 5,
+            postsCount: 0,
+            datingActive: false,
+            datingAge: 26,
+            datingLookingFor: 'חברים ושיחות טובות',
+            isDiscoverable: true,
+            isOnline: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          batch.set(doc(db, 'handles', handleKey), {
+            uid: user.uid,
+            handle: uniqueHandle,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          batch.set(
+            doc(db, 'users', user.uid),
+            {
+              uid: user.uid,
+              email: (user.email || '').slice(0, 120),
+              autoGpsEnabled: false,
+              theme,
+              savedPostIds: [],
+              savedPlaylistUrls: [],
+              hobbies: [],
+              pets: [],
+              moodStatus: '',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          );
+          await batch.commit();
+        }
+      } catch (err) {
+        console.error('Profile auto-provisioning error:', err);
+        void reportPortalFriction({
+          kind: 'auth_failure',
+          title: 'שגיאה ביצירת פרופיל ראשוני',
+          details: err instanceof Error ? err.message : String(err),
+          subsite: activeSubsite,
+          reporterUid: user.uid,
+        });
+      }
+    });
+
+    const unsubSso = subscribeCrossSubdomainSso((evt) => {
+      if (evt.type === 'signed_out' && auth.currentUser) {
+        void signOut(auth);
+      }
+    });
+
+    return () => {
+      unsubAuth();
+      unsubSso();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Subscribe to Current User's Live Public Profile, Private Settings & Role ──
+  useEffect(() => {
+    if (!authUser) return;
+
+    const unsubPub = onSnapshot(
+      doc(db, 'publicProfiles', authUser.uid),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as PublicProfile;
+          setCurrentUserProfile({
+            ...data,
+            uid: authUser.uid,
+            createdAtMs: tsToMs(data.createdAt),
+          });
+          if (data.city) setDetectedCity(data.city);
+        }
+      },
+      (err) => console.warn('publicProfile listener:', err.message),
+    );
+
+    const unsubPriv = onSnapshot(
+      doc(db, 'users', authUser.uid),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as {
+            consentAnalytics?: boolean;
+            consentMarketing?: boolean;
+            consentUpdatedAt?: Timestamp | string;
+            savedPostIds?: string[];
+          };
+          setPrivacyConsent({
+            essentialLocked: true,
+            analyticsPersonalization: data.consentAnalytics ?? true,
+            marketingAttribution: data.consentMarketing ?? false,
+            updatedAt:
+              typeof data.consentUpdatedAt === 'string'
+                ? data.consentUpdatedAt
+                : undefined,
+          });
+          if (Array.isArray(data.savedPostIds) && data.savedPostIds.length > 0) {
+            setFavoritePostIds(new Set(data.savedPostIds));
+          }
+        }
+      },
+      (err) => console.warn('private user listener:', err.message),
+    );
+
+    const unsubRole = onSnapshot(
+      doc(db, 'userRoles', authUser.uid),
+      (snap) => {
+        setUserRoleDoc(snap.exists() ? (snap.data() as UserRoleAssignment) : null);
+      },
+      () => setUserRoleDoc(null),
+    );
+
+    return () => {
+      unsubPub();
+      unsubPriv();
+      unsubRole();
+    };
+  }, [authUser]);
+
+  // ── Public Firestore Streams (Exact Collection Names Matching firestore.rules!) ──
+  useEffect(() => {
+    const qPosts = query(
+      collection(db, 'posts'),
+      where('isPublic', '==', true),
+      orderBy('createdAt', 'desc'),
+      limit(100),
+    );
+    const unsubPosts = onSnapshot(
+      qPosts,
+      (snap) => {
+        setLivePosts(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<PortalPost, 'id'>),
+          })),
+        );
+      },
+      (err) => console.warn('posts listener:', err.message),
+    );
+
+    const qProfiles = query(
+      collection(db, 'publicProfiles'),
+      where('isDiscoverable', '==', true),
+      limit(50),
+    );
+    const unsubProfiles = onSnapshot(
+      qProfiles,
+      (snap) => {
+        setLiveProfiles(
+          snap.docs.map((d) => {
+            const data = d.data() as PublicProfile;
+            return {
+              ...data,
+              uid: d.id,
+              createdAtMs: tsToMs(data.createdAt),
+            };
+          }),
+        );
+      },
+      (err) => console.warn('profiles listener:', err.message),
+    );
+
+    // Fixed: exact collection name is 'chatRooms' (matches firestore.rules & RealTimeChatPanel)
+    const qRooms = query(
+      collection(db, 'chatRooms'),
+      where('isPublic', '==', true),
+      limit(40),
+    );
+    const unsubRooms = onSnapshot(
+      qRooms,
+      (snap) => {
+        setLivePublicRooms(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<ChatRoom, 'id'>),
+          })),
+        );
+      },
+      (err) => console.warn('chatRooms listener:', err.message),
+    );
+
+    const unsubGlobalConfig = onSnapshot(
+      doc(db, 'globalConfig', 'portal'),
+      (snap) => {
+        if (snap.exists()) {
+          setGlobalConfig({
+            ...DEFAULT_GLOBAL_CONFIG,
+            ...(snap.data() as Partial<GlobalPortalConfig>),
+          });
+        }
+      },
+      () => {},
+    );
+
+    const qNativeSlots = query(
+      collection(db, 'nativeSlots'),
+      where('isActive', '==', true),
+      limit(20),
+    );
+    const unsubNativeSlots = onSnapshot(
+      qNativeSlots,
+      (snap) => {
+        setNativeSlots(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<NativeSlotCard, 'id'>) })),
+        );
+      },
+      () => {},
+    );
+
+    return () => {
+      unsubPosts();
+      unsubProfiles();
+      unsubRooms();
+      unsubGlobalConfig();
+      unsubNativeSlots();
+    };
+  }, []);
+
+  // ── Protected Girls Subsite Stream (Strictly When Female or Admin) ──
+  useEffect(() => {
+    if (!canAccessGirls) {
+      setLiveGirlsPosts([]);
+      return;
+    }
+    const qGirls = query(
+      collection(db, 'girlsPosts'),
+      where('isPublic', '==', true),
+      orderBy('createdAt', 'desc'),
+      limit(50),
+    );
+    const unsub = onSnapshot(
+      qGirls,
+      (snap) => {
+        setLiveGirlsPosts(
+          snap.docs.map((d) => ({
+            id: d.id,
+            subsite: 'girls',
+            ...(d.data() as Omit<GirlsPost, 'id' | 'subsite'>),
+          })),
+        );
+      },
+      () => {},
+    );
+    return () => unsub();
+  }, [canAccessGirls]);
+
+  // ── Context Media Listener ────────────────────────────────────────
+  useEffect(() => {
+    const qContext = isActualGlobalAdmin
+      ? query(collection(db, 'contextMedia'), limit(60))
+      : query(collection(db, 'contextMedia'), where('isActive', '==', true), limit(50));
+
+    const unsub = onSnapshot(
+      qContext,
+      (snap) => {
+        setContextMediaSettings(
+          snap.docs.map((d) => {
+            const raw = d.data() as Partial<ContextMediaSetting>;
+            return {
+              contextKey: raw.contextKey || d.id,
+              scopeType: raw.scopeType || 'section',
+              targetId: raw.targetId || d.id,
+              subsite: raw.subsite || 'forum',
+              provider: raw.provider || 'spotify',
+              mediaKind: raw.mediaKind || 'playlist',
+              sourceUrl: raw.sourceUrl || '',
+              embedUrl: raw.embedUrl || '',
+              titleHe: raw.titleHe || '',
+              subtitleHe: raw.subtitleHe || '',
+              isActive: raw.isActive ?? true,
+              updatedBy: raw.updatedBy || '',
+              updatedAt: raw.updatedAt,
+            };
+          }),
+        );
+      },
+      () => {},
+    );
+    return () => unsub();
+  }, [isActualGlobalAdmin]);
+
+  // ── Direct Chat Rooms & Mutual Dating Likes (Signed-In Only) ──────
+  useEffect(() => {
+    if (!authUser) {
+      setLiveDirectRooms([]);
+      setDatingLikedUids(new Set());
+      setDatingInboundLikes(new Set());
+      return;
+    }
+
+    const qDirect = query(
+      collection(db, 'chatRooms'),
+      where('participantIds', 'array-contains', authUser.uid),
+      limit(30),
+    );
+    const unsubDirect = onSnapshot(
+      qDirect,
+      (snap) => {
+        setLiveDirectRooms(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ChatRoom, 'id'>) })),
+        );
+      },
+      () => {},
+    );
+
+    const qLikesOut = query(
+      collection(db, 'datingLikes'),
+      where('fromUid', '==', authUser.uid),
+      limit(60),
+    );
+    const unsubLikesOut = onSnapshot(
+      qLikesOut,
+      (snap) => {
+        const next = new Set<string>();
+        snap.forEach((d) => {
+          const toUid = (d.data() as { toUid?: string }).toUid;
+          if (toUid) next.add(toUid);
+        });
+        setDatingLikedUids(next);
+      },
+      () => {},
+    );
+
+    const qLikesIn = query(
+      collection(db, 'datingLikes'),
+      where('toUid', '==', authUser.uid),
+      limit(60),
+    );
+    const unsubLikesIn = onSnapshot(
+      qLikesIn,
+      (snap) => {
+        const next = new Set<string>();
+        snap.forEach((d) => {
+          const fromUid = (d.data() as { fromUid?: string }).fromUid;
+          if (fromUid) next.add(fromUid);
+        });
+        setDatingInboundLikes(next);
+      },
+      () => {},
+    );
+
+    return () => {
+      unsubDirect();
+      unsubLikesOut();
+      unsubLikesIn();
+    };
+  }, [authUser]);
+
+  // ── System Personas Listener ──────────────────────────────────────
+  useEffect(() => {
+    if (!authUser) {
+      setSystemPersonas([]);
+      return;
+    }
+    const qPersonas = isActualGlobalAdmin
+      ? query(collection(db, 'systemPersonas'), limit(30))
+      : query(collection(db, 'systemPersonas'), where('isActive', '==', true), limit(20));
+    const unsub = onSnapshot(
+      qPersonas,
+      (snap) => {
+        setSystemPersonas(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SystemPersona, 'id'>) })),
+        );
+      },
+      () => {},
+    );
+    return () => unsub();
+  }, [authUser, isActualGlobalAdmin]);
+
+  // ── Governance Admin Streams (Only When Modal Open & Authorized) ──
+  useEffect(() => {
+    if (!governanceOpen || !authUser || !isActualGlobalAdmin) return;
+
+    const unsubs: (() => void)[] = [];
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'userRoles'), limit(80)),
+        (snap) => {
+          const map: Record<string, UserRoleAssignment> = {};
+          snap.docs.forEach((d) => {
+            map[d.id] = { uid: d.id, ...(d.data() as Omit<UserRoleAssignment, 'uid'>) };
+          });
+          setRoleAssignments(map);
+        },
+        () => {},
+      ),
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'moderatorApplications'), orderBy('createdAt', 'desc'), limit(60)),
+        (snap) => {
+          setApplications(
+            snap.docs.map((d) => {
+              const raw = d.data() as Omit<ModeratorApplication, 'id'>;
+              return { id: d.id, ...raw, createdAtMs: tsToMs(raw.createdAt) };
+            }),
+          );
+        },
+        () => {},
+      ),
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'triageItems'), orderBy('createdAt', 'desc'), limit(60)),
+        (snap) => {
+          setTriageItems(
+            snap.docs.map((d) => {
+              const raw = d.data() as Omit<TriageItem, 'id'>;
+              return { id: d.id, ...raw, createdAtMs: tsToMs(raw.createdAt) };
+            }),
+          );
+        },
+        () => {},
+      ),
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'editorialArticles'), orderBy('updatedAt', 'desc'), limit(40)),
+        (snap) => {
+          setEditorialArticles(
+            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<EditorialArticle, 'id'>) })),
+          );
+        },
+        () => {},
+      ),
+    );
+
+    if (isActualFounder) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(60)),
+          (snap) => {
+            setAuditLogs(
+              snap.docs.map((d) => {
+                const raw = d.data() as Omit<AuditLogEntry, 'id'>;
+                return { id: d.id, ...raw, createdAtMs: tsToMs(raw.createdAt) };
+              }),
+            );
+          },
+          () => {},
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'affiliateLinks'), limit(50)),
+          (snap) => {
+            setAffiliateLinks(
+              snap.docs.map((d) => ({ slug: d.id, ...(d.data() as Omit<AffiliateLink, 'slug'>) })),
+            );
+          },
+          () => {},
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'abExperiments'), limit(30)),
+          (snap) => {
+            setAbExperiments(
+              snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AbExperiment, 'id'>) })),
+            );
+          },
+          () => {},
+        ),
+      );
+    }
+
+    return () => unsubs.forEach((u) => u());
+  }, [governanceOpen, authUser, isActualGlobalAdmin, isActualFounder]);
+
+  // ── Merged Community Data (Live Firestore + All Original Seed Data + 50 Active Profiles Pack) ──
+  const basePosts = useMemo(() => {
+    const merged: PortalPost[] = [...livePosts];
+    const seen = new Set(livePosts.map((p) => p.id));
+    const seeds = [
+      ...(simState.enabled ? simGeneratedPosts : []),
+      ...(simState.enabled ? SIMULATED_COMMUNITY_POSTS_PACK : []),
+      ...INITIAL_COMMUNITY_POSTS,
+      ...NEW_SUBSITES_SEED_POSTS,
+      ...STAGE_SEED_POSTS,
+      ...NEW_THREE_SUBSITES_POSTS,
+    ];
+    for (const seed of seeds) {
+      if (!seen.has(seed.id)) {
+        seen.add(seed.id);
+        merged.push(seed);
+      }
+    }
+    return merged;
+  }, [livePosts, simState.enabled, simGeneratedPosts]);
+
+  // ── Extracted In-House Social Loop Hooks (Zero Firestore Quota Burn) ──
+  const currentActorName =
+    currentUserProfile?.displayName || authUser?.displayName || 'אני';
+  const currentActorAvatar = currentUserProfile?.avatarUrl || authUser?.photoURL || '';
+
+  const {
+    setSimDmRooms,
+    simDmMessagesMap,
+    simMatchedUids,
+    simTypingByRoom,
+    simDirectChatRooms,
+    unreadCountByRoom,
+    simDmUnreadTotal,
+    scheduleSimAutoReply,
+    handleSendSimMessage,
+    handleDeleteSimMessage,
+    clearAllSimDmUnread,
+    markProfileMatched,
+  } = useSimDmLoop({
+    activeRoomId,
+    currentUid: authUser?.uid || null,
+    currentDisplayName: currentActorName,
+    currentAvatarUrl: currentActorAvatar,
+    notify,
+  });
+
+  const {
+    simLikesDelta,
+    simCommentsByPost,
+    simNotifications,
+    scheduleAutoReactionsForNewPost,
+    scheduleThreadFollowUpReply,
+    addLocalReplyFromInbox,
+    markSimNotifRead,
+    markAllSimNotifsRead,
+  } = useSimPostReactions({
+    enabled: simState.enabled,
+    basePosts,
+    currentUid: authUser?.uid || null,
+    currentDisplayName: currentActorName,
+    currentAvatarUrl: currentActorAvatar,
+    notify,
+  });
+
+  const allPosts = useMemo(
+    () =>
+      basePosts.map((post) => {
+        const delta = simLikesDelta[post.id] || 0;
+        const extraComments = simCommentsByPost[post.id]?.length || 0;
+        if (!delta && !extraComments) return post;
+        return {
+          ...post,
+          likesCount: post.likesCount + delta,
+          commentsCount: post.commentsCount + extraComments,
+        };
+      }),
+    [basePosts, simLikesDelta, simCommentsByPost],
+  );
+
+  // Curated posts respecting blockedTags (e.g. political filter), active interest, and unified Reddit/9GAG sort
+  const curatedPosts = useMemo(() => {
+    const lowerBlocked = blockedTags.map((t) => t.trim().toLowerCase()).filter(Boolean);
+    const politicalKeywords = ['פוליטיקה', 'ממשלה', 'בחירות', 'כנסת', 'מדיני', 'פוליטי'];
+    const hidePolitics = lowerBlocked.includes('פוליטיקה');
+
+    const activeInterest = activeInterestId
+      ? PORTAL_INTERESTS.find((item) => item.id === activeInterestId) || null
+      : null;
+
+    const filtered = allPosts.filter((post) => {
+      const hay = `${post.title} ${post.body} ${post.category}`.toLowerCase();
+      if (hidePolitics && politicalKeywords.some((kw) => hay.includes(kw))) {
+        return false;
+      }
+      if (lowerBlocked.length > 0 && lowerBlocked.some((tag) => hay.includes(tag))) {
+        return false;
+      }
+      if (activeInterest) {
+        const matchesKeyword = activeInterest.keywords.some((kw) => hay.includes(kw.toLowerCase()));
+        if (!matchesKeyword && post.subsite !== activeInterest.targetSubsite) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const nowMs = Date.now();
+    return [...filtered].sort((a, b) => {
+      const aTime = tsToMs(a.createdAt) || 0;
+      const bTime = tsToMs(b.createdAt) || 0;
+      if (globalSortMode === 'new') return bTime - aTime;
+      if (globalSortMode === 'top') return b.likesCount - a.likesCount || b.commentsCount - a.commentsCount;
+      if (globalSortMode === 'rising' || globalSortMode === 'trending') {
+        const ageA = Math.max(0.5, (nowMs - aTime) / 3_600_000);
+        const ageB = Math.max(0.5, (nowMs - bTime) / 3_600_000);
+        const velA = (a.likesCount + a.commentsCount * 3 + 2) / Math.pow(ageA + 1.5, 1.25);
+        const velB = (b.likesCount + b.commentsCount * 3 + 2) / Math.pow(ageB + 1.5, 1.25);
+        return velB - velA;
+      }
+      if (globalSortMode === 'hot') {
+        return b.likesCount * 1.4 + b.commentsCount * 2.2 - (a.likesCount * 1.4 + a.commentsCount * 2.2);
+      }
+      // 'best': smart blend of karma, discussion & freshness
+      const bestA = a.likesCount * 1.2 + a.commentsCount * 2.5 + (a.isPinned ? 100 : 0);
+      const bestB = b.likesCount * 1.2 + b.commentsCount * 2.5 + (b.isPinned ? 100 : 0);
+      return bestB - bestA;
+    });
+  }, [allPosts, blockedTags, activeInterestId, globalSortMode]);
+
+  const allGirlsPosts = useMemo(() => {
+    const merged: GirlsPost[] = [...liveGirlsPosts];
+    const seen = new Set(liveGirlsPosts.map((p) => p.id));
+    for (const seed of GIRLS_SEED_POSTS) {
+      if (!seen.has(seed.id)) {
+        seen.add(seed.id);
+        merged.push(seed);
+      }
+    }
+    return merged;
+  }, [liveGirlsPosts]);
+
+  const combinedCommentsMap = useMemo<Record<string, PostComment[]>>(() => {
+    const merged: Record<string, PostComment[]> = { ...SEED_POST_COMMENTS };
+    for (const [postId, list] of Object.entries(liveCommentsByPost)) {
+      merged[postId] = list;
+    }
+    for (const [postId, list] of Object.entries(simCommentsByPost)) {
+      const base = merged[postId] || [];
+      const seen = new Set(base.map((c) => c.id));
+      const extras = list.filter((c) => !seen.has(c.id));
+      merged[postId] = [...base, ...extras];
+    }
+    return merged;
+  }, [liveCommentsByPost, simCommentsByPost]);
+
+  const allRooms = useMemo(() => {
+    const byId = new Map<string, ChatRoom>();
+    for (const r of DEFAULT_TOPIC_ROOMS) byId.set(r.id, r);
+    for (const r of livePublicRooms) byId.set(r.id, r);
+    for (const r of simDirectChatRooms) byId.set(r.id, r);
+    for (const r of liveDirectRooms) byId.set(r.id, r);
+    return Array.from(byId.values());
+  }, [livePublicRooms, simDirectChatRooms, liveDirectRooms]);
+
+  const communityMembers = useMemo(() => {
+    const byId = new Map<string, PublicProfile>();
+    for (const m of liveProfiles) byId.set(m.uid, m);
+    if (simState.enabled) {
+      const activeSimSet = new Set(simState.activeProfileIds);
+      for (const m of SYSTEM_SIMULATED_PROFILES_50) {
+        if (activeSimSet.has(m.uid) && !byId.has(m.uid)) {
+          byId.set(m.uid, m);
+        }
+      }
+    }
+    for (const m of INITIAL_COMMUNITY_PROFILES) {
+      if (!byId.has(m.uid)) byId.set(m.uid, m);
+    }
+    return Array.from(byId.values());
+  }, [liveProfiles, simState.enabled, simState.activeProfileIds]);
+
+  const simHealthChecks = useMemo(
+    () =>
+      runSiteSubsystemValidation({
+        totalPosts: allPosts.length,
+        totalMembers: communityMembers.length,
+        datingActiveCount: communityMembers.filter((m) => m.datingActive !== false).length,
+        activeSimCount: simState.enabled ? simState.activeProfileIds.length : 0,
+        matrixTotalMessages: simMatrixResult.totalMessages,
+        allUsersValidated50x50: simMatrixResult.allUsersValidated,
+      }),
+    [
+      allPosts.length,
+      communityMembers,
+      simState.enabled,
+      simState.activeProfileIds.length,
+      simMatrixResult.totalMessages,
+      simMatrixResult.allUsersValidated,
+    ],
+  );
+
+  const matchedUids = useMemo(() => {
+    const matches = new Set<string>(simMatchedUids);
+    datingLikedUids.forEach((uid) => {
+      if (datingInboundLikes.has(uid)) matches.add(uid);
+    });
+    return matches;
+  }, [simMatchedUids, datingLikedUids, datingInboundLikes]);
+
+  const matchedProfiles = useMemo(
+    () => communityMembers.filter((m) => matchedUids.has(m.uid)),
+    [communityMembers, matchedUids],
+  );
+
+  const viewedRoom = useMemo(
+    () => allRooms.find((r) => r.id === activeRoomId) || allRooms[0] || null,
+    [allRooms, activeRoomId],
+  );
+
+  // ── Analytics, Follow Notifications (Cross-Hub Inbox) & Streak ────
+  const { getPostStat, recordPostView, getAuthorSummary } = usePostAnalytics({
+    uid: authUser?.uid || null,
+    authReady,
+    detectedCity,
+    viewerAgeGroup: currentUserProfile?.ageGroup,
+    viewerDatingAge: currentUserProfile?.datingAge,
+  });
+
+  const authorStatsSummary = useMemo(
+    () => getAuthorSummary(authUser?.uid || null, allPosts),
+    [getAuthorSummary, authUser?.uid, allPosts],
+  );
+
+  const postStatsById = useMemo(() => {
+    const map: Record<string, PostStat> = {};
+    for (const p of allPosts) {
+      map[p.id] = getPostStat(p);
+    }
+    return map;
+  }, [allPosts, getPostStat]);
+
+  const {
+    followedPostIds,
+    notifications: followNotifications,
+    unreadBySubsite: followUnreadBySubsite,
+    toggleFollowPost,
+    followPostSilently,
+    markRead: markFollowRead,
+    markAllRead: markAllFollowRead,
+  } = useFollowNotifications({
+    uid: authUser?.uid || null,
+    posts: basePosts,
+    orchestratedComments: SEED_POST_COMMENTS,
+    subsiteCommentsMap: liveCommentsByPost,
+    onNotifyToast: notify,
+  });
+
+  const notifications = useMemo(() => {
+    const merged = [...simNotifications, ...followNotifications];
+    const seen = new Set<string>();
+    return merged
+      .filter((n) => {
+        if (seen.has(n.id)) return false;
+        seen.add(n.id);
+        return true;
+      })
+      .sort((a, b) => b.createdAtMs - a.createdAtMs)
+      .slice(0, 60);
+  }, [simNotifications, followNotifications]);
+
+  const unreadCount = useMemo(
+    () => notifications.reduce((acc, n) => acc + (n.read ? 0 : 1), 0) + simDmUnreadTotal,
+    [notifications, simDmUnreadTotal],
+  );
+
+  const unreadBySubsite = useMemo(() => {
+    const map: Partial<Record<SubsiteId, number>> = { ...followUnreadBySubsite };
+    for (const n of simNotifications) {
+      if (!n.read) {
+        map[n.subsite] = (map[n.subsite] || 0) + 1;
+      }
+    }
+    return map;
+  }, [followUnreadBySubsite, simNotifications]);
+
+  const markRead = useCallback(
+    (notifId: string) => {
+      markFollowRead(notifId);
+      markSimNotifRead(notifId);
+    },
+    [markFollowRead, markSimNotifRead],
+  );
+
+  const markAllRead = useCallback(() => {
+    markAllFollowRead();
+    markAllSimNotifsRead();
+    clearAllSimDmUnread();
+  }, [markAllFollowRead, markAllSimNotifsRead, clearAllSimDmUnread]);
+
+  const { streakDays, karmaPoints, votesMap, voteOnTarget } = useUserStreakAndKarma();
+
+  const myOwnPostsCount = useMemo(
+    () => (authUser ? allPosts.filter((p) => p.authorId === authUser.uid).length : 0),
+    [allPosts, authUser],
+  );
+
+  // Sync SEO meta + JSON-LD + canonical URL for the active subdomain
+  useSubsiteSeo(activeSubsite, allPosts);
+
+  const effectiveProfile = useMemo<PublicProfile | null>(() => {
+    if (currentUserProfile) return currentUserProfile;
+    if (!otpSession) return null;
+    const handleBase = sanitizeHandle(otpSession.user.email.split('@')[0] || 'member', 'member');
+    return {
+      uid: otpSession.user.uid,
+      displayName: otpSession.user.displayName,
+      handle: handleBase,
+      handleKey: normalizeHandleKey(handleBase),
+      avatarUrl: ENRICHED_AVATARS[0]?.url || '',
+      bio: 'חבר קהילה מאומת באמצעות אימייל OTP (Login v3)',
+      city: detectedCity,
+      topics: [],
+      flowers: 0,
+      isDiscoverable: true,
+      gender: 'unspecified',
+      ageGroup: '21-25',
+      datingActive: false,
+      datingAge: 24,
+      datingLookingFor: 'היכרות ושיחה',
+      postsCount: 0,
+      isOnline: true,
+    };
+  }, [currentUserProfile, otpSession, detectedCity]);
+
+  const isEffectivelySignedIn = Boolean(authUser || otpSession);
+  const effectiveUid = authUser?.uid || otpSession?.user.uid || null;
+  const effectiveEmail = authUser?.email || otpSession?.user.email || null;
+
+  const myOwnPostsList = useMemo(
+    () => (effectiveUid ? allPosts.filter((p) => p.authorId === effectiveUid) : []),
+    [allPosts, effectiveUid],
+  );
+  const savedPostsList = useMemo(
+    () => allPosts.filter((p) => favoritePostIds.has(p.id)),
+    [allPosts, favoritePostIds],
+  );
+  const upvotedPostsList = useMemo(
+    () => allPosts.filter((p) => likedPostIds.has(p.id)),
+    [allPosts, likedPostIds],
+  );
+
+  // ── Login v3 (Google 1-Tap SSO + Hardened Email OTP) ──────────────
+  const handleGoogleSignIn = useCallback(async () => {
+    if (signingIn) return;
+    setSigningIn(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (cred.user) {
+        setOtpSession(null);
+        void syncCrossSubdomainSsoSession(cred.user);
+      }
+      notify('התחברת בהצלחה עם Google לכל מתחמי chatfxp.com');
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        notify('ההתחברות עם Google לא הושלמה. נסה שוב.');
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  }, [signingIn, notify]);
+
+  const handleOtpAuthenticated = useCallback(
+    (session: LoginV3OtpSession) => {
+      // Security: Keep OTP Bearer token strictly in React memory (never localStorage/sessionStorage)
+      setOtpSession(session);
+      notify(`שלום ${session.user.displayName}! התחברת בהצלחה עם קוד חד-פעמי (Login v3)`);
+    },
+    [notify],
+  );
+
+  const handleSignOut = useCallback(async () => {
+    if (otpSession?.token) {
+      await fetch('/api/auth/v3/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${otpSession.token}` },
+      }).catch(() => {});
+      setOtpSession(null);
+    }
+    await clearCrossSubdomainSsoSession();
+    await signOut(auth).catch(() => {});
+    setProfileModalOpen(false);
+    setGovernanceOpen(false);
+    setAccountMenuOpen(false);
+    notify('התנתקת מכל מתחמי chatfxp.com');
+  }, [otpSession, notify]);
+
+  const openProfileSection = useCallback(
+    (tab: ProfileMainTab, settingsSec: ProfileSettingsSection = 'profile') => {
+      setProfileInitialTab(tab);
+      setProfileInitialSettingsTab(settingsSec);
+      setActiveTab('you');
+      setAccountMenuOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [],
+  );
+
+  // ── 25 Interests, Block Tags & Global Travel Passport Handlers ────
+  const handleSelectTravelZone = useCallback(
+    (nextZoneId: GlobalTravelZoneId) => {
+      setTravelZoneId(nextZoneId);
+      saveTravelZone(nextZoneId);
+      const zone = getGlobalTravelZone(nextZoneId);
+      notify(`דרכון גלובלי עודכן: ${zone.labelHe}`);
+    },
+    [notify],
+  );
+
+  const clearDrawerHoverTimer = useCallback(() => {
+    if (drawerHoverTimerRef.current !== null) {
+      window.clearTimeout(drawerHoverTimerRef.current);
+      drawerHoverTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearDrawerHoverTimer, [clearDrawerHoverTimer]);
+
+  const handleAutoOpenDrawer = useCallback(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return;
+    clearDrawerHoverTimer();
+    if (drawerOpen) return;
+    drawerHoverTimerRef.current = window.setTimeout(() => {
+      setDrawerOpen(true);
+      drawerHoverTimerRef.current = null;
+    }, 130);
+  }, [clearDrawerHoverTimer, drawerOpen]);
+
+  const handleScheduleAutoCloseDrawer = useCallback(() => {
+    if (drawerPinned) return;
+    clearDrawerHoverTimer();
+    drawerHoverTimerRef.current = window.setTimeout(() => {
+      setDrawerOpen(false);
+      drawerHoverTimerRef.current = null;
+    }, 240);
+  }, [clearDrawerHoverTimer, drawerPinned]);
+
+  const handleOpenDrawerPinned = useCallback(() => {
+    clearDrawerHoverTimer();
+    setDrawerPinned(true);
+    setDrawerOpen(true);
+  }, [clearDrawerHoverTimer]);
+
+  const handleCloseDrawer = useCallback(() => {
+    clearDrawerHoverTimer();
+    setDrawerPinned(false);
+    setDrawerOpen(false);
+  }, [clearDrawerHoverTimer]);
+
+  const handleSelectInterest = useCallback(
+    (interest: PortalInterestSpec) => {
+      setActiveInterestId(interest.id);
+      const hub = getPortalHubById(interest.targetSubsite);
+      setActiveSubsite(interest.targetSubsite);
+      setActiveRoomId(hub.defaultRoomId);
+      setShowHomeHubOverview(false);
+      setActiveTab('home');
+      handleCloseDrawer();
+      syncBrowserUrlForHub(interest.targetSubsite, customDomains);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      notify(`מסונן לפי תחום עניין: ${interest.labelHe}`);
+    },
+    [customDomains, handleCloseDrawer, notify],
+  );
+
+  const handleTogglePinInterest = useCallback((interestId: string) => {
+    setPinnedInterests((prev) => {
+      const next = prev.includes(interestId)
+        ? prev.filter((id) => id !== interestId)
+        : [interestId, ...prev].slice(0, 12);
+      savePinnedInterests(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleBlockPolitical = useCallback(() => {
+    setBlockedTags((prev) => {
+      const exists = prev.includes('פוליטיקה');
+      const next = exists ? prev.filter((t) => t !== 'פוליטיקה') : ['פוליטיקה', ...prev];
+      saveBlockedTags(next);
+      notify(exists ? 'תוכן פוליטי הוחזר לפיד' : 'תגיות פוליטיקה נחסמו מהפיד שלך');
+      return next;
+    });
+  }, [notify]);
+
+  const handleAddBlockedTag = useCallback(
+    (tag: string) => {
+      const clean = tag.trim().slice(0, 32);
+      if (!clean) return;
+      setBlockedTags((prev) => {
+        if (prev.some((t) => t.toLowerCase() === clean.toLowerCase())) return prev;
+        const next = [clean, ...prev].slice(0, 20);
+        saveBlockedTags(next);
+        return next;
+      });
+      notify(`התגית "${clean}" נחסמה מהפיד`);
+    },
+    [notify],
+  );
+
+  const handleRemoveBlockedTag = useCallback((tag: string) => {
+    setBlockedTags((prev) => {
+      const next = prev.filter((t) => t !== tag);
+      saveBlockedTags(next);
+      return next;
+    });
+  }, []);
+
+  // ── Live WebRTC Room Calls Hook ───────────────────────────────────
+  const callState = useRoomCall({
+    authReady,
+    currentUid: authUser?.uid || null,
+    currentUserProfile,
+    viewedRoom,
+    onRequireLogin: handleGoogleSignIn,
+    onNotify: notify,
+  });
+
+  // ── Subdomain / Hub Switching (Keeps Shared Mobile Shell Intact) ──
+  const handleSelectHub = useCallback(
+    (nextSubsite: SubsiteId) => {
+      const hub = getPortalHubById(nextSubsite);
+      setActiveSubsite(nextSubsite);
+      setActiveRoomId(hub.defaultRoomId);
+      setActiveInterestId(null);
+      setShowHomeHubOverview(false);
+      setActiveTab('home');
+      handleCloseDrawer();
+      setHighlightedArticleId(null);
+      syncBrowserUrlForHub(nextSubsite, customDomains);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [customDomains, handleCloseDrawer],
+  );
+
+  const handleSelectDrawerSubItem = useCallback(
+    (action: HubSubItemAction) => {
+      const hub = getPortalHubById(action.targetSubsite);
+      setActiveSubsite(action.targetSubsite);
+      setActiveRoomId(hub.defaultRoomId);
+      setActiveInterestId(null);
+      setShowHomeHubOverview(false);
+      setActiveTab('home');
+      setHighlightedArticleId(null);
+      if (action.stageCategory) {
+        setStageCategory(action.stageCategory);
+      }
+      if (action.datingIntent) {
+        setRequestedDatingIntent(action.datingIntent);
+      }
+      if (action.searchQuery !== undefined) {
+        setSearchQuery(action.searchQuery);
+      }
+      handleCloseDrawer();
+      syncBrowserUrlForHub(action.targetSubsite, customDomains);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      notify(`${hub.shortLabelHe} · ${action.labelHe}`);
+    },
+    [customDomains, handleCloseDrawer, notify],
+  );
+
+  const handleSelectHomeOverview = useCallback(() => {
+    setShowHomeHubOverview(true);
+    setActiveTab('home');
+    handleCloseDrawer();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [handleCloseDrawer]);
+
+  // ── Core Post Creation (Shared by Adaptive Composer + All Subsites) ─
+  const createPortalPost = useCallback(
+    async (draft: NewPostDraft) => {
+      if (!authUser || !currentUserProfile) {
+        await handleGoogleSignIn();
+        return;
+      }
+
+      const officialPersona = draft.postedAsPersonaId
+        ? systemPersonas.find((p) => p.id === draft.postedAsPersonaId)
+        : undefined;
+
+      const postData: Record<string, unknown> = {
+        subsite: draft.subsite,
+        category: (draft.category || 'כללי').slice(0, VALIDATION_LIMITS.categoryMax),
+        title: draft.title.trim().slice(0, VALIDATION_LIMITS.titleMax),
+        body: draft.body.trim().slice(0, VALIDATION_LIMITS.bodyMax),
+        authorId: officialPersona ? `persona_${officialPersona.id}` : authUser.uid,
+        authorName: officialPersona
+          ? officialPersona.displayName.slice(0, VALIDATION_LIMITS.displayNameMax)
+          : draft.isAnonymous
+            ? 'אנונימי'
+            : currentUserProfile.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+        authorAvatar: officialPersona
+          ? officialPersona.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax)
+          : draft.isAnonymous
+            ? ''
+            : (currentUserProfile.avatarUrl || '').slice(0, VALIDATION_LIMITS.avatarUrlMax),
+        city: (draft.city || currentUserProfile.city || detectedCity).slice(
+          0,
+          VALIDATION_LIMITS.cityMax,
+        ),
+        price: Math.max(0, Number(draft.price) || 0),
+        imageUrl: (draft.imageUrl || '').slice(0, VALIDATION_LIMITS.avatarUrlMax),
+        isAnonymous: Boolean(draft.isAnonymous),
+        isPinned: false,
+        isOfficialEditorial: Boolean(officialPersona),
+        pollOptions: (draft.pollOptions || []).slice(0, VALIDATION_LIMITS.maxPollOptions),
+        likesCount: 0,
+        commentsCount: 0,
+        isPublic: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      if (officialPersona) {
+        postData.postedAsPersonaId = officialPersona.id;
+      }
+
+      try {
+        const ref = await addDoc(collection(db, 'posts'), postData);
+        followPostSilently(ref.id, 0);
+        scheduleAutoReactionsForNewPost({
+          id: ref.id,
+          subsite: draft.subsite,
+          category: (draft.category || 'כללי').slice(0, VALIDATION_LIMITS.categoryMax),
+          title: draft.title.trim().slice(0, VALIDATION_LIMITS.titleMax),
+          body: draft.body.trim().slice(0, VALIDATION_LIMITS.bodyMax),
+          authorId: String(postData.authorId || authUser.uid),
+          authorName: String(postData.authorName || currentUserProfile.displayName),
+          authorAvatar: String(postData.authorAvatar || ''),
+          city: String(postData.city || detectedCity),
+          price: Math.max(0, Number(draft.price) || 0),
+          imageUrl: String(postData.imageUrl || ''),
+          isAnonymous: Boolean(draft.isAnonymous),
+          isPinned: false,
+          pollOptions: (draft.pollOptions || []).slice(0, VALIDATION_LIMITS.maxPollOptions),
+          likesCount: 0,
+          commentsCount: 0,
+          isPublic: true,
+          createdAt: new Date().toISOString(),
+        });
+        if (!officialPersona) {
+          await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+            postsCount: increment(1),
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+        }
+        notify('פורסם בהצלחה! חברי הקהילה כבר מגיבים ✨');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, 'posts');
+      }
+    },
+    [
+      authUser,
+      currentUserProfile,
+      systemPersonas,
+      detectedCity,
+      handleGoogleSignIn,
+      followPostSilently,
+      scheduleAutoReactionsForNewPost,
+      notify,
+    ],
+  );
+
+  const createGirlsPost = useCallback(
+    async (payload: {
+      category: string;
+      title: string;
+      body: string;
+      city: string;
+      isAnonymous: boolean;
+    }) => {
+      if (!authUser || !currentUserProfile) {
+        await handleGoogleSignIn();
+        return;
+      }
+      if (!canAccessGirls) {
+        notify('פרסום במתחם בנות בלבד זמין לחברות מאומתות');
+        return;
+      }
+      try {
+        await addDoc(collection(db, 'girlsPosts'), {
+          category: (payload.category || 'כללי').slice(0, VALIDATION_LIMITS.categoryMax),
+          title: payload.title.trim().slice(0, VALIDATION_LIMITS.titleMax),
+          body: payload.body.trim().slice(0, VALIDATION_LIMITS.bodyMax),
+          authorId: authUser.uid,
+          authorName: payload.isAnonymous
+            ? 'חברה אנונימית'
+            : currentUserProfile.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+          authorAvatar: payload.isAnonymous
+            ? ''
+            : (currentUserProfile.avatarUrl || '').slice(0, VALIDATION_LIMITS.avatarUrlMax),
+          city: (payload.city || detectedCity).slice(0, VALIDATION_LIMITS.cityMax),
+          imageUrl: '',
+          isAnonymous: Boolean(payload.isAnonymous),
+          likesCount: 0,
+          commentsCount: 0,
+          isPublic: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        notify('הפוסט פורסם במתחם בנות בלבד');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, 'girlsPosts');
+      }
+    },
+    [authUser, currentUserProfile, canAccessGirls, detectedCity, handleGoogleSignIn, notify],
+  );
+
+  const handleAdaptiveComposerSubmit = useCallback(
+    async (payload: AdaptiveComposerPayload) => {
+      if (payload.kind === 'dating_profile' && payload.datingUpdate) {
+        if (!authUser) {
+          await handleGoogleSignIn();
+          return;
+        }
+        await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+          datingActive: payload.datingUpdate.datingActive,
+          datingAge: payload.datingUpdate.datingAge,
+          datingLookingFor: payload.datingUpdate.datingLookingFor,
+          city: payload.datingUpdate.city,
+          bio: payload.datingUpdate.bio,
+          updatedAt: serverTimestamp(),
+        });
+        notify('כרטיס ההיכרויות שלך עודכן בהצלחה');
+        return;
+      }
+
+      if (payload.kind === 'girls') {
+        await createGirlsPost({
+          category: payload.category,
+          title: payload.title,
+          body: payload.body,
+          city: payload.city,
+          isAnonymous: payload.isAnonymous,
+        });
+        return;
+      }
+
+      await createPortalPost({
+        subsite: payload.subsite,
+        category: payload.category,
+        title: payload.title,
+        body: payload.body,
+        city: payload.city,
+        price: payload.priceIls,
+        imageUrl: payload.imageUrl || '',
+        isAnonymous: payload.isAnonymous,
+        pollOptions: payload.pollOptions,
+        postedAsPersonaId: payload.postedAsPersonaId,
+      });
+    },
+    [authUser, handleGoogleSignIn, createGirlsPost, createPortalPost, notify],
+  );
+
+  // ── Post Mutations (Edit, Delete, Pin, React/Like, Comment, Share) ──
+  const handleUpdatePost = useCallback(
+    async (postId: string, updated: EditPostPayload) => {
+      if (!authUser) return;
+      try {
+        await updateDoc(doc(db, 'posts', postId), {
+          title: updated.title.trim().slice(0, VALIDATION_LIMITS.titleMax),
+          body: updated.body.trim().slice(0, VALIDATION_LIMITS.bodyMax),
+          category: updated.category.slice(0, VALIDATION_LIMITS.categoryMax),
+          city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
+          price: Math.max(0, Number(updated.price) || 0),
+          imageUrl: (updated.imageUrl || '').slice(0, VALIDATION_LIMITS.avatarUrlMax),
+          updatedAt: serverTimestamp(),
+        });
+        notify('הפוסט עודכן');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `posts/${postId}`);
+      }
+    },
+    [authUser, notify],
+  );
+
+  const handleDeletePost = useCallback(
+    async (postId: string) => {
+      if (!authUser) return;
+      try {
+        await deleteDoc(doc(db, 'posts', postId));
+        notify('הפוסט נמחק');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `posts/${postId}`);
+      }
+    },
+    [authUser, notify],
+  );
+
+  const handlePinPost = useCallback(
+    async (post: PortalPost) => {
+      if (!authUser || post.isDemo) return;
+      try {
+        await updateDoc(doc(db, 'posts', post.id), {
+          isPinned: !post.isPinned,
+          updatedAt: serverTimestamp(),
+        });
+        notify(post.isPinned ? 'הנעיצה הוסרה' : 'הפוסט ננעץ לראש הקהילה');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `posts/${post.id}`);
+      }
+    },
+    [authUser, notify],
+  );
+
+  const handleReactPost = useCallback(
+    async (post: PortalPost, voteIndex?: number) => {
+      const postId = post.id;
+      if (typeof voteIndex === 'number') {
+        const nextVotes = { ...votedPollMap, [postId]: voteIndex };
+        setVotedPollMap(nextVotes);
+        try {
+          window.localStorage.setItem(VOTED_POLLS_STORAGE_KEY, JSON.stringify(nextVotes));
+        } catch {
+          // ignore
+        }
+        notify('הצבעתך נקלטה בסקר');
+        return;
+      }
+
+      const alreadyLiked = likedPostIds.has(postId);
+      const next = new Set(likedPostIds);
+      if (alreadyLiked) next.delete(postId);
+      else next.add(postId);
+      setLikedPostIds(next);
+      try {
+        window.localStorage.setItem(LIKES_STORAGE_KEY, JSON.stringify(Array.from(next)));
+      } catch {
+        // ignore
+      }
+
+      if (authUser && !post.isDemo && !alreadyLiked) {
+        try {
+          const batch = writeBatch(db);
+          batch.set(doc(db, 'posts', postId, 'reactions', authUser.uid), {
+            postId,
+            userId: authUser.uid,
+            type: post.subsite === 'tips' ? 'flower' : 'like',
+            voteIndex: -1,
+            createdAt: serverTimestamp(),
+          });
+          batch.update(doc(db, 'posts', postId), {
+            likesCount: increment(1),
+            updatedAt: serverTimestamp(),
+          });
+          await batch.commit();
+        } catch {
+          // reaction already exists or offline
+        }
+      }
+    },
+    [authUser, likedPostIds, votedPollMap, notify],
+  );
+
+  const handleLikePostById = useCallback(
+    async (postId: string) => {
+      const target = allPosts.find((p) => p.id === postId);
+      if (target) {
+        await handleReactPost(target);
+      }
+    },
+    [allPosts, handleReactPost],
+  );
+
+  const handleToggleFavorite = useCallback(
+    (postId: string) => {
+      const next = new Set(favoritePostIds);
+      if (next.has(postId)) next.delete(postId);
+      else next.add(postId);
+      setFavoritePostIds(next);
+      const arr = Array.from(next).slice(0, 50);
+      try {
+        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(arr));
+      } catch {
+        // ignore
+      }
+      if (authUser) {
+        void updateDoc(doc(db, 'users', authUser.uid), {
+          savedPostIds: arr,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    },
+    [favoritePostIds, authUser],
+  );
+
+  const handleAddComment = useCallback(
+    async (postId: string, body: string, isAnonymous = false) => {
+      const clean = body.trim().slice(0, VALIDATION_LIMITS.commentMax);
+      if (!clean) return;
+      if (!authUser || !currentUserProfile) {
+        await handleGoogleSignIn();
+        return;
+      }
+      const target = allPosts.find((p) => p.id === postId);
+      const authorName = isAnonymous ? 'אנונימי' : currentUserProfile.displayName;
+      const authorAvatar = isAnonymous ? '' : currentUserProfile.avatarUrl || '';
+
+      if (!target || target.isDemo) {
+        const localComment: PostComment = {
+          id: `local-${Date.now()}`,
+          postId,
+          authorId: authUser.uid,
+          authorName,
+          authorAvatar,
+          body: clean,
+          isAnonymous,
+          createdAt: new Date().toISOString(),
+        };
+        setLiveCommentsByPost((prev) => ({
+          ...prev,
+          [postId]: [...(prev[postId] || SEED_POST_COMMENTS[postId] || []), localComment],
+        }));
+        bumpDailyMission('social_reply', 1, 'max');
+        // Prioritize @mentioned simulated profile; otherwise reply from last simulated commenter in thread
+        const mentionedSim = extractMentionedSimProfile(clean);
+        const threadComments = combinedCommentsMap[postId] || [];
+        const lastSimComment = [...threadComments]
+          .reverse()
+          .find((c) => isSimulatedProfileUid(c.authorId));
+        if (target && (mentionedSim || lastSimComment || isSimulatedProfileUid(target.authorId))) {
+          scheduleThreadFollowUpReply({
+            postId,
+            postTitle: target.title,
+            subsite: target.subsite,
+            targetAuthorUid: mentionedSim?.uid || lastSimComment?.authorId || target.authorId,
+            targetAuthorName:
+              mentionedSim?.displayName || lastSimComment?.authorName || target.authorName,
+            userReplyText: clean,
+          });
+        }
+        return;
+      }
+
+      try {
+        const batch = writeBatch(db);
+        const commentRef = doc(collection(db, 'posts', postId, 'comments'));
+        batch.set(commentRef, {
+          postId,
+          authorId: authUser.uid,
+          authorName: authorName.slice(0, VALIDATION_LIMITS.displayNameMax),
+          authorAvatar: authorAvatar.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+          body: clean,
+          isAnonymous,
+          createdAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'posts', postId), {
+          commentsCount: increment(1),
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        bumpDailyMission('social_reply', 1, 'max');
+        const mentionedSim = extractMentionedSimProfile(clean);
+        const threadComments = combinedCommentsMap[postId] || [];
+        const lastSimComment = [...threadComments]
+          .reverse()
+          .find((c) => isSimulatedProfileUid(c.authorId));
+        if (target && (mentionedSim || lastSimComment)) {
+          scheduleThreadFollowUpReply({
+            postId,
+            postTitle: target.title,
+            subsite: target.subsite,
+            targetAuthorUid: mentionedSim?.uid || lastSimComment!.authorId,
+            targetAuthorName: mentionedSim?.displayName || lastSimComment!.authorName,
+            userReplyText: clean,
+          });
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `posts/${postId}/comments`);
+      }
+    },
+    [
+      authUser,
+      currentUserProfile,
+      allPosts,
+      combinedCommentsMap,
+      handleGoogleSignIn,
+      scheduleThreadFollowUpReply,
+    ],
+  );
+
+  const handleDeleteComment = useCallback(
+    async (postId: string, commentId: string) => {
+      if (!authUser) return;
+      if (commentId.startsWith('local-')) {
+        setLiveCommentsByPost((prev) => ({
+          ...prev,
+          [postId]: (prev[postId] || []).filter((c) => c.id !== commentId),
+        }));
+        return;
+      }
+      try {
+        await deleteDoc(doc(db, 'posts', postId, 'comments', commentId));
+        notify('התגובה נמחקה');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `posts/${postId}/comments/${commentId}`);
+      }
+    },
+    [authUser, notify],
+  );
+
+  const handleSharePost = useCallback(
+    (post: PortalPost) => {
+      const shareUrl = `${window.location.origin}/?subsite=${post.subsite}&article=${encodeURIComponent(post.id)}`;
+      if (navigator.clipboard) {
+        void navigator.clipboard.writeText(shareUrl).catch(() => {});
+      }
+      notify('הקישור הועתק לשיתוף!');
+    },
+    [notify],
+  );
+
+  // ── Dating / Shlish / Babylee Like Handler ────────────────────────
+  const handleLikeDatingProfile = useCallback(
+    async (target: { uid: string; displayName: string }, isSuperLike?: boolean) => {
+      // Simulated 50 active profiles: instant mutual match + live Hebrew opener in DM!
+      if (isSimulatedProfileUid(target.uid)) {
+        const simProfile = findSimulatedProfile(target.uid);
+        setDatingLikedUids((prev) => new Set(prev).add(target.uid));
+        markProfileMatched(target.uid);
+        if (simProfile) {
+          const roomId = getSimDmRoomId(simProfile.uid);
+          const matchKind = isSuperLike
+            ? 'super'
+            : simProfile.datingIntent === 'חברות ושיחה (לא רומנטי)' ||
+                simProfile.datingIntent === 'שותפים לתחביבים'
+              ? 'friendly'
+              : 'romantic';
+          setSimDmRooms((prev) => {
+            if (prev[roomId]) return prev;
+            const nextRooms: Record<string, LocalSimRoomMeta> = {
+              ...prev,
+              [roomId]: {
+                id: roomId,
+                targetUid: simProfile.uid,
+                targetName: simProfile.displayName,
+                targetAvatar: simProfile.avatarUrl,
+                lastMessageText: `יש התאמה עם ${simProfile.displayName}!`,
+                lastMessageAtMs: Date.now(),
+                unreadCount: 1,
+                matchKind,
+              },
+            };
+            saveSimDmRooms(nextRooms);
+            return nextRooms;
+          });
+          if (!simDmMessagesMap[roomId]?.length) {
+            scheduleSimAutoReply(roomId, simProfile, '', matchKind);
+          }
+          notify(
+            isSuperLike
+              ? `סופר-לייק! יש התאמה הדדית עם ${simProfile.displayName} ⭐`
+              : `יש התאמה הדדית עם ${simProfile.displayName}! 💖`,
+          );
+          awardCompanionXp(10, `התאמה חדשה עם ${simProfile.displayName}!`);
+        }
+        return;
+      }
+
+      if (!authUser) {
+        await handleGoogleSignIn();
+        return;
+      }
+      if (target.uid === authUser.uid) return;
+      const likeDocId = `${authUser.uid}_${target.uid}`.slice(0, 120);
+      setDatingLikedUids((prev) => new Set(prev).add(target.uid));
+      try {
+        await setDoc(doc(db, 'datingLikes', likeDocId), {
+          fromUid: authUser.uid,
+          toUid: target.uid,
+          createdAt: serverTimestamp(),
+        });
+        notify(`שלחת לייק ל-${target.displayName}`);
+      } catch {
+        notify(`נשמר עניין ב-${target.displayName}`);
+      }
+    },
+    [authUser, handleGoogleSignIn, notify, scheduleSimAutoReply, simDmMessagesMap, awardCompanionXp],
+  );
+
+  // ── Chat Room Actions (Fixed to Exact 'chatRooms' Collection!) ────
+  const handleCreateTopicRoom = useCallback(
+    async (name: string, topic: string) => {
+      if (!authUser) {
+        await handleGoogleSignIn();
+        return;
+      }
+      const cleanName = name.trim().slice(0, VALIDATION_LIMITS.roomNameMax);
+      if (!cleanName) return;
+      try {
+        const ref = await addDoc(collection(db, 'chatRooms'), {
+          type: 'topic',
+          name: cleanName,
+          topic: (topic || activeSubsite).slice(0, 48),
+          isPublic: true,
+          participantIds: [],
+          lastMessageText: 'חדר חדש נפתח',
+          lastMessageAt: serverTimestamp(),
+          createdBy: authUser.uid,
+          createdAt: serverTimestamp(),
+        });
+        setActiveRoomId(ref.id);
+        notify(`חדר "${cleanName}" נפתח`);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, 'chatRooms');
+      }
+    },
+    [authUser, activeSubsite, handleGoogleSignIn, notify],
+  );
+
+  const handleStartDirectChat = useCallback(
+    async (targetUid: string, targetName: string, prompt?: string) => {
+      // Instant in-house DM thread for any of the 50 active simulated profiles (even as guest!)
+      if (isSimulatedProfileUid(targetUid)) {
+        const simProfile = findSimulatedProfile(targetUid);
+        const roomId = getSimDmRoomId(targetUid);
+        if (simProfile) {
+          setSimDmRooms((prev) => {
+            const nextRooms: Record<string, LocalSimRoomMeta> = {
+              ...prev,
+              [roomId]: {
+                id: roomId,
+                targetUid: simProfile.uid,
+                targetName: simProfile.displayName,
+                targetAvatar: simProfile.avatarUrl,
+                lastMessageText: prompt?.slice(0, 140) || prev[roomId]?.lastMessageText || 'שיחה פתוחה',
+                lastMessageAtMs: Date.now(),
+                unreadCount: 0,
+                matchKind: prev[roomId]?.matchKind || 'dm',
+              },
+            };
+            saveSimDmRooms(nextRooms);
+            return nextRooms;
+          });
+          if (prompt && prompt.trim()) {
+            handleSendSimMessage(roomId, prompt.trim());
+          } else if (!simDmMessagesMap[roomId]?.length) {
+            scheduleSimAutoReply(roomId, simProfile, 'היי!');
+          }
+        }
+        setActiveRoomId(roomId);
+        if (window.innerWidth < 768) setChatDrawerOpen(true);
+        else setDesktopChatDocked(true);
+        return;
+      }
+
+      if (!authUser) {
+        await handleGoogleSignIn();
+        return;
+      }
+      if (targetUid === authUser.uid) return;
+      const participants = [authUser.uid, targetUid].sort();
+      const dmId = `dm_${participants[0].slice(0, 12)}_${participants[1].slice(0, 12)}`;
+      try {
+        const dmRef = doc(db, 'chatRooms', dmId);
+        const existing = await getDoc(dmRef);
+        if (!existing.exists()) {
+          await setDoc(dmRef, {
+            type: 'direct',
+            name: targetName.slice(0, VALIDATION_LIMITS.roomNameMax),
+            topic: 'direct',
+            isPublic: false,
+            participantIds: participants,
+            lastMessageText: prompt?.slice(0, 180) || 'שיחה פרטית נפתחה',
+            lastMessageAt: serverTimestamp(),
+            createdBy: authUser.uid,
+            createdAt: serverTimestamp(),
+          });
+        }
+        setActiveRoomId(dmId);
+        if (window.innerWidth < 768) setChatDrawerOpen(true);
+        else setDesktopChatDocked(true);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `chatRooms/${dmId}`);
+      }
+    },
+    [authUser, handleGoogleSignIn, handleSendSimMessage, scheduleSimAutoReply, simDmMessagesMap],
+  );
+
+  const handleStartDirectCall = useCallback(
+    async (targetUid: string, targetName: string, mode: CallMode) => {
+      if (!authUser) {
+        await handleGoogleSignIn();
+        return;
+      }
+      await handleStartDirectChat(targetUid, targetName);
+      const participants = [authUser.uid, targetUid].sort();
+      const dmId = `dm_${participants[0].slice(0, 12)}_${participants[1].slice(0, 12)}`;
+      const dmRoom: ChatRoom = {
+        id: dmId,
+        type: 'direct',
+        name: targetName,
+        topic: 'direct',
+        isPublic: false,
+        participantIds: participants,
+        lastMessageText: '',
+        createdBy: authUser.uid,
+      };
+      await callState.sendCallInvite(dmRoom, targetUid, targetName, mode, activeSubsite);
+    },
+    [authUser, handleGoogleSignIn, handleStartDirectChat, callState, activeSubsite],
+  );
+
+  // ── Profile, Gender & Privacy Consent Handlers ────────────────────
+  const handleRequestGps = useCallback(() => {
+    if (!navigator.geolocation) {
+      notify('שירות מיקום אינו זמין בדפדפן זה');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        const nearest = findNearestIsraelCity(pos.coords.latitude, pos.coords.longitude);
+        setDetectedCity(nearest.name);
+        notify(`המיקום עודכן: ${nearest.name}`);
+      },
+      () => notify('לא התקבלה הרשאת מיקום'),
+      { timeout: 6000 },
+    );
+  }, [notify]);
+
+  const handleSaveProfile = useCallback(
+    async (updated: {
+      displayName: string;
+      handle: string;
+      avatarUrl: string;
+      bio: string;
+      city: string;
+      topics: string[];
+      datingActive: boolean;
+      datingAge: number;
+      datingLookingFor: string;
+      gender?: MemberGender;
+      ageGroup?: PublicProfile['ageGroup'];
+    }): Promise<{ ok: boolean; error?: string }> => {
+      if (!authUser) return { ok: false, error: 'יש להתחבר תחילה' };
+      try {
+        await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+          displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+          handle: sanitizeHandle(updated.handle, currentUserProfile?.handle || 'member').slice(
+            0,
+            VALIDATION_LIMITS.handleMax,
+          ),
+          avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+          bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
+          city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
+          topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
+          datingActive: updated.datingActive,
+          datingAge: Math.min(99, Math.max(18, Number(updated.datingAge) || 26)),
+          datingLookingFor: updated.datingLookingFor.slice(0, 80),
+          ...(updated.gender ? { gender: updated.gender } : {}),
+          ...(updated.ageGroup ? { ageGroup: updated.ageGroup } : {}),
+          updatedAt: serverTimestamp(),
+        });
+        notify('הפרופיל עודכן ושותף לכל המתחמים');
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'שגיאה בשמירת הפרופיל',
+        };
+      }
+    },
+    [authUser, currentUserProfile?.handle, notify],
+  );
+
+  const handleUpdateGender = useCallback(
+    async (gender: MemberGender) => {
+      if (!authUser) {
+        await handleGoogleSignIn();
+        return;
+      }
+      await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+        gender,
+        updatedAt: serverTimestamp(),
+      });
+      notify('העדפת המגדר נשמרה');
+    },
+    [authUser, handleGoogleSignIn, notify],
+  );
+
+  const handleUpdateConsent = useCallback(
+    async (next: { analyticsPersonalization: boolean; marketingAttribution: boolean }) => {
+      const merged: UserPrivacyConsent = {
+        essentialLocked: true,
+        analyticsPersonalization: next.analyticsPersonalization,
+        marketingAttribution: next.marketingAttribution,
+        updatedAt: new Date().toISOString(),
+      };
+      setPrivacyConsent(merged);
+      if (!next.analyticsPersonalization) {
+        clearFirstPartyExperimentCookies();
+      }
+      if (authUser) {
+        await updateDoc(doc(db, 'users', authUser.uid), {
+          consentAnalytics: next.analyticsPersonalization,
+          consentMarketing: next.marketingAttribution,
+          consentUpdatedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+      notify('העדפות הפרטיות עודכנו');
+    },
+    [authUser, notify],
+  );
+
+  const handlePlayMediaUrl = useCallback(
+    (url: string, title?: string) => {
+      setDockExternalRequest({ url, title, nonce: Date.now() });
+      setDockOpenSignal((n) => n + 1);
+    },
+    [],
+  );
+
+  const handleShareYoutubeToForum = useCallback(
+    (episode: YouTubeEpisode) => {
+      setProfileModalOpen(false);
+      handlePlayMediaUrl(episode.watchUrl, episode.title);
+      notify(`נטען בנגן: ${episode.title}`);
+    },
+    [handlePlayMediaUrl, notify],
+  );
+
+  const handleShareYoutubeToChat = useCallback(
+    (episode: YouTubeEpisode) => {
+      setProfileModalOpen(false);
+      handlePlayMediaUrl(episode.watchUrl, episode.title);
+      if (window.innerWidth < 768) setChatDrawerOpen(true);
+      else setDesktopChatDocked(true);
+    },
+    [handlePlayMediaUrl],
+  );
+
+  const handleOpenNotification = useCallback(
+    (notif: PortalNotification) => {
+      markRead(notif.id);
+      handleSelectHub(notif.subsite);
+      setHighlightedArticleId(notif.postId);
+    },
+    [markRead, handleSelectHub],
+  );
+
+  const handleQuickReplyToPostFromInbox = useCallback(
+    (notif: PortalNotification, text: string) => {
+      addLocalReplyFromInbox(notif, text);
+      bumpDailyMission('social_reply', 1, 'max');
+      markRead(notif.id);
+    },
+    [addLocalReplyFromInbox, markRead],
+  );
+
+  // ── Native Slot Cards (Adblock-Resilient Organic Monetization) ────
+  const feedNativeCards = useMemo(() => {
+    if (!globalConfig.monetizationEnabled || !globalConfig.affiliateCardsEnabled) return [];
+    if (globalConfig.slotForumFeedEnabled === false) return [];
+    return nativeSlots.filter((s) => s.isActive && s.placementSurfaces.includes('forum_feed'));
+  }, [globalConfig, nativeSlots]);
+
+  const chatNativeCard = useMemo(() => {
+    if (!globalConfig.monetizationEnabled || !globalConfig.affiliateCardsEnabled) return null;
+    if (globalConfig.slotChatLobbyEnabled === false) return null;
+    return (
+      nativeSlots.find((s) => s.isActive && s.placementSurfaces.includes('chat_lobby')) || null
+    );
+  }, [globalConfig, nativeSlots]);
+
+  // ── Reusable Live Chat Panel ──────────────────────────────────────
+  const chatPanelElement = (isDrawer: boolean) => (
+    <RealTimeChatPanel
+      currentUserProfile={currentUserProfile}
+      currentUid={authUser?.uid || null}
+      authReady={authReady}
+      rooms={allRooms}
+      communityMembers={communityMembers}
+      activeRoomId={activeRoomId}
+      activeSubsite={activeSubsite}
+      suggestedRoomId={activeHub.defaultRoomId}
+      callState={callState}
+      renderInlineCall={!callState.expanded}
+      onSelectRoom={(id) => setActiveRoomId(id)}
+      onCreateTopicRoom={handleCreateTopicRoom}
+      onStartDirectChat={handleStartDirectChat}
+      onStartDirectCall={handleStartDirectCall}
+      onRequireLogin={handleGoogleSignIn}
+      onCloseMobile={isDrawer ? () => setChatDrawerOpen(false) : () => setDesktopChatDocked(false)}
+      onOpenMusicPlayer={() => setDockOpenSignal((n) => n + 1)}
+      isDrawer={isDrawer}
+      onApplyChatModerator={() => {
+        if (!authUser) {
+          void handleGoogleSignIn();
+          return;
+        }
+        setApplyModSubsite('chat');
+      }}
+      hasAppliedForChat={appliedSubsites.has('chat')}
+      nativeSlotCard={chatNativeCard}
+      canTrackNativeMetrics={privacyConsent.analyticsPersonalization}
+      simMessagesMap={simDmMessagesMap}
+      simTypingByRoom={simTypingByRoom}
+      onSendSimMessage={handleSendSimMessage}
+      onDeleteSimMessage={handleDeleteSimMessage}
+      onMentionProfile={(profile, msgText) => {
+        void handleStartDirectChat(profile.uid, profile.displayName, msgText);
+      }}
+      onOpenProfilePeek={setPeekProfile}
+    />
+  );
+
+  // ── Adaptive Center Feed Renderer (Swaps ONLY Center Feed Per Subdomain) ──
+  const renderAdaptiveSubsiteFeed = () => {
+    if (showHomeHubOverview) {
+      return (
+        <PortalHomeHub
+          profile={effectiveProfile}
+          isSignedIn={isEffectivelySignedIn}
+          detectedCity={detectedCity}
+          travelZoneId={travelZoneId}
+          onSelectTravelZone={handleSelectTravelZone}
+          onLaunchTravelGroup={(zoneId, groupName) => {
+            const zone = getGlobalTravelZone(zoneId);
+            handleSelectTravelZone(zoneId);
+            setActiveRoomId(zone.chatRoomId);
+            handleSelectHub(zone.recommendedSubsite);
+            setSearchQuery('');
+            notify(`נכנסת לקהילת "${groupName}" (${zone.shortHe})`);
+          }}
+          personalSpace={personalSpace}
+          userBelonging={loadUserBelonging()}
+          streakDays={streakDays}
+          karmaPoints={karmaPoints}
+          myOwnPostsCount={myOwnPostsCount}
+          unreadNotifications={notifications.filter((n) => !n.read)}
+          unreadBySubsite={unreadBySubsite}
+          recentPosts={curatedPosts.slice(0, 14)}
+          communityMembers={communityMembers}
+          likedPostIds={likedPostIds}
+          isMediaPlaying={mediaPlayback.isPlaying}
+          mediaPlaybackTitle={mediaPlayback.titleHe}
+          onSelectSubsite={handleSelectHub}
+          onSelectSubItem={handleSelectDrawerSubItem}
+          onToggleHobby={(hobbyId) => {
+            const exists = personalSpace.hobbies.includes(hobbyId);
+            const nextSpace: PersonalSpaceData = {
+              ...personalSpace,
+              hobbies: exists
+                ? personalSpace.hobbies.filter((h) => h !== hobbyId)
+                : [...personalSpace.hobbies, hobbyId].slice(0, 8),
+            };
+            setPersonalSpace(nextSpace);
+            savePersonalSpace(authUser?.uid || null, nextSpace);
+          }}
+          onOpenPersonalSpace={(tab = 'avatar') => {
+            setPersonalSpaceTab(tab);
+            setPersonalSpaceOpen(true);
+          }}
+          onOpenNewPost={() => {
+            setComposerPrefill(null);
+            setComposerOpen(true);
+          }}
+          onOpenQuickPost={(mode) => {
+            if (mode === 'meme') {
+              setActiveSubsite('meme');
+            } else if (mode === 'question') {
+              setActiveSubsite('ask');
+            } else if (mode === 'music' || mode === 'video' || mode === 'photo') {
+              setActiveSubsite('forum');
+            }
+            setComposerPrefill({ focusMode: mode });
+            setComposerOpen(true);
+          }}
+          onOpenMyPosts={() => setMyPostsOpen(true)}
+          onOpenQuickSetup={() => {
+            setProfileModalTab('profile');
+            setProfileModalOpen(true);
+          }}
+          onOpenNotification={handleOpenNotification}
+          onOpenPost={(post) => {
+            handleSelectHub(post.subsite);
+            setHighlightedArticleId(post.id);
+          }}
+          onLikePost={handleLikePostById}
+          onSharePost={handleSharePost}
+          onStartDirectChat={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
+          onOpenProfilePeek={setPeekProfile}
+          onStoryReactionXp={(labelHe) => awardCompanionXp(5, labelHe)}
+          onOpenMusicDock={() => setDockOpenSignal((n) => n + 1)}
+          onOpenProfile={() => openProfileSection('overview')}
+          onPlayMusic={(url, title) => handlePlayMediaUrl(url, title)}
+          onRequireLogin={() => setLoginV3ModalOpen(true)}
+          onDismissToFeed={() => setShowHomeHubOverview(false)}
+          onOpenChat={() => {
+            if (window.innerWidth < 768) setChatDrawerOpen(true);
+            else setDesktopChatDocked(true);
+          }}
+          onJoinHeadsetLounge={handleJoinHeadsetAudio}
+          onJoinVideoCall={handleJoinRoomVideoCall}
+          onOpenReelsVideo={() => {
+            setActiveTab('video');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenGames={() => {
+            setActiveTab('games');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenElaboration={openElaboration}
+          liveTrends={brokerTrends?.trendingTopics || []}
+        />
+      );
+    }
+
+    switch (activeSubsite) {
+      case 'forum':
+      case 'marketplace':
+      case 'tips':
+      case 'ask':
+      case 'meme':
+        return (
+          <PostFeedSubsite
+            subsite={activeSubsite}
+            posts={curatedPosts}
+            externalSortMode={globalSortMode}
+            orchestratedComments={combinedCommentsMap}
+            searchQuery={searchQuery}
+            detectedCity={detectedCity}
+            currentUid={authUser?.uid || null}
+            isAdmin={isActualGlobalAdmin}
+            canModerateSubsite={canModerateActiveSubsite}
+            canUseEditorialPersonas={canUseEditorialPersonas}
+            systemPersonas={systemPersonas}
+            hasAppliedForSubsite={appliedSubsites.has(activeSubsite)}
+            onApplyModerator={() => {
+              if (!authUser) {
+                void handleGoogleSignIn();
+                return;
+              }
+              setApplyModSubsite(activeSubsite);
+            }}
+            onPinPost={handlePinPost}
+            likedPostIds={likedPostIds}
+            favoritePostIds={favoritePostIds}
+            followedPostIds={followedPostIds}
+            votedPollMap={votedPollMap}
+            votesMap={votesMap}
+            highlightedArticleId={highlightedArticleId}
+            prefillDraft={activeSubsite === 'forum' ? prefillForumDraft : null}
+            onClearPrefillDraft={() => setPrefillForumDraft(null)}
+            onCreatePost={createPortalPost}
+            onUpdatePost={handleUpdatePost}
+            onDeletePost={(postId) => handleDeletePost(postId)}
+            onSharePost={handleSharePost}
+            onReactPost={handleReactPost}
+            onVoteKarma={(targetKey, dir) => {
+              voteOnTarget(targetKey, dir);
+            }}
+            onToggleFavorite={handleToggleFavorite}
+            onToggleFollowPost={toggleFollowPost}
+            onAddComment={(post, body, isAnon) => handleAddComment(post.id, body, isAnon)}
+            onDeleteComment={handleDeleteComment}
+            onMessageAuthor={(post, prompt) =>
+              handleStartDirectChat(post.authorId, post.authorName, prompt)
+            }
+            onRequireLogin={() => void handleGoogleSignIn()}
+            getPostStat={getPostStat}
+            onRecordView={recordPostView}
+            authorStatsSummary={authorStatsSummary}
+            onNavigateSubsite={handleSelectHub}
+            nativeSlotCards={feedNativeCards}
+            showNativeSlots={feedNativeCards.length > 0}
+            canTrackNativeMetrics={privacyConsent.analyticsPersonalization}
+            onReportPost={(post) => {
+              void reportPortalFriction({
+                kind: 'flagged_post',
+                title: `דיווח על פוסט: ${post.title.slice(0, 60)}`,
+                details: `Post ID: ${post.id} (${post.subsite})`,
+                subsite: post.subsite,
+                reporterUid: authUser?.uid || 'guest',
+              });
+              notify('הדיווח נשלח לצוות הניהול');
+            }}
+            communityMembers={communityMembers}
+            onOpenProfilePeek={setPeekProfile}
+          />
+        );
+
+      case 'jobs':
+        return (
+          <JobsSubsite
+            posts={allPosts}
+            commentsByPost={combinedCommentsMap}
+            currentUserUid={authUser?.uid || null}
+            myProfile={currentUserProfile}
+            searchQuery={searchQuery}
+            selectedCity={detectedCity}
+            onRequestAuth={() => void handleGoogleSignIn()}
+            onCreatePost={createPortalPost}
+            onDeletePost={handleDeletePost}
+            onLikePost={handleLikePostById}
+            onAddComment={handleAddComment}
+            onStartDirectChat={(uid, name) => void handleStartDirectChat(uid, name)}
+          />
+        );
+
+      case 'partners':
+        return (
+          <PartnersSubsite
+            posts={allPosts}
+            commentsByPost={combinedCommentsMap}
+            currentUserUid={authUser?.uid || null}
+            myProfile={currentUserProfile}
+            searchQuery={searchQuery}
+            selectedCity={detectedCity}
+            onRequestAuth={() => void handleGoogleSignIn()}
+            onCreatePost={createPortalPost}
+            onDeletePost={handleDeletePost}
+            onLikePost={handleLikePostById}
+            onAddComment={handleAddComment}
+            onStartDirectChat={(uid, name) => void handleStartDirectChat(uid, name)}
+          />
+        );
+
+      case 'nightlife':
+        return (
+          <NightlifeSubsite
+            posts={allPosts}
+            commentsByPost={combinedCommentsMap}
+            currentUserUid={authUser?.uid || null}
+            searchQuery={searchQuery}
+            onRequestAuth={() => void handleGoogleSignIn()}
+            onStartDirectChat={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
+            onOpenProfilePeek={setPeekProfile}
+            onCreatePost={createPortalPost}
+            onDeletePost={handleDeletePost}
+            onLikePost={handleLikePostById}
+            onAddComment={handleAddComment}
+          />
+        );
+
+      case 'proud':
+        return (
+          <ProudSubsite
+            posts={allPosts}
+            commentsByPost={combinedCommentsMap}
+            currentUserUid={authUser?.uid || null}
+            myProfile={currentUserProfile}
+            searchQuery={searchQuery}
+            selectedCity={detectedCity}
+            onRequestAuth={() => void handleGoogleSignIn()}
+            onCreatePost={createPortalPost}
+            onDeletePost={handleDeletePost}
+            onLikePost={handleLikePostById}
+            onAddComment={handleAddComment}
+            onStartDirectChat={(uid, name) => void handleStartDirectChat(uid, name)}
+          />
+        );
+
+      case 'girls':
+        return (
+          <GirlsSubsite
+            posts={allGirlsPosts}
+            commentsByPost={combinedCommentsMap}
+            currentUserUid={authUser?.uid || null}
+            myProfile={currentUserProfile}
+            isAdmin={isActualGlobalAdmin}
+            canAccess={canAccessGirls}
+            searchQuery={searchQuery}
+            selectedCity={detectedCity}
+            onRequestAuth={() => void handleGoogleSignIn()}
+            onUpdateGender={handleUpdateGender}
+            onReturnToForum={() => handleSelectHub('forum')}
+            onCreateGirlsPost={createGirlsPost}
+            onDeleteGirlsPost={async (postId) => {
+              if (!authUser) return;
+              await deleteDoc(doc(db, 'girlsPosts', postId));
+              notify('הפוסט נמחק');
+            }}
+            onLikeGirlsPost={async (postId) => {
+              const next = new Set(likedPostIds);
+              if (next.has(postId)) next.delete(postId);
+              else next.add(postId);
+              setLikedPostIds(next);
+            }}
+            onAddGirlsComment={async (postId, body, isAnon) => {
+              if (!authUser || !currentUserProfile) {
+                await handleGoogleSignIn();
+                return;
+              }
+              const clean = body.trim().slice(0, VALIDATION_LIMITS.commentMax);
+              if (!clean) return;
+              const isSeed = GIRLS_SEED_POSTS.some((p) => p.id === postId);
+              if (isSeed) {
+                setLiveCommentsByPost((prev) => ({
+                  ...prev,
+                  [postId]: [
+                    ...(prev[postId] || []),
+                    {
+                      id: `local-${Date.now()}`,
+                      postId,
+                      authorId: authUser.uid,
+                      authorName: isAnon ? 'אנונימית' : currentUserProfile.displayName,
+                      authorAvatar: isAnon ? '' : currentUserProfile.avatarUrl,
+                      body: clean,
+                      isAnonymous: isAnon,
+                      createdAt: new Date().toISOString(),
+                    },
+                  ],
+                }));
+                return;
+              }
+              await addDoc(collection(db, 'girlsPosts', postId, 'comments'), {
+                postId,
+                authorId: authUser.uid,
+                authorName: isAnon ? 'אנונימית' : currentUserProfile.displayName,
+                authorAvatar: isAnon ? '' : currentUserProfile.avatarUrl,
+                body: clean,
+                isAnonymous: isAnon,
+                createdAt: serverTimestamp(),
+              });
+            }}
+          />
+        );
+
+      case 'dating':
+        return (
+          <DatingSubsite
+            profiles={communityMembers}
+            myProfile={currentUserProfile}
+            currentUid={authUser?.uid || null}
+            myTopics={currentUserProfile?.topics}
+            detectedCity={detectedCity}
+            likedUids={datingLikedUids}
+            matchedUids={matchedUids}
+            onLikeProfile={handleLikeDatingProfile}
+            onStartDirectChat={(target, prompt) =>
+              handleStartDirectChat(target.uid, target.displayName, prompt)
+            }
+            onSaveInlineDatingProfile={async (core) => {
+              await handleSaveProfile(core);
+            }}
+            onOpenChatDrawer={() => {
+              if (window.innerWidth < 768) setChatDrawerOpen(true);
+              else setDesktopChatDocked(true);
+            }}
+            onNavigateSubsite={handleSelectHub}
+            onRequireLogin={() => void handleGoogleSignIn()}
+            requestedIntentFilter={requestedDatingIntent}
+          />
+        );
+
+      case 'shlish':
+        return (
+          <ShlishSubsite
+            profiles={INITIAL_SHLISH_PROFILES}
+            currentUid={authUser?.uid || null}
+            detectedCity={detectedCity}
+            likedUids={datingLikedUids}
+            matchedUids={matchedUids}
+            onLikeProfile={handleLikeDatingProfile}
+            onStartDirectChat={(target) =>
+              handleStartDirectChat(target.uid, target.displayName)
+            }
+            onOpenProfileStudio={() => {
+              setProfileModalTab('profile');
+              setProfileModalOpen(true);
+            }}
+            onRequireLogin={() => void handleGoogleSignIn()}
+          />
+        );
+
+      case 'babylee':
+        return (
+          <BabyleeSubsite
+            profiles={INITIAL_BABYLEE_PROFILES}
+            currentUid={authUser?.uid || null}
+            detectedCity={detectedCity}
+            likedUids={datingLikedUids}
+            matchedUids={matchedUids}
+            onLikeProfile={handleLikeDatingProfile}
+            onStartDirectChat={(target) =>
+              handleStartDirectChat(target.uid, target.displayName)
+            }
+            onOpenProfileStudio={() => {
+              setProfileModalTab('profile');
+              setProfileModalOpen(true);
+            }}
+            onRequireLogin={() => void handleGoogleSignIn()}
+          />
+        );
+
+      case 'news':
+        return (
+          <NewsSecuritySubsite
+            detectedCity={detectedCity}
+            gpsCoords={gpsCoords}
+            onRequestGps={handleRequestGps}
+            onShareArticleToForum={(article: RssArticle) => {
+              setPrefillForumDraft({
+                subsite: 'forum',
+                category: 'סקופים וחדשות',
+                title: article.title,
+                body: `${article.summary}\n\nמקור: ${article.sourceName} — ${article.link}`,
+              });
+              handleSelectHub('forum');
+              notify('הכתבה הועברה לפורום לפתיחת דיון');
+            }}
+          />
+        );
+
+      case 'stage':
+        return (
+          <StageSubsite
+            posts={allPosts}
+            commentsByPost={combinedCommentsMap}
+            likedIds={likedPostIds}
+            favoriteIds={favoritePostIds}
+            currentUid={authUser?.uid || null}
+            currentUserProfile={currentUserProfile}
+            isAdmin={isActualGlobalAdmin}
+            activeCategory={stageCategory}
+            onSelectCategory={setStageCategory}
+            searchQuery={searchQuery}
+            deepLinkedPostId={highlightedArticleId}
+            onClearDeepLink={() => setHighlightedArticleId(null)}
+            onCreatePost={(payload) =>
+              createPortalPost({
+                subsite: 'stage',
+                category: payload.category,
+                title: payload.title,
+                body: payload.body,
+                city: payload.city || detectedCity,
+                price: 0,
+                imageUrl: payload.imageUrl || '',
+                isAnonymous: payload.isAnonymous,
+                pollOptions: [],
+              })
+            }
+            onDeletePost={(post) => handleDeletePost(post.id)}
+            onLikePost={(post) => handleReactPost(post)}
+            onToggleFavorite={handleToggleFavorite}
+            onAddComment={(postId, body, isAnon) => handleAddComment(postId, body, Boolean(isAnon))}
+            onDeleteComment={handleDeleteComment}
+            onSharePost={handleSharePost}
+            onShareToChat={(text) => {
+              if (window.innerWidth < 768) setChatDrawerOpen(true);
+              else setDesktopChatDocked(true);
+              notify(text.slice(0, 60));
+            }}
+            onMessageAuthor={(uid, displayName) => void handleStartDirectChat(uid, displayName)}
+            onPlaySpotifySoundtrack={(url, title) => handlePlayMediaUrl(url, title)}
+            onRequireLogin={() => void handleGoogleSignIn()}
+            onNotify={notify}
+          />
+        );
+
+      case 'schoolsux':
+        return (
+          <SchoolSuxSubsite
+            posts={allPosts}
+            commentsByPost={combinedCommentsMap}
+            likedIds={likedPostIds}
+            favoriteIds={favoritePostIds}
+            currentUid={authUser?.uid || null}
+            isAdmin={isActualGlobalAdmin}
+            searchQuery={searchQuery}
+            onCreatePost={createPortalPost}
+            onDeletePost={handleDeletePost}
+            onLikePost={handleLikePostById}
+            onToggleFavorite={handleToggleFavorite}
+            onAddComment={handleAddComment}
+            onSharePost={handleSharePost}
+            onRequireLogin={() => void handleGoogleSignIn()}
+            onNotify={notify}
+          />
+        );
+
+      case 'hevre':
+        return (
+          <HevreSubsite
+            posts={allPosts}
+            commentsByPost={combinedCommentsMap}
+            likedIds={likedPostIds}
+            currentUid={authUser?.uid || null}
+            isAdmin={isActualGlobalAdmin}
+            detectedCity={detectedCity}
+            searchQuery={searchQuery}
+            getPostStat={getPostStat}
+            onRecordView={recordPostView}
+            authorStatsSummary={authorStatsSummary}
+            onCreatePost={createPortalPost}
+            onDeletePost={handleDeletePost}
+            onLikePost={handleLikePostById}
+            onAddComment={handleAddComment}
+            onSharePost={handleSharePost}
+            onMessageMember={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
+            onRequireLogin={() => void handleGoogleSignIn()}
+            onNotify={notify}
+          />
+        );
+
+      case 'mekusharim':
+        return (
+          <MekusharimSubsite
+            posts={allPosts}
+            commentsByPost={combinedCommentsMap}
+            likedIds={likedPostIds}
+            currentUid={authUser?.uid || null}
+            isAdmin={isActualGlobalAdmin}
+            detectedCity={detectedCity}
+            searchQuery={searchQuery}
+            getPostStat={getPostStat}
+            onRecordView={recordPostView}
+            authorStatsSummary={authorStatsSummary}
+            onCreatePost={createPortalPost}
+            onDeletePost={handleDeletePost}
+            onLikePost={handleLikePostById}
+            onAddComment={handleAddComment}
+            onSharePost={handleSharePost}
+            onMessagePromoter={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
+            onRequireLogin={() => void handleGoogleSignIn()}
+            onNotify={notify}
+          />
+        );
+
+      case 'sector51':
+        return (
+          <Sector51Subsite
+            posts={allPosts}
+            commentsByPost={combinedCommentsMap}
+            likedIds={likedPostIds}
+            currentUid={authUser?.uid || null}
+            isAdmin={isActualGlobalAdmin}
+            detectedCity={detectedCity}
+            searchQuery={searchQuery}
+            getPostStat={getPostStat}
+            onRecordView={recordPostView}
+            authorStatsSummary={authorStatsSummary}
+            onCreatePost={createPortalPost}
+            onDeletePost={handleDeletePost}
+            onLikePost={handleLikePostById}
+            onAddComment={handleAddComment}
+            onSharePost={handleSharePost}
+            onRequireLogin={() => void handleGoogleSignIn()}
+            onNotify={notify}
+            onStartRadarTopic={(title, body) => {
+              setComposerPrefill({ title, body, focusMode: 'default' });
+              setComposerOpen(true);
+            }}
+            onOpenChatRoom={() => {
+              if (window.innerWidth < 768) setChatDrawerOpen(true);
+              else setDesktopChatDocked(true);
+            }}
+            onJoinVoiceHeadset={handleJoinHeadsetAudio}
+            onJoinVideoCall={handleJoinRoomVideoCall}
+          />
+        );
+    }
+  };
+
+  const handleToggleJungleAudio = useCallback(() => {
+    const next = jungleAudioEngine.toggle();
+    setJungleAudioOn(next);
+    notify(next ? 'צלילי הג׳ונגל הטרופי הופעלו ברקע' : 'צלילי הג׳ונגל הושתקו');
+  }, [notify]);
+
+  const handleToggleCritters = useCallback(() => {
+    setCrittersVisible((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('chatfxp-jungle-critters-v1', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const handleJoinHeadsetAudio = useCallback(() => {
+    if (window.innerWidth < 768) setChatDrawerOpen(true);
+    else setDesktopChatDocked(true);
+    if (!authUser) {
+      void handleGoogleSignIn();
+      return;
+    }
+    if (viewedRoom) {
+      void callState.joinCall(viewedRoom, 'audio');
+      notify(`התחברת לחדר האוזניות של ${activeHub.shortLabelHe}`);
+    }
+  }, [authUser, viewedRoom, callState, activeHub.shortLabelHe, notify]);
+
+  const handleJoinRoomVideoCall = useCallback(() => {
+    if (window.innerWidth < 768) setChatDrawerOpen(true);
+    else setDesktopChatDocked(true);
+    if (!authUser) {
+      void handleGoogleSignIn();
+      return;
+    }
+    if (viewedRoom) {
+      void callState.joinCall(viewedRoom, 'video');
+    }
+  }, [authUser, viewedRoom, callState]);
+
+  const ActiveHubIcon = activeHub.icon;
+  const activeTravelZone = useMemo(() => getGlobalTravelZone(travelZoneId), [travelZoneId]);
+  const pulseCompanionZone = useMemo(
+    () => (travelZoneId === 'israel' ? getGlobalTravelZone('thailand') : activeTravelZone),
+    [travelZoneId, activeTravelZone],
+  );
+
+  const showUnifiedFeedSortBar = useMemo(() => {
+    if (activeTab !== 'home' || showHomeHubOverview) return false;
+    const dedicatedFullScreenHubs: SubsiteId[] = [
+      'stage',
+      'dating',
+      'shlish',
+      'babylee',
+      'sector51',
+      'news',
+    ];
+    return !dedicatedFullScreenHubs.includes(activeSubsite);
+  }, [activeTab, showHomeHubOverview, activeSubsite]);
+
+  const handleStartTopicFromHeadline = useCallback(
+    (headline: string, url: string) => {
+      setActiveTab('home');
+      setShowHomeHubOverview(false);
+      if (
+        activeSubsite === 'dating' ||
+        activeSubsite === 'shlish' ||
+        activeSubsite === 'babylee'
+      ) {
+        setActiveSubsite('forum');
+      }
+      setComposerPrefill({
+        title: headline.slice(0, VALIDATION_LIMITS.titleMax),
+        body: url ? `מה דעתכם על הידיעה הזו?\n${url}` : 'מה דעתכם על הנושא הזה?',
+        focusMode: 'default',
+      });
+      setComposerOpen(true);
+    },
+    [activeSubsite],
+  );
+
+  return (
+    <div
+      dir="rtl"
+      className={`relative min-h-dvh ${activeAmbiance.backdropClass} ${
+        activeAmbiance.backdropImageUrl ? 'jungle-photo-active' : ''
+      } text-slate-900 dark:text-slate-100 selection:bg-slate-900 selection:text-white dark:selection:bg-white dark:selection:text-slate-950 transition-colors duration-200`}
+    >
+      {/* ── LAYER -1 LUSH JUNGLE PHOTOGRAPHIC BACKDROP ── */}
+      <JungleBackdropLayer ambiance={activeAmbiance} isDark={theme === 'dark'} />
+
+      {/* ── OPEN-STYLE SINGLE-ROW TOP HEADER (52px · Brand+Search | Center Icon Tabs | Pulse+Actions+Profile) ── */}
+      <header className="sticky top-0 z-30 h-[52px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_1px_8px_rgba(7,19,16,0.05)]">
+        <div className="h-full max-w-[1880px] mx-auto px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Zone 1 (RTL Start / Right): Brand Mark + Rounded Search Pill + Mobile/Hub Drawer Button */}
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
+            <button
+              type="button"
+              onMouseEnter={handleAutoOpenDrawer}
+              onMouseLeave={handleScheduleAutoCloseDrawer}
+              onClick={handleOpenDrawerPinned}
+              aria-label="פתח מגירת מתחמים ותתי-קטגוריות"
+              aria-expanded={drawerOpen}
+              className={`w-9 h-9 rounded-full inline-flex items-center justify-center shrink-0 transition-colors ${
+                showHomeHubOverview && activeTab === 'home' ? 'lg:hidden' : 'inline-flex'
+              } ${
+                drawerOpen
+                  ? 'theme-accent-btn'
+                  : 'bg-[#f2f4ef] dark:bg-[#122820] text-slate-700 dark:text-slate-200 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
+              }`}
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const now = Date.now();
+                const recent = [...logoClickTimestampsRef.current.filter((t) => now - t < 1500), now];
+                logoClickTimestampsRef.current = recent;
+                if (recent.length >= 3) {
+                  logoClickTimestampsRef.current = [];
+                  setPrideEggKey((k) => k + 1);
+                  jungleAudioEngine.playPrideRainbowChime();
+                  awardCompanionXp(15, 'גילית את דגל ישראל בצבעי הגאווה! 🇮🇱🏳️‍🌈');
+                  return;
+                }
+                setActiveTab('home');
+                setShowHomeHubOverview(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="flex items-center gap-1.5 min-w-0 text-right shrink-0"
+              aria-label="chatfxp · פורטל ראשי"
+              title="chatfxp · פורטל ראשי"
+            >
+              <ChatFxpMark className="w-8 h-8 shrink-0" />
+              <span className="font-display text-[15px] font-extrabold tracking-tight text-slate-950 dark:text-white whitespace-nowrap hidden sm:inline">
+                chatfxp
+              </span>
+            </button>
+
+            {/* Open-Style Rounded Search Pill right next to Brand (Desktop) with 50-Profile Instant Lookup */}
+            <div className="hidden md:block relative w-[170px] xl:w-[225px] shrink-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onFocus={() => setHeaderSearchFocused(true)}
+                onBlur={() => window.setTimeout(() => setHeaderSearchFocused(false), 180)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setHeaderSearchFocused(true);
+                }}
+                placeholder={`חפש חברים, פוסטים ב${showHomeHubOverview ? 'chatfxp' : activeHub.shortLabelHe}...`}
+                className="w-full h-9 pr-8 pl-7 rounded-full bg-[#f2f4ef] dark:bg-[#122820] border border-transparent focus:border-[#0f5e43] dark:focus:border-emerald-400 focus:bg-white dark:focus:bg-[#0d1e19] text-xs text-slate-900 dark:text-white focus:outline-none transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="נקה חיפוש"
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {headerSearchFocused && (() => {
+                const q = searchQuery.trim().toLowerCase().replace(/^@/, '');
+                const matchedProfiles = (
+                  q
+                    ? communityMembers.filter(
+                        (m) =>
+                          m.displayName.toLowerCase().includes(q) ||
+                          m.handle.toLowerCase().includes(q) ||
+                          m.city.toLowerCase().includes(q) ||
+                          (m.occupation || '').toLowerCase().includes(q),
+                      )
+                    : communityMembers.filter((m) => m.isOnline)
+                ).slice(0, 5);
+                if (matchedProfiles.length === 0) return null;
+                return (
+                  <div className="absolute top-11 right-0 w-[300px] z-50 rounded-2xl bg-white dark:bg-[#0b1b16] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden">
+                    <div className="px-3 py-2 border-b border-[#ecefe8] dark:border-[#173028] flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <span>{q ? 'חברים תואמים בקהילה' : 'חברים מחוברים עכשיו'}</span>
+                      <span className="font-mono tabular-nums">{matchedProfiles.length}</span>
+                    </div>
+                    <div className="divide-y divide-[#f1f3ed] dark:divide-[#152d25] max-h-72 overflow-y-auto">
+                      {matchedProfiles.map((member) => (
+                        <div
+                          key={member.uid}
+                          className="px-3 py-2 hover:bg-[#f5f7f3] dark:hover:bg-[#122820] flex items-center justify-between gap-2 transition-colors"
+                        >
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setPeekProfile(member);
+                              setHeaderSearchFocused(false);
+                            }}
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
+                          >
+                            <UserAvatar
+                              src={member.avatarUrl}
+                              name={member.displayName}
+                              size="xs"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                                {member.displayName}
+                              </div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                @{member.handle} · {member.city}
+                              </div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setHeaderSearchFocused(false);
+                              void handleStartDirectChat(member.uid, member.displayName);
+                            }}
+                            title={`הודעה פרטית ל${member.displayName}`}
+                            className="w-7 h-7 rounded-lg bg-[#eff3ee] dark:bg-[#142d24] hover:bg-[#0f5e43] hover:text-white text-[#0f5e43] dark:text-emerald-300 flex items-center justify-center shrink-0 transition-colors"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {activeTab === 'home' && !showHomeHubOverview && (
+              <div className="hidden 2xl:flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-bold text-[#0f5e43] dark:text-emerald-400 inline-flex items-center gap-1">
+                  <ActiveHubIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate max-w-[120px]">{activeHub.shortLabelHe}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSelectHomeOverview}
+                  className="h-6 px-2 rounded-lg bg-[#eff3ee] dark:bg-[#132922] text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-300 hover:opacity-85 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                >
+                  <ArrowRight className="w-3 h-3" />
+                  <span>ראשי</span>
+                </button>
+              </div>
+            )}
+
+            {isActualFounder && rolePreview && (
+              <button
+                type="button"
+                onClick={() => setRolePreview(null)}
+                className="h-6 px-2 rounded-lg theme-gold-btn text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+              >
+                <span>תצוגה: {rolePreview.role}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Zone 2 (Center): Clean Open-Style Icon Navigation Tabs with Emerald Active Underline */}
+          <nav
+            aria-label="ניווט ראשי בפורטל"
+            className="hidden md:flex items-center justify-center gap-1 xl:gap-1.5 h-full"
+          >
+            {(
+              [
+                {
+                  id: 'home_overview' as const,
+                  labelHe: 'ראשי · פיד פתוח',
+                  icon: Home,
+                  active: activeTab === 'home' && showHomeHubOverview,
+                  onClick: () => {
+                    setActiveTab('home');
+                    setShowHomeHubOverview(true);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  },
+                },
+                {
+                  id: 'news' as const,
+                  labelHe: 'חדשות ומבזקים',
+                  icon: Newspaper,
+                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'news',
+                  onClick: () => handleSelectHub('news'),
+                },
+                {
+                  id: 'video_reels' as const,
+                  labelHe: 'וידאו, מוזיקה, פודקאסט ורילס',
+                  icon: Film,
+                  active: activeTab === 'video',
+                  onClick: () => {
+                    setActiveTab('video');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  },
+                },
+                {
+                  id: 'games_hub' as const,
+                  labelHe: 'משחקים, טריוויה ואתגרים',
+                  icon: Gamepad2,
+                  active: activeTab === 'games',
+                  onClick: () => {
+                    setActiveTab('games');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  },
+                },
+                {
+                  id: 'stage' as const,
+                  labelHe: 'במה, שירה וספרות',
+                  icon: Feather,
+                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'stage',
+                  onClick: () => handleSelectHub('stage'),
+                },
+                {
+                  id: 'dating' as const,
+                  labelHe: 'היכרויות וחברים',
+                  icon: Heart,
+                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'dating',
+                  onClick: () => handleSelectHub('dating'),
+                },
+                {
+                  id: 'forum' as const,
+                  labelHe: 'פורומים ודיונים',
+                  icon: MessageSquare,
+                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'forum',
+                  onClick: () => handleSelectHub('forum'),
+                },
+                {
+                  id: 'nightlife' as const,
+                  labelHe: 'חיי לילה ומוזיקה',
+                  icon: Music2,
+                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'nightlife',
+                  onClick: () => handleSelectHub('nightlife'),
+                },
+                {
+                  id: 'sector51' as const,
+                  labelHe: 'רדאר טיסות, חלל ו-EV',
+                  icon: Radar,
+                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'sector51',
+                  onClick: () => handleSelectHub('sector51'),
+                },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={tab.onClick}
+                  title={tab.labelHe}
+                  aria-label={tab.labelHe}
+                  aria-current={tab.active ? 'page' : undefined}
+                  className={`relative h-[42px] px-3 xl:px-4 2xl:px-5 rounded-xl flex items-center justify-center transition-all ${
+                    tab.active
+                      ? 'tab-inner-trace-active'
+                      : 'text-slate-500 dark:text-slate-400 hover:bg-[#f2f4ef] dark:hover:bg-[#122820] hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Mobile Inline Expandable Search (< md) with 50-Profile Instant Lookup */}
+          {searchOpen && (
+            <div className="md:hidden relative flex-1 flex items-center gap-1.5">
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`חפש חברים או פוסטים ב${activeHub.labelHe}...`}
+                autoFocus
+                className="w-full h-9 px-3 rounded-full bg-[#f2f4ef] dark:bg-[#122820] border border-[#e2e5dc] dark:border-[#1c352c] text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchOpen(false);
+                }}
+                aria-label="סגור חיפוש"
+                className="min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-slate-500 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              {(() => {
+                const q = searchQuery.trim().toLowerCase().replace(/^@/, '');
+                if (!q) return null;
+                const matchedProfiles = communityMembers
+                  .filter(
+                    (m) =>
+                      m.displayName.toLowerCase().includes(q) ||
+                      m.handle.toLowerCase().includes(q) ||
+                      m.city.toLowerCase().includes(q),
+                  )
+                  .slice(0, 4);
+                if (matchedProfiles.length === 0) return null;
+                return (
+                  <div className="absolute top-11 inset-x-0 z-50 rounded-2xl bg-white dark:bg-[#0b1b16] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden">
+                    <div className="px-3 py-1.5 border-b border-[#ecefe8] dark:border-[#173028] text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      פרופילים תואמים
+                    </div>
+                    <div className="divide-y divide-[#f1f3ed] dark:divide-[#152d25]">
+                      {matchedProfiles.map((member) => (
+                        <button
+                          key={member.uid}
+                          type="button"
+                          onClick={() => {
+                            setPeekProfile(member);
+                            setSearchOpen(false);
+                          }}
+                          className="w-full px-3 py-2 flex items-center gap-2.5 text-right hover:bg-[#f5f7f3] dark:hover:bg-[#122820]"
+                        >
+                          <UserAvatar
+                            src={member.avatarUrl}
+                            name={member.displayName}
+                            size="xs"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                              {member.displayName}
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                              @{member.handle} · {member.city}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* Zone 3 (RTL End / Left): Compact Clock/Weather Chip + Quick Circular Actions + Profile Pill */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="hidden lg:flex items-center">
+              <HeaderCompactPulseChip
+                city={detectedCity}
+                coords={gpsCoords}
+                travelZoneLabelHe={pulseCompanionZone.shortHe}
+                travelZoneTimeZone={pulseCompanionZone.timeZone}
+                travelZoneCoords={{ lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng }}
+                compactOnScroll={isPageScrolled}
+                onPulseEventsLoaded={setPulseHotEvents}
+                onOpenElaboration={openElaboration}
+              />
+            </div>
+
+            {!searchOpen && (
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="חיפוש"
+                className="md:hidden w-9 h-9 rounded-full bg-[#f2f4ef] dark:bg-[#122820] flex items-center justify-center text-slate-600 dark:text-slate-300"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            )}
+
+            {/* Quick Create (+) Circular Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setComposerPrefill(null);
+                setComposerOpen(true);
+              }}
+              title={!showHomeHubOverview && activeSubsite === 'stage' ? 'פרסם יצירה חדשה' : 'פרסום חדש'}
+              aria-label="פרסום חדש"
+              className="hidden sm:inline-flex w-9 h-9 rounded-full bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100 items-center justify-center transition-colors shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+
+            {/* Quick Messenger Popover Circular Button */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotificationsPopoverOpen(false);
+                  setAccountMenuOpen(false);
+                  setMessengerPopoverOpen((v) => !v);
+                }}
+                title="מסנג׳ר ושיחות מהירות"
+                aria-label="מסנג׳ר ושיחות מהירות"
+                aria-expanded={messengerPopoverOpen}
+                className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
+                  messengerPopoverOpen || desktopChatDocked || chatDrawerOpen
+                    ? 'theme-accent-btn'
+                    : 'bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100'
+                }`}
+              >
+                <MessageCircle className="w-4 h-4" />
+              </button>
+
+              {messengerPopoverOpen && (
+                <div
+                  onMouseLeave={() => setMessengerPopoverOpen(false)}
+                  className="absolute left-0 top-12 z-50 w-80 max-w-[calc(100vw-24px)] rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+                >
+                  <div className="px-4 py-3 border-b border-[#ecefe8] dark:border-[#1c352c] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h3 className="font-display text-sm font-extrabold text-slate-950 dark:text-white">
+                        מסנג׳ר
+                      </h3>
+                      <span className="text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400">
+                        {communityMembers.length} מחוברים עכשיו
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMessengerPopoverOpen(false)}
+                      aria-label="סגור חלון מסנג׳ר"
+                      className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-[#f2f4ef] dark:hover:bg-[#132922] transition-colors shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#f2f4ef] dark:divide-[#162d25] p-1.5">
+                    {communityMembers.slice(0, 25).map((member) => (
+                      <div
+                        key={member.uid}
+                        className="px-2 py-1.5 rounded-xl hover:bg-[#eff3ee] dark:hover:bg-[#132922] flex items-center gap-2 transition-colors"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMessengerPopoverOpen(false);
+                            setPeekProfile(member);
+                          }}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
+                          title={`הצג כרטיס פרופיל של ${member.displayName}`}
+                        >
+                          <div className="relative shrink-0">
+                            <UserAvatar src={member.avatarUrl} name={member.displayName} size="sm" />
+                            <span
+                              aria-hidden="true"
+                              className="absolute -bottom-0.5 -left-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0d1e19]"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {member.displayName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {member.bio || `${member.city} · לחץ לפרופיל`}
+                            </div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMessengerPopoverOpen(false);
+                            void handleStartDirectChat(member.uid, member.displayName);
+                          }}
+                          aria-label={`צ׳אט מהיר עם ${member.displayName}`}
+                          title="צ׳אט מהיר"
+                          className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 flex items-center justify-center shrink-0 transition-colors"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="p-2 border-t border-[#ecefe8] dark:border-[#1c352c] bg-[#f8f7f2] dark:bg-[#0a1915]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMessengerPopoverOpen(false);
+                        if (window.innerWidth < 768) setChatDrawerOpen(true);
+                        else setDesktopChatDocked(true);
+                      }}
+                      className="w-full h-9 rounded-xl theme-accent-btn text-xs font-bold hover:opacity-90 transition-opacity"
+                    >
+                      פתח חלון צ׳אט מלא ({activeHub.shortLabelHe})
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Notifications Bell Circular Button + Quick Popover */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setMessengerPopoverOpen(false);
+                  setAccountMenuOpen(false);
+                  setNotificationsPopoverOpen((v) => !v);
+                }}
+                title="התראות ועדכונים"
+                aria-label="התראות ועדכונים"
+                aria-expanded={notificationsPopoverOpen}
+                className={`relative w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
+                  notificationsPopoverOpen || activeTab === 'inbox'
+                    ? 'theme-accent-btn'
+                    : 'bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100'
+                }`}
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notificationsPopoverOpen && (
+                <div
+                  onMouseLeave={() => setNotificationsPopoverOpen(false)}
+                  className="absolute left-0 top-12 z-50 w-80 max-w-[calc(100vw-24px)] rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+                >
+                  <div className="px-4 py-3 border-b border-[#ecefe8] dark:border-[#1c352c] flex items-center justify-between gap-2">
+                    <h3 className="font-display text-sm font-extrabold text-slate-950 dark:text-white">
+                      התראות
+                    </h3>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => markAllRead()}
+                        className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-400 hover:underline"
+                      >
+                        סמן הכל כנקרא
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#f2f4ef] dark:divide-[#162d25] p-1.5">
+                    {notifications.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                        הכל מעודכן — אין התראות חדשות כרגע.
+                      </div>
+                    ) : (
+                      notifications.slice(0, 6).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setNotificationsPopoverOpen(false);
+                            handleOpenNotification(item);
+                          }}
+                          className={`w-full px-3 py-2.5 rounded-xl text-right flex items-start gap-2.5 transition-colors ${
+                            !item.read
+                              ? 'bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/45'
+                              : 'hover:bg-[#eff3ee] dark:hover:bg-[#132922]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                              {item.authorName} · {item.postTitle}
+                            </p>
+                            {item.previewText && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                                {item.previewText}
+                              </p>
+                            )}
+                            <p className="text-[10px] font-semibold text-[#0f5e43] dark:text-emerald-400">
+                              {formatHebrewTimeAgo(new Date(item.createdAtMs).toISOString())}
+                            </p>
+                          </div>
+                          {!item.read && (
+                            <span
+                              aria-hidden="true"
+                              className="w-2.5 h-2.5 rounded-full bg-[#0f5e43] dark:bg-emerald-400 shrink-0 mt-1.5"
+                            />
+                          )}
+                        </button>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="p-2 border-t border-[#ecefe8] dark:border-[#1c352c] bg-[#f8f7f2] dark:bg-[#0a1915]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotificationsPopoverOpen(false);
+                        setActiveTab('inbox');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="w-full h-9 rounded-xl bg-white dark:bg-[#132922] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-bold text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-50/70 dark:hover:bg-[#19352b] transition-colors"
+                    >
+                      לכל ההתראות והדואר ←
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Account Avatar + Name Pill Dropdown OR Login v3 Button */}
+            {isEffectivelySignedIn && effectiveProfile ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessengerPopoverOpen(false);
+                    setNotificationsPopoverOpen(false);
+                    setAccountMenuOpen((v) => !v);
+                  }}
+                  aria-expanded={accountMenuOpen}
+                  aria-label="תפריט חשבון, פרופיל ועיצוב"
+                  className="h-9 pl-2 pr-1 rounded-full bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <UserAvatar
+                    src={effectiveProfile.avatarUrl}
+                    name={effectiveProfile.displayName}
+                    size="xs"
+                  />
+                  <span className="hidden xl:inline text-xs font-semibold text-slate-900 dark:text-white max-w-[96px] truncate">
+                    {effectiveProfile.displayName}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-500 hidden sm:inline" />
+                </button>
+
+                {accountMenuOpen && (
+                  <div
+                    onMouseLeave={() => setAccountMenuOpen(false)}
+                    className="absolute left-0 top-12 z-50 w-68 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-2 space-y-1"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openProfileSection('overview')}
+                      className="w-full p-2.5 rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] hover:bg-[#eff3ee] dark:hover:bg-[#132922] flex items-center gap-2.5 text-right transition-colors"
+                    >
+                      <UserAvatar
+                        src={effectiveProfile.avatarUrl}
+                        name={effectiveProfile.displayName}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                          {effectiveProfile.displayName}
+                        </div>
+                        <div dir="ltr" className="text-[11px] font-mono text-[#0f5e43] dark:text-emerald-400 truncate text-right">
+                          @{effectiveProfile.handle}
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="pt-1 space-y-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => openProfileSection('overview')}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <UserIcon className="w-4 h-4 text-slate-500" />
+                        <span>הפרופיל שלי</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openProfileSection('saved')}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <Bookmark className="w-4 h-4 text-slate-500" />
+                          <span>פוסטים שמורים</span>
+                        </span>
+                        {favoritePostIds.size > 0 && (
+                          <span className="font-mono text-[11px] text-slate-400">{favoritePostIds.size}</span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openProfileSection('settings', 'content')}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <Tag className="w-4 h-4 text-slate-500" />
+                        <span>התאם תחומי עניין ותגיות</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openProfileSection('settings', 'profile')}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <SlidersHorizontal className="w-4 h-4 text-slate-500" />
+                        <span>הגדרות ופרטיות</span>
+                      </button>
+
+                      <div className="my-1 border-t border-[#e2e5dc] dark:border-[#1c352c]" />
+
+                      {/* Atmosphere & Visual Settings (Lives ONLY here — Zero Duplication in Bottom Bar) */}
+                      <button
+                        type="button"
+                        onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                        role="switch"
+                        aria-checked={theme === 'dark'}
+                        className="w-full min-h-[38px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          {theme === 'dark' ? <Moon className="w-4 h-4 text-[#e2b35b]" /> : <Sun className="w-4 h-4 text-amber-500" />}
+                          <span>מצב כהה</span>
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                            theme === 'dark'
+                              ? 'bg-[#0f5e43] justify-start'
+                              : 'bg-slate-300 dark:bg-slate-700 justify-end'
+                          }`}
+                        >
+                          <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setAmbiancePickerOpen(true);
+                        }}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <Palette className="w-4 h-4 text-slate-500" />
+                        <span>צבעים ורקע אישי</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleToggleJungleAudio}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          {jungleAudioOn ? <Volume2 className="w-4 h-4 text-[#0f5e43]" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
+                          <span>צלילי ג׳ונגל ברקע</span>
+                        </span>
+                        <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-400">
+                          {jungleAudioOn ? 'פועל' : 'כבוי'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleToggleCritters}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <Trees className="w-4 h-4 text-slate-500" />
+                          <span>חיות 3D ננו-מיקרו</span>
+                        </span>
+                        <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-400">
+                          {crittersVisible ? 'מוצג' : 'מוסתר'}
+                        </span>
+                      </button>
+
+                      {authUser && canOpenGovernance && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              setGovernanceInitialTab('triage');
+                              setGovernanceOpen(true);
+                            }}
+                            className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 font-semibold text-slate-900 dark:text-white bg-[#fbf7ee] dark:bg-[#13261f]"
+                          >
+                            <Crown className="w-4 h-4 text-[#c79236]" />
+                            <span>מרכז ניהול הקהילה</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              setGovernanceInitialTab('simulation');
+                              setGovernanceOpen(true);
+                            }}
+                            className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/35 hover:bg-emerald-100/70"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <Users className="w-4 h-4 text-emerald-600" />
+                              <span>תזמור 50 פרופילים ו-50×50</span>
+                            </span>
+                            <span className="text-[10px] font-mono">
+                              {simState.activeProfileIds.length}/50
+                            </span>
+                          </button>
+                        </>
+                      )}
+
+                      <div className="pt-1 mt-1 border-t border-[#e2e5dc] dark:border-[#1c352c]">
+                        <button
+                          type="button"
+                          onClick={() => void handleSignOut()}
+                          className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                        >
+                          <LogOut className="w-4 h-4" />
+                          <span>התנתק</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                  aria-label={theme === 'dark' ? 'מצב יום (שמש)' : 'מצב לילה (ירח)'}
+                  className="md:hidden w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                >
+                  <span key={theme} className="sun-moon-morph inline-flex">
+                    {theme === 'dark' ? <Moon className="w-4 h-4 text-[#e2b35b]" /> : <Sun className="w-4 h-4 text-amber-500" />}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLoginV3ModalOpen(true)}
+                  className="h-8 px-3.5 rounded-xl theme-gold-btn text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>כניסה</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* ── RIGHT-EDGE AUTO-POP TRIGGER TAB (Shown inside Dedicated Full-Screen Hubs where Open Right Rail isn't rendered) ── */}
+      {!drawerOpen && !(activeTab === 'home' && showHomeHubOverview) && (
+        <button
+          type="button"
+          onMouseEnter={handleAutoOpenDrawer}
+          onMouseLeave={handleScheduleAutoCloseDrawer}
+          onClick={handleOpenDrawerPinned}
+          aria-label="פתח מגירת מתחמים ותתי-נושאים מימין"
+          className="hidden md:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 py-3 px-2 rounded-l-2xl bg-[#fbfaf6]/95 dark:bg-[#0d1e19]/95 border border-r-0 border-[#e2e5dc] dark:border-[#1c352c] shadow-lg hover:border-[#0f5e43] dark:hover:border-emerald-400 hover:bg-emerald-50/90 dark:hover:bg-[#122b23] transition-colors"
+        >
+          <ChevronLeft className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+          <span className="[writing-mode:vertical-rl] text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight">
+            מתחמים
+          </span>
+        </button>
+      )}
+
+      {/* ── CONSISTENT CROSS-WIDE MAIN WORKSPACE (Slides smoothly when left desktop Messenger dock is open) ── */}
+      <div
+        className={`max-w-[1880px] mx-auto min-h-[calc(100dvh-88px)] transition-[padding] duration-200 ${
+          desktopChatDocked ? 'md:pl-[352px]' : ''
+        }`}
+      >
+        <main className="relative z-10 w-full px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:pb-16">
+          {/* Mobile Unified Breaking News + Hot Events Bar (Portal Main Page only; desktop lives on Top of Bottom Bar) */}
+          {activeTab === 'home' && showHomeHubOverview && (
+            <div className="md:hidden mb-3">
+              <ContextRssAutoFlipBar
+                activeSubsite={activeSubsite}
+                hotEvents={pulseHotEvents}
+                compactOnScroll={isPageScrolled}
+                compact
+                onStartTopicFromHeadline={handleStartTopicFromHeadline}
+                onOpenNewsHub={() => handleSelectHub('news')}
+              />
+            </div>
+          )}
+
+          {globalConfig.globalAnnouncementActive &&
+            globalConfig.globalAnnouncementText.trim() && (
+              <div className="mb-4 px-4 py-2.5 rounded-2xl theme-accent-btn text-xs font-medium">
+                {globalConfig.globalAnnouncementText}
+              </div>
+            )}
+
+          {/* ── CONTEXT-GATED FEED SORTING BAR (Only on Discussion/Feed Subsites — NEVER on Stage, Dating, Radar) ── */}
+          {showUnifiedFeedSortBar && (
+            <FeedSortAndInterestsBar
+              sortMode={globalSortMode}
+              onChangeSortMode={setGlobalSortMode}
+              activeInterestId={activeInterestId}
+              onClearInterest={() => setActiveInterestId(null)}
+              activeTagQuery={searchQuery}
+              onSelectQuickTag={(tag) => setSearchQuery(tag)}
+              blockedTags={blockedTags}
+              onToggleBlockPolitical={handleToggleBlockPolitical}
+              onAddBlockedTag={handleAddBlockedTag}
+              onRemoveBlockedTag={handleRemoveBlockedTag}
+            />
+          )}
+
+          {activeTab === 'video' ? (
+            <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען מתחם וידאו...</div>}>
+              <ReelsAndVideoHub
+                onShareVideoToFeed={(title, url, description) => {
+                  setActiveTab('home');
+                  setShowHomeHubOverview(false);
+                  setActiveSubsite('forum');
+                  setComposerPrefill({
+                    title: title.slice(0, VALIDATION_LIMITS.titleMax),
+                    body: description,
+                    mediaUrl: url,
+                    focusMode: 'default',
+                  });
+                  setComposerOpen(true);
+                }}
+                onNotify={notify}
+                onOpenProfilePeek={setPeekProfile}
+                onReelCommentXp={(labelHe) => awardCompanionXp(5, labelHe)}
+                currentUserName={effectiveProfile?.displayName || 'את/ה'}
+                currentUserAvatar={effectiveProfile?.avatarUrl || ''}
+              />
+            </Suspense>
+          ) : activeTab === 'games' ? (
+            <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען מתחם משחקים...</div>}>
+              <GamesHubSubsite
+                onAwardXp={awardCompanionXp}
+                liveTriviaQuestion={brokerTrends?.triviaQuestion || null}
+                animalsDb={brokerTrends?.animalsDb || []}
+                currentUserName={currentUserProfile?.displayName || authUser?.displayName || undefined}
+                currentUserAvatar={currentUserProfile?.avatarUrl || authUser?.photoURL || undefined}
+                currentUserCity={currentUserProfile?.city || detectedCity}
+                currentUserStreak={streakDays}
+                currentUserKarma={karmaPoints}
+              />
+            </Suspense>
+          ) : activeTab === 'inbox' ? (
+            <CrossHubInboxView
+              activeSubsite={activeSubsite}
+              currentUid={effectiveUid}
+              notifications={notifications}
+              directRooms={[...simDirectChatRooms, ...liveDirectRooms]}
+              matchedProfiles={matchedProfiles}
+              unreadCountByRoom={unreadCountByRoom}
+              onMarkAllRead={markAllRead}
+              onMarkNotificationRead={markRead}
+              onOpenNotification={handleOpenNotification}
+              onOpenDirectRoom={(roomId) => {
+                setActiveRoomId(roomId);
+                if (window.innerWidth < 768) setChatDrawerOpen(true);
+                else setDesktopChatDocked(true);
+              }}
+              onStartDirectChat={(uid, name, prompt) =>
+                void handleStartDirectChat(uid, name, prompt)
+              }
+              onQuickReplyDirectRoom={(roomId, text) => {
+                if (isSimulatedDmRoomId(roomId)) {
+                  handleSendSimMessage(roomId, text);
+                  bumpDailyMission('social_reply', 1, 'max');
+                  notify('התגובה נשלחה מהתיבה! 💬');
+                } else {
+                  setActiveRoomId(roomId);
+                  setDesktopChatDocked(true);
+                }
+              }}
+              onQuickReplyToPost={handleQuickReplyToPostFromInbox}
+              onRequireLogin={() => setLoginV3ModalOpen(true)}
+            />
+          ) : activeTab === 'you' ? (
+            <YouAccountView
+              isSignedIn={isEffectivelySignedIn}
+              signingIn={signingIn}
+              authMethodLabel={authUser ? 'חשבון Google' : otpSession ? 'קוד חד-פעמי למייל' : 'אורח'}
+              userEmail={effectiveEmail}
+              profile={effectiveProfile}
+              actualRole={actualRole}
+              canOpenGovernance={canOpenGovernance}
+              detectedCity={detectedCity}
+              streakDays={streakDays}
+              karmaPoints={karmaPoints}
+              myPostsCount={myOwnPostsList.length}
+              savedCount={favoritePostIds.size}
+              theme={theme}
+              ambianceId={ambianceId}
+              cookieDomainLabel={ssoInfo.cookieDomain}
+              jungleAudioOn={jungleAudioOn}
+              crittersVisible={crittersVisible}
+              travelZoneId={travelZoneId}
+              initialSection={profileInitialTab}
+              initialSettingsSection={profileInitialSettingsTab}
+              myPosts={myOwnPostsList}
+              savedPosts={savedPostsList}
+              upvotedPosts={upvotedPostsList}
+              pinnedInterests={pinnedInterests}
+              blockedTags={blockedTags}
+              onTogglePinInterest={handleTogglePinInterest}
+              onToggleBlockPolitical={handleToggleBlockPolitical}
+              onRemoveBlockedTag={handleRemoveBlockedTag}
+              onSelectTravelZone={handleSelectTravelZone}
+              onOpenPost={(post) => {
+                handleSelectHub(post.subsite);
+                setHighlightedArticleId(post.id);
+              }}
+              onOpenNewPost={() => {
+                setComposerPrefill(null);
+                setComposerOpen(true);
+              }}
+              onShareProfile={() => {
+                const url = `${window.location.origin}/?profile=${encodeURIComponent(effectiveProfile?.handle || 'me')}`;
+                if (navigator.clipboard) void navigator.clipboard.writeText(url).catch(() => {});
+                notify('קישור הפרופיל הועתק לשיתוף!');
+              }}
+              onToggleJungleAudio={handleToggleJungleAudio}
+              onToggleCritters={handleToggleCritters}
+              onSignInGoogle={() => setLoginV3ModalOpen(true)}
+              onSignOut={() => void handleSignOut()}
+              onOpenEditProfile={() => {
+                setProfileModalTab('profile');
+                setProfileModalOpen(true);
+              }}
+              onOpenPrivacyData={() => {
+                setProfileModalTab('privacy');
+                setProfileModalOpen(true);
+              }}
+              onOpenMyPosts={() => setMyPostsOpen(true)}
+              onOpenPersonalSpace={() => {
+                setPersonalSpaceTab('avatar');
+                setPersonalSpaceOpen(true);
+              }}
+              onOpenMediaDock={() => setDockOpenSignal((n) => n + 1)}
+              onOpenGovernance={() => setGovernanceOpen(true)}
+              onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              onSelectAmbiance={(id) => {
+                setAmbianceId(id);
+                saveAmbiance(id);
+                notify(`רקע אישי עודכן: ${getAmbianceSpec(id).labelHe}`);
+              }}
+              communityMembers={communityMembers}
+              onOpenProfilePeek={setPeekProfile}
+              onStartDirectChat={(uid, name, prompt) =>
+                void handleStartDirectChat(uid, name, prompt)
+              }
+              onSendFlowerXp={(name) => {
+                awardCompanionXp(5, `פרח ל-${name}`);
+                notify(`שלחת פרח ל-${name}! 🌸 (+5 XP)`);
+              }}
+              onFeedAnimal={() => {
+                setFeedAnimalSignal((n) => n + 1);
+                notify('זרקת פינוק טרופי לחיות ה-3D! 🥭');
+              }}
+            />
+          ) : (
+            <Suspense
+              fallback={
+                <div className="p-12 text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  טוען את המתחם...
+                </div>
+              }
+            >
+              {renderAdaptiveSubsiteFeed()}
+            </Suspense>
+          )}
+        </main>
+      </div>
+
+      {/* ── MINIMIZED SIDE CHAT TAB (Docked Unobtrusively on Left Edge — Expands as Overlay Without Squeezing Content) ── */}
+      {!desktopChatDocked && (
+        <button
+          type="button"
+          onClick={() => setDesktopChatDocked(true)}
+          aria-label="פתח צ׳אט חי של המתחם"
+          className="hidden md:flex fixed left-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-2 py-3.5 px-2.5 rounded-r-2xl bg-[#fbfaf6]/95 dark:bg-[#0d1e19]/95 border border-l-0 border-[#e2e5dc] dark:border-[#1c352c] shadow-lg hover:border-[#0f5e43] dark:hover:border-emerald-400 transition-colors"
+        >
+          <MessageCircle className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
+          <span className="[writing-mode:vertical-rl] rotate-180 text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight">
+            צ׳אט · {activeHub.shortLabelHe}
+          </span>
+        </button>
+      )}
+
+      {desktopChatDocked && (
+        <aside
+          aria-label="צ׳אט חי"
+          className="hidden md:flex flex-col fixed left-0 top-[52px] bottom-[40px] z-35 w-[348px] bg-white dark:bg-[#071310] border-r border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+        >
+          <div className="flex-1 min-h-0 overflow-hidden">{chatPanelElement(false)}</div>
+        </aside>
+      )}
+
+      {/* ── MOBILE FLOATING BOTTOM TAB BAR (< md screens · Refined Touch Spacing & Safe-Area Polish) ── */}
+      <nav
+        aria-label="ניווט תחתון"
+        className="md:hidden fixed bottom-2.5 inset-x-3 z-30 rounded-2xl bg-white/95 dark:bg-[#0a1915]/95 backdrop-blur-xl border border-[#dce3d6] dark:border-[#1f3b31] shadow-[0_8px_28px_rgba(7,19,16,0.16)] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 items-center h-[64px] px-2 gap-1.5">
+          {/* Home */}
+          <button
+            type="button"
+            onClick={() => {
+              if (activeTab === 'home') {
+                setShowHomeHubOverview((v) => !v);
+              } else {
+                setActiveTab('home');
+                setShowHomeHubOverview(false);
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            aria-current={activeTab === 'home' ? 'page' : undefined}
+            className={`min-h-[50px] py-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors ${
+              activeTab === 'home'
+                ? 'theme-accent-soft font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Home className="w-[19px] h-[19px]" />
+            <span className="text-[10.5px] leading-none whitespace-nowrap">בית</span>
+          </button>
+
+          {/* Cross-Hub Inbox */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('inbox');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            aria-current={activeTab === 'inbox' ? 'page' : undefined}
+            className={`min-h-[50px] py-1 rounded-xl flex flex-col items-center justify-center gap-1 relative transition-colors ${
+              activeTab === 'inbox'
+                ? 'theme-accent-soft font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <div className="relative">
+              <Inbox className="w-[19px] h-[19px]" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9.5px] font-mono tabular-nums font-bold flex items-center justify-center shadow-xs">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </div>
+            <span className="text-[10.5px] leading-none whitespace-nowrap">דואר</span>
+          </button>
+
+          {/* Adaptive Create Post (+) */}
+          <button
+            type="button"
+            onClick={() => {
+              setComposerPrefill(null);
+              setComposerOpen(true);
+            }}
+            aria-label={`פרסום חדש ב${activeHub.labelHe}`}
+            className="min-h-[50px] flex flex-col items-center justify-center"
+          >
+            <span className="w-12 h-11 rounded-2xl theme-accent-btn flex items-center justify-center shadow-md active:scale-95 transition-transform">
+              <Plus className="w-5 h-5" />
+            </span>
+          </button>
+
+          {/* Minimized Music Player Embedded Inside Its Own Bottom Button */}
+          <button
+            type="button"
+            onClick={() => setDockOpenSignal((n) => n + 1)}
+            aria-label={
+              mediaPlayback.isPlaying && mediaPlayback.titleHe
+                ? `נגן מוזיקה פועל: ${mediaPlayback.titleHe}`
+                : 'פתח נגן מוזיקה וסטנדאפ'
+            }
+            aria-pressed={mediaPlayback.mode === 'expanded'}
+            className={`min-h-[50px] py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors overflow-hidden ${
+              mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
+                ? 'theme-accent-soft font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            {mediaPlayback.isPlaying ? (
+              <span className="audio-eq-bars" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            ) : (
+              <Headphones className="w-[19px] h-[19px]" />
+            )}
+            <span className="text-[10.5px] leading-none max-w-[66px] truncate">
+              {mediaPlayback.isPlaying && mediaPlayback.titleHe
+                ? mediaPlayback.titleHe
+                : 'מוזיקה'}
+            </span>
+          </button>
+
+          {/* Shared You (Profile) */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('you');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            aria-current={activeTab === 'you' ? 'page' : undefined}
+            className={`min-h-[50px] py-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors ${
+              activeTab === 'you'
+                ? 'theme-accent-soft font-bold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            {authUser && currentUserProfile ? (
+              <UserAvatar
+                src={currentUserProfile.avatarUrl}
+                name={currentUserProfile.displayName}
+                size="xs"
+              />
+            ) : (
+              <UserIcon className="w-[19px] h-[19px]" />
+            )}
+            <span className="text-[10.5px] leading-none whitespace-nowrap">אתה</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* ── SINGLE-ROW COMPACT DESKTOP BOTTOM BAR (40px Total: Inline Red-Flash Breaking News + Clean Utility Icons) ── */}
+      <nav
+        aria-label="סרגל מבזקים וכלים מהירים"
+        className={`hidden md:block fixed bottom-0 inset-x-0 z-30 h-10 ${
+          milkGlassEnabled
+            ? 'milk-glass-bar border-t'
+            : 'bg-[#fbfaf6]/95 dark:bg-[#071310]/95 backdrop-blur-xl border-t border-[#e2e5dc] dark:border-[#1c352c]'
+        } shadow-[0_-4px_16px_rgba(7,19,16,0.05)] overflow-hidden`}
+      >
+        <div className="h-full max-w-[1880px] mx-auto px-4 lg:px-8 flex items-center justify-between gap-3 overflow-hidden">
+          {/* Start/Center: Inline Auto-Flip Breaking News & Hot Events */}
+          <div className="flex-1 min-w-0 flex items-center overflow-hidden">
+            <ContextRssAutoFlipBar
+              activeSubsite={activeSubsite}
+              hotEvents={pulseHotEvents}
+              compactOnScroll={isPageScrolled}
+              inlineBottom
+              onStartTopicFromHeadline={handleStartTopicFromHeadline}
+              onOpenNewsHub={() => openElaboration('broker')}
+            />
+          </div>
+
+          <span
+            aria-hidden="true"
+            className="h-4 w-px bg-[#e2e5dc] dark:bg-[#1c352c] shrink-0"
+          />
+
+          {/* End: Compact Non-Duplicated Utility Controls */}
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => openElaboration('markets')}
+              className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-700 dark:text-slate-200"
+              title="שווקים, מדדים ומטבעות חיים"
+            >
+              <TrendingUp className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+              <span className="hidden 2xl:inline">שווקים</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openElaboration('radar')}
+              className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-700 dark:text-slate-200"
+              title="מכ״ם טיסות, ימי, לוויינים ו-SpaceX"
+            >
+              <Radar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <span className="hidden 2xl:inline">מכ״מים</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('inbox');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              aria-current={activeTab === 'inbox' ? 'page' : undefined}
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 relative whitespace-nowrap shrink-0 ${
+                activeTab === 'inbox'
+                  ? 'portal-nav-tab-active font-bold'
+                  : 'text-slate-700 dark:text-slate-200'
+              }`}
+              title="דואר והתראות"
+            >
+              <div className="relative">
+                <Inbox className="w-3.5 h-3.5 shrink-0" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1.5 -left-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-rose-600 text-white text-[9px] font-mono tabular-nums font-bold flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </div>
+              <span className="hidden xl:inline">דואר</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDockOpenSignal((n) => n + 1)}
+              aria-pressed={mediaPlayback.mode === 'expanded'}
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
+                  ? 'portal-nav-tab-active font-bold'
+                  : 'text-slate-700 dark:text-slate-200'
+              }`}
+              title="נגן מוזיקה"
+            >
+              {mediaPlayback.isPlaying ? (
+                <span className="audio-eq-bars" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              ) : (
+                <Headphones className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="hidden xl:inline max-w-[110px] truncate">
+                {mediaPlayback.isPlaying && mediaPlayback.titleHe ? mediaPlayback.titleHe : 'מוזיקה'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleJungleAudio}
+              aria-pressed={jungleAudioOn}
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                jungleAudioOn
+                  ? 'portal-nav-tab-active font-bold text-[#0f5e43] dark:text-emerald-300'
+                  : 'text-slate-700 dark:text-slate-200'
+              }`}
+              title={jungleAudioOn ? 'השתק צלילי ג׳ונגל ברקע' : 'הפעל צלילי ג׳ונגל טרופי ברקע'}
+            >
+              {jungleAudioOn ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+              ) : (
+                <Trees className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              )}
+              <span className="hidden xl:inline">{jungleAudioOn ? 'ג׳ונגל פעיל' : 'ג׳ונגל'}</span>
+            </button>
+
+            {crittersVisible && (
+              <button
+                type="button"
+                onClick={() => setFeedAnimalSignal((n) => n + 1)}
+                className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-amber-700 dark:text-[#e2b35b]"
+                title="זרוק פינוק 3D לאחת החיות הזעירות (+10 XP)"
+              >
+                <span aria-hidden="true" className="text-xs leading-none">
+                  🥭
+                </span>
+                <span className="hidden xl:inline">פנק חיה</span>
+              </button>
+            )}
+
+            {crittersVisible && (
+              <button
+                type="button"
+                onClick={() => setFeedAnimalSignal((n) => n + 1)}
+                className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-amber-700 dark:text-[#e2b35b]"
+                title="זרוק פינוק 3D לאחת החיות הזעירות (+10 XP)"
+              >
+                <span aria-hidden="true" className="text-xs leading-none">
+                  🥭
+                </span>
+                <span className="hidden xl:inline">פנק חיה</span>
+              </button>
+            )}
+
+            <PWAInstallButton compact className="h-7 px-2 rounded-lg text-[11px]" />
+
+            <button
+              type="button"
+              onClick={() => setDesktopChatDocked((v) => !v)}
+              aria-pressed={desktopChatDocked}
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                desktopChatDocked
+                  ? 'portal-nav-tab-active font-bold'
+                  : 'text-slate-700 dark:text-slate-200'
+              }`}
+              title="פתח או מזער צ׳אט חי בצד"
+            >
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden lg:inline">{desktopChatDocked ? 'מזער צ׳אט' : 'צ׳אט'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDesktopChatDocked(true);
+                if (!authUser) {
+                  setLoginV3ModalOpen(true);
+                  return;
+                }
+                if (viewedRoom) void callState.joinCall(viewedRoom, 'video');
+              }}
+              aria-pressed={callState.isInCall}
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                callState.isInCall
+                  ? 'portal-nav-tab-active font-bold'
+                  : 'text-slate-700 dark:text-slate-200'
+              }`}
+              title="שיחת וידאו בחדר"
+            >
+              <Video className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xl:inline">{callState.isInCall ? 'בווידאו' : 'וידאו'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              aria-label={theme === 'dark' ? 'החלף למצב יום (שמש)' : 'החלף למצב לילה (ירח)'}
+              title={theme === 'dark' ? 'מצב לילה — לחץ להחלפה ליום' : 'מצב יום — לחץ להחלפה ללילה'}
+              className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-700 dark:text-slate-200"
+            >
+              <span key={theme} className="sun-moon-morph inline-flex">
+                {theme === 'dark' ? (
+                  <Moon className="w-3.5 h-3.5 text-[#e2b35b] shrink-0" />
+                ) : (
+                  <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                )}
+              </span>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      {/* ── AUTO-POP CASCADING RIGHT DRAWER (RTL Start Side · Hubs -> Nested Sub-Categories) ── */}
+      <PortalHubsDrawer
+        open={drawerOpen}
+        pinned={drawerPinned}
+        activeSubsite={activeSubsite}
+        isHomeHubOpen={showHomeHubOverview}
+        unreadBySubsite={unreadBySubsite}
+        customDomains={customDomains}
+        activeInterestId={activeInterestId}
+        pinnedInterests={pinnedInterests}
+        travelZoneId={travelZoneId}
+        onClose={handleCloseDrawer}
+        onTogglePin={() => setDrawerPinned((p) => !p)}
+        onDrawerMouseEnter={clearDrawerHoverTimer}
+        onDrawerMouseLeave={handleScheduleAutoCloseDrawer}
+        onSelectHub={handleSelectHub}
+        onSelectSubItem={handleSelectDrawerSubItem}
+        onSelectHomeOverview={handleSelectHomeOverview}
+        onSelectInterest={handleSelectInterest}
+        onTogglePinInterest={handleTogglePinInterest}
+        onSelectTravelZone={handleSelectTravelZone}
+      />
+
+      {/* ── LOGIN v3 MODAL (Google 1-Tap SSO + Hardened 6-Digit Email OTP) ── */}
+      <LoginV3Modal
+        open={loginV3ModalOpen}
+        signingInGoogle={signingIn}
+        onClose={() => setLoginV3ModalOpen(false)}
+        onSignInGoogle={handleGoogleSignIn}
+        onOtpAuthenticated={handleOtpAuthenticated}
+      />
+
+      {/* ── MOBILE / TABLET SLIDE-OVER LIVE CHAT DRAWER ────────────── */}
+      {chatDrawerOpen && (
+        <div
+          className="fixed inset-0 z-40 md:hidden bg-slate-950/55 backdrop-blur-xs flex justify-end"
+          onClick={() => setChatDrawerOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="צ׳אט חי"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:w-[400px] h-dvh bg-white dark:bg-slate-950 shadow-2xl border-r border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden"
+          >
+            {chatPanelElement(true)}
+          </div>
+        </div>
+      )}
+
+      {/* ── ADAPTIVE CREATE POST MODAL (Matches Active Subdomain) ──── */}
+      <AdaptiveHubComposerModal
+        open={composerOpen}
+        hub={activeHub}
+        currentUid={authUser?.uid || null}
+        currentProfile={currentUserProfile}
+        detectedCity={detectedCity}
+        personaAlias={personaAlias}
+        onChangePersonaAlias={setPersonaAlias}
+        canUseEditorialPersonas={canUseEditorialPersonas}
+        systemPersonas={systemPersonas}
+        initialPrefill={composerPrefill}
+        onClose={() => {
+          setComposerOpen(false);
+          setComposerPrefill(null);
+        }}
+        onRequireLogin={() => void handleGoogleSignIn()}
+        onSubmit={handleAdaptiveComposerSubmit}
+      />
+
+      {/* ── INTERACTIVE SCROLL RAIL, 3D NANO-MICRO ANIMALS ONLY (2D STRIP HIDDEN), COMPANION & LIVE ELABORATION ── */}
+      <InteractiveScrollEnhancer />
+      {crittersVisible && (
+        <Suspense fallback={null}>
+          <NanoMicro3DAnimalsLayer
+            visible={crittersVisible}
+            feedSignal={feedAnimalSignal}
+            onAnimalInteract={(animalNameHe, action, xpAmount) =>
+              awardCompanionXp(
+                xpAmount,
+                action === 'feed'
+                  ? `פינקת את ${animalNameHe} בפינוק 3D! 🥭 (+${xpAmount} XP)`
+                  : `ליטפת את ${animalNameHe} וקפצה משמחה! 🐾 (+${xpAmount} XP)`,
+              )
+            }
+          />
+        </Suspense>
+      )}
+      <ProfilePeekDrawer
+        profile={peekProfile}
+        onClose={() => setPeekProfile(null)}
+        onStartDirectChat={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
+        onStartDirectCall={(uid, name, mode) => void handleStartDirectCall(uid, name, mode)}
+        onSendFlowerXp={(name) => awardCompanionXp(5, `שלחת פרח ל-${name}! 🌸 (+5 XP)`)}
+      />
+      <IsraelPrideFlagEasterEgg
+        triggerKey={prideEggKey}
+        onClose={() => setPrideEggKey(0)}
+      />
+      <CompanionAndRetentionEngine
+        state={companionState}
+        onUpdateState={updateCompanionState}
+        companionNudgeHe={brokerTrends?.companionNudgeHe}
+        toastMessage={companionToast}
+        onDismissToast={() => setCompanionToast(null)}
+        onJumpToGames={() => {
+          setActiveTab('games');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onJumpToLiveBroker={() => openElaboration('broker')}
+      />
+      {elaborationModal.open && (
+        <Suspense fallback={null}>
+          <LiveElaborationModal
+            open={elaborationModal.open}
+            initialTab={elaborationModal.tab}
+            cityHe={detectedCity}
+            coords={gpsCoords}
+            destLabelHe={pulseCompanionZone.shortHe}
+            destCoords={{ lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng }}
+            onClose={() => setElaborationModal((prev) => ({ ...prev, open: false }))}
+            onStartTopicFromHeadline={handleStartTopicFromHeadline}
+            onJumpToFullHub={(tab) => {
+              setElaborationModal((prev) => ({ ...prev, open: false }));
+              if (tab === 'radar') handleSelectHub('sector51');
+              else if (tab === 'broker') handleSelectHub('news');
+            }}
+          />
+        </Suspense>
+      )}
+      <FloatingTtsPill offsetBottomClass="bottom-[88px] md:bottom-[52px]" />
+
+      <ContextMediaDock
+        activeSubsite={activeSubsite}
+        activeRoomId={activeRoomId}
+        chatOpen={chatDrawerOpen || desktopChatDocked}
+        dbSettings={contextMediaSettings}
+        externalRequest={dockExternalRequest}
+        canManageContextMedia={canManageContextMedia}
+        onOpenContextMediaEditor={() => setContextMediaModalOpen(true)}
+        onPlaybackStatusChange={setMediaPlayback}
+        openSignalNonce={dockOpenSignal}
+        stopSignalNonce={dockStopSignal}
+        chromeHidden={false}
+      />
+
+      {/* ── LAYER -1 AMBIANCE PICKER MODAL ─────────────────────────── */}
+      {ambiancePickerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setAmbiancePickerOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="רקע ואווירה אישית"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 sm:p-5 space-y-4 max-h-[85dvh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  רקע ואווירה אישית
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  מרקם עדין בשכבה האחורית מאחורי התוכן — נקי ולא מסיח דעת
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAmbiancePickerOpen(false)}
+                aria-label="סגור"
+                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setTheme('light')}
+                className={`h-9 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 ${
+                  theme === 'light'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5" />
+                <span>מצב בהיר</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                className={`h-9 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 ${
+                  theme === 'dark'
+                    ? 'bg-slate-800 text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5" />
+                <span>מצב כהה</span>
+              </button>
+            </div>
+
+            {/* Liquid Milk Glass Surfaces Toggle */}
+            <div className="rounded-xl bg-[#f4f7f2] dark:bg-[#10241e] border border-[#dce4d9] dark:border-[#1c352c] px-3 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                  זכוכית חלבית נוזלית (Liquid Milk Glass)
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  כרטיסי תוכן שקופים-חלביים שמרחפים מעל רקע הג׳ונגל
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={milkGlassEnabled}
+                aria-label="הפעל או כבה זכוכית חלבית נוזלית"
+                onClick={() => {
+                  setMilkGlassEnabled((v) => {
+                    const next = !v;
+                    notify(next ? 'זכוכית חלבית נוזלית הופעלה ✨' : 'עברת לכרטיסים אטומים');
+                    return next;
+                  });
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                  milkGlassEnabled ? 'bg-[#0f5e43] dark:bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                    milkGlassEnabled ? '-translate-x-5.5' : '-translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2">
+              {AMBIANCE_THEMES.map((item) => {
+                const selected = ambianceId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setAmbianceId(item.id);
+                      saveAmbiance(item.id);
+                      notify(`רקע אישי עודכן: ${item.labelHe}`);
+                    }}
+                    className={`w-full px-3 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-right transition-colors ${
+                      selected
+                        ? 'border-[#0f5e43] dark:border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40'
+                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-slate-900/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {item.backdropImageUrl ? (
+                        <img
+                          src={item.backdropImageUrl}
+                          alt={item.labelHe}
+                          referrerPolicy="no-referrer"
+                          className="w-11 h-9 rounded-xl object-cover border border-black/15 dark:border-white/15 shrink-0 shadow-xs"
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="w-11 h-9 rounded-xl border border-slate-200/90 dark:border-slate-700 shrink-0 overflow-hidden flex"
+                        >
+                          <span className="w-1/2 h-full" style={{ backgroundColor: item.swatchPrimary }} />
+                          <span className="w-1/2 h-full" style={{ backgroundColor: item.swatchSecondary }} />
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                          {item.labelHe} ·{' '}
+                          <span className="font-normal text-slate-500 dark:text-slate-400">
+                            {item.audienceHe}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {item.subtitleHe}
+                        </div>
+                      </div>
+                    </div>
+                    {selected && (
+                      <Check className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {mediaPlayback.isPlaying && (
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-600 dark:text-slate-300 truncate">
+                  מתנגן ברקע: {mediaPlayback.titleHe}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDockStopSignal((n) => n + 1);
+                    setAmbiancePickerOpen(false);
+                  }}
+                  className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap"
+                >
+                  עצור שמע
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── SHARED EDIT PROFILE & MY DATA MODAL ────────────────────── */}
+      <ProfileStudioModal
+        open={profileModalOpen}
+        initialTab={profileModalTab}
+        currentUid={authUser?.uid || null}
+        currentRole={effectiveRole}
+        canOpenGovernance={canOpenGovernance}
+        privacyConsent={privacyConsent}
+        onUpdateConsent={handleUpdateConsent}
+        onOpenGovernance={() => {
+          setProfileModalOpen(false);
+          setGovernanceOpen(true);
+        }}
+        onAccountDeleted={() => {
+          setProfileModalOpen(false);
+          void clearCrossSubdomainSsoSession();
+          void signOut(auth);
+          notify('החשבון והנתונים האישיים נמחקו');
+        }}
+        profile={currentUserProfile}
+        userEmail={authUser?.email || null}
+        googlePhotoUrl={authUser?.photoURL || null}
+        detectedCity={detectedCity}
+        onRequestGps={handleRequestGps}
+        onSaveProfile={handleSaveProfile}
+        onShareYoutubeToForum={handleShareYoutubeToForum}
+        onShareYoutubeToChat={handleShareYoutubeToChat}
+        onDomainsChanged={(map) => setCustomDomains(map)}
+        onSignOut={handleSignOut}
+        onClose={() => setProfileModalOpen(false)}
+        streakDays={streakDays}
+        karmaPoints={karmaPoints}
+      />
+
+      {/* ── MY POSTS & PERSONAL SPACE MODALS ───────────────────────── */}
+      <MyPostsDrawer
+        open={myPostsOpen}
+        currentUid={authUser?.uid || null}
+        posts={allPosts}
+        postStatsById={postStatsById}
+        onClose={() => setMyPostsOpen(false)}
+        onRequestAuth={() => void handleGoogleSignIn()}
+        onOpenNewPost={() => {
+          setMyPostsOpen(false);
+          setComposerOpen(true);
+        }}
+        onJumpToPost={(post) => {
+          setMyPostsOpen(false);
+          handleSelectHub(post.subsite);
+          setHighlightedArticleId(post.id);
+        }}
+        onUpdatePost={handleUpdatePost}
+        onDeletePost={handleDeletePost}
+      />
+
+      <MyPersonalSpaceModal
+        open={personalSpaceOpen}
+        initialTab={personalSpaceTab}
+        profile={currentUserProfile}
+        googlePhotoUrl={authUser?.photoURL || null}
+        detectedCity={detectedCity}
+        personalSpace={personalSpace}
+        streakDays={streakDays}
+        karmaPoints={karmaPoints}
+        onClose={() => setPersonalSpaceOpen(false)}
+        onSavePersonalSpace={(nextSpace, profilePatch) => {
+          setPersonalSpace(nextSpace);
+          savePersonalSpace(authUser?.uid || null, nextSpace);
+          if (authUser && profilePatch) {
+            void updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+              ...(profilePatch.avatarUrl ? { avatarUrl: profilePatch.avatarUrl } : {}),
+              ...(profilePatch.city ? { city: profilePatch.city } : {}),
+              ...(profilePatch.gender ? { gender: profilePatch.gender } : {}),
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
+          notify('המרחב האישי נשמר');
+        }}
+        onPlayMusicUrl={(url, title) => handlePlayMediaUrl(url, title)}
+        onOpenFullProfileSettings={() => {
+          setPersonalSpaceOpen(false);
+          setProfileModalTab('profile');
+          setProfileModalOpen(true);
+        }}
+        onRequestAuth={() => void handleGoogleSignIn()}
+      />
+
+      {/* ── CONTEXT MEDIA EDITOR (Founder / Sub-Admin) ─────────────── */}
+      {authUser && canManageContextMedia && (
+        <ContextMediaQuickModal
+          open={contextMediaModalOpen}
+          onClose={() => setContextMediaModalOpen(false)}
+          currentUid={authUser.uid}
+          isGlobalAdmin={isActualGlobalAdmin}
+          assignedSubsites={actualAssignedSubsites}
+          dbSettings={contextMediaSettings}
+          publicRooms={allRooms}
+          initialSubsite={activeSubsite}
+          initialRoomId={activeRoomId}
+          onSaved={(msg) => notify(msg)}
+        />
+      )}
+
+      {/* ── FOUNDER & ADMIN GOVERNANCE CONSOLE (5-Tier RBAC) ───────── */}
+      {authUser && canOpenGovernance && governanceOpen && (
+        <Suspense fallback={null}>
+          <GovernanceConsoleModal
+            open={governanceOpen}
+            onClose={() => setGovernanceOpen(false)}
+            currentUid={authUser.uid}
+            currentEmail={authUser.email || ''}
+            currentDisplayName={
+              currentUserProfile?.displayName || authUser.displayName || 'מנהל'
+            }
+            currentRole={actualRole}
+            isFounder={isActualFounder}
+            rolePreview={rolePreview}
+            onChangeRolePreview={setRolePreview}
+            members={communityMembers}
+            roleAssignments={roleAssignments}
+            applications={applications}
+            systemPersonas={systemPersonas}
+            auditLogs={auditLogs}
+            triageItems={triageItems}
+            affiliateLinks={affiliateLinks}
+            editorialArticles={editorialArticles}
+            abExperiments={abExperiments}
+            globalConfig={globalConfig}
+            contextMediaSettings={contextMediaSettings}
+            publicRooms={allRooms}
+            assignedSubsites={actualAssignedSubsites}
+            initialTab={governanceInitialTab}
+            simulationState={simState}
+            onChangeSimulationState={handleChangeSimState}
+            scheduledSimActions={scheduledSimActions}
+            executedSimActions={executedSimActions}
+            onExecuteNextSimAction={handleExecuteNextSimAction}
+            onRunFullSimMatrix={handleRunFullSimMatrix}
+            simMatrixResult={simMatrixResult}
+            simHealthChecks={simHealthChecks}
+            onStartDirectChatWithMember={(member) => {
+              setGovernanceOpen(false);
+              void handleStartDirectChat(member.uid, member.displayName);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* ── SELF-SERVE SUB-COMMUNITY ADMIN APPLICATION MODAL ───────── */}
+      {applyModSubsite && authUser && (
+        <ApplyModeratorModal
+          open={Boolean(applyModSubsite)}
+          onClose={() => setApplyModSubsite(null)}
+          subsite={applyModSubsite}
+          profile={currentUserProfile}
+          currentUid={authUser.uid}
+          alreadyApplied={appliedSubsites.has(applyModSubsite)}
+          onSubmitted={() => {
+            setAppliedSubsites((prev) => new Set(prev).add(applyModSubsite));
+            notify('בקשתך לניהול הקהילה נשלחה לבדיקה');
+          }}
+        />
+      )}
+
+      {/* ── LIVE WEBRTC CALL STAGE & P2P INVITES ───────────────────── */}
+      <RemoteAudioBridge remoteMediaMap={callState.remoteMediaMap} />
+
+      {callState.activeCallRoom && callState.expanded && authUser && currentUserProfile && (
+        <LiveCallStage
+          activeCallRoom={callState.activeCallRoom}
+          currentUid={authUser.uid}
+          currentUserName={currentUserProfile.displayName}
+          currentUserAvatar={currentUserProfile.avatarUrl}
+          localStream={callState.localStream}
+          callPeers={callState.callRoomPeers}
+          remoteMediaMap={callState.remoteMediaMap}
+          micEnabled={callState.micEnabled}
+          camEnabled={callState.camEnabled}
+          screenSharing={callState.screenSharing}
+          micLevel={callState.micLevel}
+          callDurationSec={callState.callDurationSec}
+          audioDevices={callState.audioDevices}
+          videoDevices={callState.videoDevices}
+          selectedAudioId={callState.selectedAudioId}
+          selectedVideoId={callState.selectedVideoId}
+          expanded={callState.expanded}
+          onToggleExpanded={() => callState.setExpanded(false)}
+          onToggleMic={callState.toggleMic}
+          onToggleCamera={callState.toggleCamera}
+          onToggleScreenShare={callState.toggleScreenShare}
+          onSwitchDevice={callState.switchDevice}
+          onLeaveCall={callState.leaveCall}
+          variant="modal"
+        />
+      )}
+
+      <P2PCallInviteOverlay
+        incomingInvites={callState.incomingInvites}
+        outgoingInvite={callState.outgoingInvite}
+        joining={callState.joining}
+        onApprove={(invite) => {
+          const room = allRooms.find((r) => r.id === invite.roomId) || {
+            id: invite.roomId,
+            type: 'direct' as const,
+            name: invite.callerName,
+            topic: 'direct',
+            isPublic: false,
+            participantIds: invite.participantIds,
+            lastMessageText: '',
+            createdBy: invite.callerUid,
+          };
+          void callState.approveIncomingInvite(invite, room);
+        }}
+        onReject={callState.rejectIncomingInvite}
+        onCancelOutgoing={callState.cancelOutgoingInvite}
+      />
+
+      {/* ── FLOATING TOAST ─────────────────────────────────────────── */}
+      {toastMsg && (
+        <div
+          role="status"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-950/90 dark:bg-slate-100/95 text-white dark:text-slate-950 text-xs font-medium shadow-lg backdrop-blur-md whitespace-nowrap"
+        >
+          {toastMsg}
+        </div>
+      )}
+
+      <OfflineIndicator />
+    </div>
+  );
+}
+
+export default App;

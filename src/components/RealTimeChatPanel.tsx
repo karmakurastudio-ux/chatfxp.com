@@ -1,0 +1,1375 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  type Timestamp,
+} from 'firebase/firestore';
+import {
+  AtSign,
+  Film,
+  Hash,
+  MessageCircle,
+  Mic,
+  Plus,
+  Reply,
+  Search,
+  Send,
+  Smile,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  Users,
+  Video,
+  X,
+} from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  VALIDATION_LIMITS,
+  type CallMode,
+  type ChatMessage,
+  type ChatRoom,
+  type NativeSlotCard,
+  type PublicProfile,
+  type RoomMember,
+  type SubsiteId,
+} from '../types/portal';
+import type { useRoomCall } from '../hooks/useRoomCall';
+import { formatHebrewTimeAgo } from '../utils/formatters';
+import { LiveCallStage } from './LiveCallStage';
+import { UserAvatar } from './PortalLogo';
+import {
+  EmojiPickerPopover,
+  GifPickerPopover,
+  RichContentRenderer,
+} from './RichContentTools';
+import { VoiceMicButton } from './SpeechControls';
+import type { SpeechLang } from '../utils/webSpeech';
+import {
+  buildQuickOpenersForMatch,
+  findSimulatedProfile,
+  getSimTargetUidFromRoomId,
+  isSimulatedDmRoomId,
+  localMessagesToChatMessages,
+  type LocalSimMessage,
+} from '../utils/simSocialEngine';
+import {
+  extractMentionedSimProfile,
+  insertMentionIntoText,
+  ProfileMentionPicker,
+} from './ProfileMentionPicker';
+import {
+  emitSocialStorageUpdate,
+  resolvePublicProfileForPeek,
+} from '../utils/profileLookup';
+
+interface RealTimeChatPanelProps {
+  currentUserProfile: PublicProfile | null;
+  currentUid: string | null;
+  authReady: boolean;
+  rooms: ChatRoom[];
+  communityMembers: PublicProfile[];
+  activeRoomId: string;
+  activeSubsite: SubsiteId;
+  suggestedRoomId: string;
+  callState: ReturnType<typeof useRoomCall>;
+  renderInlineCall?: boolean;
+  onSelectRoom: (roomId: string) => void;
+  onCreateTopicRoom: (name: string, topic: string) => Promise<void>;
+  onStartDirectChat: (targetUid: string, targetName: string, prompt?: string) => Promise<void>;
+  onStartDirectCall: (targetUid: string, targetName: string, mode: CallMode) => Promise<void>;
+  onRequireLogin: () => void;
+  onCloseMobile?: () => void;
+  onOpenMusicPlayer?: () => void;
+  musicPlayerOpen?: boolean;
+  liveTypingHint?: { memberName: string; textHe: string } | null;
+  isDrawer?: boolean;
+  onApplyChatModerator?: () => void;
+  hasAppliedForChat?: boolean;
+  nativeSlotCard?: NativeSlotCard | null;
+  canTrackNativeMetrics?: boolean;
+  simMessagesMap?: Record<string, LocalSimMessage[]>;
+  simTypingByRoom?: Record<string, string>;
+  onSendSimMessage?: (roomId: string, text: string) => void;
+  onDeleteSimMessage?: (roomId: string, msgId: string) => void;
+  onMentionProfile?: (profile: PublicProfile, messageText: string) => void;
+  onOpenProfilePeek?: (profile: PublicProfile) => void;
+}
+
+const FRIENDS_STORAGE_KEY = 'chatfxp-friends-v1';
+const CHAT_REACTIONS_KEY = 'chatfxp-chat-reactions-v1';
+const QUICK_REACTIONS = ['🔥', '😂', '❤️', '👍'] as const;
+
+function loadFriends(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(FRIENDS_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function loadMessageReactions(): Record<string, Record<string, number>> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(CHAT_REACTIONS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, Record<string, number>>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function RealTimeChatPanel({
+  currentUserProfile,
+  currentUid,
+  authReady,
+  rooms,
+  communityMembers,
+  activeRoomId,
+  activeSubsite,
+  suggestedRoomId,
+  callState,
+  renderInlineCall = true,
+  onSelectRoom,
+  onCreateTopicRoom,
+  onStartDirectChat,
+  onStartDirectCall,
+  onRequireLogin,
+  onCloseMobile,
+  onOpenMusicPlayer,
+  musicPlayerOpen = false,
+  liveTypingHint = null,
+  isDrawer = false,
+  onApplyChatModerator,
+  hasAppliedForChat = false,
+  nativeSlotCard = null,
+  canTrackNativeMetrics = true,
+  simMessagesMap = {},
+  simTypingByRoom = {},
+  onSendSimMessage,
+  onDeleteSimMessage,
+  onMentionProfile,
+  onOpenProfilePeek,
+}: RealTimeChatPanelProps) {
+  const handlePeekMember = (uid?: string, name?: string, avatar?: string) => {
+    if (!onOpenProfilePeek) return;
+    const resolved = resolvePublicProfileForPeek(
+      { uid, displayName: name, avatarUrl: avatar },
+      communityMembers,
+    );
+    if (resolved) onOpenProfilePeek(resolved);
+  };
+  const [tab, setTab] = useState<'topic' | 'direct' | 'friends'>('topic');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [msgLimit, setMsgLimit] = useState(30);
+  const [roomMembers, setRoomMembers] = useState<RoomMember[]>([]);
+  const [membersListOpen, setMembersListOpen] = useState(false);
+  const [inputText, setInputText] = useState('');
+  const [isSelfTyping, setIsSelfTyping] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [creatingRoom, setCreatingRoom] = useState(false);
+  const [newRoomName, setNewRoomName] = useState('');
+  const [newRoomTopic, setNewRoomTopic] = useState('טכנולוגיה');
+
+  // Next-gen chat features: Emoji/GIF/@mention tools, reply quoting, reactions, friends directory
+  const [chatTool, setChatTool] = useState<'none' | 'emoji' | 'gif' | 'mention'>('none');
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
+  const [speechLang, setSpeechLang] = useState<SpeechLang>('he-IL');
+  const [interimDictation, setInterimDictation] = useState('');
+  const [friendSearch, setFriendSearch] = useState('');
+  const [friendUids, setFriendUids] = useState<Set<string>>(loadFriends);
+  const [msgReactions, setMsgReactions] =
+    useState<Record<string, Record<string, number>>>(loadMessageReactions);
+
+  const endRef = useRef<HTMLDivElement>(null);
+  const shouldReduceMotion = useReducedMotion();
+
+  const activeRoom = rooms.find((r) => r.id === activeRoomId) || rooms[0];
+  const isSimRoom = isSimulatedDmRoomId(activeRoom?.id);
+  const simTargetProfile = useMemo(() => {
+    if (!isSimRoom || !activeRoom?.id) return null;
+    const tUid = getSimTargetUidFromRoomId(activeRoom.id);
+    return tUid ? findSimulatedProfile(tUid) || null : null;
+  }, [isSimRoom, activeRoom?.id]);
+  const simTypingName = (activeRoom?.id && simTypingByRoom[activeRoom.id]) || '';
+  const displayedMessages = useMemo(() => {
+    if (isSimRoom && activeRoom?.id) {
+      return localMessagesToChatMessages(simMessagesMap[activeRoom.id] || []);
+    }
+    return messages;
+  }, [isSimRoom, activeRoom?.id, simMessagesMap, messages]);
+
+  useEffect(() => {
+    setMsgLimit(30);
+    if (activeRoom && tab !== 'friends' && activeRoom.type !== tab) {
+      setTab(activeRoom.type);
+    }
+  }, [activeRoom?.id]);
+
+  // Brief debounced "writing..." feedback while composing a message
+  useEffect(() => {
+    if (!inputText.trim()) {
+      setIsSelfTyping(false);
+      return;
+    }
+    setIsSelfTyping(true);
+    const timer = window.setTimeout(() => setIsSelfTyping(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, [inputText]);
+
+  // Real-time Firestore listener for active room messages (skipped for in-house sim_dm rooms)
+  useEffect(() => {
+    if (!activeRoom?.id || isSimulatedDmRoomId(activeRoom.id)) {
+      setMessages([]);
+      return;
+    }
+    if (!authReady) {
+      setMessages([]);
+      return;
+    }
+
+    if (!activeRoom.isPublic && !currentUid) {
+      setMessages([]);
+      return;
+    }
+
+    const msgPath = `chatRooms/${activeRoom.id}/messages`;
+    const q = query(collection(db, msgPath), orderBy('createdAt', 'desc'), limit(msgLimit));
+
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const chronological = snap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<ChatMessage, 'id'>),
+          }))
+          .reverse();
+        setMessages(chronological);
+      },
+      (err) => {
+        if (err instanceof Error && err.message.includes('permission')) {
+          setMessages([]);
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, msgPath);
+      },
+    );
+
+    return unsub;
+  }, [authReady, activeRoom?.id, activeRoom?.isPublic, currentUid, msgLimit]);
+
+  // Real-time Firestore room presence: subscribe to live users inside the active room
+  useEffect(() => {
+    if (!authReady || !activeRoom?.id || isSimulatedDmRoomId(activeRoom.id)) {
+      setRoomMembers([]);
+      return;
+    }
+    if (!activeRoom.isPublic && !currentUid) {
+      setRoomMembers([]);
+      return;
+    }
+
+    const membersPath = `chatRooms/${activeRoom.id}/members`;
+    const q = query(collection(db, membersPath), limit(40));
+
+    const isFresh = (m: RoomMember): boolean => {
+      const ts = m.updatedAt || m.joinedAt;
+      if (!ts) return true;
+      if (typeof ts === 'string') {
+        const ms = Date.parse(ts);
+        return Number.isNaN(ms) || Date.now() - ms < 10 * 60_000;
+      }
+      const maybeTs = ts as Timestamp;
+      if (typeof maybeTs.toMillis === 'function') {
+        return Date.now() - maybeTs.toMillis() < 10 * 60_000;
+      }
+      return true;
+    };
+
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as RoomMember)
+          .filter(isFresh);
+        setRoomMembers(list);
+      },
+      () => {
+        setRoomMembers([]);
+      },
+    );
+
+    return unsub;
+  }, [authReady, activeRoom?.id, activeRoom?.isPublic, currentUid]);
+
+  // Register current signed-in user's live presence inside the active room
+  useEffect(() => {
+    if (!authReady || !currentUid || !currentUserProfile || !activeRoom?.id) return;
+    if (isSimulatedDmRoomId(activeRoom.id)) return;
+    if (!activeRoom.isPublic && !activeRoom.participantIds.includes(currentUid)) return;
+
+    const roomId = activeRoom.id;
+    const memberRef = doc(db, `chatRooms/${roomId}/members`, currentUid);
+    let created = false;
+
+    const announcePresence = async () => {
+      try {
+        const base = {
+          roomId,
+          uid: currentUid,
+          displayName: currentUserProfile.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+          avatarUrl: currentUserProfile.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+          city: (currentUserProfile.city || 'תל אביב-יפו').slice(0, VALIDATION_LIMITS.cityMax),
+          subsite: activeSubsite.slice(0, 32),
+        };
+        if (!created) {
+          await setDoc(memberRef, {
+            ...base,
+            joinedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          created = true;
+        } else {
+          await updateDoc(memberRef, {
+            ...base,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // Ignore transient offline errors
+      }
+    };
+
+    void announcePresence();
+    const heartbeat = window.setInterval(() => {
+      void announcePresence();
+    }, 45_000);
+
+    return () => {
+      window.clearInterval(heartbeat);
+      void deleteDoc(memberRef).catch(() => {});
+    };
+  }, [
+    authReady,
+    currentUid,
+    currentUserProfile?.displayName,
+    currentUserProfile?.avatarUrl,
+    currentUserProfile?.city,
+    activeRoom?.id,
+    activeRoom?.isPublic,
+    activeSubsite,
+  ]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [displayedMessages.length, simTypingName]);
+
+  const filteredRooms = useMemo(() => {
+    const list = rooms.filter((r) => r.type === (tab === 'friends' ? 'direct' : tab));
+    if (tab !== 'topic' || !suggestedRoomId) return list;
+    return [...list].sort((a, b) => {
+      if (a.id === suggestedRoomId) return -1;
+      if (b.id === suggestedRoomId) return 1;
+      return 0;
+    });
+  }, [rooms, tab, suggestedRoomId]);
+
+  // Combined live participant list for the active room (real Firestore members + active cam/mic peers + online community peers)
+  const roomParticipants = useMemo(() => {
+    type RoomParticipantRow = {
+      uid: string;
+      displayName: string;
+      avatarUrl: string;
+      city: string;
+      statusLabel: string;
+      isInLiveCall: boolean;
+      hasCam: boolean;
+      isLiveInRoom: boolean;
+      isSelf: boolean;
+    };
+
+    const map = new Map<string, RoomParticipantRow>();
+
+    for (const peer of callState.viewedRoomPeers) {
+      map.set(peer.uid, {
+        uid: peer.uid,
+        displayName: peer.displayName,
+        avatarUrl: peer.avatarUrl,
+        city: '',
+        statusLabel: peer.camEnabled ? 'בשידור מצלמה חי' : 'בשיחת מיקרופון חיה',
+        isInLiveCall: true,
+        hasCam: peer.camEnabled,
+        isLiveInRoom: true,
+        isSelf: peer.uid === currentUid,
+      });
+    }
+
+    for (const m of roomMembers) {
+      const existing = map.get(m.uid);
+      if (existing) {
+        existing.city = m.city || existing.city;
+        continue;
+      }
+      map.set(m.uid, {
+        uid: m.uid,
+        displayName: m.displayName,
+        avatarUrl: m.avatarUrl,
+        city: m.city,
+        statusLabel: 'מחובר/ת בחדר עכשיו',
+        isInLiveCall: false,
+        hasCam: false,
+        isLiveInRoom: true,
+        isSelf: m.uid === currentUid,
+      });
+    }
+
+    // Include online members who share this room/subsite interest so users can discover same-minded people
+    const roomTopicLower = (activeRoom?.topic || '').toLowerCase();
+    const onlinePeers = communityMembers
+      .filter((m) => m.isOnline && !map.has(m.uid))
+      .sort((a, b) => {
+        const aMatch = (a.topics || []).some((t) => roomTopicLower.includes(t.toLowerCase())) ? 1 : 0;
+        const bMatch = (b.topics || []).some((t) => roomTopicLower.includes(t.toLowerCase())) ? 1 : 0;
+        return bMatch - aMatch;
+      })
+      .slice(0, 8);
+
+    for (const m of onlinePeers) {
+      map.set(m.uid, {
+        uid: m.uid,
+        displayName: m.displayName,
+        avatarUrl: m.avatarUrl,
+        city: m.city,
+        statusLabel: m.activityStatusHe || `מחובר/ת · ${m.city}`,
+        isInLiveCall: false,
+        hasCam: false,
+        isLiveInRoom: false,
+        isSelf: m.uid === currentUid,
+      });
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.isInLiveCall !== b.isInLiveCall) return a.isInLiveCall ? -1 : 1;
+      if (a.isLiveInRoom !== b.isLiveInRoom) return a.isLiveInRoom ? -1 : 1;
+      if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
+      return 0;
+    });
+  }, [callState.viewedRoomPeers, roomMembers, communityMembers, activeRoom?.topic, currentUid]);
+
+  const filteredFriends = useMemo(() => {
+    const q = friendSearch.trim().toLowerCase();
+    return communityMembers
+      .filter((m) => m.uid !== currentUid)
+      .filter((m) => {
+        if (!q) return true;
+        return `${m.displayName} ${m.city} ${(m.topics || []).join(' ')}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => {
+        const aFriend = friendUids.has(a.uid) ? 1 : 0;
+        const bFriend = friendUids.has(b.uid) ? 1 : 0;
+        if (aFriend !== bFriend) return bFriend - aFriend;
+        return (b.isOnline ? 1 : 0) - (a.isOnline ? 1 : 0);
+      });
+  }, [communityMembers, currentUid, friendSearch, friendUids]);
+
+  const toggleFriend = (uid: string) => {
+    setFriendUids((prev) => {
+      const next = new Set(prev);
+      if (next.has(uid)) next.delete(uid);
+      else next.add(uid);
+      try {
+        window.localStorage.setItem(FRIENDS_STORAGE_KEY, JSON.stringify(Array.from(next)));
+        emitSocialStorageUpdate();
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const toggleReaction = (msgId: string, emoji: string) => {
+    setMsgReactions((prev) => {
+      const currentForMsg = { ...(prev[msgId] || {}) };
+      currentForMsg[emoji] = (currentForMsg[emoji] || 0) + 1;
+      const next = { ...prev, [msgId]: currentForMsg };
+      try {
+        window.localStorage.setItem(CHAT_REACTIONS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleDeleteMessage = async (msg: ChatMessage) => {
+    if (!activeRoom) return;
+    if (isSimulatedDmRoomId(activeRoom.id)) {
+      onDeleteSimMessage?.(activeRoom.id, msg.id);
+      return;
+    }
+    if (!currentUid || msg.senderId !== currentUid) return;
+    try {
+      await deleteDoc(doc(db, `chatRooms/${activeRoom.id}/messages`, msg.id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `chatRooms/${activeRoom.id}/messages/${msg.id}`);
+    }
+  };
+
+  const sendMessageText = async (rawText: string) => {
+    if (!activeRoom) return;
+    const quotePrefix = replyingTo
+      ? `> ↩ ${replyingTo.senderName}: ${replyingTo.text.slice(0, 60)}\n`
+      : '';
+    const cleanText = `${quotePrefix}${rawText.trim()}`.slice(0, VALIDATION_LIMITS.messageMax);
+    if (!cleanText) return;
+
+    // Route simulated 50-profile DM threads locally (instant send + typing indicator + Hebrew auto-reply!)
+    if (isSimulatedDmRoomId(activeRoom.id) && onSendSimMessage) {
+      onSendSimMessage(activeRoom.id, cleanText);
+      setInputText('');
+      setReplyingTo(null);
+      setChatTool('none');
+      return;
+    }
+
+    if (!currentUid || !currentUserProfile) {
+      onRequireLogin();
+      return;
+    }
+
+    setSending(true);
+    const roomRef = doc(db, 'chatRooms', activeRoom.id);
+    const msgRef = doc(collection(db, `chatRooms/${activeRoom.id}/messages`));
+    try {
+      const batch = writeBatch(db);
+      if (activeRoom.createdBy === 'system') {
+        batch.set(
+          roomRef,
+          {
+            type: activeRoom.type,
+            name: activeRoom.name.slice(0, VALIDATION_LIMITS.roomNameMax),
+            topic: activeRoom.topic.slice(0, VALIDATION_LIMITS.categoryMax),
+            isPublic: activeRoom.isPublic,
+            participantIds: activeRoom.participantIds,
+            lastMessageText: cleanText.slice(0, 200),
+            lastMessageAt: serverTimestamp(),
+            createdBy: currentUid,
+            createdAt: serverTimestamp(),
+          },
+          { merge: false },
+        );
+      } else {
+        batch.update(roomRef, {
+          lastMessageText: cleanText.slice(0, 200),
+          lastMessageAt: serverTimestamp(),
+        });
+      }
+
+      batch.set(msgRef, {
+        roomId: activeRoom.id,
+        senderId: currentUid,
+        senderName: currentUserProfile.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+        senderAvatar: currentUserProfile.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+        text: cleanText,
+        createdAt: serverTimestamp(),
+      });
+
+      await batch.commit();
+      const mentioned = extractMentionedSimProfile(cleanText);
+      if (mentioned && onMentionProfile) {
+        onMentionProfile(mentioned, cleanText);
+      }
+      setInputText('');
+      setReplyingTo(null);
+      setChatTool('none');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `chatRooms/${activeRoom.id}/messages`);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendMessageText(inputText);
+  };
+
+  const handleCreateRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUid) {
+      onRequireLogin();
+      return;
+    }
+    const name = newRoomName.trim().slice(0, VALIDATION_LIMITS.roomNameMax);
+    if (name.length < 2) return;
+    await onCreateTopicRoom(name, newRoomTopic);
+    setNewRoomName('');
+    setCreatingRoom(false);
+  };
+
+  return (
+    <div
+      className={`bg-white dark:bg-[#071310] flex flex-col overflow-hidden ${
+        isDrawer ? 'h-full' : 'h-full'
+      }`}
+    >
+      {/* Single Clean Compact Chat Header (Zero Duplicate Call Bars or Music/Mod Clutter) */}
+      <div className="px-3 h-11 border-b border-[#e2e5dc] dark:border-[#1c352c] bg-[#fbfaf6] dark:bg-[#0a1915] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <MessageCircle className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+          <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+            {tab === 'friends' ? 'חברים מחוברים' : activeRoom?.name || 'צ׳אט חי'}
+          </h3>
+          {activeRoom && tab !== 'friends' && (
+            <button
+              type="button"
+              onClick={() => setMembersListOpen((v) => !v)}
+              title="משתתפים בחדר"
+              className={`h-6 px-1.5 rounded-lg text-[10px] font-mono tabular-nums inline-flex items-center gap-1 transition-colors shrink-0 ${
+                membersListOpen
+                  ? 'theme-accent-soft font-bold'
+                  : 'text-slate-500 hover:bg-[#eff3ee] dark:hover:bg-[#132922]'
+              }`}
+            >
+              <Users className="w-3 h-3" />
+              <span>{roomParticipants.length}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          {activeRoom && tab !== 'friends' && (
+            <>
+              <button
+                type="button"
+                disabled={callState.joining}
+                onClick={() => void callState.joinCall(activeRoom, 'audio')}
+                title="שיחת קול"
+                aria-label="שיחת קול"
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                  callState.isInCall && callState.activeCallRoom?.id === activeRoom.id
+                    ? 'theme-accent-soft'
+                    : 'text-slate-500 hover:text-[#0f5e43] hover:bg-[#eff3ee] dark:hover:bg-[#132922]'
+                }`}
+              >
+                <Mic className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={callState.joining}
+                onClick={() => void callState.joinCall(activeRoom, 'video')}
+                title="שיחת וידאו"
+                aria-label="שיחת וידאו"
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                  callState.isInCall && callState.activeCallRoom?.id === activeRoom.id
+                    ? 'theme-accent-soft'
+                    : 'text-slate-500 hover:text-[#0f5e43] hover:bg-[#eff3ee] dark:hover:bg-[#132922]'
+                }`}
+              >
+                <Video className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (!currentUid) {
+                onRequireLogin();
+                return;
+              }
+              setCreatingRoom((v) => !v);
+            }}
+            title="חדר נושא חדש"
+            aria-label="חדר נושא חדש"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-[#0f5e43] hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="מזער או סגור צ׳אט"
+              title="מזער לצד"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Mode Switcher: Topic Rooms | Direct Messages | Friends Directory */}
+      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1 bg-slate-50/70 dark:bg-slate-900/50">
+        <button
+          type="button"
+          onClick={() => setTab('topic')}
+          className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+            tab === 'topic'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          <Hash className="w-3.5 h-3.5" />
+          חדרים
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('direct')}
+          className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+            tab === 'direct'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          <MessageCircle className="w-3.5 h-3.5" />
+          אישי
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('friends')}
+          className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+            tab === 'friends'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          חברים ({communityMembers.filter((m) => m.isOnline).length})
+        </button>
+      </div>
+
+      {/* Create Room Inline Form */}
+      {creatingRoom && (
+        <form
+          onSubmit={handleCreateRoom}
+          className="p-3 border-b border-slate-100 dark:border-slate-800 bg-blue-50/40 dark:bg-blue-950/20 space-y-2"
+        >
+          <input
+            type="text"
+            maxLength={VALIDATION_LIMITS.roomNameMax}
+            value={newRoomName}
+            onChange={(e) => setNewRoomName(e.target.value)}
+            placeholder="שם חדר חדש (למשל: גיימינג לילה)"
+            className="w-full h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+          />
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              maxLength={VALIDATION_LIMITS.categoryMax}
+              value={newRoomTopic}
+              onChange={(e) => setNewRoomTopic(e.target.value)}
+              placeholder="נושא"
+              className="flex-1 h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+            />
+            <button
+              type="submit"
+              className="h-8 px-3 rounded-lg bg-blue-600 text-white text-xs font-medium whitespace-nowrap"
+            >
+              צור חדר
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* FRIENDS DIRECTORY TAB */}
+      {tab === 'friends' ? (
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="p-2.5 border-b border-slate-100 dark:border-slate-800">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={friendSearch}
+                onChange={(e) => setFriendSearch(e.target.value)}
+                placeholder="חפש חבר לפי שם, עיר או תחום עניין..."
+                className="w-full h-8 pr-8 pl-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 px-3">
+            {filteredFriends.map((member) => {
+              const isFriend = friendUids.has(member.uid);
+              return (
+                <div key={member.uid} className="py-2.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePeekMember(member.uid, member.displayName, member.avatarUrl)}
+                    className="flex items-center gap-2 min-w-0 text-right group"
+                  >
+                    <UserAvatar src={member.avatarUrl} name={member.displayName} size="sm" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 truncate transition-colors">
+                        {member.displayName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {member.city} · {member.isOnline ? 'מחובר/ת' : 'לא מקוון'}
+                      </div>
+                    </div>
+                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleFriend(member.uid)}
+                      title={isFriend ? 'הסר מחברים' : 'הוסף לחברים'}
+                      className={`h-7 px-2 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                        isFriend
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {isFriend ? <UserCheck className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={callState.joining}
+                      onClick={async () => {
+                        setTab('direct');
+                        await onStartDirectCall(member.uid, member.displayName, 'audio');
+                      }}
+                      title={`שיחת מיקרופון 1-על-1 עם ${member.displayName}`}
+                      className="h-7 w-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center transition-colors"
+                    >
+                      <Mic className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={callState.joining}
+                      onClick={async () => {
+                        setTab('direct');
+                        await onStartDirectCall(member.uid, member.displayName, 'video');
+                      }}
+                      title={`שיחת מצלמה 1-על-1 עם ${member.displayName}`}
+                      className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 flex items-center justify-center transition-colors"
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onStartDirectChat(member.uid, member.displayName);
+                        setTab('direct');
+                      }}
+                      className="h-7 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium whitespace-nowrap"
+                    >
+                      הודעה
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Compact Single-Row Room Picker (Zero Horizontal Scrollbars & Zero Duplicate Suggested Banner) */}
+          <div className="px-3 py-1.5 border-b border-[#e2e5dc] dark:border-[#1c352c] flex items-center gap-2 bg-white dark:bg-[#071310] shrink-0">
+            {filteredRooms.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => setTab('friends')}
+                className="text-xs text-[#0f5e43] dark:text-emerald-400 hover:underline py-1"
+              >
+                בחר חבר בלשונית ״חברים״ לפתיחת שיחה אישית
+              </button>
+            ) : (
+              <select
+                aria-label="בחר חדר צ׳אט"
+                value={activeRoom?.id || ''}
+                onChange={(e) => onSelectRoom(e.target.value)}
+                className="w-full h-8 px-2.5 rounded-xl bg-[#f8f7f2] dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#0f5e43]"
+              >
+                {filteredRooms.map((room) => (
+                  <option key={room.id} value={room.id}>
+                    {room.id === suggestedRoomId && tab === 'topic' ? `★ ${room.name}` : room.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* On-Demand Expandable Participants List (Opened ONLY when user clicks the participant count in header) */}
+          {activeRoom && membersListOpen && (
+            <div className="max-h-40 overflow-y-auto px-3 py-1.5 divide-y divide-[#e2e5dc]/70 dark:divide-[#1c352c] border-b border-[#e2e5dc] dark:border-[#1c352c] bg-[#f8f7f2]/80 dark:bg-[#0a1915]/80 shrink-0">
+              {roomParticipants.length === 0 ? (
+                <div className="py-2 text-[11px] text-slate-400">
+                  אין משתתפים נוספים בחדר כרגע.
+                </div>
+              ) : (
+                roomParticipants.map((member) => (
+                  <div
+                    key={member.uid}
+                    className="py-1.5 flex items-center justify-between gap-2"
+                  >
+                    <button
+                      type="button"
+                      disabled={member.isSelf}
+                      onClick={() => {
+                        if (!member.isSelf) {
+                          handlePeekMember(member.uid, member.displayName, member.avatarUrl);
+                        }
+                      }}
+                      className="flex items-center gap-2 min-w-0 text-right group disabled:cursor-default"
+                    >
+                      <UserAvatar src={member.avatarUrl} name={member.displayName} size="xs" />
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 truncate transition-colors">
+                          {member.displayName}
+                          {member.isSelf && (
+                            <span className="mr-1 text-[10px] font-normal text-[#0f5e43] dark:text-emerald-400">
+                              (את/ה)
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {member.statusLabel}
+                        </div>
+                      </div>
+                    </button>
+
+                    {!member.isSelf && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void onStartDirectChat(member.uid, member.displayName)}
+                          title={`הודעה אישית אל ${member.displayName}`}
+                          className="h-6 w-6 rounded-md bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-slate-600 dark:text-slate-300 hover:text-[#0f5e43] flex items-center justify-center"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={callState.joining}
+                          onClick={() => void onStartDirectCall(member.uid, member.displayName, 'video')}
+                          title={`שיחת וידאו עם ${member.displayName}`}
+                          className="h-6 w-6 rounded-md theme-accent-btn flex items-center justify-center"
+                        >
+                          <Video className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* Call Error (Only when an error occurs) */}
+          {callState.callError && (
+            <div className="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/40 border-b border-rose-200/70 dark:border-rose-900/50 flex items-center justify-between gap-2 text-[11px] text-rose-700 dark:text-rose-300 shrink-0">
+              <span>{callState.callError}</span>
+              <button
+                type="button"
+                onClick={callState.clearCallError}
+                aria-label="סגור שגיאה"
+                className="p-0.5 hover:text-rose-900 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Active Call Stage OR Live Incoming Peers Banner ONLY (Zero Idle Call Strip Clutter) */}
+          {renderInlineCall &&
+          callState.isInCall &&
+          callState.activeCallRoom &&
+          !callState.expanded &&
+          currentUid &&
+          currentUserProfile ? (
+            <LiveCallStage
+              variant="inline"
+              activeCallRoom={callState.activeCallRoom}
+              currentUid={currentUid}
+              currentUserName={currentUserProfile.displayName}
+              currentUserAvatar={currentUserProfile.avatarUrl}
+              localStream={callState.localStream}
+              callPeers={callState.callRoomPeers}
+              remoteMediaMap={callState.remoteMediaMap}
+              micEnabled={callState.micEnabled}
+              camEnabled={callState.camEnabled}
+              screenSharing={callState.screenSharing}
+              micLevel={callState.micLevel}
+              callDurationSec={callState.callDurationSec}
+              audioDevices={callState.audioDevices}
+              videoDevices={callState.videoDevices}
+              selectedAudioId={callState.selectedAudioId}
+              selectedVideoId={callState.selectedVideoId}
+              expanded={callState.expanded}
+              onToggleExpanded={() => callState.setExpanded(!callState.expanded)}
+              onToggleMic={() => void callState.toggleMic()}
+              onToggleCamera={() => void callState.toggleCamera()}
+              onToggleScreenShare={() => void callState.toggleScreenShare()}
+              onSwitchDevice={(kind, id) => void callState.switchDevice(kind, id)}
+              onLeaveCall={() => void callState.leaveCall()}
+            />
+          ) : activeRoom &&
+            callState.viewedRoomPeers.length > 0 &&
+            callState.activeCallRoom?.id !== activeRoom.id ? (
+            <div className="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/30 border-b border-emerald-200/80 dark:border-emerald-900/50 flex items-center justify-between gap-2 shrink-0">
+              <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 truncate">
+                {activeRoom.type === 'direct'
+                  ? 'שיחה חיה מחכה לך'
+                  : `${callState.viewedRoomPeers.length} חברים בשיחה פעילה`}
+              </span>
+              <button
+                type="button"
+                disabled={callState.joining}
+                onClick={() => void callState.joinCall(activeRoom, 'video')}
+                className="h-6 px-2.5 rounded-lg theme-accent-btn text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Video className="w-3 h-3" />
+                <span>הצטרף</span>
+              </button>
+            </div>
+          ) : null}
+
+          {/* Live Messages Stream */}
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+            {!activeRoom ? (
+              <div className="h-full flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 text-center">
+                בחר חדר נושא או פתח שיחה עם חבר
+              </div>
+            ) : displayedMessages.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center space-y-2.5 px-4">
+                {simTargetProfile && (
+                  <UserAvatar src={simTargetProfile.avatarUrl} name={simTargetProfile.displayName} size="md" />
+                )}
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  {activeRoom.name}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {simTargetProfile
+                    ? `${simTargetProfile.city} · ${simTargetProfile.bio}`
+                    : activeRoom.lastMessageText || 'שלח את ההודעה הראשונה בחדר בזמן אמת!'}
+                </p>
+                {(currentUid || isSimRoom) && (
+                  <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+                    {(simTargetProfile
+                      ? buildQuickOpenersForMatch(simTargetProfile)
+                      : ['אהלן כולם! 👋', 'מה קורה היום? 🔥', '[gif:fire-hype]']
+                    ).map((starter) => (
+                      <button
+                        key={starter}
+                        type="button"
+                        onClick={() => void sendMessageText(starter)}
+                        className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-[11px] font-medium text-emerald-900 dark:text-emerald-100 transition-colors"
+                      >
+                        {starter === '[gif:fire-hype]' ? 'שלח GIF 🔥' : starter}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div key={activeRoom.id} className="space-y-3">
+                {!isSimRoom && messages.length >= msgLimit && (
+                  <div className="flex justify-center pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setMsgLimit((prev) => Math.min(prev + 30, 180))}
+                      className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
+                    >
+                      טען הודעות קודמות
+                    </button>
+                  </div>
+                )}
+                <AnimatePresence initial={false}>
+                  {displayedMessages.map((msg) => {
+                    const isMine = isSimRoom
+                      ? msg.senderId === (currentUid || 'guest-local-user')
+                      : msg.senderId === currentUid;
+                    const reactionsForMsg = msgReactions[msg.id] || {};
+                    const reactionEntries = Object.entries(reactionsForMsg);
+
+                    return (
+                      <motion.div
+                        key={msg.id}
+                        initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className={`group flex items-start gap-2 ${isMine ? 'flex-row-reverse' : ''}`}
+                      >
+                        {!isMine && onOpenProfilePeek ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handlePeekMember(msg.senderId, msg.senderName, msg.senderAvatar)
+                            }
+                            aria-label={`פתח כרטיס פרופיל של ${msg.senderName}`}
+                            className="shrink-0 hover:opacity-85 transition-opacity"
+                          >
+                            <UserAvatar src={msg.senderAvatar} name={msg.senderName} size="xs" />
+                          </button>
+                        ) : (
+                          <UserAvatar src={msg.senderAvatar} name={msg.senderName} size="xs" />
+                        )}
+                        <div className={`max-w-[84%] space-y-1 ${isMine ? 'items-end' : 'items-start'}`}>
+                          <div
+                            className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                              isMine
+                                ? 'theme-accent-btn'
+                                : 'bg-[#f4f5f0] dark:bg-[#10241e] text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            <div
+                              className={`text-[10px] mb-1 flex items-center justify-between gap-2 ${
+                                isMine ? 'opacity-80' : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5">
+                                {!isMine && onOpenProfilePeek ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handlePeekMember(
+                                        msg.senderId,
+                                        msg.senderName,
+                                        msg.senderAvatar,
+                                      )
+                                    }
+                                    className="font-semibold hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:underline transition-colors"
+                                  >
+                                    {msg.senderName}
+                                  </button>
+                                ) : (
+                                  <span className="font-semibold">{msg.senderName}</span>
+                                )}
+                                <span aria-hidden="true">·</span>
+                                <span className="tabular-nums">
+                                  {formatHebrewTimeAgo(msg.createdAt)}
+                                </span>
+                              </div>
+                            </div>
+                            <RichContentRenderer text={msg.text} compact inverted={isMine} />
+                          </div>
+
+                          {/* Quick Reply, Reaction Bar & Delete Own Message */}
+                          <div
+                            className={`flex items-center gap-1.5 text-[10px] text-slate-400 ${
+                              isMine ? 'justify-end' : 'justify-start'
+                            }`}
+                          >
+                            {reactionEntries.map(([emoji, count]) => (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={() => toggleReaction(msg.id, emoji)}
+                                className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-mono tabular-nums"
+                              >
+                                {emoji} {count}
+                              </button>
+                            ))}
+
+                            <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity inline-flex items-center gap-1">
+                              {QUICK_REACTIONS.map((emoji) => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={() => toggleReaction(msg.id, emoji)}
+                                  className="hover:scale-125 transition-transform"
+                                  title={`הגב ${emoji}`}
+                                >
+                                  {emoji}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                onClick={() => setReplyingTo(msg)}
+                                title="השב להודעה"
+                                className="p-0.5 hover:text-blue-600"
+                              >
+                                <Reply className="w-3 h-3" />
+                              </button>
+                              {isMine && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteMessage(msg)}
+                                  title="מחק הודעה"
+                                  className="p-0.5 hover:text-rose-500"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+            )}
+            <div ref={endRef} />
+          </div>
+
+          {/* Subtle Live "Writing..." Indicator (Simulated Peer, Live Peer, or Self) */}
+          {(isSelfTyping || simTypingName || liveTypingHint) && (
+            <div
+              aria-live="polite"
+              className="px-3 py-1.5 bg-emerald-50/90 dark:bg-emerald-950/40 border-t border-emerald-100 dark:border-emerald-900/50 flex items-center gap-2 text-[11px] text-emerald-900 dark:text-emerald-200"
+            >
+              <span className="writing-dots text-[#0f5e43] dark:text-emerald-400 shrink-0" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+              <span className="truncate font-semibold">
+                {simTypingName
+                  ? `${simTypingName} מקליד/ה לך תשובה...`
+                  : isSelfTyping
+                    ? 'כותב/ת הודעה...'
+                    : `${liveTypingHint?.memberName} כותב/ת...`}
+              </span>
+            </div>
+          )}
+
+          {/* Reply Banner */}
+          {replyingTo && (
+            <div className="px-3 py-1.5 bg-blue-50/80 dark:bg-blue-950/30 border-t border-blue-100 dark:border-blue-900/50 flex items-center justify-between gap-2 text-[11px] text-blue-800 dark:text-blue-200">
+              <span className="truncate">
+                ↩ משיב ל-<strong>{replyingTo.senderName}</strong>: {replyingTo.text.slice(0, 40)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setReplyingTo(null)}
+                aria-label="בטל תגובה"
+                className="p-0.5 hover:text-rose-600 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Inline Emoji / GIF Popover for Chat */}
+          {chatTool !== 'none' && (
+            <div className="p-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60">
+              {chatTool === 'emoji' ? (
+                <EmojiPickerPopover
+                  onSelect={(emoji) => setInputText((prev) => `${prev}${emoji}`)}
+                  onClose={() => setChatTool('none')}
+                />
+              ) : (
+                <GifPickerPopover
+                  onSelectGif={(token) => void sendMessageText(token)}
+                  onClose={() => setChatTool('none')}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Live Speech-to-Text Interim Preview */}
+          {interimDictation && (
+            <div className="px-3 py-1 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 text-[11px] text-slate-600 dark:text-slate-300 truncate">
+              מאזין: {interimDictation}...
+            </div>
+          )}
+
+          {/* Message Composer with Zero-API Voice Write (STT) & @Mention Picker */}
+          <form
+            onSubmit={handleSend}
+            className="relative p-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1 bg-slate-50/60 dark:bg-slate-900/40"
+          >
+            <ProfileMentionPicker
+              value={inputText}
+              forceOpen={chatTool === 'mention'}
+              extraProfiles={communityMembers}
+              onSelect={(profile) => {
+                setInputText((prev) =>
+                  insertMentionIntoText(prev, profile.displayName).slice(
+                    0,
+                    VALIDATION_LIMITS.messageMax,
+                  ),
+                );
+                setChatTool('none');
+              }}
+              onClose={() => setChatTool('none')}
+            />
+            <button
+              type="button"
+              onClick={() => setChatTool(chatTool === 'mention' ? 'none' : 'mention')}
+              aria-label="תייג חבר/ה עם @"
+              title="תייג פרופיל מהקהילה (@)"
+              className={`h-9 w-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                chatTool === 'mention'
+                  ? 'bg-[#0f5e43] text-white'
+                  : 'text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              }`}
+            >
+              <AtSign className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setChatTool(chatTool === 'emoji' ? 'none' : 'emoji')}
+              aria-label="בחר אימוג׳י"
+              className={`h-9 w-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                chatTool === 'emoji'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                  : 'text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Smile className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setChatTool(chatTool === 'gif' ? 'none' : 'gif')}
+              aria-label="שלח GIF"
+              className={`h-9 w-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                chatTool === 'gif'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                  : 'text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Film className="w-4 h-4" />
+            </button>
+            <input
+              type="text"
+              maxLength={VALIDATION_LIMITS.messageMax}
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder={
+                isSimRoom
+                  ? `כתוב/י הודעה אל ${activeRoom?.name || ''} — יענו לך בעברית תוך שנייה...`
+                  : currentUid
+                    ? 'הודעה, תיוג @שם או קישור Spotify/YouTube...'
+                    : 'התחבר עם Google כדי לשלוח הודעות'
+              }
+              className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400/30"
+            />
+            <VoiceMicButton
+              lang={speechLang}
+              compact
+              onToggleLang={() => setSpeechLang((l) => (l === 'he-IL' ? 'en-US' : 'he-IL'))}
+              onFinalTranscript={(chunk) =>
+                setInputText((prev) =>
+                  `${prev ? `${prev} ` : ''}${chunk}`.slice(0, VALIDATION_LIMITS.messageMax),
+                )
+              }
+              onInterimChange={setInterimDictation}
+            />
+            <button
+              type="submit"
+              disabled={sending || ((Boolean(currentUid) || isSimRoom) && !inputText.trim())}
+              aria-label="שלח הודעה"
+              className="h-9 w-9 rounded-xl bg-slate-900 dark:bg-white hover:opacity-90 disabled:opacity-45 text-white dark:text-slate-900 flex items-center justify-center shrink-0 transition-opacity"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
+        </>
+      )}
+    </div>
+  );
+}
