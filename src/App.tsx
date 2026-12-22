@@ -1,10 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type User as FirebaseUser,
@@ -1101,6 +1103,28 @@ export function App() {
 
   // ── Shared Google Auth + Cross-Subdomain SSO Sync ─────────────────
   useEffect(() => {
+    let active = true;
+    void getRedirectResult(auth)
+      .then((cred) => {
+        if (!active || !cred?.user) return;
+        setOtpSession(null);
+        void syncCrossSubdomainSsoSession(cred.user);
+        notify('התחברת בהצלחה עם Google לכל מתחמי chatfxp.com');
+      })
+      .catch((err) => {
+        if (!active) return;
+        const code = (err as { code?: string })?.code || '';
+        if (code && code !== 'auth/no-current-user') {
+          console.warn('[auth] Google redirect sign-in failed:', code, err);
+          notify(`ההתחברות עם Google לא הושלמה (${code}). נסה שוב.`);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [notify]);
+
+  useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
       setAuthUser(user);
       setAuthReady(true);
@@ -2118,10 +2142,36 @@ export function App() {
       }
       notify('התחברת בהצלחה עם Google לכל מתחמי chatfxp.com');
     } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        notify('ההתחברות עם Google לא הושלמה. נסה שוב.');
+      const code = (err as { code?: string })?.code || 'unknown';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
       }
+      console.warn('[auth] Google popup sign-in failed:', code, err);
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        code === 'auth/web-storage-unsupported'
+      ) {
+        try {
+          notify(`הדפדפן חסם חלון קופץ (${code}) — מעביר להתחברות עם Google...`);
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          const rCode = (redirectErr as { code?: string })?.code || code;
+          console.warn('[auth] Google redirect fallback failed:', rCode, redirectErr);
+          notify(`ההתחברות עם Google לא הושלמה (${rCode}). נסה שוב.`);
+          return;
+        }
+      }
+      const errorLabels: Record<string, string> = {
+        'auth/unauthorized-domain': 'הדומיין אינו מורשה ב-Firebase Authentication',
+        'auth/network-request-failed': 'שגיאת רשת מול שרתי Google',
+        'auth/account-exists-with-different-credential': 'האימייל כבר רשום עם שיטת התחברות אחרת',
+        'auth/operation-not-allowed': 'התחברות עם Google אינה מופעלת בפרויקט',
+        'auth/too-many-requests': 'יותר מדי ניסיונות התחברות — נסה שוב בעוד מספר דקות',
+      };
+      const label = errorLabels[code] || 'ההתחברות עם Google לא הושלמה';
+      notify(`${label} (${code}).`);
     } finally {
       setSigningIn(false);
     }
