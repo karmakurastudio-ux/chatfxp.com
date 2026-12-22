@@ -936,48 +936,45 @@ export function StageSubsite({
         />
         <div className="absolute inset-0 bg-gradient-to-l from-[#06140f]/95 via-[#071a14]/80 to-[#071310]/45" />
 
-        <div className="relative z-10 p-5 sm:p-7 space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div className="space-y-1.5 max-w-2xl">
-              <div className="text-xs font-semibold text-[#e2b35b] flex items-center gap-1.5">
-                <Feather className="w-3.5 h-3.5" />
+        <div className="relative z-10 p-3.5 sm:p-4 space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-[11px] font-semibold text-[#e2b35b] flex items-center gap-1.5">
+                <Feather className="w-3.5 h-3.5 shrink-0" />
                 <span>מתחם הספרות והיצירה העברית</span>
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white leading-tight">
+              <h1 className="font-display text-lg sm:text-xl font-extrabold text-white leading-tight truncate">
                 במה ליצירה, שירה ומשוב אמיתי
               </h1>
-              <p className="text-sm text-emerald-50/90 leading-relaxed">
-                מרחב שקט ומרווח לפרסום שירים, סיפורים קצרים, פרקי ספרים ומוזיקה — עם נייר קריאה נעים, דירוג ומשוב עמיתים בונה מהקהילה.
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('desk')}
-                className="min-h-[42px] px-5 rounded-xl theme-gold-btn text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-opacity hover:opacity-95 shadow-sm whitespace-nowrap"
+                className="h-9 px-3.5 rounded-xl theme-gold-btn text-xs font-bold inline-flex items-center gap-1.5 transition-opacity hover:opacity-95 shadow-sm whitespace-nowrap"
               >
-                <PenTool className="w-4 h-4" />
+                <PenTool className="w-3.5 h-3.5" />
                 <span>פרסם יצירה חדשה</span>
               </button>
               <button
                 type="button"
                 onClick={openMyHeartStage}
-                className="min-h-[42px] px-4 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 backdrop-blur-sm text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="h-9 px-3 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 backdrop-blur-sm text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
-                <User className="w-4 h-4" />
+                <User className="w-3.5 h-3.5" />
                 <span>הבמה האישית שלי</span>
               </button>
             </div>
           </div>
 
           {/* Clean Single-Row Segmented View Tabs */}
-          <div className="pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-black/35 backdrop-blur-md border border-white/15">
+          <div className="pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-xl bg-black/35 backdrop-blur-md border border-white/15">
               <button
                 type="button"
                 onClick={() => setViewMode('anthology')}
-                className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                className={`h-8 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                   viewMode === 'anthology'
                     ? 'bg-white text-slate-950 shadow-xs'
                     : 'text-emerald-50/85 hover:text-white'

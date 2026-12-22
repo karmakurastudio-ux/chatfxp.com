@@ -652,60 +652,57 @@ export function DatingSubsite({
         />
         <div className="absolute inset-0 bg-gradient-to-l from-[#06140f]/95 via-[#071a14]/78 to-[#071310]/45" />
 
-        <div className="relative z-10 p-5 sm:p-7 space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div className="space-y-1.5 max-w-2xl">
-              <div className="text-xs font-semibold text-[#e2b35b] flex items-center gap-1.5">
-                <Heart className="w-3.5 h-3.5" />
-                <span>היכרויות, חברים חדשים והתאמות בהתאמה אישית מלאה</span>
+        <div className="relative z-10 p-3.5 sm:p-4 space-y-2.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-[11px] font-semibold text-[#e2b35b] flex items-center gap-1.5">
+                <Heart className="w-3.5 h-3.5 shrink-0" />
+                <span>היכרויות, חברים חדשים והתאמות אישיות</span>
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white leading-tight">
+              <h1 className="font-display text-lg sm:text-xl font-extrabold text-white leading-tight truncate">
                 להכיר בדיוק מי שמתאים לך — לזוגיות או לחברות
               </h1>
-              <p className="text-sm text-emerald-50/90 leading-relaxed">
-                לא חייבים רומנטיקה: בחר אם אתה מחפש חבר/ה לקפה, שותפים לתחביבים או זוגיות, סנן לפי מגדר, גיל, אזור ותחומי עניין והתחל להחליק.
-              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setIgBuilderOpen(true)}
-                className="min-h-[42px] px-4 rounded-xl bg-gradient-to-l from-fuchsia-600 via-rose-500 to-amber-500 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-md transition-all"
+                className="h-9 px-3 rounded-xl bg-gradient-to-l from-fuchsia-600 via-rose-500 to-amber-500 hover:brightness-110 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-md transition-all"
               >
-                <Instagram className="w-4 h-4" />
-                <span>{igProfile.instagramHandle ? `@${igProfile.instagramHandle}` : 'בנה פרופיל עם אינסטגרם'}</span>
+                <Instagram className="w-3.5 h-3.5" />
+                <span>{igProfile.instagramHandle ? `@${igProfile.instagramHandle}` : 'אינסטגרם'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setEditorOpen((v) => !v)}
-                className="min-h-[42px] px-5 rounded-xl theme-gold-btn text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm"
+                className="h-9 px-3.5 rounded-xl theme-gold-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm"
               >
-                {editorOpen ? <X className="w-4 h-4" /> : <Edit3 className="w-4 h-4" />}
-                <span>{editorOpen ? 'סגור הגדרת פרופיל' : 'הגדר את הפרופיל שלי'}</span>
+                {editorOpen ? <X className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
+                <span>{editorOpen ? 'סגור הגדרות' : 'הגדר פרופיל'}</span>
               </button>
 
               {onOpenChatDrawer && (
                 <button
                   type="button"
                   onClick={onOpenChatDrawer}
-                  className="min-h-[42px] px-4 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 backdrop-blur-sm text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  className="h-9 px-3 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 backdrop-blur-sm text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                 >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>צ׳אט והתאמות ({allMatchesSet.size})</span>
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>צ׳אט ({allMatchesSet.size})</span>
                 </button>
               )}
             </div>
           </div>
 
           {/* Clean View Switcher & Filters Toggle */}
-          <div className="pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-black/35 backdrop-blur-md border border-white/15">
+          <div className="pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1 p-0.5 rounded-xl bg-black/35 backdrop-blur-md border border-white/15">
               <button
                 type="button"
                 onClick={() => setViewMode('swipe')}
-                className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                   viewMode === 'swipe'
                     ? 'bg-white text-slate-950 shadow-xs'
                     : 'text-emerald-50/85 hover:text-white'

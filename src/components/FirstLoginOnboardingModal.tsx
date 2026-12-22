@@ -68,6 +68,26 @@ export function FirstLoginOnboardingModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [sharedOk, setSharedOk] = useState(false);
+  const [invitesSent, setInvitesSent] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0;
+    try {
+      return Number(window.localStorage.getItem('chatfxp-invites-sent-v1') || '0') || 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  const recordInviteShare = () => {
+    setInvitesSent((prev) => {
+      const next = prev + 1;
+      try {
+        window.localStorage.setItem('chatfxp-invites-sent-v1', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const inviteUrl = useMemo(() => {
     if (typeof window === 'undefined') return `https://chatfxp.com/?invite=${encodeURIComponent(currentUid)}`;
@@ -132,6 +152,7 @@ export function FirstLoginOnboardingModal({
   const handleCopyInvite = async () => {
     try {
       await navigator.clipboard.writeText(fullShareText);
+      recordInviteShare();
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2600);
     } catch {
@@ -147,6 +168,7 @@ export function FirstLoginOnboardingModal({
           text: inviteMessage.trim(),
           url: inviteUrl,
         });
+        recordInviteShare();
         setSharedOk(true);
         window.setTimeout(() => setSharedOk(false), 2600);
       } catch {
@@ -339,13 +361,20 @@ export function FirstLoginOnboardingModal({
             </>
           ) : (
             <>
-              <div className="rounded-2xl bg-white/75 dark:bg-[#0d221c]/75 border border-emerald-950/10 dark:border-emerald-200/15 p-3.5 flex items-center gap-3">
-                <Users className="w-5 h-5 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
-                <p className="text-xs leading-relaxed text-slate-800 dark:text-slate-100">
-                  {realFriendsCount === 0
-                    ? 'נראה שעדיין אין לך חברים מחוברים בחשבון החי. שיתוף קישור ההזמנה האישי שלך יאפשר לחברים להצטרף ולהתחבר אליך מיד עם הכניסה.'
-                    : `יש לך כבר ${realFriendsCount} חיבורים פעילים! תמיד אפשר להזמין עוד חברים ישירות עם הקישור האישי שלך.`}
-                </p>
+              <div className="rounded-2xl bg-white/75 dark:bg-[#0d221c]/75 border border-emerald-950/10 dark:border-emerald-200/15 p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Users className="w-5 h-5 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
+                  <p className="text-xs leading-relaxed text-slate-800 dark:text-slate-100">
+                    {realFriendsCount === 0
+                      ? 'נראה שעדיין אין לך חברים מחוברים בחשבון החי. שיתוף קישור ההזמנה יחבר ביניכם אוטומטית בכניסה.'
+                      : `יש לך כבר ${realFriendsCount} חיבורים פעילים! תמיד אפשר להזמין עוד חברים עם הקישור האישי.`}
+                  </p>
+                </div>
+                {invitesSent > 0 && (
+                  <div className="px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-900 dark:text-amber-200 shrink-0 whitespace-nowrap font-mono tabular-nums">
+                    {invitesSent} שותפו
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -395,6 +424,7 @@ export function FirstLoginOnboardingModal({
                   href={whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={recordInviteShare}
                   className="h-10 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" />
@@ -404,6 +434,7 @@ export function FirstLoginOnboardingModal({
                   href={telegramHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={recordInviteShare}
                   className="h-10 px-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Send className="w-3.5 h-3.5" />
@@ -411,6 +442,7 @@ export function FirstLoginOnboardingModal({
                 </a>
                 <a
                   href={emailHref}
+                  onClick={recordInviteShare}
                   className="h-10 px-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Mail className="w-3.5 h-3.5" />

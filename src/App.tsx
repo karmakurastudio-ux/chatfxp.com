@@ -150,7 +150,6 @@ import {
 } from './utils/formatters';
 import { reportPortalFriction } from './utils/triageReporter';
 import { extractMentionedSimProfile } from './components/ProfileMentionPicker';
-import { ProfilePeekDrawer } from './components/ProfilePeekDrawer';
 import { clearFirstPartyExperimentCookies } from './utils/firstPartyAnalytics';
 import {
   clearCrossSubdomainSsoSession,
@@ -166,13 +165,12 @@ import { useUserStreakAndKarma } from './hooks/useUserStreak';
 import { ChatFxpMark, UserAvatar } from './components/PortalLogo';
 import type { PersonaAliasState } from './components/UniversalSectionEngine';
 import { PortalHubsDrawer, type HubSubItemAction } from './components/PortalHubsDrawer';
-import { CrossHubInboxView } from './components/CrossHubInboxView';
 import {
   YouAccountView,
   type ProfileMainTab,
   type ProfileSettingsSection,
 } from './components/YouAccountView';
-import { LoginV3Modal, type LoginV3OtpSession } from './components/LoginV3Modal';
+import type { LoginV3OtpSession } from './components/LoginV3Modal';
 import { FeedSortAndInterestsBar } from './components/FeedSortAndInterestsBar';
 import {
   AdaptiveHubComposerModal,
@@ -181,7 +179,6 @@ import {
 } from './components/AdaptiveHubComposerModal';
 import { subscribeTopicFromMedia } from './utils/zeroApiMedia';
 import { PortalHomeHub } from './components/PortalHomeHub';
-import { FirstLoginOnboardingModal } from './components/FirstLoginOnboardingModal';
 import { useUserLocation } from './hooks/useUserLocation';
 import type { ElaborationTabId } from './components/LiveElaborationModal';
 import {
@@ -191,13 +188,10 @@ import {
   type CompanionProfileState,
 } from './components/CompanionAndRetentionEngine';
 import type { BrokerTrendsPayload } from './server/googleDataBroker';
-import { PostFeedSubsite, type EditPostPayload, type NewPostDraft } from './components/PostFeedSubsite';
+import type { EditPostPayload, NewPostDraft } from './components/PostFeedSubsite';
 import type { DatingConnectionIntent } from './components/DatingSubsite';
-import { RealTimeChatPanel } from './components/RealTimeChatPanel';
 import { ContextMediaDock, type MediaPlaybackStatus } from './components/ContextMediaDock';
-import { ContextMediaQuickModal } from './components/ContextMediaManagerPanel';
 import { FloatingTtsPill } from './components/SpeechControls';
-import { ArticleReaderModal } from './components/ArticleReaderModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingDmDock } from './components/FloatingDmDock';
 import { FriendsRequestsPopover } from './components/FriendsRequestsPopover';
@@ -229,15 +223,47 @@ import {
   type ScheduledSimAction,
   type SimulationOrchestratorState,
 } from './data/systemProfiles50';
-import { ProfileStudioModal } from './components/ProfileStudioModal';
-import { MyPostsDrawer } from './components/MyPostsDrawer';
-import { MyPersonalSpaceModal } from './components/MyPersonalSpaceModal';
 import type { RolePreviewState } from './components/GovernanceConsoleModal';
-import { ApplyModeratorModal } from './components/ApplyModeratorModal';
 import { LiveCallStage, RemoteAudioBridge } from './components/LiveCallStage';
 import { P2PCallInviteOverlay } from './components/P2PCallInviteOverlay';
 
-// Lazy-loaded heavy hubs, modals & Three.js 3D animals for much faster initial load
+// Lazy-loaded heavy hubs, modals, drawers & Three.js 3D animals for much faster initial load
+const PostFeedSubsite = lazy(() =>
+  import('./components/PostFeedSubsite').then((m) => ({ default: m.PostFeedSubsite })),
+);
+const CrossHubInboxView = lazy(() =>
+  import('./components/CrossHubInboxView').then((m) => ({ default: m.CrossHubInboxView })),
+);
+const FirstLoginOnboardingModal = lazy(() =>
+  import('./components/FirstLoginOnboardingModal').then((m) => ({ default: m.FirstLoginOnboardingModal })),
+);
+const LoginV3Modal = lazy(() =>
+  import('./components/LoginV3Modal').then((m) => ({ default: m.LoginV3Modal })),
+);
+const ProfileStudioModal = lazy(() =>
+  import('./components/ProfileStudioModal').then((m) => ({ default: m.ProfileStudioModal })),
+);
+const MyPostsDrawer = lazy(() =>
+  import('./components/MyPostsDrawer').then((m) => ({ default: m.MyPostsDrawer })),
+);
+const MyPersonalSpaceModal = lazy(() =>
+  import('./components/MyPersonalSpaceModal').then((m) => ({ default: m.MyPersonalSpaceModal })),
+);
+const ApplyModeratorModal = lazy(() =>
+  import('./components/ApplyModeratorModal').then((m) => ({ default: m.ApplyModeratorModal })),
+);
+const ProfilePeekDrawer = lazy(() =>
+  import('./components/ProfilePeekDrawer').then((m) => ({ default: m.ProfilePeekDrawer })),
+);
+const ContextMediaQuickModal = lazy(() =>
+  import('./components/ContextMediaManagerPanel').then((m) => ({ default: m.ContextMediaQuickModal })),
+);
+const ArticleReaderModal = lazy(() =>
+  import('./components/ArticleReaderModal').then((m) => ({ default: m.ArticleReaderModal })),
+);
+const RealTimeChatPanel = lazy(() =>
+  import('./components/RealTimeChatPanel').then((m) => ({ default: m.RealTimeChatPanel })),
+);
 const ReelsAndVideoHub = lazy(() =>
   import('./components/ReelsAndVideoHub').then((m) => ({ default: m.ReelsAndVideoHub })),
 );
@@ -3054,44 +3080,52 @@ export function App() {
 
   // ── Reusable Live Chat Panel ──────────────────────────────────────
   const chatPanelElement = (isDrawer: boolean) => (
-    <RealTimeChatPanel
-      currentUserProfile={currentUserProfile}
-      currentUid={authUser?.uid || null}
-      authReady={authReady}
-      rooms={allRooms}
-      communityMembers={communityMembers}
-      activeRoomId={activeRoomId}
-      activeSubsite={activeSubsite}
-      suggestedRoomId={activeHub.defaultRoomId}
-      callState={callState}
-      renderInlineCall={!callState.expanded}
-      onSelectRoom={(id) => setActiveRoomId(id)}
-      onCreateTopicRoom={handleCreateTopicRoom}
-      onStartDirectChat={handleStartDirectChat}
-      onStartDirectCall={handleStartDirectCall}
-      onRequireLogin={handleGoogleSignIn}
-      onCloseMobile={isDrawer ? () => setChatDrawerOpen(false) : () => setDesktopChatDocked(false)}
-      onOpenMusicPlayer={() => setDockOpenSignal((n) => n + 1)}
-      isDrawer={isDrawer}
-      onApplyChatModerator={() => {
-        if (!authUser) {
-          void handleGoogleSignIn();
-          return;
-        }
-        setApplyModSubsite('chat');
-      }}
-      hasAppliedForChat={appliedSubsites.has('chat')}
-      nativeSlotCard={chatNativeCard}
-      canTrackNativeMetrics={privacyConsent.analyticsPersonalization}
-      simMessagesMap={simDmMessagesMap}
-      simTypingByRoom={simTypingByRoom}
-      onSendSimMessage={handleSendSimMessage}
-      onDeleteSimMessage={handleDeleteSimMessage}
-      onMentionProfile={(profile, msgText) => {
-        void handleStartDirectChat(profile.uid, profile.displayName, msgText);
-      }}
-      onOpenProfilePeek={setPeekProfile}
-    />
+    <Suspense
+      fallback={
+        <div className="h-full w-full flex items-center justify-center text-xs font-semibold text-slate-600 dark:text-slate-300">
+          טוען צ׳אט חי...
+        </div>
+      }
+    >
+      <RealTimeChatPanel
+        currentUserProfile={currentUserProfile}
+        currentUid={authUser?.uid || null}
+        authReady={authReady}
+        rooms={allRooms}
+        communityMembers={communityMembers}
+        activeRoomId={activeRoomId}
+        activeSubsite={activeSubsite}
+        suggestedRoomId={activeHub.defaultRoomId}
+        callState={callState}
+        renderInlineCall={!callState.expanded}
+        onSelectRoom={(id) => setActiveRoomId(id)}
+        onCreateTopicRoom={handleCreateTopicRoom}
+        onStartDirectChat={handleStartDirectChat}
+        onStartDirectCall={handleStartDirectCall}
+        onRequireLogin={handleGoogleSignIn}
+        onCloseMobile={isDrawer ? () => setChatDrawerOpen(false) : () => setDesktopChatDocked(false)}
+        onOpenMusicPlayer={() => setDockOpenSignal((n) => n + 1)}
+        isDrawer={isDrawer}
+        onApplyChatModerator={() => {
+          if (!authUser) {
+            void handleGoogleSignIn();
+            return;
+          }
+          setApplyModSubsite('chat');
+        }}
+        hasAppliedForChat={appliedSubsites.has('chat')}
+        nativeSlotCard={chatNativeCard}
+        canTrackNativeMetrics={privacyConsent.analyticsPersonalization}
+        simMessagesMap={simDmMessagesMap}
+        simTypingByRoom={simTypingByRoom}
+        onSendSimMessage={handleSendSimMessage}
+        onDeleteSimMessage={handleDeleteSimMessage}
+        onMentionProfile={(profile, msgText) => {
+          void handleStartDirectChat(profile.uid, profile.displayName, msgText);
+        }}
+        onOpenProfilePeek={setPeekProfile}
+      />
+    </Suspense>
   );
 
   // ── Adaptive Center Feed Renderer (Swaps ONLY Center Feed Per Subdomain) ──
@@ -4711,37 +4745,45 @@ export function App() {
               </Suspense>
             </ErrorBoundary>
           ) : activeTab === 'inbox' ? (
-            <CrossHubInboxView
-              activeSubsite={activeSubsite}
-              currentUid={effectiveUid}
-              notifications={notifications}
-              directRooms={[...simDirectChatRooms, ...liveDirectRooms]}
-              matchedProfiles={matchedProfiles}
-              unreadCountByRoom={unreadCountByRoom}
-              onMarkAllRead={markAllRead}
-              onMarkNotificationRead={markRead}
-              onOpenNotification={handleOpenNotification}
-              onOpenDirectRoom={(roomId) => {
-                setActiveRoomId(roomId);
-                if (window.innerWidth < 768) setChatDrawerOpen(true);
-                else setDesktopChatDocked(true);
-              }}
-              onStartDirectChat={(uid, name, prompt) =>
-                void handleStartDirectChat(uid, name, prompt)
+            <Suspense
+              fallback={
+                <div className="min-h-[300px] flex items-center justify-center rounded-2xl milk-glass-surface text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  טוען תיבת דואר והתראות...
+                </div>
               }
-              onQuickReplyDirectRoom={(roomId, text) => {
-                if (isSimulatedDmRoomId(roomId)) {
-                  handleSendSimMessage(roomId, text);
-                  bumpDailyMission('social_reply', 1, 'max');
-                  notify('התגובה נשלחה מהתיבה! 💬');
-                } else {
+            >
+              <CrossHubInboxView
+                activeSubsite={activeSubsite}
+                currentUid={effectiveUid}
+                notifications={notifications}
+                directRooms={[...simDirectChatRooms, ...liveDirectRooms]}
+                matchedProfiles={matchedProfiles}
+                unreadCountByRoom={unreadCountByRoom}
+                onMarkAllRead={markAllRead}
+                onMarkNotificationRead={markRead}
+                onOpenNotification={handleOpenNotification}
+                onOpenDirectRoom={(roomId) => {
                   setActiveRoomId(roomId);
-                  setDesktopChatDocked(true);
+                  if (window.innerWidth < 768) setChatDrawerOpen(true);
+                  else setDesktopChatDocked(true);
+                }}
+                onStartDirectChat={(uid, name, prompt) =>
+                  void handleStartDirectChat(uid, name, prompt)
                 }
-              }}
-              onQuickReplyToPost={handleQuickReplyToPostFromInbox}
-              onRequireLogin={() => setLoginV3ModalOpen(true)}
-            />
+                onQuickReplyDirectRoom={(roomId, text) => {
+                  if (isSimulatedDmRoomId(roomId)) {
+                    handleSendSimMessage(roomId, text);
+                    bumpDailyMission('social_reply', 1, 'max');
+                    notify('התגובה נשלחה מהתיבה! 💬');
+                  } else {
+                    setActiveRoomId(roomId);
+                    setDesktopChatDocked(true);
+                  }
+                }}
+                onQuickReplyToPost={handleQuickReplyToPostFromInbox}
+                onRequireLogin={() => setLoginV3ModalOpen(true)}
+              />
+            </Suspense>
           ) : activeTab === 'you' ? (
             <YouAccountView
               isSignedIn={isEffectivelySignedIn}
@@ -5176,14 +5218,18 @@ export function App() {
       />
 
       {/* ── LOGIN v3 MODAL (Google 1-Tap SSO + Hardened 6-Digit Email OTP) ── */}
-      <LoginV3Modal
-        open={loginV3ModalOpen}
-        signingInGoogle={signingIn}
-        onClose={() => setLoginV3ModalOpen(false)}
-        onSignInGoogle={handleGoogleSignIn}
-        onEmailPasswordAuth={handleEmailPasswordAuth}
-        onOtpAuthenticated={handleOtpAuthenticated}
-      />
+      {loginV3ModalOpen && (
+        <Suspense fallback={null}>
+          <LoginV3Modal
+            open={loginV3ModalOpen}
+            signingInGoogle={signingIn}
+            onClose={() => setLoginV3ModalOpen(false)}
+            onSignInGoogle={handleGoogleSignIn}
+            onEmailPasswordAuth={handleEmailPasswordAuth}
+            onOtpAuthenticated={handleOtpAuthenticated}
+          />
+        </Suspense>
+      )}
 
       {/* ── MOBILE / TABLET SLIDE-OVER LIVE CHAT DRAWER ────────────── */}
       {chatDrawerOpen && (
@@ -5241,13 +5287,17 @@ export function App() {
           />
         </Suspense>
       )}
-      <ProfilePeekDrawer
-        profile={peekProfile}
-        onClose={() => setPeekProfile(null)}
-        onStartDirectChat={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
-        onStartDirectCall={(uid, name, mode) => void handleStartDirectCall(uid, name, mode)}
-        onSendFlowerXp={(name) => awardCompanionXp(5, `שלחת פרח ל-${name}! 🌸 (+5 XP)`)}
-      />
+      {peekProfile && (
+        <Suspense fallback={null}>
+          <ProfilePeekDrawer
+            profile={peekProfile}
+            onClose={() => setPeekProfile(null)}
+            onStartDirectChat={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
+            onStartDirectCall={(uid, name, mode) => void handleStartDirectCall(uid, name, mode)}
+            onSendFlowerXp={(name) => awardCompanionXp(5, `שלחת פרח ל-${name}! 🌸 (+5 XP)`)}
+          />
+        </Suspense>
+      )}
       <IsraelPrideFlagEasterEgg
         triggerKey={prideEggKey}
         onClose={() => setPrideEggKey(0)}
@@ -5311,7 +5361,9 @@ export function App() {
         />
       </ErrorBoundary>
 
-      <ArticleReaderModal onStartTopicFromHeadline={handleStartTopicFromHeadline} />
+      <Suspense fallback={null}>
+        <ArticleReaderModal onStartTopicFromHeadline={handleStartTopicFromHeadline} />
+      </Suspense>
 
       {/* ── LAYER -1 AMBIANCE PICKER MODAL ─────────────────────────── */}
       {ambiancePickerOpen && (
@@ -5483,106 +5535,120 @@ export function App() {
       )}
 
       {/* ── SHARED EDIT PROFILE & MY DATA MODAL ────────────────────── */}
-      <ProfileStudioModal
-        open={profileModalOpen}
-        initialTab={profileModalTab}
-        currentUid={authUser?.uid || null}
-        currentRole={effectiveRole}
-        canOpenGovernance={canOpenGovernance}
-        privacyConsent={privacyConsent}
-        onUpdateConsent={handleUpdateConsent}
-        onOpenGovernance={() => {
-          setProfileModalOpen(false);
-          setGovernanceOpen(true);
-        }}
-        onAccountDeleted={() => {
-          setProfileModalOpen(false);
-          void clearCrossSubdomainSsoSession();
-          void signOut(auth);
-          notify('החשבון והנתונים האישיים נמחקו');
-        }}
-        profile={currentUserProfile}
-        userEmail={authUser?.email || null}
-        googlePhotoUrl={authUser?.photoURL || null}
-        detectedCity={detectedCity}
-        onRequestGps={handleRequestGps}
-        onSaveProfile={handleSaveProfile}
-        onShareYoutubeToForum={handleShareYoutubeToForum}
-        onShareYoutubeToChat={handleShareYoutubeToChat}
-        onDomainsChanged={(map) => setCustomDomains(map)}
-        onSignOut={handleSignOut}
-        onClose={() => setProfileModalOpen(false)}
-        streakDays={streakDays}
-        karmaPoints={karmaPoints}
-      />
+      {profileModalOpen && (
+        <Suspense fallback={null}>
+          <ProfileStudioModal
+            open={profileModalOpen}
+            initialTab={profileModalTab}
+            currentUid={authUser?.uid || null}
+            currentRole={effectiveRole}
+            canOpenGovernance={canOpenGovernance}
+            privacyConsent={privacyConsent}
+            onUpdateConsent={handleUpdateConsent}
+            onOpenGovernance={() => {
+              setProfileModalOpen(false);
+              setGovernanceOpen(true);
+            }}
+            onAccountDeleted={() => {
+              setProfileModalOpen(false);
+              void clearCrossSubdomainSsoSession();
+              void signOut(auth);
+              notify('החשבון והנתונים האישיים נמחקו');
+            }}
+            profile={currentUserProfile}
+            userEmail={authUser?.email || null}
+            googlePhotoUrl={authUser?.photoURL || null}
+            detectedCity={detectedCity}
+            onRequestGps={handleRequestGps}
+            onSaveProfile={handleSaveProfile}
+            onShareYoutubeToForum={handleShareYoutubeToForum}
+            onShareYoutubeToChat={handleShareYoutubeToChat}
+            onDomainsChanged={(map) => setCustomDomains(map)}
+            onSignOut={handleSignOut}
+            onClose={() => setProfileModalOpen(false)}
+            streakDays={streakDays}
+            karmaPoints={karmaPoints}
+          />
+        </Suspense>
+      )}
 
       {/* ── MY POSTS & PERSONAL SPACE MODALS ───────────────────────── */}
-      <MyPostsDrawer
-        open={myPostsOpen}
-        currentUid={authUser?.uid || null}
-        posts={allPosts}
-        postStatsById={postStatsById}
-        onClose={() => setMyPostsOpen(false)}
-        onRequestAuth={() => void handleGoogleSignIn()}
-        onOpenNewPost={() => {
-          setMyPostsOpen(false);
-          setComposerOpen(true);
-        }}
-        onJumpToPost={(post) => {
-          setMyPostsOpen(false);
-          handleSelectHub(post.subsite);
-          setHighlightedArticleId(post.id);
-        }}
-        onUpdatePost={handleUpdatePost}
-        onDeletePost={handleDeletePost}
-      />
+      {myPostsOpen && (
+        <Suspense fallback={null}>
+          <MyPostsDrawer
+            open={myPostsOpen}
+            currentUid={authUser?.uid || null}
+            posts={allPosts}
+            postStatsById={postStatsById}
+            onClose={() => setMyPostsOpen(false)}
+            onRequestAuth={() => void handleGoogleSignIn()}
+            onOpenNewPost={() => {
+              setMyPostsOpen(false);
+              setComposerOpen(true);
+            }}
+            onJumpToPost={(post) => {
+              setMyPostsOpen(false);
+              handleSelectHub(post.subsite);
+              setHighlightedArticleId(post.id);
+            }}
+            onUpdatePost={handleUpdatePost}
+            onDeletePost={handleDeletePost}
+          />
+        </Suspense>
+      )}
 
-      <MyPersonalSpaceModal
-        open={personalSpaceOpen}
-        initialTab={personalSpaceTab}
-        profile={currentUserProfile}
-        googlePhotoUrl={authUser?.photoURL || null}
-        detectedCity={detectedCity}
-        personalSpace={personalSpace}
-        streakDays={streakDays}
-        karmaPoints={karmaPoints}
-        onClose={() => setPersonalSpaceOpen(false)}
-        onSavePersonalSpace={(nextSpace, profilePatch) => {
-          setPersonalSpace(nextSpace);
-          savePersonalSpace(authUser?.uid || null, nextSpace);
-          if (authUser && profilePatch) {
-            void updateDoc(doc(db, 'publicProfiles', authUser.uid), {
-              ...(profilePatch.avatarUrl ? { avatarUrl: profilePatch.avatarUrl } : {}),
-              ...(profilePatch.city ? { city: profilePatch.city } : {}),
-              ...(profilePatch.gender ? { gender: profilePatch.gender } : {}),
-              updatedAt: serverTimestamp(),
-            }).catch(() => {});
-          }
-          notify('המרחב האישי נשמר');
-        }}
-        onPlayMusicUrl={(url, title) => handlePlayMediaUrl(url, title)}
-        onOpenFullProfileSettings={() => {
-          setPersonalSpaceOpen(false);
-          setProfileModalTab('profile');
-          setProfileModalOpen(true);
-        }}
-        onRequestAuth={() => void handleGoogleSignIn()}
-      />
+      {personalSpaceOpen && (
+        <Suspense fallback={null}>
+          <MyPersonalSpaceModal
+            open={personalSpaceOpen}
+            initialTab={personalSpaceTab}
+            profile={currentUserProfile}
+            googlePhotoUrl={authUser?.photoURL || null}
+            detectedCity={detectedCity}
+            personalSpace={personalSpace}
+            streakDays={streakDays}
+            karmaPoints={karmaPoints}
+            onClose={() => setPersonalSpaceOpen(false)}
+            onSavePersonalSpace={(nextSpace, profilePatch) => {
+              setPersonalSpace(nextSpace);
+              savePersonalSpace(authUser?.uid || null, nextSpace);
+              if (authUser && profilePatch) {
+                void updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+                  ...(profilePatch.avatarUrl ? { avatarUrl: profilePatch.avatarUrl } : {}),
+                  ...(profilePatch.city ? { city: profilePatch.city } : {}),
+                  ...(profilePatch.gender ? { gender: profilePatch.gender } : {}),
+                  updatedAt: serverTimestamp(),
+                }).catch(() => {});
+              }
+              notify('המרחב האישי נשמר');
+            }}
+            onPlayMusicUrl={(url, title) => handlePlayMediaUrl(url, title)}
+            onOpenFullProfileSettings={() => {
+              setPersonalSpaceOpen(false);
+              setProfileModalTab('profile');
+              setProfileModalOpen(true);
+            }}
+            onRequestAuth={() => void handleGoogleSignIn()}
+          />
+        </Suspense>
+      )}
 
       {/* ── CONTEXT MEDIA EDITOR (Founder / Sub-Admin) ─────────────── */}
-      {authUser && canManageContextMedia && (
-        <ContextMediaQuickModal
-          open={contextMediaModalOpen}
-          onClose={() => setContextMediaModalOpen(false)}
-          currentUid={authUser.uid}
-          isGlobalAdmin={isActualGlobalAdmin}
-          assignedSubsites={actualAssignedSubsites}
-          dbSettings={contextMediaSettings}
-          publicRooms={allRooms}
-          initialSubsite={activeSubsite}
-          initialRoomId={activeRoomId}
-          onSaved={(msg) => notify(msg)}
-        />
+      {authUser && canManageContextMedia && contextMediaModalOpen && (
+        <Suspense fallback={null}>
+          <ContextMediaQuickModal
+            open={contextMediaModalOpen}
+            onClose={() => setContextMediaModalOpen(false)}
+            currentUid={authUser.uid}
+            isGlobalAdmin={isActualGlobalAdmin}
+            assignedSubsites={actualAssignedSubsites}
+            dbSettings={contextMediaSettings}
+            publicRooms={allRooms}
+            initialSubsite={activeSubsite}
+            initialRoomId={activeRoomId}
+            onSaved={(msg) => notify(msg)}
+          />
+        </Suspense>
       )}
 
       {/* ── FOUNDER & ADMIN GOVERNANCE CONSOLE (5-Tier RBAC) ───────── */}
@@ -5632,18 +5698,20 @@ export function App() {
 
       {/* ── SELF-SERVE SUB-COMMUNITY ADMIN APPLICATION MODAL ───────── */}
       {applyModSubsite && authUser && (
-        <ApplyModeratorModal
-          open={Boolean(applyModSubsite)}
-          onClose={() => setApplyModSubsite(null)}
-          subsite={applyModSubsite}
-          profile={currentUserProfile}
-          currentUid={authUser.uid}
-          alreadyApplied={appliedSubsites.has(applyModSubsite)}
-          onSubmitted={() => {
-            setAppliedSubsites((prev) => new Set(prev).add(applyModSubsite));
-            notify('בקשתך לניהול הקהילה נשלחה לבדיקה');
-          }}
-        />
+        <Suspense fallback={null}>
+          <ApplyModeratorModal
+            open={Boolean(applyModSubsite)}
+            onClose={() => setApplyModSubsite(null)}
+            subsite={applyModSubsite}
+            profile={currentUserProfile}
+            currentUid={authUser.uid}
+            alreadyApplied={appliedSubsites.has(applyModSubsite)}
+            onSubmitted={() => {
+              setAppliedSubsites((prev) => new Set(prev).add(applyModSubsite));
+              notify('בקשתך לניהול הקהילה נשלחה לבדיקה');
+            }}
+          />
+        </Suspense>
       )}
 
       {/* ── LIVE WEBRTC CALL STAGE & P2P INVITES ───────────────────── */}
@@ -5709,47 +5777,49 @@ export function App() {
         </div>
       )}
 
-      {authUser && (
-        <FirstLoginOnboardingModal
-          open={onboardingOpen}
-          initialStep={onboardingStep}
-          currentUid={authUser.uid}
-          profile={currentUserProfile}
-          realFriendsCount={liveFriendshipsCount}
-          acceptedInviteName={acceptedInviteName}
-          onSaveProfile={async ({ displayName, city, topics, avatarUrl }) => {
-            try {
-              const payload: Record<string, unknown> = {
-                displayName,
-                city,
-                topics,
-                updatedAt: serverTimestamp(),
-              };
-              if (avatarUrl && avatarUrl.length <= VALIDATION_LIMITS.avatarUrlMax) {
-                payload.avatarUrl = avatarUrl;
+      {authUser && onboardingOpen && (
+        <Suspense fallback={null}>
+          <FirstLoginOnboardingModal
+            open={onboardingOpen}
+            initialStep={onboardingStep}
+            currentUid={authUser.uid}
+            profile={currentUserProfile}
+            realFriendsCount={liveFriendshipsCount}
+            acceptedInviteName={acceptedInviteName}
+            onSaveProfile={async ({ displayName, city, topics, avatarUrl }) => {
+              try {
+                const payload: Record<string, unknown> = {
+                  displayName,
+                  city,
+                  topics,
+                  updatedAt: serverTimestamp(),
+                };
+                if (avatarUrl && avatarUrl.length <= VALIDATION_LIMITS.avatarUrlMax) {
+                  payload.avatarUrl = avatarUrl;
+                }
+                await updateDoc(doc(db, 'publicProfiles', authUser.uid), payload);
+                setDetectedCity(city);
+                setManualUserLocation(city);
+                notify('הפרופיל שלך עודכן בהצלחה!');
+                return true;
+              } catch (err) {
+                console.error('Onboarding profile update failed:', err);
+                handleFirestoreError(err, OperationType.UPDATE, `publicProfiles/${authUser.uid}`);
+                return false;
               }
-              await updateDoc(doc(db, 'publicProfiles', authUser.uid), payload);
-              setDetectedCity(city);
-              setManualUserLocation(city);
-              notify('הפרופיל שלך עודכן בהצלחה!');
-              return true;
-            } catch (err) {
-              console.error('Onboarding profile update failed:', err);
-              handleFirestoreError(err, OperationType.UPDATE, `publicProfiles/${authUser.uid}`);
-              return false;
-            }
-          }}
-          onComplete={() => {
-            try {
-              window.localStorage.setItem(`chatfxp-onboarding-v1-${authUser.uid}`, '1');
-            } catch {
-              // ignore
-            }
-            setOnboardingOpen(false);
-            notify('ברוך הבא ל-chatfxp!');
-          }}
-          onClose={() => setOnboardingOpen(false)}
-        />
+            }}
+            onComplete={() => {
+              try {
+                window.localStorage.setItem(`chatfxp-onboarding-v1-${authUser.uid}`, '1');
+              } catch {
+                // ignore
+              }
+              setOnboardingOpen(false);
+              notify('ברוך הבא ל-chatfxp!');
+            }}
+            onClose={() => setOnboardingOpen(false)}
+          />
+        </Suspense>
       )}
 
       <OfflineIndicator />

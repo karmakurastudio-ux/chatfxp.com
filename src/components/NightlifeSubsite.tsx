@@ -444,36 +444,32 @@ export function NightlifeSubsite({
           aria-hidden="true"
           className="absolute inset-0 bg-[radial-gradient(circle_at_85%_20%,rgba(217,70,239,0.22),transparent_48%),radial-gradient(circle_at_15%_80%,rgba(226,179,91,0.24),transparent_45%)] pointer-events-none"
         />
-        <div className="relative z-10 p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-2.5 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
-              <PartyPopper className="w-4 h-4" />
-              <span>חיי לילה, מסיבות ובילויים · ישראל ותאילנד</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              הלילה רק מתחיל — איפה יוצאים, רוקדים ונפגשים?
-            </h1>
-            <p className="text-sm text-slate-200/90 leading-relaxed">
-              מגגות תל אביב, דאנסבארים בחיפה וחצרות יין בירושלים ועד רופטופים בבנגקוק וחופי קופנגן.
-              סמנו לאן אתם מגיעים, האזינו לווייב החי ושתפו רגעים מהרחבה.
-            </p>
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-300 font-semibold">
+        <div className="relative z-10 p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-bold text-amber-300">
               <span className="inline-flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-fuchsia-300" />
+                <PartyPopper className="w-3.5 h-3.5" />
+                <span>חיי לילה · ישראל ותאילנד</span>
+              </span>
+              <span className="text-slate-300 font-semibold inline-flex items-center gap-1">
+                <Users className="w-3 h-3 text-fuchsia-300" />
                 {totalGoingTonight.toLocaleString('he-IL')} יוצאים השבוע
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Wine className="w-4 h-4 text-amber-300" />
-                {TONIGHT_NIGHTLIFE_PICKS.length} ליינים נבחרים הלילה
+              <span className="text-slate-300 font-semibold inline-flex items-center gap-1">
+                <Wine className="w-3 h-3 text-amber-300" />
+                {TONIGHT_NIGHTLIFE_PICKS.length} ליינים הלילה
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Camera className="w-4 h-4 text-emerald-300" />
-                {posts.length} גלריות והמלצות חיות
+              <span className="text-slate-300 font-semibold inline-flex items-center gap-1">
+                <Camera className="w-3 h-3 text-emerald-300" />
+                {posts.length} גלריות
               </span>
             </div>
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white truncate">
+              הלילה רק מתחיל — איפה יוצאים, רוקדים ונפגשים?
+            </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() =>
@@ -482,10 +478,10 @@ export function NightlifeSubsite({
                   'סט חימום ללילה · תל אביב – בנגקוק',
                 )
               }
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/12 hover:bg-white/20 text-white border border-white/20 text-sm font-bold backdrop-blur-sm transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white/12 hover:bg-white/20 text-white border border-white/20 text-xs font-bold backdrop-blur-sm transition-colors whitespace-nowrap"
             >
-              <Play className="w-4 h-4 fill-current text-amber-300" />
-              <span>הפעל סט חימום ברקע</span>
+              <Play className="w-3.5 h-3.5 fill-current text-amber-300" />
+              <span>סט חימום</span>
             </button>
             <button
               type="button"
@@ -496,10 +492,10 @@ export function NightlifeSubsite({
                 }
                 setComposerOpen((prev) => !prev);
               }}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-l from-fuchsia-500 via-rose-500 to-amber-500 hover:brightness-110 text-white text-sm font-extrabold shadow-lg shadow-fuchsia-900/30 transition-all"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-gradient-to-l from-fuchsia-500 via-rose-500 to-amber-500 hover:brightness-110 text-white text-xs font-extrabold shadow-lg shadow-fuchsia-900/30 transition-all whitespace-nowrap"
             >
-              <ImagePlus className="w-4 h-4" />
-              <span>{composerOpen ? 'סגור טופס שיתוף' : 'שתף מסיבה, המלצה או גלריה'}</span>
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>{composerOpen ? 'סגור טופס' : 'שתף מסיבה / גלריה'}</span>
             </button>
           </div>
         </div>

@@ -50,6 +50,7 @@ import { UserAvatar } from './PortalLogo';
 import { HUB_CASCADE_GROUPS, type HubSubItemAction } from './PortalHubsDrawer';
 import { LiveStoriesStrip } from './LiveStoriesStrip';
 import { PostReactionBar } from './PostReactionBar';
+import { GrowthOnboardingBar } from './GrowthOnboardingBar';
 
 import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.jpg';
 import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.jpg';
@@ -447,6 +448,10 @@ export function PortalHomeHub({
   travelZoneId = 'israel',
   onSelectTravelZone,
   onLaunchTravelGroup,
+  userBelonging: _userBelonging,
+  streakDays: _streakDays,
+  karmaPoints: _karmaPoints,
+  myOwnPostsCount,
   recentPosts,
   unreadBySubsite,
   communityMembers = [],
@@ -467,12 +472,13 @@ export function PortalHomeHub({
   onOpenReelsVideo,
   onOpenGames,
   onOpenElaboration,
+  onOpenQuickSetup,
   liveTrends = [],
   onOpenProfile: _onOpenProfile,
   onRequireLogin,
   onOpenChat,
   onJoinVideoCall,
-  realFriendsCount,
+  realFriendsCount = 0,
   onOpenInviteFriends,
   userLocale,
   userTimeZone,
@@ -843,36 +849,23 @@ export function PortalHomeHub({
           aria-label="פיד הפורטל הפתוח"
           className="flex-1 min-w-0 max-w-[920px] mx-auto space-y-2.5"
         >
-          {/* Single-Line Dismissible Invite Friends Prompt (Only When Signed-In User Has 0 Friends) */}
-          {isSignedIn && onOpenInviteFriends && realFriendsCount === 0 && !inviteBannerDismissed && (
-            <div className="rounded-xl milk-glass-surface border border-[#0f5e43]/25 dark:border-emerald-400/25 px-3 py-1.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Users className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
-                <span className="text-xs font-bold text-slate-950 dark:text-white truncate">
-                  התחלת את הדרך שלך? הזמן/י חברים למעגל שלך
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={onOpenInviteFriends}
-                  className="h-6.5 px-2.5 rounded-lg theme-accent-btn text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  <Share2 className="w-3 h-3" />
-                  <span>שלח הזמנה</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={dismissInviteBanner}
-                  aria-label="סגור באנר הזמנת חברים"
-                  title="סגור"
-                  className="w-6 h-6 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
+          {/* Compact Interactive Growth, Onboarding & Invite Checklist (Single Row, Dismissible) */}
+          <GrowthOnboardingBar
+            isSignedIn={isSignedIn}
+            realFriendsCount={realFriendsCount}
+            myOwnPostsCount={myOwnPostsCount}
+            onCompleteProfile={onOpenQuickSetup}
+            onOpenInvite={() => {
+              if (onOpenInviteFriends) onOpenInviteFriends();
+              else onOpenQuickSetup();
+            }}
+            onOpenComposer={onOpenNewPost}
+            onOpenGroupsOrChat={() => {
+              setFeedView('groups');
+              onOpenChat?.();
+            }}
+            onAwardXp={(_amount, labelHe) => onStoryReactionXp?.(labelHe)}
+          />
 
           {/* 1. Compact Single-Row Post Composer (Expands Extra Options on Click/Focus) */}
           <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs px-2.5 py-2 space-y-2">
@@ -1448,13 +1441,16 @@ export function PortalHomeHub({
                       </button>
                     )}
 
-                    {/* Upgraded Facebook-Level Reaction, Share & Bookmark Row */}
+                    {/* Upgraded Facebook-Level Reaction, Inline Nested Comments, Share & Bookmark Row */}
                     <PostReactionBar
                       post={post}
                       isLikedFallback={isLiked}
+                      currentUserProfile={profile}
                       onLikePost={onLikePost}
                       onOpenPost={onOpenPost}
                       onSharePost={onSharePost}
+                      onOpenProfilePeek={onOpenProfilePeek}
+                      onCommentAdded={() => onStoryReactionXp?.('תגובה חדשה בקהילה! (+5 XP)')}
                     />
                   </article>
                 );
