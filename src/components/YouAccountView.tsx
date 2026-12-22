@@ -14,6 +14,7 @@ import {
   Globe,
   Headphones,
   Heart,
+  Image as ImageIcon,
   KeyRound,
   LogIn,
   LogOut,
@@ -22,6 +23,7 @@ import {
   Moon,
   Palette,
   Plus,
+  Quote,
   Radio,
   Share2,
   Shield,
@@ -32,6 +34,7 @@ import {
   User as UserIcon,
   Volume2,
   VolumeX,
+  Wand2,
 } from 'lucide-react';
 import { AMBIANCE_THEMES, type AmbianceThemeId } from '../config/ambianceThemes';
 import {
@@ -43,11 +46,31 @@ import {
 import { PORTAL_HUBS } from '../config/portalHubs';
 import { SUBSITES, type PortalPost, type PublicProfile, type UserRoleTier } from '../types/portal';
 import { formatHebrewTimeAgo } from '../utils/formatters';
+import {
+  PRELOADED_PROFILE_LOGOS,
+  PRELOADED_QUOTES,
+  QUICK_SETUP_PRESETS,
+  getLogoPresetById,
+  loadProfileBranding,
+  saveProfileBranding,
+  subscribeProfileBranding,
+  type UserProfileBranding,
+} from '../utils/profileBranding';
+import { BannerUploadCropper } from './BannerUploadCropper';
+import { ExternalProfilePreview } from './ExternalProfilePreview';
 import { UserAvatar } from './PortalLogo';
 import { YouSocialCircleSection } from './YouSocialCircleSection';
 import tropicalCoverImg from '../assets/images/tropical_profile_cover_1797340555725.jpg';
 
-export type ProfileMainTab = 'overview' | 'circle' | 'posts' | 'upvotes' | 'saved' | 'settings';
+export type ProfileMainTab =
+  | 'overview'
+  | 'setup'
+  | 'external'
+  | 'circle'
+  | 'posts'
+  | 'upvotes'
+  | 'saved'
+  | 'settings';
 export type ProfileSettingsSection = 'account' | 'profile' | 'content' | 'privacy' | 'preferences';
 
 interface ProfilePrefsState {
@@ -245,6 +268,8 @@ export function YouAccountView({
   const [activeTab, setActiveTab] = useState<ProfileMainTab>(initialSection);
   const [settingsTab, setSettingsTab] = useState<ProfileSettingsSection>(initialSettingsSection);
   const [prefs, setPrefs] = useState<ProfilePrefsState>(loadProfilePrefs);
+  const [branding, setBranding] = useState<UserProfileBranding>(() => loadProfileBranding(profile?.uid));
+  const [setupSavedNotice, setSetupSavedNotice] = useState<string>('');
   const [liveStatus, setLiveStatus] = useState<string>(() => {
     try {
       return window.localStorage.getItem(STATUS_STORAGE_KEY) || LIVE_STATUS_OPTIONS[0];
@@ -252,6 +277,11 @@ export function YouAccountView({
       return LIVE_STATUS_OPTIONS[0];
     }
   });
+
+  useEffect(() => {
+    setBranding(loadProfileBranding(profile?.uid));
+    return subscribeProfileBranding(profile?.uid, setBranding);
+  }, [profile?.uid]);
 
   useEffect(() => {
     setActiveTab(initialSection);
@@ -263,6 +293,16 @@ export function YouAccountView({
 
   const activeZone = getGlobalTravelZone(travelZoneId);
   const isPoliticalBlocked = blockedTags.includes('פוליטיקה');
+  const activeLogoPreset = getLogoPresetById(branding.logoId);
+
+  const updateBranding = (patch: Partial<UserProfileBranding>, feedback?: string) => {
+    const next = saveProfileBranding(profile?.uid, patch);
+    setBranding(next);
+    if (feedback) {
+      setSetupSavedNotice(feedback);
+      window.setTimeout(() => setSetupSavedNotice(''), 2200);
+    }
+  };
 
   const updatePref = <K extends keyof ProfilePrefsState>(key: K, value: ProfilePrefsState[K]) => {
     setPrefs((prev) => {
@@ -394,24 +434,51 @@ export function YouAccountView({
       <div className="rounded-3xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] overflow-hidden shadow-sm">
         {/* Cover Banner */}
         <div className={`relative h-36 sm:h-48 w-full overflow-hidden ${COVER_STYLES[prefs.coverVariant].className}`}>
-          {prefs.coverVariant === 'tropical' && (
+          {branding.bannerUrl ? (
             <img
-              src={tropicalCoverImg}
-              alt="תמונת נושא פרופיל"
-              className="w-full h-full object-cover opacity-90"
+              src={branding.bannerUrl}
+              alt="באנר הפרופיל האישי"
+              className={`w-full h-full ${branding.bannerFitMode === 'fit' ? 'object-contain' : 'object-cover'} opacity-95`}
             />
+          ) : (
+            prefs.coverVariant === 'tropical' && (
+              <img
+                src={tropicalCoverImg}
+                alt="תמונת נושא פרופיל"
+                className="w-full h-full object-cover opacity-90"
+              />
+            )
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#06140f]/80 via-[#06140f]/20 to-transparent" />
 
+          {/* Chosen Logo Emblem Badge */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('setup')}
+            title="שנה לוגו או סמל אישי"
+            className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-black/50 hover:bg-black/70 backdrop-blur-md text-white text-xs font-bold border border-white/15 transition-colors"
+          >
+            <span className="text-sm">{activeLogoPreset.emoji}</span>
+            <span>{activeLogoPreset.labelHe}</span>
+          </button>
+
           {/* Cover Action Buttons */}
-          <div className="absolute top-3 left-3 flex items-center gap-2">
+          <div className="absolute top-3 left-3 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('setup')}
+              className="h-8 px-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 backdrop-blur-md text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>העלה / חתוך באנר</span>
+            </button>
             <button
               type="button"
               onClick={cycleCoverVariant}
-              className="h-8 px-3 rounded-xl bg-black/45 hover:bg-black/65 backdrop-blur-md text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="h-8 px-2.5 rounded-xl bg-black/45 hover:bg-black/65 backdrop-blur-md text-white text-xs font-semibold hidden sm:inline-flex items-center gap-1.5 transition-colors"
             >
               <Palette className="w-3.5 h-3.5" />
-              <span>נושא כיסוי: {COVER_STYLES[prefs.coverVariant].labelHe}</span>
+              <span>{COVER_STYLES[prefs.coverVariant].labelHe}</span>
             </button>
           </div>
 
@@ -467,6 +534,18 @@ export function YouAccountView({
 
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(activeTab === 'external' ? 'overview' : 'external')}
+                  className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                    activeTab === 'external'
+                      ? 'bg-[#0f5e43] text-white'
+                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-300/70 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                  }`}
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>{activeTab === 'external' ? 'חזור למצב עריכה' : 'איך אחרים רואים אותי'}</span>
+                </button>
                 {onOpenNewPost && (
                   <button
                     type="button"
@@ -510,15 +589,25 @@ export function YouAccountView({
                   התחבר עם Google או קוד חד-פעמי לאימייל כדי לנהל פרופיל אישי, לשמור פוסטים, לנעוץ תחומי עניין ולהצטרף לחדרי שיחה בכל {PORTAL_HUBS.length} המתחמים.
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={signingIn}
-                onClick={onSignInGoogle}
-                className="min-h-[46px] px-6 rounded-xl theme-accent-btn text-sm font-bold inline-flex items-center gap-2 disabled:opacity-50"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>{signingIn ? 'מתחבר...' : 'כניסה עם Google או קוד לאימייל (v3)'}</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={onSignInGoogle}
+                  className="min-h-[46px] px-6 rounded-xl theme-accent-btn text-sm font-bold inline-flex items-center gap-2 disabled:opacity-50"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>{signingIn ? 'מתחבר...' : 'כניסה עם Google או קוד לאימייל (v3)'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('external')}
+                  className="min-h-[46px] px-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-300/70 dark:border-amber-700/60 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Eye className="w-4 h-4" />
+                  <span>תצוגה חיצונית (איך אחרים רואים אותי)</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -527,6 +616,13 @@ export function YouAccountView({
               {profile.bio}
             </p>
           )}
+
+          {branding.quote.trim() && (
+            <div className="mt-2.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#f8f6ef] dark:bg-[#112620] border border-[#e5dec9] dark:border-[#1e3d33] text-xs font-medium text-slate-700 dark:text-slate-200">
+              <Quote className="w-3.5 h-3.5 text-[#c79236] shrink-0" />
+              <span>{branding.quote}</span>
+            </div>
+          )}
         </div>
 
         {/* Facebook / Reddit / 9GAG Horizontal Profile Tabs */}
@@ -534,6 +630,8 @@ export function YouAccountView({
           {(
             [
               { id: 'overview', label: 'סקירה', count: null },
+              { id: 'setup', label: 'הגדרה מהירה ובאנר', count: null },
+              { id: 'external', label: 'איך אחרים רואים אותי', count: null },
               { id: 'circle', label: 'חברים, פרחים ו-3D', count: null },
               { id: 'posts', label: 'פוסטים שלי', count: myPostsCount },
               { id: 'upvotes', label: 'הצבעות ואהבתי', count: upvotedPosts.length },
@@ -568,10 +666,202 @@ export function YouAccountView({
         </div>
       </div>
 
-      {/* ── TWO-COLUMN SOCIAL PROFILE WORKSPACE (MAIN + REDDIT/FB SIDE CARD) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_316px] gap-4 items-start">
-        {/* MAIN CONTENT COLUMN */}
-        <div className="space-y-4 min-w-0">
+      {/* ── EXTERNAL VISITOR PREVIEW ("HOW OTHERS SEE ME") FULL-WIDTH MODE ── */}
+      {activeTab === 'external' ? (
+        <ExternalProfilePreview
+          profile={profile}
+          branding={branding}
+          actualRole={actualRole}
+          liveStatus={liveStatus}
+          travelZoneLabel={activeZone.shortHe}
+          streakDays={streakDays}
+          karmaPoints={karmaPoints}
+          publicPosts={myPosts}
+          onExitExternalView={() => setActiveTab('overview')}
+          onCopyShareLink={onShareProfile}
+          onOpenPost={onOpenPost}
+        />
+      ) : (
+        /* ── TWO-COLUMN SOCIAL PROFILE WORKSPACE (MAIN + REDDIT/FB SIDE CARD) ── */
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_316px] gap-4 items-start">
+          {/* MAIN CONTENT COLUMN */}
+          <div className="space-y-4 min-w-0">
+            {activeTab === 'setup' && (
+              <div className="space-y-4">
+                {setupSavedNotice && (
+                  <div className="px-4 py-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-2">
+                    <Check className="w-4 h-4" />
+                    <span>{setupSavedNotice}</span>
+                  </div>
+                )}
+
+                {/* 1-Click Starter Bundles */}
+                <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <h2 className="text-sm font-extrabold text-slate-950 dark:text-white inline-flex items-center gap-1.5">
+                        <Wand2 className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
+                        <span>הגדרה מהירה ב-5 שניות (ערכות מוכנות)</span>
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        לחיצה אחת ממלאת לך באנר, לוגו אישי וציטוט פרופיל מוכן — ואפשר לערוך הכל בכל רגע.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={onOpenEditProfile}
+                        className="h-8 px-3 rounded-xl bg-[#eff3ee] dark:bg-[#132922] text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-[#e1ebe0] transition-colors"
+                      >
+                        אווטארים וביו
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('external')}
+                        className="h-8 px-3 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>תצוגה חיצונית</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {QUICK_SETUP_PRESETS.map((bundle) => {
+                      const logo = getLogoPresetById(bundle.logoId);
+                      const isActive =
+                        branding.logoId === bundle.logoId && branding.bannerUrl === bundle.bannerUrl;
+                      return (
+                        <button
+                          key={bundle.id}
+                          type="button"
+                          onClick={() =>
+                            updateBranding(
+                              {
+                                bannerUrl: bundle.bannerUrl,
+                                bannerFitMode: 'cover',
+                                logoId: bundle.logoId,
+                                quote: bundle.quote,
+                              },
+                              `ערכת "${bundle.titleHe}" הוחלה בהצלחה!`,
+                            )
+                          }
+                          className={`group rounded-2xl border overflow-hidden text-right transition-all ${
+                            isActive
+                              ? 'border-[#0f5e43] dark:border-emerald-400 ring-2 ring-[#0f5e43]/25'
+                              : 'border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#c79236]'
+                          }`}
+                        >
+                          <div className="relative h-16 w-full overflow-hidden bg-slate-900">
+                            <img
+                              src={bundle.bannerUrl}
+                              alt={bundle.titleHe}
+                              loading="lazy"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                            <span className="absolute bottom-1.5 right-2 text-xs font-extrabold text-white inline-flex items-center gap-1">
+                              <span>{logo.emoji}</span>
+                              <span>{bundle.titleHe}</span>
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-[#fafaf7] dark:bg-[#0a1915] space-y-1">
+                            <div className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-1">
+                              {bundle.subtitleHe}
+                            </div>
+                            <div className="text-[10px] text-[#0f5e43] dark:text-emerald-400 font-semibold line-clamp-1">
+                              ״{bundle.quote}״
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Banner Upload + Auto-Resizer (Fit / Crop) + Preloaded Gallery */}
+                <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5">
+                  <BannerUploadCropper
+                    currentBannerUrl={branding.bannerUrl}
+                    currentFitMode={branding.bannerFitMode}
+                    onApplyBanner={(bannerUrl, bannerFitMode) =>
+                      updateBranding({ bannerUrl, bannerFitMode }, 'באנר הפרופיל עודכן בהצלחה!')
+                    }
+                    onResetDefault={() =>
+                      updateBranding({ bannerUrl: '', bannerFitMode: 'cover' }, 'הבאנר אופס לברירת המחדל.')
+                    }
+                  />
+                </div>
+
+                {/* Preloaded Logos / Emblems Picker */}
+                <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5 space-y-3">
+                  <div className="text-xs sm:text-sm font-extrabold text-slate-950 dark:text-white inline-flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#c79236]" />
+                    <span>בחר לוגו / תג זהות לפרופיל ({PRELOADED_PROFILE_LOGOS.length} סמלים מוכנים)</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {PRELOADED_PROFILE_LOGOS.map((logo) => {
+                      const active = branding.logoId === logo.id;
+                      return (
+                        <button
+                          key={logo.id}
+                          type="button"
+                          onClick={() => updateBranding({ logoId: logo.id }, `סמל "${logo.labelHe}" נבחר!`)}
+                          className={`p-2.5 rounded-xl border text-right transition-all ${
+                            active
+                              ? 'border-[#0f5e43] dark:border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-[#0f5e43]/30'
+                              : 'border-[#e2e5dc] dark:border-[#1c352c] bg-[#fafaf7] dark:bg-[#0a1915] hover:border-[#c79236]'
+                          }`}
+                        >
+                          <div className="text-lg">{logo.emoji}</div>
+                          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {logo.labelHe}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            {logo.taglineHe}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Preloaded Quotes + Custom Quote Box */}
+                <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5 space-y-3">
+                  <div className="text-xs sm:text-sm font-extrabold text-slate-950 dark:text-white inline-flex items-center gap-1.5">
+                    <Quote className="w-4 h-4 text-[#c79236]" />
+                    <span>ציטוט פרופיל — בחר מוכן או כתוב משלך</span>
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={branding.quote}
+                    onChange={(e) => updateBranding({ quote: e.target.value })}
+                    placeholder="כתוב משפט השראה או משפט פתיחה שיוצג למבקרים בפרופיל שלך..."
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] border border-[#e2e5dc] dark:border-[#1c352c] text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43]"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {PRELOADED_QUOTES.map((q) => {
+                      const active = branding.quote === q;
+                      return (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => updateBranding({ quote: q }, 'הציטוט עודכן בפרופיל!')}
+                          className={`px-3 py-2 rounded-xl border text-right text-[11px] leading-snug transition-colors ${
+                            active
+                              ? 'border-[#0f5e43] dark:border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40 text-slate-900 dark:text-white font-bold'
+                              : 'border-[#e2e5dc] dark:border-[#1c352c] text-slate-600 dark:text-slate-300 hover:border-[#c79236]'
+                          }`}
+                        >
+                          {q}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           {activeTab === 'overview' && (
             <>
               {/* Live Presence & Quick Status Picker */}
@@ -1310,6 +1600,7 @@ export function YouAccountView({
           </div>
         </aside>
       </div>
+      )}
     </section>
   );
 }

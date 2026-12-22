@@ -34,7 +34,8 @@ interface LoginV3ModalProps {
     email: string;
     password: string;
     displayName?: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
+    ageAttestation?: '13_17' | '18_plus';
+  }) => Promise<{ ok: boolean; error?: string; verificationPending?: boolean }>;
   onOtpAuthenticated: (session: LoginV3OtpSession) => void;
 }
 
@@ -49,6 +50,8 @@ export function LoginV3Modal({
   const [method, setMethod] = useState<'google' | 'password' | 'email_otp'>('google');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [password, setPassword] = useState('');
+  const [ageAttestation, setAgeAttestation] = useState<'13_17' | '18_plus'>('18_plus');
+  const [acceptedTerms, setAcceptedTerms] = useState(true);
   const [step, setStep] = useState<'request' | 'verify'>('request');
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -266,17 +269,29 @@ export function LoginV3Modal({
                   setErrorMsg('הסיסמה חייבת להכיל לפחות 6 תווים.');
                   return;
                 }
+                if (authMode === 'signup' && !acceptedTerms) {
+                  setErrorMsg('נא לאשר את תנאי השימוש, מדיניות הפרטיות וגיל 13+.');
+                  return;
+                }
                 setSubmitting(true);
                 setErrorMsg('');
+                setStatusMsg('');
                 const res = await onEmailPasswordAuth({
                   mode: authMode,
                   email: cleanEmail,
                   password,
                   displayName: displayName.trim().slice(0, 40),
+                  ageAttestation: authMode === 'signup' ? ageAttestation : undefined,
                 });
                 setSubmitting(false);
                 if (!res.ok) {
                   setErrorMsg(res.error || 'לא הצלחנו להתחבר כרגע.');
+                  return;
+                }
+                if (res.verificationPending) {
+                  setStatusMsg('שלחנו אליך מייל אימות! לאחר לחיצה על הקישור במייל, ניתן להתחבר מיד.');
+                  setPassword('');
+                  setAuthMode('signin');
                   return;
                 }
                 setPassword('');
@@ -293,6 +308,7 @@ export function LoginV3Modal({
                   onClick={() => {
                     setAuthMode(authMode === 'signin' ? 'signup' : 'signin');
                     setErrorMsg('');
+                    setStatusMsg('');
                   }}
                   className="text-[#0f5e43] dark:text-emerald-300 font-semibold hover:underline"
                 >
@@ -330,6 +346,55 @@ export function LoginV3Modal({
                 placeholder="סיסמה (לפחות 6 תווים)"
                 className="w-full min-h-[42px] px-3.5 rounded-xl bg-white/85 dark:bg-[#071310]/85 border border-emerald-950/15 dark:border-emerald-200/20 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43] text-left"
               />
+
+              {authMode === 'signup' && (
+                <div className="space-y-2 rounded-xl bg-white/60 dark:bg-[#071310]/60 border border-emerald-950/10 dark:border-emerald-200/15 p-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">קבוצת גיל (GDPR/תקן בינלאומי):</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setAgeAttestation('18_plus')}
+                        className={`px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                          ageAttestation === '18_plus'
+                            ? 'theme-accent-btn'
+                            : 'bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        18+
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAgeAttestation('13_17')}
+                        className={`px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                          ageAttestation === '13_17'
+                            ? 'theme-accent-btn'
+                            : 'bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        13–17
+                      </button>
+                    </div>
+                  </div>
+                  <label className="flex items-start gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer leading-snug">
+                    <input
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => setAcceptedTerms(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 text-[#0f5e43] focus:ring-[#0f5e43]"
+                    />
+                    <span>
+                      אני מאשר/ת שגילי 13 ומעלה ומסכים/ה לתנאי השימוש ומדיניות הפרטיות (GDPR / CCPA). ישלח מייל אימות לכתובתך.
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {statusMsg && (
+                <div className="rounded-xl bg-emerald-500/12 border border-emerald-600/25 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200">
+                  {statusMsg}
+                </div>
+              )}
 
               {errorMsg && (
                 <div className="rounded-xl bg-rose-500/12 border border-rose-600/25 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -19,6 +20,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -68,7 +70,15 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
+import {
+  auth,
+  db,
+  detectSafeLocaleAndCountry,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+  PRIVACY_POLICY_VERSION,
+} from './firebase';
 import {
   DEFAULT_TOPIC_ROOMS,
   INITIAL_BABYLEE_PROFILES,
@@ -199,7 +209,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingDmDock } from './components/FloatingDmDock';
 import { FriendsRequestsPopover } from './components/FriendsRequestsPopover';
 import { ContextRssAutoFlipBar, HeaderCompactPulseChip } from './components/LivePulseAndRssBar';
-import { InteractiveScrollEnhancer } from './components/JungleCrittersBar';
+import { InteractiveScrollEnhancer, JungleCrittersBar } from './components/JungleCrittersBar';
 import { IsraelPrideFlagEasterEgg } from './components/IsraelPrideFlagEasterEgg';
 import { jungleAudioEngine } from './utils/jungleAudioEngine';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -1119,6 +1129,9 @@ export function App() {
             uid: user.uid,
             createdAtMs: tsToMs(data.createdAt),
           });
+        } else if (!user.emailVerified) {
+          // Security invariant: unverified email accounts must verify their email before DB provisioning
+          notify('נא לאמת את כתובת האימייל בקישור שנשלח אליך כדי להפעיל את הפרופיל.');
         } else {
           const rawName = (user.displayName || user.email?.split('@')[0] || 'חבר קהילה')
             .trim()
@@ -1128,97 +1141,149 @@ export function App() {
             (user.email?.split('@')[0] || displayName).slice(0, 18),
             `member_${user.uid.slice(0, 6)}`,
           );
-          const uniqueHandle = `${baseHandle}_${user.uid.slice(0, 4)}`.slice(
-            0,
-            VALIDATION_LIMITS.handleMax,
-          );
-          const handleKey = normalizeHandleKey(uniqueHandle);
           const avatarUrl = (user.photoURL || ENRICHED_AVATARS[0].url).slice(
             0,
             VALIDATION_LIMITS.avatarUrlMax,
           );
+          const { locale, countryCode } = detectSafeLocaleAndCountry();
+          let pendingAge: '13_17' | '18_plus' = '18_plus';
+          try {
+            const storedAge = window.sessionStorage.getItem('chatfxp-pending-age-attestation');
+            if (storedAge === '13_17' || storedAge === '18_plus') {
+              pendingAge = storedAge;
+              window.sessionStorage.removeItem('chatfxp-pending-age-attestation');
+            }
+          } catch {
+            // ignore storage errors
+          }
 
-          const batch = writeBatch(db);
-          batch.set(pubRef, {
-            uid: user.uid,
-            displayName,
-            handle: uniqueHandle,
-            avatarUrl,
-            bio: '',
-            city: 'תל אביב-יפו',
-            topics: ['טכנולוגיה', 'מוזיקה'],
-            flowers: 5,
-            postsCount: 0,
-            datingActive: false,
-            datingAge: 26,
-            datingLookingFor: 'חברים ושיחות טובות',
-            isDiscoverable: true,
-            isOnline: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.set(doc(db, 'handles', handleKey), {
-            uid: user.uid,
-            handle: uniqueHandle,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.set(
-            doc(db, 'users', user.uid),
-            {
+          const candidateHandles = [
+            `${baseHandle}_${user.uid.slice(0, 4)}`,
+            `${baseHandle}_${user.uid.slice(0, 6)}`,
+            `m_${user.uid.slice(0, 8)}`,
+            `u_${user.uid.slice(0, 14)}`,
+          ].map((h) => h.slice(0, VALIDATION_LIMITS.handleMax));
+
+          const didProvision = await runTransaction(db, async (tx) => {
+            const existingPub = await tx.get(pubRef);
+            if (existingPub.exists()) {
+              return false;
+            }
+
+            let chosenHandle = candidateHandles[candidateHandles.length - 1];
+            let chosenHandleKey = normalizeHandleKey(chosenHandle);
+            for (const candidate of candidateHandles) {
+              const key = normalizeHandleKey(candidate);
+              const handleSnap = await tx.get(doc(db, 'handles', key));
+              if (!handleSnap.exists() || handleSnap.data()?.uid === user.uid) {
+                chosenHandle = candidate;
+                chosenHandleKey = key;
+                break;
+              }
+            }
+
+            tx.set(doc(db, 'handles', chosenHandleKey), {
               uid: user.uid,
-              email: (user.email || '').slice(0, 120),
-              autoGpsEnabled: false,
-              theme,
-              savedPostIds: [],
-              savedPlaylistUrls: [],
-              hobbies: [],
-              pets: [],
-              moodStatus: '',
+              handle: chosenHandle,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
-            },
-            { merge: true },
-          );
-          await batch.commit();
-          // Open first-login onboarding & invite-friends flow for newly provisioned real users
-          setOnboardingStep(1);
-          setOnboardingOpen(true);
-        }
+            });
 
-        // Process any incoming ?invite=<uid> referral by creating a real Firestore friendship request
-        try {
-          const pendingInviteUid = window.sessionStorage.getItem('chatfxp-pending-invite-uid');
-          if (
-            pendingInviteUid &&
-            /^[a-zA-Z0-9_-]{1,128}$/.test(pendingInviteUid) &&
-            pendingInviteUid !== user.uid
-          ) {
-            window.sessionStorage.removeItem('chatfxp-pending-invite-uid');
-            const inviterSnap = await getDoc(doc(db, 'publicProfiles', pendingInviteUid));
-            const inviterName = inviterSnap.exists()
-              ? ((inviterSnap.data() as PublicProfile).displayName || 'חבר מהקהילה')
-              : 'חבר מהקהילה';
-            const friendshipId = [user.uid, pendingInviteUid].sort().join('_');
-            const friendshipRef = doc(db, 'friendships', friendshipId);
-            const existingFriendship = await getDoc(friendshipRef);
-            if (!existingFriendship.exists()) {
-              await setDoc(friendshipRef, {
-                requesterId: user.uid,
-                recipientId: pendingInviteUid,
-                participantIds: [user.uid, pendingInviteUid],
-                status: 'pending',
-                sharedTopic: 'הזמנת חבר',
+            tx.set(pubRef, {
+              uid: user.uid,
+              displayName,
+              handle: chosenHandle,
+              handleKey: chosenHandleKey,
+              avatarUrl,
+              bio: '',
+              city: 'תל אביב-יפו',
+              topics: ['טכנולוגיה', 'מוזיקה'],
+              flowers: 5,
+              postsCount: 0,
+              datingActive: false,
+              datingAge: 26,
+              datingLookingFor: 'חברים ושיחות טובות',
+              isDiscoverable: true,
+              isOnline: true,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+
+            tx.set(
+              doc(db, 'users', user.uid),
+              {
+                uid: user.uid,
+                email: (user.email || '').slice(0, 120),
+                autoGpsEnabled: false,
+                theme,
+                savedPostIds: [],
+                savedPlaylistUrls: [],
+                hobbies: [],
+                pets: [],
+                moodStatus: '',
+                consentEssential: true,
+                consentAnalytics: true,
+                consentMarketing: false,
+                consentUpdatedAt: serverTimestamp(),
+                privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+                termsAcceptedAt: serverTimestamp(),
+                locale,
+                countryCode,
+                ageAttestation: pendingAge,
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
-              });
-            }
-            setAcceptedInviteName(inviterName);
-            setOnboardingStep(2);
+              },
+              { merge: true },
+            );
+            return true;
+          });
+
+          if (didProvision) {
+            // Open first-login onboarding & invite-friends flow for newly provisioned real users
+            setOnboardingStep(1);
             setOnboardingOpen(true);
           }
-        } catch (inviteErr) {
-          console.warn('Referral invite processing skipped:', inviteErr);
+        }
+
+        // Process any incoming ?invite=<uid> referral atomically without duplicate friendships
+        if (user.emailVerified) {
+          try {
+            const pendingInviteUid = window.sessionStorage.getItem('chatfxp-pending-invite-uid');
+            if (
+              pendingInviteUid &&
+              /^[a-zA-Z0-9_-]{1,128}$/.test(pendingInviteUid) &&
+              pendingInviteUid !== user.uid
+            ) {
+              window.sessionStorage.removeItem('chatfxp-pending-invite-uid');
+              const sortedPair = [user.uid, pendingInviteUid].sort();
+              const friendshipId = sortedPair.join('__');
+              const legacyFriendshipId = sortedPair.join('_');
+              const [inviterSnap, canonicalSnap, legacySnap] = await Promise.all([
+                getDoc(doc(db, 'publicProfiles', pendingInviteUid)),
+                getDoc(doc(db, 'friendships', friendshipId)),
+                getDoc(doc(db, 'friendships', legacyFriendshipId)),
+              ]);
+              const inviterName = inviterSnap.exists()
+                ? ((inviterSnap.data() as PublicProfile).displayName || 'חבר מהקהילה')
+                : 'חבר מהקהילה';
+              if (!canonicalSnap.exists() && !legacySnap.exists()) {
+                await setDoc(doc(db, 'friendships', friendshipId), {
+                  requesterId: user.uid,
+                  recipientId: pendingInviteUid,
+                  participantIds: sortedPair,
+                  status: 'pending',
+                  sharedTopic: 'הזמנת חבר',
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              setAcceptedInviteName(inviterName);
+              setOnboardingStep(2);
+              setOnboardingOpen(true);
+            }
+          } catch (inviteErr) {
+            console.warn('Referral invite processing skipped:', inviteErr);
+          }
         }
       } catch (err) {
         console.error('Profile auto-provisioning error:', err);
@@ -1247,7 +1312,7 @@ export function App() {
 
   // ── Subscribe to Current User's Live Public Profile, Private Settings & Role ──
   useEffect(() => {
-    if (!authUser) return;
+    if (!authUser || !authUser.emailVerified) return;
 
     const unsubPub = onSnapshot(
       doc(db, 'publicProfiles', authUser.uid),
@@ -1273,16 +1338,27 @@ export function App() {
             consentAnalytics?: boolean;
             consentMarketing?: boolean;
             consentUpdatedAt?: Timestamp | string;
+            privacyPolicyVersion?: string;
+            locale?: string;
+            countryCode?: string;
+            ageAttestation?: '13_17' | '18_plus';
             savedPostIds?: string[];
           };
+          const consentTs =
+            typeof data.consentUpdatedAt === 'string'
+              ? data.consentUpdatedAt
+              : data.consentUpdatedAt && typeof data.consentUpdatedAt === 'object' && 'toDate' in data.consentUpdatedAt
+                ? data.consentUpdatedAt.toDate().toISOString()
+                : undefined;
           setPrivacyConsent({
             essentialLocked: true,
             analyticsPersonalization: data.consentAnalytics ?? true,
             marketingAttribution: data.consentMarketing ?? false,
-            updatedAt:
-              typeof data.consentUpdatedAt === 'string'
-                ? data.consentUpdatedAt
-                : undefined,
+            privacyPolicyVersion: data.privacyPolicyVersion,
+            locale: data.locale,
+            countryCode: data.countryCode,
+            ageAttestation: data.ageAttestation,
+            updatedAt: consentTs,
           });
           if (Array.isArray(data.savedPostIds) && data.savedPostIds.length > 0) {
             setFavoritePostIds(new Set(data.savedPostIds));
@@ -1330,7 +1406,7 @@ export function App() {
       collection(db, 'posts'),
       where('isPublic', '==', true),
       orderBy('createdAt', 'desc'),
-      limit(100),
+      limit(60),
     );
     const unsubPosts = onSnapshot(
       qPosts,
@@ -2057,18 +2133,41 @@ export function App() {
       email: string;
       password: string;
       displayName?: string;
-    }): Promise<{ ok: boolean; error?: string }> => {
+      ageAttestation?: '13_17' | '18_plus';
+    }): Promise<{ ok: boolean; error?: string; verificationPending?: boolean }> => {
       try {
         if (payload.mode === 'signup') {
+          if (payload.ageAttestation) {
+            try {
+              window.sessionStorage.setItem('chatfxp-pending-age-attestation', payload.ageAttestation);
+            } catch {
+              // ignore storage restrictions
+            }
+          }
           const cred = await createUserWithEmailAndPassword(auth, payload.email, payload.password);
           if (payload.displayName) {
             await updateProfile(cred.user, { displayName: payload.displayName });
+          }
+          if (!cred.user.emailVerified) {
+            await sendEmailVerification(cred.user).catch(() => {});
+            await signOut(auth).catch(() => {});
+            setOtpSession(null);
+            notify('שלחנו קישור אימות לאימייל שלך — לחץ עליו והתחבר כדי להפעיל את החשבון.');
+            return { ok: true, verificationPending: true };
           }
           setOtpSession(null);
           notify('החשבון נוצר בהצלחה! ברוך הבא ל-chatfxp');
           return { ok: true };
         }
-        await signInWithEmailAndPassword(auth, payload.email, payload.password);
+        const cred = await signInWithEmailAndPassword(auth, payload.email, payload.password);
+        if (!cred.user.emailVerified) {
+          await sendEmailVerification(cred.user).catch(() => {});
+          await signOut(auth).catch(() => {});
+          return {
+            ok: false,
+            error: 'כתובת האימייל עדיין לא אומתה. שלחנו אליך כעת מייל אימות חדש — אשר אותו ונסה להתחבר.',
+          };
+        }
         setOtpSession(null);
         notify('התחברת בהצלחה ל-chatfxp');
         return { ok: true };
@@ -2973,33 +3072,96 @@ export function App() {
     }): Promise<{ ok: boolean; error?: string }> => {
       if (!authUser) return { ok: false, error: 'יש להתחבר תחילה' };
       try {
-        await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
-          displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
-          handle: sanitizeHandle(updated.handle, currentUserProfile?.handle || 'member').slice(
-            0,
-            VALIDATION_LIMITS.handleMax,
-          ),
-          avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
-          bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
-          city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
-          topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
-          datingActive: updated.datingActive,
-          datingAge: Math.min(99, Math.max(18, Number(updated.datingAge) || 26)),
-          datingLookingFor: updated.datingLookingFor.slice(0, 80),
-          ...(updated.gender ? { gender: updated.gender } : {}),
-          ...(updated.ageGroup ? { ageGroup: updated.ageGroup } : {}),
-          updatedAt: serverTimestamp(),
-        });
+        const nextHandle = sanitizeHandle(
+          updated.handle,
+          currentUserProfile?.handle || `member_${authUser.uid.slice(0, 6)}`,
+        ).slice(0, VALIDATION_LIMITS.handleMax);
+        const nextHandleKey = normalizeHandleKey(nextHandle);
+        const prevHandle = currentUserProfile?.handle || '';
+        const prevHandleKey =
+          currentUserProfile?.handleKey || (prevHandle ? normalizeHandleKey(prevHandle) : '');
+        const handleChanged =
+          nextHandle !== prevHandle || !currentUserProfile?.handleKey || nextHandleKey !== prevHandleKey;
+
+        if (handleChanged) {
+          await runTransaction(db, async (tx) => {
+            const newHandleRef = doc(db, 'handles', nextHandleKey);
+            const newHandleSnap = await tx.get(newHandleRef);
+            if (newHandleSnap.exists() && newHandleSnap.data()?.uid !== authUser.uid) {
+              throw new Error('HANDLE_TAKEN');
+            }
+
+            if (prevHandleKey && prevHandleKey !== nextHandleKey) {
+              const oldHandleRef = doc(db, 'handles', prevHandleKey);
+              const oldHandleSnap = await tx.get(oldHandleRef);
+              if (oldHandleSnap.exists() && oldHandleSnap.data()?.uid === authUser.uid) {
+                tx.delete(oldHandleRef);
+              }
+            }
+
+            if (newHandleSnap.exists()) {
+              tx.update(newHandleRef, {
+                handle: nextHandle,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              tx.set(newHandleRef, {
+                uid: authUser.uid,
+                handle: nextHandle,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            }
+
+            tx.update(doc(db, 'publicProfiles', authUser.uid), {
+              displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+              handle: nextHandle,
+              handleKey: nextHandleKey,
+              avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+              bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
+              city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
+              topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
+              datingActive: updated.datingActive,
+              datingAge: Math.min(99, Math.max(18, Number(updated.datingAge) || 26)),
+              datingLookingFor: updated.datingLookingFor.slice(0, 80),
+              ...(updated.gender ? { gender: updated.gender } : {}),
+              ...(updated.ageGroup ? { ageGroup: updated.ageGroup } : {}),
+              updatedAt: serverTimestamp(),
+            });
+          });
+        } else {
+          await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+            displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+            handle: nextHandle,
+            handleKey: nextHandleKey,
+            avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+            bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
+            city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
+            topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
+            datingActive: updated.datingActive,
+            datingAge: Math.min(99, Math.max(18, Number(updated.datingAge) || 26)),
+            datingLookingFor: updated.datingLookingFor.slice(0, 80),
+            ...(updated.gender ? { gender: updated.gender } : {}),
+            ...(updated.ageGroup ? { ageGroup: updated.ageGroup } : {}),
+            updatedAt: serverTimestamp(),
+          });
+        }
         notify('הפרופיל עודכן ושותף לכל המתחמים');
         return { ok: true };
       } catch (err) {
+        if (err instanceof Error && err.message === 'HANDLE_TAKEN') {
+          return {
+            ok: false,
+            error: 'שם המשתמש (@handle) כבר תפוס על ידי חבר אחר בקהילה. בחר כינוי שונה.',
+          };
+        }
         return {
           ok: false,
           error: err instanceof Error ? err.message : 'שגיאה בשמירת הפרופיל',
         };
       }
     },
-    [authUser, currentUserProfile?.handle, notify],
+    [authUser, currentUserProfile?.handle, currentUserProfile?.handleKey, notify],
   );
 
   const handleUpdateGender = useCallback(
@@ -3019,21 +3181,29 @@ export function App() {
 
   const handleUpdateConsent = useCallback(
     async (next: { analyticsPersonalization: boolean; marketingAttribution: boolean }) => {
+      const { locale, countryCode } = detectSafeLocaleAndCountry();
       const merged: UserPrivacyConsent = {
         essentialLocked: true,
         analyticsPersonalization: next.analyticsPersonalization,
         marketingAttribution: next.marketingAttribution,
+        privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+        locale,
+        countryCode,
         updatedAt: new Date().toISOString(),
       };
       setPrivacyConsent(merged);
       if (!next.analyticsPersonalization) {
         clearFirstPartyExperimentCookies();
       }
-      if (authUser) {
+      if (authUser && authUser.emailVerified) {
         await updateDoc(doc(db, 'users', authUser.uid), {
+          consentEssential: true,
           consentAnalytics: next.analyticsPersonalization,
           consentMarketing: next.marketingAttribution,
           consentUpdatedAt: serverTimestamp(),
+          privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+          locale,
+          countryCode,
           updatedAt: serverTimestamp(),
         }).catch(() => {});
       }
@@ -4688,22 +4858,7 @@ export function App() {
         </div>
       </header>
 
-      {/* ── RIGHT-EDGE AUTO-POP TRIGGER TAB (Shown inside Dedicated Full-Screen Hubs where Open Right Rail isn't rendered) ── */}
-      {!drawerOpen && !(activeTab === 'home' && showHomeHubOverview) && (
-        <button
-          type="button"
-          onMouseEnter={handleAutoOpenDrawer}
-          onMouseLeave={handleScheduleAutoCloseDrawer}
-          onClick={handleOpenDrawerPinned}
-          aria-label="פתח מגירת מתחמים ותתי-נושאים מימין"
-          className="hidden md:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 py-3 px-2 rounded-l-2xl bg-[#fbfaf6]/95 dark:bg-[#0d1e19]/95 border border-r-0 border-[#e2e5dc] dark:border-[#1c352c] shadow-lg hover:border-[#0f5e43] dark:hover:border-emerald-400 hover:bg-emerald-50/90 dark:hover:bg-[#122b23] transition-colors"
-        >
-          <ChevronLeft className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
-          <span className="[writing-mode:vertical-rl] text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-            מתחמים
-          </span>
-        </button>
-      )}
+      {/* Persistent floating right-edge tab removed — Hubs drawer opens cleanly from Top Bar */}
 
       {/* ── CONSISTENT CROSS-WIDE MAIN WORKSPACE (Slides smoothly when left desktop Messenger dock is open) ── */}
       <div
@@ -4925,20 +5080,7 @@ export function App() {
         </main>
       </div>
 
-      {/* ── MINIMIZED SIDE CHAT TAB (Hidden on main page where live contacts are in the left rail) ── */}
-      {!desktopChatDocked && !(activeTab === 'home' && showHomeHubOverview) && (
-        <button
-          type="button"
-          onClick={() => setDesktopChatDocked(true)}
-          aria-label="פתח צ׳אט חי של המתחם"
-          className="hidden md:flex fixed left-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-2 py-3.5 px-2.5 rounded-r-2xl bg-[#fbfaf6]/95 dark:bg-[#0d1e19]/95 border border-l-0 border-[#e2e5dc] dark:border-[#1c352c] shadow-lg hover:border-[#0f5e43] dark:hover:border-emerald-400 transition-colors"
-        >
-          <MessageCircle className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
-          <span className="[writing-mode:vertical-rl] rotate-180 text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-            צ׳אט · {activeHub.shortLabelHe}
-          </span>
-        </button>
-      )}
+      {/* Persistent floating left-edge chat tab removed — Chat opens cleanly from Bottom Bar */}
 
       {desktopChatDocked && (
         <aside
@@ -5137,6 +5279,21 @@ export function App() {
             >
               <Inbox className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden xl:inline">דואר</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDesktopChatDocked((v) => !v)}
+              aria-pressed={desktopChatDocked}
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                desktopChatDocked
+                  ? 'portal-nav-tab-active font-bold'
+                  : 'text-slate-700 dark:text-slate-200'
+              }`}
+              title={`צ׳אט חי · ${activeHub.shortLabelHe}`}
+            >
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xl:inline">צ׳אט</span>
             </button>
 
             {/* Single Docked DJ Music Player (Play/Pause + Track/Queue Popover + Next) */}
@@ -5349,8 +5506,22 @@ export function App() {
         onSubmit={handleAdaptiveComposerSubmit}
       />
 
-      {/* ── INTERACTIVE SCROLL RAIL, 3D NANO-MICRO ANIMALS ONLY (2D STRIP HIDDEN), COMPANION & LIVE ELABORATION ── */}
+      {/* ── CLEAN TOP PROGRESS LINE + WALKING MINIATURE DOGS/CATS/BIRDS + 3D ANIMALS ── */}
       <InteractiveScrollEnhancer />
+      {crittersVisible && (
+        <JungleCrittersBar
+          visible={crittersVisible}
+          feedSignal={feedAnimalSignal}
+          onAnimalInteract={(animalNameHe, action, xpAmount) =>
+            awardCompanionXp(
+              xpAmount,
+              action === 'feed'
+                ? `פינקת את ${animalNameHe}! 🐾 (+${xpAmount} XP)`
+                : `ליטפת את ${animalNameHe}! 🐾 (+${xpAmount} XP)`,
+            )
+          }
+        />
+      )}
       {crittersVisible && (
         <Suspense fallback={null}>
           <NanoMicro3DAnimalsLayer
@@ -5934,7 +6105,7 @@ export function App() {
                 return true;
               } catch (err) {
                 console.error('Onboarding profile update failed:', err);
-                handleFirestoreError(err, OperationType.UPDATE, `publicProfiles/${authUser.uid}`);
+                notify('לא ניתן היה לשמור את הפרופיל כרגע.');
                 return false;
               }
             }}

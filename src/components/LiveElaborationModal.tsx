@@ -27,6 +27,7 @@ import type {
   BrokerForecastPayload,
   BrokerMarketQuote,
 } from '../server/googleDataBroker';
+import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 
 export type ElaborationTabId = 'calendar' | 'weather' | 'markets' | 'radar' | 'broker';
 
@@ -128,7 +129,7 @@ export function LiveElaborationModal({
     netIso: new Date(Date.now() + 1000 * 60 * 60 * 14 + 1000 * 60 * 27).toISOString(),
     padLocation: 'Cape Canaveral / Vandenberg',
     missionSummary: 'שיגור משימת לוויינים למסלול נמוך כולל נחיתה אנכית של השלב הראשון.',
-    webcastUrl: 'https://www.youtube.com/embed/live_stream?channel=UCtI0Hodo5o5dUb67FeUjDeA',
+    webcastUrl: 'https://www.youtube.com/watch?v=21X5lGlDOfg',
   });
   const [countdownText, setCountdownText] = useState('14:27:00');
 
@@ -239,7 +240,7 @@ export function LiveElaborationModal({
           webcastUrl:
             first.webcastUrl && first.webcastUrl.includes('youtube')
               ? first.webcastUrl
-              : 'https://www.youtube.com/embed/live_stream?channel=UCtI0Hodo5o5dUb67FeUjDeA',
+              : 'https://www.youtube.com/watch?v=21X5lGlDOfg',
         });
       }
     } catch {
@@ -694,13 +695,15 @@ export function LiveElaborationModal({
                     </div>
                   </div>
 
-                  <div className="rounded-2xl overflow-hidden border border-slate-800 bg-black aspect-video max-h-[380px] w-full">
-                    <iframe
-                      title="שידור שיגור חלל חי"
-                      src="https://www.youtube-nocookie.com/embed/21X5lGlDOfg?rel=0"
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
+                  <div className="rounded-2xl overflow-hidden border border-slate-800 bg-black w-full">
+                    <ResilientYouTubeEmbed
+                      channelId="UCtI0Hodo5o5dUb67FeUjDeA"
+                      videoId="21X5lGlDOfg"
+                      category="space"
+                      title="שידור שיגור חלל חי / אחרון · SpaceX & NASA"
+                      className="w-full"
+                      iframeClassName="w-full aspect-video max-h-[380px] border-0"
+                      showControlsStrip
                     />
                   </div>
                 </div>

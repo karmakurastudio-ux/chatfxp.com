@@ -22,6 +22,13 @@
           "maxLength": 32,
           "pattern": "^[a-zA-Z0-9_\\u0590-\\u05FF\\-]+$"
         },
+        "handleKey": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 96,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "ASCII-normalized handle claim document ID in /handles/{handleKey} enforcing global uniqueness at scale"
+        },
         "avatarUrl": {
           "type": "string",
           "maxLength": 500
@@ -143,6 +150,10 @@
           "maxLength": 60,
           "description": "Short personal mood status synced across sessions"
         },
+        "consentEssential": {
+          "type": "boolean",
+          "description": "Essential security and session consent (locked true for active accounts)"
+        },
         "consentAnalytics": {
           "type": "boolean",
           "description": "Optional user consent for analytics and personalization"
@@ -154,6 +165,36 @@
         "consentUpdatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "privacyPolicyVersion": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Accepted Privacy Policy & Terms version identifier (GDPR Art. 7 auditability)"
+        },
+        "termsAcceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user accepted Terms & Privacy Policy"
+        },
+        "locale": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Preferred BCP-47 locale (e.g., he-IL, en-US)"
+        },
+        "countryCode": {
+          "type": "string",
+          "maxLength": 8,
+          "description": "ISO 3166-1 alpha-2 country code for regional compliance without storing raw IP"
+        },
+        "ageAttestation": {
+          "type": "string",
+          "enum": ["13_17", "18_plus"],
+          "description": "Digital age-consent bracket per GDPR Art. 8 / COPPA / IL standards"
+        },
+        "lastExportedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Audit timestamp of last GDPR/CCPA JSON data portability export"
         },
         "createdAt": {
           "type": "string",

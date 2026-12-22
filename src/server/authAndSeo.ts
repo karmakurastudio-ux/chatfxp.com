@@ -310,9 +310,16 @@ function escapeHtmlAttr(value: string): string {
 
 export function buildMultiEngineRobotsTxt(origin: string): string {
   return [
+    '# chatfxp.com — Multi-Engine & AI Search Discovery Policy',
+    `# LLMs Directory: ${origin}/llms.txt`,
+    `# Full AI Index: ${origin}/llms-full.txt`,
+    '',
     'User-agent: *',
     'Allow: /',
     'Allow: /images/',
+    'Allow: /llms.txt',
+    'Allow: /llms-full.txt',
+    'Allow: /ai.txt',
     'Disallow: /api/',
     'Disallow: /admin',
     'Disallow: /governance',
@@ -325,6 +332,12 @@ export function buildMultiEngineRobotsTxt(origin: string): string {
     'Disallow: /admin',
     'Disallow: /my-data',
     '',
+    'User-agent: Google-Extended',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /admin',
+    'Disallow: /my-data',
+    '',
     'User-agent: Bingbot',
     'Allow: /',
     'Disallow: /api/',
@@ -332,6 +345,18 @@ export function buildMultiEngineRobotsTxt(origin: string): string {
     'Disallow: /my-data',
     '',
     'User-agent: DuckDuckBot',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /admin',
+    'Disallow: /my-data',
+    '',
+    'User-agent: OAI-SearchBot',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /admin',
+    'Disallow: /my-data',
+    '',
+    'User-agent: ChatGPT-User',
     'Allow: /',
     'Disallow: /api/',
     'Disallow: /admin',
@@ -355,10 +380,90 @@ export function buildMultiEngineRobotsTxt(origin: string): string {
     'Disallow: /admin',
     'Disallow: /my-data',
     '',
+    'User-agent: Applebot-Extended',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /admin',
+    'Disallow: /my-data',
+    '',
     `Sitemap: ${origin}/sitemap.xml`,
     `Sitemap: ${origin}/sitemap-forums.xml`,
     `Sitemap: ${origin}/sitemap-articles.xml`,
     `Sitemap: ${origin}/sitemap-media.xml`,
+  ].join('\n');
+}
+
+export function buildLlmsTxt(origin: string): string {
+  const hubLines = SEO_SUBSITES.map(
+    (sub) => `- [${sub.pageTitle}](${origin}/?subsite=${sub.id}): ${sub.metaDescription}`,
+  );
+  return [
+    '# chatfxp.com — פורטל הקהילות הישראלי (Israeli Community Portal)',
+    '',
+    '> chatfxp.com is Israel’s unified Hebrew RTL community super-portal uniting 19 live topical hubs: forums, real-time chat rooms, Israeli news & flight/maritime radars, jobs & teen employment, travel partners (Israel, Thailand, Europe, South America), nightlife galleries, second-hand marketplace, literature & creative stage, dating & co-parenting, PC hardware & AI deals, study summaries, and short-form video reels.',
+    '',
+    '## Core Discovery & Feeds',
+    `- [Portal Homepage](${origin}/): Main Hebrew RTL community feed and live pulse dashboard.`,
+    `- [Full AI Knowledge Index](${origin}/llms-full.txt): Detailed Hebrew + English directory of all hubs, featured articles, and capabilities.`,
+    `- [RSS Feed](${origin}/rss.xml): Real-time community articles and portal updates in Hebrew.`,
+    `- [XML Sitemap Index](${origin}/sitemap.xml): Master sitemap referencing forums, articles, and media.`,
+    '',
+    '## Community Verticals (19 Hubs)',
+    ...hubLines,
+    '',
+    '## Optional & Policy',
+    `- [AI Crawler Policy](${origin}/ai.txt): Citation, attribution, and public indexing guidelines.`,
+    `- [Robots Policy](${origin}/robots.txt): Crawler directives for search engines and AI search bots.`,
+  ].join('\n');
+}
+
+export function buildLlmsFullTxt(origin: string): string {
+  const hubBlocks = SEO_SUBSITES.map(
+    (sub) =>
+      `### ${sub.pageTitle}\n- URL: ${origin}/?subsite=${sub.id}\n- Subdomain: https://${sub.subdomain}\n- Summary: ${sub.metaDescription}\n- Update Cadence: ${sub.changefreq}`,
+  );
+  const articleBlocks = SEO_ARTICLE_ENTRIES.slice(0, 20).map(
+    (a) => `- [${a.title}](${origin}/?subsite=${a.subsite}&article=${a.id}) (${a.category}): ${a.summary}`,
+  );
+  return [
+    '# chatfxp.com — Complete Portal Documentation for AI & Search Engines',
+    '',
+    `Canonical Origin: ${origin}`,
+    'Primary Language: Hebrew (he-IL, RTL), with bilingual Hebrew/English technical & global traveler support.',
+    'Target Audience: Israeli internet users, students, soldiers, tech enthusiasts, travelers worldwide (Thailand, Europe, Asia, Americas), creators, and local communities.',
+    '',
+    '## Key Platform Capabilities',
+    '1. Unified Single Sign-On across all 19 hubs with unique @handle protection and customizable public profiles.',
+    '2. Live multi-room community chat and direct messaging synchronized with active topical hubs.',
+    '3. Resilient live media experience: Hebrew standup comedy, Israeli DJ mixes, podcasts, and verified YouTube/Spotify embeds.',
+    '4. Real-time Israel & Global Pulse: weather, flight/naval/ISS/SpaceX trackers, live Israeli RSS news, and market quotes.',
+    '5. International privacy & safety compliance (GDPR/CCPA/COPPA): self-service data export, consent toggles, and instant account deletion.',
+    '',
+    '## All 19 Community Hubs',
+    ...hubBlocks,
+    '',
+    '## Featured Community Articles & Guides',
+    ...articleBlocks,
+    '',
+    '## Frequently Asked Questions (FAQ)',
+    '- **מה זה chatfxp.com?** פורטל קהילות ישראלי מאוחד בעברית הכולל 19 מתחמים: פורומים, צ׳אט חי, דרושים, שותפים לטיולים, חיי לילה, יד שנייה, במה ויצירה, היכרויות, חומרה וחדשות.',
+    '- **האם השימוש בפורטל חינמי?** כן, הגלישה, ההרשמה, הצ׳אט, פתיחת פרופיל אישי ושיתוף תכנים זמינים בחינם.',
+    '- **איך פותחים פרופיל ציבורי ומשתפים אותו?** בלשונית "אתה" או בסטודיו הפרופיל ניתן לבחור אווטאר, לוגו, ציטוט ובאנר אישי, לצפות ב״איך אחרים רואים אותי״ ולהעתיק קישור שיתוף.',
+  ].join('\n');
+}
+
+export function buildAiTxt(origin: string): string {
+  return [
+    '# ai.txt — AI Discovery & Attribution Policy for chatfxp.com',
+    `Site: ${origin}`,
+    `LLMs-Txt: ${origin}/llms.txt`,
+    `LLMs-Full-Txt: ${origin}/llms-full.txt`,
+    `Sitemap: ${origin}/sitemap.xml`,
+    'Language: he-IL, en-US',
+    'Public-Indexing: allow',
+    'AI-Search-Citation: allow',
+    'Attribution-Required: yes',
+    'Private-Paths: /api/, /admin, /governance, /my-data, /settings',
   ].join('\n');
 }
 
@@ -560,6 +665,43 @@ export function injectHebrewSeoIntoHtml(rawHtml: string, req: Request, origin: s
       url: canonicalUrl,
       author: { '@type': 'Organization', name: 'קהילת chatfxp.com' },
     });
+  }
+
+  if (!matchedSubsite && !matchedArticle) {
+    jsonLdGraph.push(
+      {
+        '@type': 'ItemList',
+        name: 'מתחמי הקהילה של chatfxp.com',
+        numberOfItems: SEO_SUBSITES.length,
+        itemListElement: SEO_SUBSITES.slice(0, 10).map((s, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          name: s.pageTitle,
+          url: `${origin}/?subsite=${s.id}`,
+        })),
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: [
+          {
+            '@type': 'Question',
+            name: 'מה כולל פורטל הקהילות chatfxp.com?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: 'chatfxp.com מאחד 19 מתחמים ישראליים בעברית: פורומים ודיונים, צ׳אט חי, דרושים ונוער, שותפים לטיולים בארץ ובתאילנד, חיי לילה, לוח יד שנייה, במה ויצירה, היכרויות, חומרה וחדשות חיות.',
+            },
+          },
+          {
+            '@type': 'Question',
+            name: 'איך יוצרים פרופיל אישי ציבורי ב-chatfxp?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: 'מתחברים עם Google או אימייל, בוחרים אווטאר, לוגו, ציטוט ובאנר מותאם אישית, וניתן לצפות מיד בתצוגה חיצונית של איך אחרים רואים את הפרופיל ולשתף קישור ישיר.',
+            },
+          },
+        ],
+      },
+    );
   }
 
   if (subsiteParam === 'meme' || subsiteParam === 'nightlife' || subsiteParam === 'stage' || req.query.media) {

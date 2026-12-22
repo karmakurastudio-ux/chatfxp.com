@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 import {
   Check,
   Flame,
@@ -663,12 +664,13 @@ export function MyPersonalSpaceModal({
               {playingVideoId && (
                 <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
                   <div className="aspect-video w-full">
-                    <iframe
-                      src={`https://www.youtube.com/embed/${playingVideoId}?autoplay=1`}
+                    <ResilientYouTubeEmbed
+                      videoId={playingVideoId}
+                      category="default"
                       title="נגן וידאו אישי"
+                      autoplay
                       className="w-full h-full"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
+                      iframeClassName="w-full h-full border-0"
                     />
                   </div>
                 </div>

@@ -1,0 +1,200 @@
+import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { ExternalLink, Radio, RefreshCw } from 'lucide-react';
+
+export type ResilientYouTubeCategory =
+  | 'default'
+  | 'news'
+  | 'space'
+  | 'music'
+  | 'lofi'
+  | 'comedy'
+  | 'tech';
+
+const CLIENT_VERIFIED_FALLBACKS: Record<ResilientYouTubeCategory, readonly string[]> = {
+  news: ['V93Cl1aX0eU', 'jfKfPfyJRdk', '21X5lGlDOfg'],
+  space: ['21X5lGlDOfg', '4xDzrJKXOOY', 'jfKfPfyJRdk'],
+  music: ['yj-9VFpM2DQ', 'UbLIF8xuR1s', 'jfKfPfyJRdk'],
+  lofi: ['jfKfPfyJRdk', '4xDzrJKXOOY', 'DWcJFNfaw9c'],
+  comedy: ['CZZpzX1Cw6U', '1eEQTw3f81U', 'kW7hDkZoY70'],
+  tech: ['LE1G-j-CUIw', 'hOI72vkUiYc', '4xDzrJKXOOY'],
+  default: ['jfKfPfyJRdk', 'yj-9VFpM2DQ', 'CZZpzX1Cw6U'],
+};
+
+interface SafeResolveResponse {
+  ok?: boolean;
+  videoId?: string;
+  title?: string;
+  source?: 'original' | 'channel_latest' | 'fallback';
+  healed?: boolean;
+  alternates?: string[];
+}
+
+export interface ResilientYouTubeEmbedProps {
+  videoId?: string;
+  channelId?: string;
+  channelKey?: string;
+  category?: ResilientYouTubeCategory;
+  title: string;
+  autoplay?: boolean;
+  muted?: boolean;
+  enableJsApi?: boolean;
+  extraParams?: string;
+  className?: string;
+  iframeClassName?: string;
+  iframeRef?: RefObject<HTMLIFrameElement | null>;
+  showControlsStrip?: boolean;
+  onResolvedVideo?: (videoId: string, title?: string) => void;
+}
+
+function isValidYtId(id?: string): id is string {
+  return Boolean(id && /^[a-zA-Z0-9_-]{11}$/.test(id));
+}
+
+/**
+ * Unbreakable YouTube Embed Component.
+ * - Always resolves to a verified embeddable live stream or recent channel video via /api/youtube/safe-resolve.
+ * - Uses privacy-enhanced youtube-nocookie.com embeds.
+ * - Automatically heals 403/404/unavailable videos without breaking the player UI.
+ * - Provides 1-click "switch backup stream" and external YouTube link if user's browser blocks embeds.
+ */
+export function ResilientYouTubeEmbed({
+  videoId,
+  channelId,
+  channelKey,
+  category = 'default',
+  title,
+  autoplay = false,
+  muted = false,
+  enableJsApi = false,
+  extraParams = '',
+  className = 'w-full h-full',
+  iframeClassName = 'w-full h-full border-0',
+  iframeRef,
+  showControlsStrip = false,
+  onResolvedVideo,
+}: ResilientYouTubeEmbedProps) {
+  const categoryPool = CLIENT_VERIFIED_FALLBACKS[category] || CLIENT_VERIFIED_FALLBACKS.default;
+  const initialId = isValidYtId(videoId) ? videoId : categoryPool[0];
+
+  const [resolvedId, setResolvedId] = useState<string>(initialId);
+  const [resolvedTitle, setResolvedTitle] = useState<string>(title);
+  const [statusLabel, setStatusLabel] = useState<string>('');
+  const [alternateIds, setAlternateIds] = useState<string[]>([...categoryPool]);
+  const [fallbackIdx, setFallbackIdx] = useState<number>(0);
+
+  useEffect(() => {
+    setResolvedId(isValidYtId(videoId) ? videoId : categoryPool[0]);
+    setResolvedTitle(title);
+    setStatusLabel('');
+    setFallbackIdx(0);
+  }, [videoId, channelId, channelKey, category, title, categoryPool]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams();
+    if (isValidYtId(videoId)) params.set('videoId', videoId);
+    if (channelId) params.set('channelId', channelId);
+    if (channelKey) params.set('channelKey', channelKey);
+    params.set('category', category);
+
+    fetch(`/api/youtube/safe-resolve?${params.toString()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: SafeResolveResponse | null) => {
+        if (cancelled || !data?.ok || !isValidYtId(data.videoId)) return;
+        setResolvedId(data.videoId);
+        if (data.title) setResolvedTitle(data.title);
+        if (Array.isArray(data.alternates) && data.alternates.length > 0) {
+          setAlternateIds(data.alternates);
+        }
+        if (data.source === 'channel_latest') {
+          setStatusLabel('עודכן לשידור / סרטון אחרון בערוץ');
+        } else if (data.healed) {
+          setStatusLabel('עבר אוטומטית למקור זמין');
+        }
+        onResolvedVideo?.(data.videoId, data.title);
+      })
+      .catch(() => {
+        // Keep current verified fallback ID on transient network error
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoId, channelId, channelKey, category]);
+
+  const embedSrc = useMemo(() => {
+    const qs = new URLSearchParams({
+      rel: '0',
+      modestbranding: '1',
+      playsinline: '1',
+    });
+    if (autoplay) qs.set('autoplay', '1');
+    if (muted) qs.set('mute', '1');
+    if (enableJsApi) {
+      qs.set('enablejsapi', '1');
+      if (typeof window !== 'undefined' && window.location?.origin) {
+        qs.set('origin', window.location.origin);
+      }
+    }
+    const suffix = extraParams ? `&${extraParams.replace(/^&/, '')}` : '';
+    return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(resolvedId)}?${qs.toString()}${suffix}`;
+  }, [resolvedId, autoplay, muted, enableJsApi, extraParams]);
+
+  const handleCycleBackup = () => {
+    const pool = alternateIds.length > 0 ? alternateIds : [...categoryPool];
+    const nextIdx = (fallbackIdx + 1) % pool.length;
+    const nextId = pool[nextIdx] || categoryPool[0];
+    setFallbackIdx(nextIdx);
+    setResolvedId(nextId);
+    setStatusLabel('הוחלף לשידור גיבוי מאומת');
+    onResolvedVideo?.(nextId);
+  };
+
+  return (
+    <div className={`relative bg-black overflow-hidden ${className}`}>
+      <iframe
+        ref={iframeRef}
+        key={embedSrc}
+        src={embedSrc}
+        title={resolvedTitle}
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowFullScreen
+        referrerPolicy="strict-origin-when-cross-origin"
+        className={iframeClassName}
+      />
+
+      {showControlsStrip && (
+        <div
+          dir="rtl"
+          className="px-2.5 py-1.5 bg-slate-950/95 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] text-slate-300"
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Radio className="w-3 h-3 text-emerald-400 shrink-0" />
+            <span className="truncate">{statusLabel || resolvedTitle}</span>
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleCycleBackup}
+              className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white inline-flex items-center gap-1 transition-colors"
+              title="החלף לשידור/סרטון חלופי מאומת"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>מקור חלופי</span>
+            </button>
+            <a
+              href={`https://www.youtube.com/watch?v=${encodeURIComponent(resolvedId)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white inline-flex items-center gap-1 transition-colors"
+            >
+              <ExternalLink className="w-3 h-3" />
+              <span>YouTube</span>
+            </a>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

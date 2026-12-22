@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 import {
   Bold,
   Cloud,
@@ -745,7 +746,7 @@ function YouTubePreviewCard({ yt, compact = false }: { yt: ZeroApiMediaRef; comp
     requestDockPlayback(yt);
   };
 
-  const embedSrc = yt.embedUrl.includes('?') ? `${yt.embedUrl}&autoplay=1` : `${yt.embedUrl}?autoplay=1`;
+  const extractedVideoId = yt.id.startsWith('yt_') && yt.id.length === 14 ? yt.id.slice(3) : undefined;
 
   return (
     <div
@@ -756,15 +757,26 @@ function YouTubePreviewCard({ yt, compact = false }: { yt: ZeroApiMediaRef; comp
       {playing ? (
         <div className="space-y-0">
           <div className={yt.isShort ? 'aspect-[9/14] w-full' : 'aspect-video w-full'}>
-            <iframe
-              src={embedSrc}
-              title={yt.titleHe}
-              loading="lazy"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
-              className="w-full h-full border-0"
-            />
+            {extractedVideoId ? (
+              <ResilientYouTubeEmbed
+                videoId={extractedVideoId}
+                category="default"
+                title={yt.titleHe}
+                autoplay
+                className="w-full h-full"
+                iframeClassName="w-full h-full border-0"
+              />
+            ) : (
+              <iframe
+                src={yt.embedUrl.includes('?') ? `${yt.embedUrl}&autoplay=1` : `${yt.embedUrl}?autoplay=1`}
+                title={yt.titleHe}
+                loading="lazy"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+                className="w-full h-full border-0"
+              />
+            )}
           </div>
           <div className="px-2.5 py-2 bg-slate-900 text-slate-300 flex items-center justify-between gap-2 text-[11px]">
             <span className="truncate">{yt.kindLabelHe}</span>

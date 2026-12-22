@@ -1,5 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Award, Cake, Cloud, Crown, Flame, LogOut, MapPin, Shield, ShieldCheck, Sparkles, User, X, Youtube } from 'lucide-react';
+import {
+  Award,
+  Cake,
+  Cloud,
+  Crown,
+  Eye,
+  Flame,
+  Image as ImageIcon,
+  LogOut,
+  MapPin,
+  Quote,
+  Shield,
+  ShieldCheck,
+  Sparkles,
+  User,
+  Wand2,
+  X,
+  Youtube,
+} from 'lucide-react';
 import type { OccasionType } from '../utils/hebrewOccasions';
 import {
   ENRICHED_AVATARS,
@@ -14,14 +32,26 @@ import {
   type UserRoleTier,
 } from '../types/portal';
 import { sanitizeHandle } from '../utils/formatters';
+import {
+  PRELOADED_PROFILE_LOGOS,
+  PRELOADED_QUOTES,
+  QUICK_SETUP_PRESETS,
+  getLogoPresetById,
+  loadProfileBranding,
+  saveProfileBranding,
+  subscribeProfileBranding,
+  type UserProfileBranding,
+} from '../utils/profileBranding';
+import { BannerUploadCropper } from './BannerUploadCropper';
 import { CloudflareDomainsPanel } from './CloudflareDomainsPanel';
+import { ExternalProfilePreview } from './ExternalProfilePreview';
 import { MyDataPrivacyPanel } from './MyDataPrivacyPanel';
 import { UserAvatar } from './PortalLogo';
 import { YouTubePodcastTab, type YouTubeEpisode } from './YouTubePodcastTab';
 
 interface ProfileStudioModalProps {
   open: boolean;
-  initialTab?: 'profile' | 'privacy' | 'youtube' | 'cloudflare';
+  initialTab?: 'profile' | 'banner' | 'external' | 'privacy' | 'youtube' | 'cloudflare';
   currentUid?: string | null;
   currentRole?: UserRoleTier;
   canOpenGovernance?: boolean;
@@ -106,8 +136,10 @@ export function ProfileStudioModal({
   streakDays,
   karmaPoints,
 }: ProfileStudioModalProps) {
-  const [tab, setTab] = useState<'profile' | 'privacy' | 'youtube' | 'cloudflare'>(initialTab);
+  const [tab, setTab] = useState<'profile' | 'banner' | 'external' | 'privacy' | 'youtube' | 'cloudflare'>(initialTab);
   const [avatarSetTab, setAvatarSetTab] = useState<'creative' | 'portrait' | 'illustrated'>('creative');
+  const brandingUid = currentUid || profile?.uid || 'guest';
+  const [branding, setBranding] = useState<UserProfileBranding>(() => loadProfileBranding(brandingUid));
   const [displayName, setDisplayName] = useState('');
   const [handle, setHandle] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -122,6 +154,16 @@ export function ProfileStudioModal({
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    setBranding(loadProfileBranding(brandingUid));
+    return subscribeProfileBranding(brandingUid, setBranding);
+  }, [brandingUid, open]);
+
+  const updateBranding = (patch: Partial<UserProfileBranding>) => {
+    const next = saveProfileBranding(brandingUid, patch);
+    setBranding(next);
+  };
 
   useEffect(() => {
     setTab(initialTab);
@@ -206,6 +248,30 @@ export function ProfileStudioModal({
               <User className="w-3.5 h-3.5" />
               פרופיל ואווטאר
             </button>
+            <button
+              type="button"
+              onClick={() => setTab('banner')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                tab === 'banner'
+                  ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              באנר וחיתוך
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('external')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                tab === 'external'
+                  ? 'bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              איך אחרים רואים אותי
+            </button>
             {currentUid && (
               <button
                 type="button"
@@ -273,6 +339,54 @@ export function ProfileStudioModal({
         <div className="flex-1 overflow-y-auto p-6">
           {tab === 'profile' ? (
             <form onSubmit={handleSave} className="space-y-5">
+              {/* 1-Click Quick Setup Starter Bundles */}
+              <div className="p-3.5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-900/60 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1.5">
+                    <Wand2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>הגדרה מהירה בלחיצה — ממלא אווטאר, לוגו, באנר וציטוט</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab('banner')}
+                    className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-1"
+                  >
+                    <ImageIcon className="w-3 h-3" />
+                    <span>העלה באנר מותאם אישית</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {QUICK_SETUP_PRESETS.map((bundle) => {
+                    const logo = getLogoPresetById(bundle.logoId);
+                    return (
+                      <button
+                        key={bundle.id}
+                        type="button"
+                        onClick={() => {
+                          if (bundle.avatarUrl) setAvatarUrl(bundle.avatarUrl);
+                          setTopics(bundle.topics);
+                          updateBranding({
+                            logoId: bundle.logoId,
+                            quote: bundle.quote,
+                            bannerUrl: bundle.bannerUrl,
+                            bannerFitMode: 'cover',
+                          });
+                        }}
+                        className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-right transition-colors space-y-0.5"
+                      >
+                        <div className="text-xs font-bold text-slate-900 dark:text-white inline-flex items-center gap-1">
+                          <span>{logo.emoji}</span>
+                          <span className="truncate">{bundle.titleHe}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {bundle.subtitleHe}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Avatar Enrichment Studio + Streak/Karma Summary */}
               <div className="space-y-4 pb-5 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -481,6 +595,67 @@ export function ProfileStudioModal({
                 />
               </div>
 
+              {/* Preloaded Logos / Emblems & Preloaded Quotes */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <span>לוגו / סמל זהות בפרופיל</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRELOADED_PROFILE_LOGOS.map((logo) => {
+                      const selected = branding.logoId === logo.id;
+                      return (
+                        <button
+                          key={logo.id}
+                          type="button"
+                          onClick={() => updateBranding({ logoId: logo.id })}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border inline-flex items-center gap-1 transition-colors ${
+                            selected
+                              ? 'bg-emerald-600 border-emerald-600 text-white'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-400'
+                          }`}
+                        >
+                          <span>{logo.emoji}</span>
+                          <span>{logo.labelHe}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
+                    <Quote className="w-3.5 h-3.5 text-amber-500" />
+                    <span>ציטוט פרופיל (בחר מוכן או הקלד)</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={branding.quote}
+                    onChange={(e) => updateBranding({ quote: e.target.value })}
+                    placeholder="משפט פתיחה אישי שמופיע בפרופיל הציבורי שלך..."
+                    className="w-full h-9 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                  />
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                    {PRELOADED_QUOTES.slice(0, 6).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => updateBranding({ quote: q })}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] whitespace-nowrap shrink-0 border transition-colors ${
+                          branding.quote === q
+                            ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 text-amber-900 dark:text-amber-200 font-semibold'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-300'
+                        }`}
+                      >
+                        {q.slice(0, 38)}…
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
@@ -648,6 +823,14 @@ export function ProfileStudioModal({
                     </span>
                   )}
                   <button
+                    type="button"
+                    onClick={() => setTab('external')}
+                    className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-300/70 dark:border-amber-700/60 hover:bg-amber-100 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>תצוגה חיצונית</span>
+                  </button>
+                  <button
                     type="submit"
                     disabled={saving}
                     className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-medium transition-colors"
@@ -657,6 +840,43 @@ export function ProfileStudioModal({
                 </div>
               </div>
             </form>
+          ) : tab === 'banner' ? (
+            <div className="space-y-4">
+              <BannerUploadCropper
+                currentBannerUrl={branding.bannerUrl}
+                currentFitMode={branding.bannerFitMode}
+                onApplyBanner={(bannerUrl, bannerFitMode) =>
+                  updateBranding({ bannerUrl, bannerFitMode })
+                }
+                onResetDefault={() => updateBranding({ bannerUrl: '', bannerFitMode: 'cover' })}
+                compact
+              />
+              <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setTab('external')}
+                  className="h-9 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0c4d36] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>צפה איך הבאנר נראה מבחוץ</span>
+                </button>
+              </div>
+            </div>
+          ) : tab === 'external' ? (
+            <ExternalProfilePreview
+              profile={profile}
+              displayNameOverride={displayName || profile?.displayName}
+              handleOverride={handle || profile?.handle}
+              avatarUrlOverride={avatarUrl || profile?.avatarUrl}
+              bioOverride={bio || profile?.bio}
+              cityOverride={city || profile?.city || detectedCity}
+              topicsOverride={topics.length > 0 ? topics : profile?.topics}
+              branding={branding}
+              actualRole={currentRole}
+              streakDays={streakDays}
+              karmaPoints={karmaPoints}
+              onExitExternalView={() => setTab('profile')}
+            />
           ) : tab === 'privacy' && currentUid ? (
             <MyDataPrivacyPanel
               currentUid={currentUid}

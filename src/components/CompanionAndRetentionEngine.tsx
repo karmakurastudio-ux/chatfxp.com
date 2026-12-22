@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   Check,
-  Flame,
   Gamepad2,
   Globe,
   Sparkles,
@@ -164,28 +163,12 @@ export function CompanionAndRetentionEngine({
         </div>
       )}
 
-      {/* Compact Floating Companion Orb */}
-      <div className="fixed left-16 bottom-[92px] md:bottom-[54px] z-30">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          title="המלווה האישי שלך · רצף יומי, כינוי ואתגרים"
-          className="h-9 px-3 rounded-full bg-white/95 dark:bg-[#0d1e19]/95 border border-[#c79236]/55 shadow-lg hover:scale-105 active:scale-95 transition-transform inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-white"
-        >
-          <span>{state.flairEmoji}</span>
-          <span className="hidden sm:inline max-w-[90px] truncate">
-            {state.nickname || levelInfo.current.titleHe}
-          </span>
-          <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-mono">
-            <Flame className="w-3.5 h-3.5" />
-            {state.streakDays}
-          </span>
-        </button>
-
-        {open && (
+      {/* No persistent floating orb button — panel only renders when explicitly opened */}
+      {open && (
+        <div className="fixed left-4 bottom-[92px] md:bottom-[54px] z-40">
           <div
             dir="rtl"
-            className="absolute left-0 bottom-12 w-80 sm:w-[340px] rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+            className="w-80 sm:w-[340px] rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
           >
             <div className="px-4 py-3.5 bg-gradient-to-l from-[#0f5e43] to-[#1a4734] text-white flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -336,8 +319,8 @@ export function CompanionAndRetentionEngine({
               )}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </>
   );
 }
