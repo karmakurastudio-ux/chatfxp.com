@@ -94,7 +94,7 @@ service cloud.firestore {
           'datingLookingFor', 'isDiscoverable', 'isOnline', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'uid', 'displayName', 'handle', 'avatarUrl', 'bio', 'city',
+          'uid', 'displayName', 'handle', 'handleKey', 'avatarUrl', 'bio', 'city',
           'topics', 'flowers', 'postsCount', 'datingActive', 'datingAge',
           'datingLookingFor', 'isDiscoverable', 'isOnline', 'gender', 'ageGroup',
           'createdAt', 'updatedAt'
@@ -102,6 +102,12 @@ service cloud.firestore {
         isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
         data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 32 &&
+        (!('handleKey' in data) || (
+          data.handleKey is string &&
+          data.handleKey.size() >= 2 &&
+          data.handleKey.size() <= 96 &&
+          data.handleKey.matches('^[a-z0-9_\\-]+$')
+        )) &&
         data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
         data.bio is string && data.bio.size() <= 240 &&
         data.city is string && data.city.size() <= 60 &&
@@ -135,7 +141,9 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'email', 'autoGpsEnabled', 'theme', 'savedPostIds',
           'savedPlaylistUrls', 'hobbies', 'pets', 'moodStatus',
-          'consentAnalytics', 'consentMarketing', 'consentUpdatedAt',
+          'consentEssential', 'consentAnalytics', 'consentMarketing', 'consentUpdatedAt',
+          'privacyPolicyVersion', 'termsAcceptedAt', 'locale', 'countryCode',
+          'ageAttestation', 'lastExportedAt',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -153,9 +161,16 @@ service cloud.firestore {
         (!('hobbies' in data) || isValidStringList(data.hobbies, 8)) &&
         (!('pets' in data) || isValidStringList(data.pets, 6)) &&
         (!('moodStatus' in data) || (data.moodStatus is string && data.moodStatus.size() <= 60)) &&
+        (!('consentEssential' in data) || data.consentEssential == true) &&
         (!('consentAnalytics' in data) || data.consentAnalytics is bool) &&
         (!('consentMarketing' in data) || data.consentMarketing is bool) &&
         (!('consentUpdatedAt' in data) || data.consentUpdatedAt is timestamp) &&
+        (!('privacyPolicyVersion' in data) || (data.privacyPolicyVersion is string && data.privacyPolicyVersion.size() <= 24)) &&
+        (!('termsAcceptedAt' in data) || data.termsAcceptedAt is timestamp) &&
+        (!('locale' in data) || (data.locale is string && data.locale.size() <= 16)) &&
+        (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8)) &&
+        (!('ageAttestation' in data) || (data.ageAttestation is string && data.ageAttestation in ['13_17', '18_plus'])) &&
+        (!('lastExportedAt' in data) || data.lastExportedAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -754,13 +769,19 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/chatRooms/$(roomId)).data;
     }
 
+    // Connectivity check singleton (read-only health probe for SDK connection verification)
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
     // Admins collection (read-only for self check, never client-writable)
     match /admins/{adminUid} {
       allow get: if isValidId(adminUid) && isOwner(adminUid);
       allow list, create, update, delete: if false;
     }
 
-    // Public discoverable member profiles (no PII)
+    // Public discoverable member profiles (no PII; atomic handle lock verified on create/rename)
     match /publicProfiles/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || existing().isDiscoverable == true || isAdmin());
       allow list: if existing().isDiscoverable == true || isAdmin();
@@ -772,7 +793,11 @@ service cloud.firestore {
         incoming().flowers <= 5 &&
         incoming().postsCount == 0 &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (!('handleKey' in incoming()) || (
+          existsAfter(/databases/$(database)/documents/handles/$(incoming().handleKey)) &&
+          getAfter(/databases/$(database)/documents/handles/$(incoming().handleKey)).data.uid == request.auth.uid
+        ));
       allow update: if isVerifiedUser() &&
         isValidId(userId) &&
         isValidPublicProfile(incoming()) &&
@@ -780,11 +805,17 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
-          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'handle', 'avatarUrl', 'bio', 'city', 'topics',
-            'datingActive', 'datingAge', 'datingLookingFor', 'isOnline',
-            'gender', 'ageGroup', 'updatedAt'
-          ])) ||
+          (isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'handle', 'handleKey', 'avatarUrl', 'bio', 'city', 'topics',
+              'datingActive', 'datingAge', 'datingLookingFor', 'isOnline',
+              'gender', 'ageGroup', 'updatedAt'
+            ]) &&
+            (incoming().handle == existing().handle || (
+              'handleKey' in incoming() &&
+              existsAfter(/databases/$(database)/documents/handles/$(incoming().handleKey)) &&
+              getAfter(/databases/$(database)/documents/handles/$(incoming().handleKey)).data.uid == request.auth.uid
+            ))) ||
           (isOwner(userId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['postsCount', 'updatedAt']) &&
             incoming().postsCount == existing().postsCount + 1)
@@ -792,7 +823,7 @@ service cloud.firestore {
       allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
     }
 
-    // Private user account data (PII strictly owner-only: no other role may read, export, edit, or delete another user's My Data)
+    // Private user account data (PII & GDPR/CCPA consent records strictly owner-only)
     match /users/{userId} {
       allow get: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -801,6 +832,8 @@ service cloud.firestore {
         isOwner(userId) &&
         isValidPrivateUser(incoming()) &&
         incoming().uid == request.auth.uid &&
+        (!('termsAcceptedAt' in incoming()) || incoming().termsAcceptedAt == request.time) &&
+        (!('consentUpdatedAt' in incoming()) || incoming().consentUpdatedAt == request.time) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() &&
@@ -810,10 +843,22 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
+        (!('termsAcceptedAt' in incoming()) ||
+          ('termsAcceptedAt' in existing() && incoming().termsAcceptedAt == existing().termsAcceptedAt) ||
+          (!('termsAcceptedAt' in existing()) && incoming().termsAcceptedAt == request.time)) &&
+        (!('consentUpdatedAt' in incoming()) ||
+          ('consentUpdatedAt' in existing() && incoming().consentUpdatedAt == existing().consentUpdatedAt) ||
+          incoming().consentUpdatedAt == request.time) &&
+        (!('lastExportedAt' in incoming()) ||
+          ('lastExportedAt' in existing() && incoming().lastExportedAt == existing().lastExportedAt) ||
+          incoming().lastExportedAt == request.time) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'autoGpsEnabled', 'theme', 'savedPostIds',
           'savedPlaylistUrls', 'hobbies', 'pets', 'moodStatus',
-          'consentAnalytics', 'consentMarketing', 'consentUpdatedAt', 'updatedAt'
+          'consentEssential', 'consentAnalytics', 'consentMarketing', 'consentUpdatedAt',
+          'privacyPolicyVersion', 'termsAcceptedAt', 'locale', 'countryCode',
+          'ageAttestation', 'lastExportedAt',
+          'updatedAt'
         ]);
       allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
     }

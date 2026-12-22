@@ -118,4 +118,23 @@ export const DIRTY_DOZEN_TESTS: SecurityTestCase[] = [
     payload: { status: 'accepted' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Handle Hijack Claim Without Ownership Lock',
+    path: '/handles/taken_handle',
+    operation: 'update',
+    auth: { uid: 'userB', email: 'b@example.com', email_verified: true },
+    payload: { uid: 'userB', handle: 'taken_handle' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'Essential Consent Bypass on PrivateUserAccount',
+    path: '/users/userA',
+    operation: 'update',
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
+    payload: { consentEssential: false },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+

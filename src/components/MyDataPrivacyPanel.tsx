@@ -16,10 +16,12 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   query,
   serverTimestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   auth,
@@ -30,6 +32,7 @@ import {
   OperationType,
 } from '../firebase';
 import type { PublicProfile, UserPrivacyConsent, UserRoleTier } from '../types/portal';
+import { normalizeHandleKey } from '../utils/formatters';
 
 interface MyDataPrivacyPanelProps {
   currentUid: string;
@@ -143,20 +146,43 @@ export function MyDataPrivacyPanel({
         ),
       ]);
 
-      // Collect chat messages sent by this user in accessible rooms
+      // Collect chat messages sent by this user in rule-accessible rooms (bounded & filtered)
       const chatMessages: Array<Record<string, unknown>> = [];
       try {
-        const roomsSnap = await getDocs(collection(db, 'chatRooms'));
-        for (const roomDoc of roomsSnap.docs.slice(0, 25)) {
+        const [publicRoomsSnap, directRoomsSnap] = await Promise.all([
+          getDocs(query(collection(db, 'chatRooms'), where('isPublic', '==', true), limit(25))).catch(
+            () => null
+          ),
+          getDocs(
+            query(
+              collection(db, 'chatRooms'),
+              where('participantIds', 'array-contains', currentUid),
+              limit(25)
+            )
+          ).catch(() => null),
+        ]);
+        const seenRoomIds = new Set<string>();
+        const accessibleRoomIds: string[] = [];
+        for (const snap of [publicRoomsSnap, directRoomsSnap]) {
+          if (!snap) continue;
+          for (const d of snap.docs) {
+            if (!seenRoomIds.has(d.id)) {
+              seenRoomIds.add(d.id);
+              accessibleRoomIds.push(d.id);
+            }
+          }
+        }
+        for (const roomId of accessibleRoomIds.slice(0, 30)) {
           const msgsSnap = await getDocs(
             query(
-              collection(db, 'chatRooms', roomDoc.id, 'messages'),
-              where('senderId', '==', currentUid)
+              collection(db, 'chatRooms', roomId, 'messages'),
+              where('senderId', '==', currentUid),
+              limit(200)
             )
           ).catch(() => null);
           if (msgsSnap) {
             msgsSnap.forEach((m) => {
-              chatMessages.push({ id: m.id, roomId: roomDoc.id, ...m.data() });
+              chatMessages.push({ id: m.id, roomId, ...m.data() });
             });
           }
         }
@@ -178,8 +204,15 @@ export function MyDataPrivacyPanel({
         // Ignore storage read errors
       }
 
+      // Stamp DSAR export audit timestamp in private user record
+      await updateDoc(doc(db, 'users', currentUid), {
+        lastExportedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
+
       const payload = {
         exportedAt: new Date().toISOString(),
+        gdprDsarStandard: 'ISO-27001 / GDPR Art. 20 Portability',
         portal: 'chatfxp.com',
         authProvider: 'google',
         uid: currentUid,
@@ -230,67 +263,106 @@ export function MyDataPrivacyPanel({
     setDeleting(true);
     setDeleteError('');
     try {
-      // 1. Delete or anonymize user's posts
+      // 1. Delete or anonymize user's posts in bounded batches (GDPR Art. 17 Right to Erasure)
       const postsSnap = await getDocs(
-        query(collection(db, 'posts'), where('authorId', '==', currentUid))
+        query(collection(db, 'posts'), where('authorId', '==', currentUid), limit(400))
       );
-      for (const postDoc of postsSnap.docs) {
-        if (postWipeMode === 'delete') {
-          await deleteDoc(postDoc.ref);
-        } else {
-          await updateDoc(postDoc.ref, {
-            authorId: 'deleted_user',
-            authorName: 'משתמש שנמחק',
-            authorAvatar: '',
-            isAnonymous: true,
-            updatedAt: serverTimestamp(),
-          });
+      for (let i = 0; i < postsSnap.docs.length; i += 400) {
+        const chunk = postsSnap.docs.slice(i, i + 400);
+        const batch = writeBatch(db);
+        for (const postDoc of chunk) {
+          if (postWipeMode === 'delete') {
+            batch.delete(postDoc.ref);
+          } else {
+            batch.update(postDoc.ref, {
+              authorId: 'deleted_user',
+              authorName: 'משתמש שנמחק',
+              authorAvatar: '',
+              isAnonymous: true,
+              updatedAt: serverTimestamp(),
+            });
+          }
         }
+        await batch.commit();
       }
 
-      // 2. Delete user's moderator applications, friendships, dating likes, handle lock, role doc
-      const [appsSnap, friendsSnap, likesSnap] = await Promise.all([
+      // 2. Delete user's moderator applications, friendships, dating likes, call invites
+      const [appsSnap, friendsSnap, likesSnap, callInvitesSnap] = await Promise.all([
         getDocs(
-          query(collection(db, 'moderatorApplications'), where('applicantUid', '==', currentUid))
+          query(
+            collection(db, 'moderatorApplications'),
+            where('applicantUid', '==', currentUid),
+            limit(100)
+          )
         ).catch(() => null),
         getDocs(
-          query(collection(db, 'friendships'), where('participantIds', 'array-contains', currentUid))
+          query(
+            collection(db, 'friendships'),
+            where('participantIds', 'array-contains', currentUid),
+            limit(200)
+          )
         ).catch(() => null),
-        getDocs(query(collection(db, 'datingLikes'), where('fromUid', '==', currentUid))).catch(
-          () => null
-        ),
+        getDocs(
+          query(collection(db, 'datingLikes'), where('fromUid', '==', currentUid), limit(200))
+        ).catch(() => null),
+        getDocs(
+          query(
+            collection(db, 'callInvites'),
+            where('participantIds', 'array-contains', currentUid),
+            limit(100)
+          )
+        ).catch(() => null),
       ]);
 
-      if (appsSnap) {
-        for (const d of appsSnap.docs) await deleteDoc(d.ref).catch(() => undefined);
-      }
-      if (friendsSnap) {
-        for (const d of friendsSnap.docs) await deleteDoc(d.ref).catch(() => undefined);
-      }
-      if (likesSnap) {
-        for (const d of likesSnap.docs) await deleteDoc(d.ref).catch(() => undefined);
+      for (const snap of [appsSnap, friendsSnap, likesSnap, callInvitesSnap]) {
+        if (!snap || snap.empty) continue;
+        const batch = writeBatch(db);
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit().catch(() => undefined);
       }
 
-      // 2b. Delete user's own messages in accessible chat rooms
+      // 2b. Delete user's own messages in rule-accessible chat rooms (bounded & filtered)
       try {
-        const roomsSnap = await getDocs(collection(db, 'chatRooms'));
-        for (const roomDoc of roomsSnap.docs.slice(0, 25)) {
+        const [publicRoomsSnap, directRoomsSnap] = await Promise.all([
+          getDocs(query(collection(db, 'chatRooms'), where('isPublic', '==', true), limit(25))).catch(
+            () => null
+          ),
+          getDocs(
+            query(
+              collection(db, 'chatRooms'),
+              where('participantIds', 'array-contains', currentUid),
+              limit(25)
+            )
+          ).catch(() => null),
+        ]);
+        const roomIds = new Set<string>();
+        [publicRoomsSnap, directRoomsSnap].forEach((snap) => {
+          snap?.docs.forEach((d) => roomIds.add(d.id));
+        });
+        for (const roomId of Array.from(roomIds).slice(0, 30)) {
           const msgsSnap = await getDocs(
             query(
-              collection(db, 'chatRooms', roomDoc.id, 'messages'),
-              where('senderId', '==', currentUid)
+              collection(db, 'chatRooms', roomId, 'messages'),
+              where('senderId', '==', currentUid),
+              limit(200)
             )
           ).catch(() => null);
-          if (msgsSnap) {
-            for (const m of msgsSnap.docs) await deleteDoc(m.ref).catch(() => undefined);
+          if (msgsSnap && !msgsSnap.empty) {
+            const batch = writeBatch(db);
+            msgsSnap.docs.forEach((m) => batch.delete(m.ref));
+            await batch.commit().catch(() => undefined);
           }
         }
       } catch {
         // Non-blocking cleanup
       }
 
-      if (profile?.handle) {
-        await deleteDoc(doc(db, 'handles', profile.handle.toLowerCase())).catch(() => undefined);
+      // 2c. Release normalized @handle lock & role doc
+      const handleLockKeys = new Set<string>();
+      if (profile?.handleKey) handleLockKeys.add(profile.handleKey);
+      if (profile?.handle) handleLockKeys.add(normalizeHandleKey(profile.handle));
+      for (const lockKey of handleLockKeys) {
+        await deleteDoc(doc(db, 'handles', lockKey)).catch(() => undefined);
       }
       await deleteDoc(doc(db, 'userRoles', currentUid)).catch(() => undefined);
 

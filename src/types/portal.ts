@@ -248,6 +248,10 @@ export interface UserPrivacyConsent {
   essentialLocked: true;
   analyticsPersonalization: boolean;
   marketingAttribution: boolean;
+  privacyPolicyVersion?: string;
+  locale?: string;
+  countryCode?: string;
+  ageAttestation?: '13_17' | '18_plus';
   updatedAt?: string;
 }
 
@@ -554,6 +558,7 @@ export const VALIDATION_LIMITS = {
   handlePattern: /^[a-zA-Z0-9_\u0590-\u05FF-]+$/,
   displayNameMax: 60,
   handleMax: 32,
+  handleKeyMax: 96,
   bioMax: 240,
   cityMax: 60,
   avatarUrlMax: 500,
@@ -652,6 +657,7 @@ export interface PublicProfile {
   uid: string;
   displayName: string;
   handle: string;
+  handleKey?: string;
   avatarUrl: string;
   bio: string;
   city: string;

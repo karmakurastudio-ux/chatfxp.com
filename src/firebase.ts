@@ -5,8 +5,42 @@ import {
   GoogleAuthProvider,
   setPersistence,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+
+export const PRIVACY_POLICY_VERSION = '2026-04-v1';
+
+export function detectSafeLocaleAndCountry(): { locale: string; countryCode: string } {
+  let locale = 'he-IL';
+  let countryCode = 'IL';
+  try {
+    if (typeof navigator !== 'undefined' && navigator.language) {
+      const cleanLoc = navigator.language.trim().slice(0, 16);
+      if (/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$/.test(cleanLoc)) {
+        locale = cleanLoc;
+      }
+      const parts = cleanLoc.split('-');
+      if (parts.length > 1 && /^[a-zA-Z]{2}$/.test(parts[1])) {
+        countryCode = parts[1].toUpperCase();
+      }
+    }
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz.startsWith('America/') && countryCode === 'IL') countryCode = 'US';
+    else if (tz.startsWith('Europe/London') && countryCode === 'IL') countryCode = 'GB';
+    else if (tz === 'Asia/Jerusalem') countryCode = 'IL';
+  } catch {
+    // Keep safe defaults
+  }
+  return { locale, countryCode };
+}
 
 const envAuthDomain =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_AUTH_DOMAIN
@@ -20,7 +54,23 @@ const effectiveFirebaseConfig = {
 
 const app = initializeApp(effectiveFirebaseConfig);
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+function createScalableFirestore(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      firebaseConfig.firestoreDatabaseId,
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db: Firestore = createScalableFirestore();
 export const auth = getAuth(app);
 
 // Keep users signed in across sessions and across subdomains using local persistence + root SSO sync

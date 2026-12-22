@@ -7,6 +7,8 @@
 4. **Immutable & Temporal Fields**: `createdAt` must equal `request.time` on creation and never change on update; `updatedAt` / `lastMessageAt` must equal `request.time` on updates.
 5. **Terminal State Locking**: Once a `/friendships/{friendshipId}` transitions out of `pending` to `accepted` or `declined`, non-admin users cannot overwrite `status`.
 6. **Path & Volumetric Guards**: Every single-document target checks `isValidId()` (`^[a-zA-Z0-9_\-]+$`, `<= 128` chars), every string checks `.size()`, and every array checks `.size() <= MAX`.
+7. **Atomic Handle Uniqueness at Scale**: Claiming or swapping a `@handle` on `/publicProfiles/{userId}` with `handleKey` enforces `existsAfter(/handles/{handleKey})` and `getAfter(...).data.uid == request.auth.uid`, preventing duplicate or hijacked handles under concurrent large-scale signups.
+8. **International Data & Consent Compliance (GDPR / CCPA / COPPA / ISO-27001)**: `/users/{uid}` stores versioned consent (`consentEssential == true`, `privacyPolicyVersion`, `termsAcceptedAt`, `ageAttestation`, `locale`, `countryCode`, `lastExportedAt`) strictly owner-only; `termsAcceptedAt` cannot be forged or overwritten once recorded, and zero raw IP/GPS PII is stored on public documents.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (All Must Fail with PERMISSION_DENIED)
 1. **PII Cross-Read**: Authenticated User B performs `get` on `/users/userA`.
@@ -21,3 +23,6 @@
 10. **Direct Chat Eavesdropping**: User C reads `/chatRooms/dm_userA_userB/messages/m1` while not in `participantIds`.
 11. **Backdated Timestamp Forgery**: User A creates a message with client-provided `createdAt` instead of `request.time`.
 12. **Terminal State Reversal**: User B tries to change `/friendships/f1` from `status: "declined"` back to `status: "accepted"`.
+13. **Handle Hijack on Signup**: User B creates `/publicProfiles/userB` referencing a `handleKey` owned by User A in `/handles`.
+14. **Consent Forgery**: User A tries to set `consentEssential: false` or spoof a future `termsAcceptedAt` timestamp in `/users/userA`.
+
