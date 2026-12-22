@@ -558,25 +558,165 @@ export default {
       });
     }
 
-    // 4. Multi-Domain Sitemap (with Google Image Sitemap) & Robots directly at Cloudflare Edge
+    // 4. Multi-Domain Sitemap, Multi-Engine Robots & AI Discovery Directories directly at Cloudflare Edge
+    const edgeOrigin = `https://${url.hostname}`;
     if (url.pathname === '/robots.txt') {
       const body = [
+        '# chatfxp.com — Multi-Engine & AI Search Discovery Policy',
+        `# LLMs Directory: ${edgeOrigin}/llms.txt`,
+        `# Full AI Index: ${edgeOrigin}/llms-full.txt`,
+        '',
         'User-agent: *',
         'Allow: /',
         'Allow: /images/',
+        'Allow: /llms.txt',
+        'Allow: /llms-full.txt',
+        'Allow: /ai.txt',
         'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /governance',
+        'Disallow: /my-data',
+        'Disallow: /settings',
         '',
         'User-agent: Googlebot',
         'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
         '',
-        'User-agent: Googlebot-Image',
+        'User-agent: Google-Extended',
         'Allow: /',
-        'Allow: /images/',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
         '',
-        `Sitemap: https://${url.hostname}/sitemap.xml`,
+        'User-agent: Bingbot',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
+        '',
+        'User-agent: DuckDuckBot',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
+        '',
+        'User-agent: OAI-SearchBot',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
+        '',
+        'User-agent: ChatGPT-User',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
+        '',
+        'User-agent: GPTBot',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
+        '',
+        'User-agent: ClaudeBot',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
+        '',
+        'User-agent: PerplexityBot',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
+        '',
+        'User-agent: Applebot-Extended',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /my-data',
+        '',
+        `Sitemap: ${edgeOrigin}/sitemap.xml`,
       ].join('\n');
       return new Response(body, {
         headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
+
+    if (url.pathname === '/llms.txt' || url.pathname === '/.well-known/llms.txt') {
+      const hubLines = DOMAIN_CATALOG.map(
+        (d) => `- [${d.titleHe}](${edgeOrigin}/?subsite=${d.subsite}): ${d.descriptionHe}`,
+      );
+      const body = [
+        '# chatfxp.com — פורטל הקהילות הישראלי (Israeli Community Portal)',
+        '',
+        '> chatfxp.com is Israel’s unified Hebrew RTL community super-portal uniting 19 live topical hubs: forums, real-time chat rooms, Israeli news & flight/maritime radars, jobs & teen employment, travel partners (Israel, Thailand, Europe, South America), nightlife galleries, second-hand marketplace, literature & creative stage, dating & co-parenting, PC hardware & AI deals, study summaries, and short-form video reels.',
+        '',
+        '## Core Discovery & Feeds',
+        `- [Portal Homepage](${edgeOrigin}/): Main Hebrew RTL community feed and live pulse dashboard.`,
+        `- [Full AI Knowledge Index](${edgeOrigin}/llms-full.txt): Detailed Hebrew + English directory of all hubs, featured capabilities, and subdomains.`,
+        `- [XML Sitemap](${edgeOrigin}/sitemap.xml): Master sitemap referencing all 19 community hubs and media.`,
+        '',
+        '## Community Verticals (19 Hubs)',
+        ...hubLines,
+        '',
+        '## Policy',
+        `- [AI Crawler Policy](${edgeOrigin}/ai.txt): Citation, attribution, and public indexing guidelines.`,
+        `- [Robots Policy](${edgeOrigin}/robots.txt): Crawler directives for search engines and AI search bots.`,
+      ].join('\n');
+      return new Response(body, {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
+      });
+    }
+
+    if (url.pathname === '/llms-full.txt') {
+      const hubBlocks = DOMAIN_CATALOG.map(
+        (d) => `### ${d.titleHe}\n- URL: ${edgeOrigin}/?subsite=${d.subsite}\n- Subdomain: https://${d.defaultDomain}\n- Summary: ${d.descriptionHe}`,
+      );
+      const body = [
+        '# chatfxp.com — Complete Portal Documentation for AI & Search Engines',
+        '',
+        `Canonical Origin: ${edgeOrigin}`,
+        'Primary Language: Hebrew (he-IL, RTL), with bilingual Hebrew/English technical & global traveler support.',
+        'Target Audience: Israeli internet users, students, soldiers, tech enthusiasts, travelers worldwide (Thailand, Europe, Asia, Americas), creators, and local communities.',
+        '',
+        '## Key Platform Capabilities',
+        '1. Unified Single Sign-On across all 19 hubs with unique @handle protection and customizable public profiles.',
+        '2. Live multi-room community chat, direct messaging, and WebRTC audio/video calling synchronized with active topical hubs.',
+        '3. Resilient live media experience: Hebrew standup comedy, Israeli DJ mixes, podcasts, and verified YouTube/Spotify embeds.',
+        '4. Real-time Israel & Global Pulse: weather, live Israeli RSS news, and crypto/market quotes cached at the Cloudflare edge.',
+        '5. International privacy & safety compliance (GDPR/CCPA/COPPA): self-service data export, consent auditing, and instant account deletion.',
+        '',
+        '## All 19 Community Hubs',
+        ...hubBlocks,
+        '',
+        '## Frequently Asked Questions (FAQ)',
+        '- **מה זה chatfxp.com?** פורטל קהילות ישראלי מאוחד בעברית הכולל 19 מתחמים: פורומים, צ׳אט חי, דרושים, שותפים לטיולים, חיי לילה, יד שנייה, במה ויצירה, היכרויות, חומרה וחדשות.',
+        '- **האם השימוש בפורטל חינמי?** כן, הגלישה, ההרשמה, הצ׳אט, פתיחת פרופיל אישי ושיתוף תכנים זמינים בחינם.',
+        '- **איך פותחים פרופיל ציבורי ומשתפים אותו?** בלשונית "אתה" או בסטודיו הפרופיל ניתן לבחור אווטאר, לוגו, ציטוט ובאנר אישי, לצפות ב״איך אחרים רואים אותי״ ולהעתיק קישור שיתוף.',
+      ].join('\n');
+      return new Response(body, {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
+      });
+    }
+
+    if (url.pathname === '/ai.txt') {
+      const body = [
+        '# ai.txt — AI Discovery & Attribution Policy for chatfxp.com',
+        `Site: ${edgeOrigin}`,
+        `LLMs-Txt: ${edgeOrigin}/llms.txt`,
+        `LLMs-Full-Txt: ${edgeOrigin}/llms-full.txt`,
+        `Sitemap: ${edgeOrigin}/sitemap.xml`,
+        'Language: he-IL, en-US',
+        'Public-Indexing: allow',
+        'AI-Search-Citation: allow',
+        'Attribution-Required: yes',
+        'Private-Paths: /api/, /admin, /governance, /my-data, /settings',
+      ].join('\n');
+      return new Response(body, {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
       });
     }
 
