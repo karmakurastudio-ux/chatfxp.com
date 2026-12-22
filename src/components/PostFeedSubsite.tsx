@@ -172,6 +172,8 @@ interface PostFeedSubsiteProps {
   onReportPost?: (post: PortalPost) => void;
   communityMembers?: PublicProfile[];
   onOpenProfilePeek?: (profile: PublicProfile) => void;
+  blockedTags?: string[];
+  onToggleBlockPolitical?: () => void;
 }
 
 const IMAGE_PRESETS = [
@@ -379,6 +381,8 @@ export function PostFeedSubsite({
   onReportPost,
   communityMembers = [],
   onOpenProfilePeek,
+  blockedTags = [],
+  onToggleBlockPolitical,
 }: PostFeedSubsiteProps) {
   const handlePeekAuthor = (uid?: string, name?: string, avatar?: string, city?: string) => {
     if (!onOpenProfilePeek) return;
@@ -1220,6 +1224,24 @@ export function PostFeedSubsite({
                     >
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       <span>{hasAppliedForSubsite ? 'בקשת ניהול נשלחה' : 'בקשה לניהול קהילה'}</span>
+                    </button>
+                  )}
+                  {onToggleBlockPolitical && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleBlockPolitical();
+                        setCreateMenuOpen(false);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-right flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <ShieldAlert className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        <span>חסום תגיות: פוליטיקה</span>
+                      </span>
+                      <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-300">
+                        {blockedTags.includes('פוליטיקה') ? 'חסום ✓' : 'פתוח'}
+                      </span>
                     </button>
                   )}
                   {subsite === 'forum' && onNavigateSubsite && (

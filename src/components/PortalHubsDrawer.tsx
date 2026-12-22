@@ -264,7 +264,7 @@ export function PortalHubsDrawer({
         onClick={(e) => e.stopPropagation()}
         onMouseEnter={onDrawerMouseEnter}
         onMouseLeave={onDrawerMouseLeave}
-        className="pointer-events-auto rtl-drawer-slide-in milk-glass-drawer w-[320px] max-w-[88vw] h-full border-l flex flex-col overflow-hidden"
+        className="pointer-events-auto rtl-drawer-slide-in milk-glass-drawer bg-white/75 dark:bg-[#071813]/82 backdrop-blur-md border-l border-white/40 dark:border-emerald-200/18 w-[320px] max-w-[88vw] h-full flex flex-col overflow-hidden"
       >
         {/* Crisp Single-Row Drawer Header */}
         <div className="px-4 h-12 border-b border-emerald-950/10 dark:border-emerald-200/12 flex items-center justify-between gap-2 shrink-0">

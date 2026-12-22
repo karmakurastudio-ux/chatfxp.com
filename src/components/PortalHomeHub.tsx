@@ -609,7 +609,7 @@ export function PortalHomeHub({
         {/* ── RIGHT STICKY FROSTED-GLASS NAVIGATION RAIL (Narrowed & Collapsible to 60px Icon Rail) ── */}
         <aside
           aria-label="ניווט ראשי וקיצורים"
-          className={`hidden lg:flex flex-col shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto no-scrollbar rounded-2xl bg-white/80 dark:bg-[#071813]/82 backdrop-blur-md border border-white/55 dark:border-emerald-200/18 shadow-lg transition-[width,padding] duration-200 ${
+          className={`hidden lg:flex flex-col shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto no-scrollbar rounded-2xl bg-white/75 dark:bg-[#071813]/82 backdrop-blur-md border border-white/40 border-l border-l-white/40 dark:border-emerald-200/18 shadow-lg transition-[width,padding] duration-200 ${
             rightRailCollapsed ? 'w-[60px] p-1.5 items-center space-y-1' : 'w-[228px] xl:w-[240px] max-w-[240px] p-2 space-y-0.5'
           }`}
         >
@@ -1454,7 +1454,44 @@ export function PortalHomeHub({
                     />
                   </article>
                 );
+              }).flatMap((card, idx, arr) => {
+                const insertAfterIdx = Math.min(1, arr.length - 1);
+                if (idx !== insertAfterIdx) return [card];
+                return [
+                  card,
+                  <div key="inline-stories-strip" className="pt-0.5">
+                    <LiveStoriesStrip
+                      currentUserProfile={profile}
+                      onOpenProfilePeek={(p) => {
+                        if (onOpenProfilePeek) onOpenProfilePeek(p);
+                        else onStartDirectChat?.(p.uid, p.displayName);
+                      }}
+                      onStartDirectChat={(uid, name, prompt) => {
+                        if (onStartDirectChat) onStartDirectChat(uid, name, prompt);
+                        else onOpenChat?.();
+                      }}
+                      onStoryReactionXp={onStoryReactionXp}
+                    />
+                  </div>,
+                ];
               })}
+
+              {feedPosts.length === 0 && (
+                <div className="pt-1">
+                  <LiveStoriesStrip
+                    currentUserProfile={profile}
+                    onOpenProfilePeek={(p) => {
+                      if (onOpenProfilePeek) onOpenProfilePeek(p);
+                      else onStartDirectChat?.(p.uid, p.displayName);
+                    }}
+                    onStartDirectChat={(uid, name, prompt) => {
+                      if (onStartDirectChat) onStartDirectChat(uid, name, prompt);
+                      else onOpenChat?.();
+                    }}
+                    onStoryReactionXp={onStoryReactionXp}
+                  />
+                </div>
+              )}
 
               {/* Quick Explore All Banners CTA at Bottom of Feed */}
               <button
@@ -1467,22 +1504,6 @@ export function PortalHomeHub({
               </button>
             </div>
           )}
-
-          {/* Live Interactive Community Stories Strip — Displayed Under Posts */}
-          <div className="pt-2">
-            <LiveStoriesStrip
-              currentUserProfile={profile}
-              onOpenProfilePeek={(p) => {
-                if (onOpenProfilePeek) onOpenProfilePeek(p);
-                else onStartDirectChat?.(p.uid, p.displayName);
-              }}
-              onStartDirectChat={(uid, name, prompt) => {
-                if (onStartDirectChat) onStartDirectChat(uid, name, prompt);
-                else onOpenChat?.();
-              }}
-              onStoryReactionXp={onStoryReactionXp}
-            />
-          </div>
         </section>
 
         {/* ── LEFT STICKY FROSTED-GLASS RAIL (RTL End · Narrowed, Spotlight Removed) ── */}

@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local wrangler dev (never commit .dev.vars)
+SESSION_SECRET=local-dev-change-me-32-chars-minimum-secret
+# Optional: enable Cloudflare Turnstile verification on public signup/post creation
+# TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

@@ -1,4 +1,5 @@
 import type { RssArticle, RssTopicId } from '../types/portal';
+import { fetchApiFeeds, isApiConfigured } from './apiClient';
 import { readTtlCache, writeTtlCache } from './ttlCache';
 
 const RSS_CACHE_KEY = 'rss-feed-items';
@@ -163,6 +164,13 @@ async function fetchViaAllOriginsXml(src: (typeof PUBLIC_RSS_SOURCES)[number]): 
     .filter((a) => a.title.length > 4);
 }
 
+function mapCategoryToTopicId(category: string, source: string): RssTopicId {
+  const text = `${category} ${source}`.toLowerCase();
+  if (text.includes('תרבות') || text.includes('מוזיקה') || text.includes('בידור')) return 'music_celebs';
+  if (text.includes('טק') || text.includes('טכנולוג') || text.includes('כלכליסט')) return 'invest_tech';
+  return 'economy';
+}
+
 export function getCachedRssArticles(): RssArticle[] {
   const cached = readTtlCache<RssArticle[]>(RSS_CACHE_KEY);
   return cached?.value?.length ? cached.value : [...FALLBACK_RSS_HEADLINES];
@@ -170,10 +178,9 @@ export function getCachedRssArticles(): RssArticle[] {
 
 /**
  * Resilient CORS-safe RSS pipeline:
- * 1) Same-origin /api/rss backend aggregator
- * 2) api.rss2json.com JSON conversion
- * 3) api.allorigins.win raw XML + browser DOMParser
- * 4) TTL localStorage cache / graceful Hebrew fallback headlines
+ * 1) Cloudflare Free-Tier Worker `/api/feeds?region=il` (edge Cache API + KV snapshot)
+ * 2) Same-origin `/api/rss` fallback (when running with local Express server)
+ * 3) TTL localStorage cache / clean Hebrew fallback headlines (zero noisy CORS errors)
  */
 export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssArticle[]> {
   const cached = readTtlCache<RssArticle[]>(RSS_CACHE_KEY);
@@ -181,9 +188,35 @@ export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssAr
     return cached.value;
   }
 
-  // Tier 1: Same-origin server aggregator (fastest, zero CORS issues)
+  // Tier 1: Cloudflare Worker /api/feeds edge-cached proxy
+  if (isApiConfigured()) {
+    try {
+      const apiItems = await fetchApiFeeds('il');
+      if (apiItems && apiItems.length > 0) {
+        const mapped: RssArticle[] = apiItems.map((item) => ({
+          id: item.id,
+          sourceId: item.source.includes('כלכליסט') ? 'calcalist' : item.source.includes('וואלה') ? 'walla' : 'ynet',
+          sourceName: item.source,
+          topicId: mapCategoryToTopicId(item.category, item.source),
+          topicLabelHe: item.category || 'חדשות',
+          title: item.title,
+          summary: item.summary,
+          link: item.link,
+          publishedAt: item.publishedAt,
+          categoryHe: item.category || 'חדשות',
+          isLive: true,
+        }));
+        writeTtlCache(RSS_CACHE_KEY, mapped, RSS_TTL_MS);
+        return mapped;
+      }
+    } catch {
+      // Fall through cleanly
+    }
+  }
+
+  // Tier 2: Same-origin server aggregator (if present)
   try {
-    const res = await fetchWithTimeout('/api/rss?source=all&topic=all', 4500);
+    const res = await fetchWithTimeout('/api/rss?source=all&topic=all', 3500);
     if (res.ok) {
       const data = (await res.json()) as { items?: RssArticle[] };
       if (Array.isArray(data.items) && data.items.length >= 3) {
@@ -193,31 +226,7 @@ export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssAr
       }
     }
   } catch {
-    // Fall through to CORS-safe rss2json
-  }
-
-  // Tier 2: api.rss2json.com
-  try {
-    const batches = await Promise.allSettled(PUBLIC_RSS_SOURCES.map((s) => fetchViaRss2Json(s)));
-    const merged = batches.flatMap((b) => (b.status === 'fulfilled' ? b.value : []));
-    if (merged.length > 0) {
-      writeTtlCache(RSS_CACHE_KEY, merged, RSS_TTL_MS);
-      return merged;
-    }
-  } catch {
-    // Fall through to allorigins XML
-  }
-
-  // Tier 3: api.allorigins.win + DOMParser
-  try {
-    const batches = await Promise.allSettled(PUBLIC_RSS_SOURCES.map((s) => fetchViaAllOriginsXml(s)));
-    const merged = batches.flatMap((b) => (b.status === 'fulfilled' ? b.value : []));
-    if (merged.length > 0) {
-      writeTtlCache(RSS_CACHE_KEY, merged, RSS_TTL_MS);
-      return merged;
-    }
-  } catch {
-    // Final fallback below
+    // Graceful fallback below
   }
 
   return cached?.value?.length ? cached.value : [...FALLBACK_RSS_HEADLINES];

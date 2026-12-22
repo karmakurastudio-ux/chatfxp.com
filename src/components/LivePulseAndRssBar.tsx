@@ -29,6 +29,7 @@ import type { IsraelPulseData, RssArticle, SubsiteId } from '../types/portal';
 
 interface TopIsraelPulseBarProps {
   city: string;
+  profileCity?: string;
   countryLabel?: string;
   userTimeZone?: string;
   userLocale?: string;
@@ -92,6 +93,7 @@ const WEEKDAYS_HE = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'] as 
  */
 export function HeaderCompactPulseChip({
   city,
+  profileCity,
   countryLabel = 'ישראל',
   userTimeZone,
   userLocale,
@@ -104,6 +106,7 @@ export function HeaderCompactPulseChip({
   onPulseEventsLoaded,
   onOpenElaboration,
 }: TopIsraelPulseBarProps) {
+  const { calendarEvents } = useDataFeedContext();
   const {
     location,
     weather,
@@ -149,8 +152,10 @@ export function HeaderCompactPulseChip({
     };
   }, [popoverMode]);
 
-  // Supplementary holidays/events from /api/israel-pulse if available
+  // Supplementary holidays/events from /api/israel-pulse only when legacy Express server is used
   useEffect(() => {
+    const apiBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').trim();
+    if (apiBase) return;
     let active = true;
     const qs = new URLSearchParams();
     qs.set('city', effectiveCity);
@@ -322,6 +327,16 @@ export function HeaderCompactPulseChip({
                   {effectiveCity}
                   {effectiveCountry && effectiveCountry !== 'ישראל' ? ` · ${effectiveCountry}` : ''}
                 </span>
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span>
+                  {location.source === 'manual' ? 'מיקום נבחר ידנית' : location.source === 'gps' ? 'מיקום GPS מזוהה' : 'מיקום נוכחי מזוהה'}
+                </span>
+                {profileCity && profileCity !== effectiveCity && (
+                  <span className="px-1.5 py-0.2 rounded bg-emerald-500/10 text-[#0f5e43] dark:text-emerald-300 font-semibold">
+                    עיר בפרופיל: {profileCity}
+                  </span>
+                )}
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                 {conditionText || 'טוען תחזית חיה...'}
@@ -496,7 +511,7 @@ export function HeaderCompactPulseChip({
             )}
           </div>
 
-          {(holiday || (pulse?.events && pulse.events.length > 0)) && (
+          {(holiday || calendarEvents.length > 0 || (pulse?.events && pulse.events.length > 0)) && (
             <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/15 space-y-1">
               {holiday && (
                 <div className="flex items-center justify-between text-[11px]">
@@ -511,11 +526,17 @@ export function HeaderCompactPulseChip({
                   )}
                 </div>
               )}
-              {pulse?.events?.slice(0, 2).map((ev, i) => (
-                <div key={ev.id || i} className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
-                  • {ev.titleHe} {ev.cityHe ? `(${ev.cityHe})` : ''}
+              {calendarEvents.slice(0, 3).map((ev) => (
+                <div key={ev.id} className="text-[11px] text-slate-700 dark:text-slate-200 truncate">
+                  • {ev.title} ({ev.city} · {ev.event_date})
                 </div>
               ))}
+              {calendarEvents.length === 0 &&
+                pulse?.events?.slice(0, 2).map((ev, i) => (
+                  <div key={ev.id || i} className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
+                    • {ev.titleHe} {ev.cityHe ? `(${ev.cityHe})` : ''}
+                  </div>
+                ))}
             </div>
           )}
 

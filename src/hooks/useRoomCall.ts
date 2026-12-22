@@ -1,53 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { handleFirestoreError, OperationType } from '../firebase';
 import {
-  collection,
-  deleteDoc,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-  type Timestamp,
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
-import {
-  VALIDATION_LIMITS,
-  type CallInvite,
-  type CallMode,
-  type CallPeer,
-  type CallSignal,
-  type ChatRoom,
-  type PublicProfile,
+  createCallInvite,
+  getRoomCallPeersPath,
+  getRoomCallSignalsPath,
+  isFreshCallInvite,
+  joinRoomCallPeer,
+  leaveRoomCallPeer,
+  subscribeCallInvites,
+  subscribeIncomingCallSignals,
+  subscribeRoomCallPeers,
+  transitionCallInviteStatus,
+  updateRoomCallPeerFlags,
+  WebRtcMeshSession,
+  type PeerFlagUpdates,
+} from '../services/webrtcSignaling';
+import type {
+  CallInvite,
+  CallMode,
+  CallPeer,
+  ChatRoom,
+  PublicProfile,
 } from '../types/portal';
-
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-  ],
-  iceCandidatePoolSize: 4,
-};
-
-const STALE_PEER_MS = 4 * 60 * 60 * 1000;
-
-function isFreshPeer(peer: CallPeer): boolean {
-  const ts = peer.updatedAt || peer.joinedAt;
-  if (!ts) return true;
-  if (typeof ts === 'string') {
-    const parsed = Date.parse(ts);
-    return Number.isNaN(parsed) || Date.now() - parsed < STALE_PEER_MS;
-  }
-  const maybeTs = ts as Timestamp;
-  if (typeof maybeTs.toMillis === 'function') {
-    return Date.now() - maybeTs.toMillis() < STALE_PEER_MS;
-  }
-  return true;
-}
 
 export interface RemotePeerMedia {
   uid: string;
@@ -112,13 +86,12 @@ export function useRoomCall({
   const cameraTrackBackupRef = useRef<MediaStreamTrack | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const activeCallRoomRef = useRef<ChatRoom | null>(null);
-  const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
-  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
-  const processedSignalsRef = useRef<Set<string>>(new Set());
+  const meshSessionRef = useRef<WebRtcMeshSession | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafLevelRef = useRef<number>(0);
   const pendingOutgoingRoomRef = useRef<ChatRoom | null>(null);
   const outgoingInviteIdRef = useRef<string | null>(null);
+  const activeAcceptedInviteIdRef = useRef<string | null>(null);
   const handledInviteStatusesRef = useRef<Set<string>>(new Set());
   const onRequireLoginRef = useRef(onRequireLogin);
   const onNotifyRef = useRef(onNotify);
@@ -155,7 +128,9 @@ export function useRoomCall({
 
     let cancelled = false;
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       audioCtxRef.current = ctx;
@@ -224,16 +199,10 @@ export function useRoomCall({
       return;
     }
 
-    const peersPath = `chatRooms/${viewedRoom.id}/callPeers`;
-    const q = query(collection(db, peersPath), limit(16));
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => d.data() as CallPeer)
-          .filter(isFreshPeer);
-        setViewedRoomPeers(list);
-      },
+    const peersPath = getRoomCallPeersPath(viewedRoom.id);
+    return subscribeRoomCallPeers(
+      viewedRoom.id,
+      (list) => setViewedRoomPeers(list),
       (err) => {
         if (err instanceof Error && err.message.includes('permission')) {
           setViewedRoomPeers([]);
@@ -242,121 +211,9 @@ export function useRoomCall({
         handleFirestoreError(err, OperationType.LIST, peersPath);
       },
     );
-    return unsub;
   }, [authReady, viewedRoom?.id, viewedRoom?.isPublic, currentUid]);
 
-  const sendSignal = useCallback(
-    async (
-      roomId: string,
-      toUid: string,
-      type: CallSignal['type'],
-      payload: { sdp?: string; candidate?: string; sdpMid?: string; sdpMLineIndex?: number } = {},
-    ) => {
-      if (!currentUid || toUid === currentUid) return;
-      const sigRef = doc(collection(db, `chatRooms/${roomId}/callSignals`));
-      try {
-        await setDoc(sigRef, {
-          roomId,
-          fromUid: currentUid,
-          toUid,
-          type,
-          sdp: (payload.sdp || '').slice(0, VALIDATION_LIMITS.sdpMax),
-          candidate: (payload.candidate || '').slice(0, VALIDATION_LIMITS.candidateMax),
-          sdpMid: (payload.sdpMid || '').slice(0, VALIDATION_LIMITS.sdpMidMax),
-          sdpMLineIndex:
-            typeof payload.sdpMLineIndex === 'number' &&
-            payload.sdpMLineIndex >= 0 &&
-            payload.sdpMLineIndex <= 64
-              ? payload.sdpMLineIndex
-              : -1,
-          createdAt: serverTimestamp(),
-        });
-      } catch (err) {
-        if (err instanceof Error && err.message.includes('permission')) return;
-        handleFirestoreError(err, OperationType.CREATE, `chatRooms/${roomId}/callSignals`);
-      }
-    },
-    [currentUid],
-  );
-
-  const closePeerConnection = useCallback((remoteUid: string) => {
-    const pc = pcsRef.current.get(remoteUid);
-    if (pc) {
-      pc.onicecandidate = null;
-      pc.ontrack = null;
-      pc.onconnectionstatechange = null;
-      pc.close();
-      pcsRef.current.delete(remoteUid);
-    }
-    pendingIceRef.current.delete(remoteUid);
-    setRemoteMediaMap((prev) => {
-      if (!prev[remoteUid]) return prev;
-      const next = { ...prev };
-      delete next[remoteUid];
-      return next;
-    });
-  }, []);
-
-  const getOrCreatePeerConnection = useCallback(
-    (roomId: string, remoteUid: string): RTCPeerConnection => {
-      const existing = pcsRef.current.get(remoteUid);
-      if (existing && existing.signalingState !== 'closed') {
-        return existing;
-      }
-
-      const pc = new RTCPeerConnection(RTC_CONFIG);
-      pcsRef.current.set(remoteUid, pc);
-
-      const stream = localStreamRef.current;
-      if (stream) {
-        stream.getTracks().forEach((track) => {
-          pc.addTrack(track, stream);
-        });
-      }
-
-      pc.onicecandidate = (event) => {
-        if (event.candidate) {
-          void sendSignal(roomId, remoteUid, 'ice', {
-            candidate: event.candidate.candidate,
-            sdpMid: event.candidate.sdpMid || '',
-            sdpMLineIndex: event.candidate.sdpMLineIndex ?? -1,
-          });
-        }
-      };
-
-      pc.ontrack = (event) => {
-        const remoteStream = event.streams[0] || new MediaStream([event.track]);
-        setRemoteMediaMap((prev) => ({
-          ...prev,
-          [remoteUid]: {
-            uid: remoteUid,
-            stream: remoteStream,
-            connectionState: pc.connectionState,
-          },
-        }));
-      };
-
-      pc.onconnectionstatechange = () => {
-        const state = pc.connectionState;
-        setRemoteMediaMap((prev) => {
-          const entry = prev[remoteUid];
-          if (!entry) return prev;
-          return {
-            ...prev,
-            [remoteUid]: { ...entry, connectionState: state },
-          };
-        });
-        if (state === 'failed' || state === 'closed') {
-          closePeerConnection(remoteUid);
-        }
-      };
-
-      return pc;
-    },
-    [closePeerConnection, sendSignal],
-  );
-
-  // Sync peers & initiate offers for active call room
+  // Manage WebRTC mesh session, peers sync, and targeted callSignals for the active call room
   useEffect(() => {
     if (!authReady || !activeCallRoom?.id || !currentUid) {
       setCallRoomPeers((prev) => (prev.length === 0 ? prev : []));
@@ -364,44 +221,53 @@ export function useRoomCall({
     }
 
     const roomId = activeCallRoom.id;
-    const peersPath = `chatRooms/${roomId}/callPeers`;
-    const q = query(collection(db, peersPath), limit(16));
+    const peersPath = getRoomCallPeersPath(roomId);
+    const signalsPath = getRoomCallSignalsPath(roomId);
 
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const peers = snap.docs
-          .map((d) => d.data() as CallPeer)
-          .filter(isFreshPeer);
+    const session = new WebRtcMeshSession({
+      roomId,
+      localUid: currentUid,
+      getLocalStream: () => localStreamRef.current,
+      callbacks: {
+        onRemoteStream: (remoteUid, stream, connectionState) => {
+          setRemoteMediaMap((prev) => ({
+            ...prev,
+            [remoteUid]: { uid: remoteUid, stream, connectionState },
+          }));
+        },
+        onRemoteStateChange: (remoteUid, connectionState) => {
+          setRemoteMediaMap((prev) => {
+            const entry = prev[remoteUid];
+            if (!entry) return prev;
+            return {
+              ...prev,
+              [remoteUid]: { ...entry, connectionState },
+            };
+          });
+        },
+        onPeerClosed: (remoteUid) => {
+          setRemoteMediaMap((prev) => {
+            if (!prev[remoteUid]) return prev;
+            const next = { ...prev };
+            delete next[remoteUid];
+            return next;
+          });
+        },
+        onSignalError: (err) => {
+          handleFirestoreError(err, OperationType.CREATE, signalsPath);
+        },
+      },
+    });
+    meshSessionRef.current = session;
+
+    const unsubPeers = subscribeRoomCallPeers(
+      roomId,
+      (peers) => {
         setCallRoomPeers(peers);
-
         const activeRemoteUids = new Set(
           peers.filter((p) => p.uid !== currentUid).map((p) => p.uid),
         );
-
-        // Close connections to peers who left the call
-        for (const knownUid of Array.from(pcsRef.current.keys())) {
-          if (!activeRemoteUids.has(knownUid)) {
-            closePeerConnection(knownUid);
-          }
-        }
-
-        // Deterministic offerer rule (lexicographically smaller UID sends initial offer)
-        for (const remoteUid of activeRemoteUids) {
-          if (currentUid < remoteUid && !pcsRef.current.has(remoteUid)) {
-            const pc = getOrCreatePeerConnection(roomId, remoteUid);
-            pc.createOffer()
-              .then(async (offer) => {
-                await pc.setLocalDescription(offer);
-                if (offer.sdp) {
-                  await sendSignal(roomId, remoteUid, 'offer', { sdp: offer.sdp });
-                }
-              })
-              .catch(() => {
-                closePeerConnection(remoteUid);
-              });
-          }
-        }
+        session.syncPeers(activeRemoteUids);
       },
       (err) => {
         if (err instanceof Error && err.message.includes('permission')) return;
@@ -409,86 +275,11 @@ export function useRoomCall({
       },
     );
 
-    return unsub;
-  }, [authReady, activeCallRoom?.id, currentUid, closePeerConnection, getOrCreatePeerConnection, sendSignal]);
-
-  // Listen for targeted incoming WebRTC signals (offer / answer / ice / bye)
-  useEffect(() => {
-    if (!authReady || !activeCallRoom?.id || !currentUid) return;
-
-    const roomId = activeCallRoom.id;
-    const signalsPath = `chatRooms/${roomId}/callSignals`;
-    const q = query(
-      collection(db, signalsPath),
-      where('toUid', '==', currentUid),
-      limit(50),
-    );
-
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        snap.docChanges().forEach((change) => {
-          if (change.type !== 'added') return;
-          const sigId = change.doc.id;
-          if (processedSignalsRef.current.has(sigId)) return;
-          processedSignalsRef.current.add(sigId);
-
-          const signal = { id: sigId, ...(change.doc.data() as Omit<CallSignal, 'id'>) };
-
-          void (async () => {
-            try {
-              if (signal.type === 'bye') {
-                closePeerConnection(signal.fromUid);
-              } else if (signal.type === 'offer' && signal.sdp) {
-                const pc = getOrCreatePeerConnection(roomId, signal.fromUid);
-                await pc.setRemoteDescription(
-                  new RTCSessionDescription({ type: 'offer', sdp: signal.sdp }),
-                );
-                const queued = pendingIceRef.current.get(signal.fromUid) || [];
-                pendingIceRef.current.delete(signal.fromUid);
-                for (const ice of queued) {
-                  await pc.addIceCandidate(new RTCIceCandidate(ice)).catch(() => {});
-                }
-                const answer = await pc.createAnswer();
-                await pc.setLocalDescription(answer);
-                if (answer.sdp) {
-                  await sendSignal(roomId, signal.fromUid, 'answer', { sdp: answer.sdp });
-                }
-              } else if (signal.type === 'answer' && signal.sdp) {
-                const pc = pcsRef.current.get(signal.fromUid);
-                if (pc && pc.signalingState === 'have-local-offer') {
-                  await pc.setRemoteDescription(
-                    new RTCSessionDescription({ type: 'answer', sdp: signal.sdp }),
-                  );
-                  const queued = pendingIceRef.current.get(signal.fromUid) || [];
-                  pendingIceRef.current.delete(signal.fromUid);
-                  for (const ice of queued) {
-                    await pc.addIceCandidate(new RTCIceCandidate(ice)).catch(() => {});
-                  }
-                }
-              } else if (signal.type === 'ice' && signal.candidate) {
-                const iceInit: RTCIceCandidateInit = {
-                  candidate: signal.candidate,
-                  sdpMid: signal.sdpMid || undefined,
-                  sdpMLineIndex: signal.sdpMLineIndex >= 0 ? signal.sdpMLineIndex : undefined,
-                };
-                const pc = pcsRef.current.get(signal.fromUid);
-                if (pc && pc.remoteDescription) {
-                  await pc.addIceCandidate(new RTCIceCandidate(iceInit)).catch(() => {});
-                } else {
-                  const list = pendingIceRef.current.get(signal.fromUid) || [];
-                  list.push(iceInit);
-                  pendingIceRef.current.set(signal.fromUid, list);
-                }
-              }
-            } catch {
-              // ignore transient negotiation collisions
-            } finally {
-              // Delete consumed signaling document immediately to keep Firestore clean
-              void deleteDoc(doc(db, signalsPath, sigId)).catch(() => {});
-            }
-          })();
-        });
+    const unsubSignals = subscribeIncomingCallSignals(
+      roomId,
+      currentUid,
+      (signal) => {
+        void session.handleIncomingSignal(signal);
       },
       (err) => {
         if (err instanceof Error && err.message.includes('permission')) return;
@@ -496,25 +287,26 @@ export function useRoomCall({
       },
     );
 
-    return unsub;
-  }, [authReady, activeCallRoom?.id, currentUid, closePeerConnection, getOrCreatePeerConnection, sendSignal]);
+    return () => {
+      unsubPeers();
+      unsubSignals();
+      void session.dispose(false);
+      if (meshSessionRef.current === session) {
+        meshSessionRef.current = null;
+      }
+    };
+  }, [authReady, activeCallRoom?.id, currentUid]);
 
   const leaveCall = useCallback(async () => {
     const room = activeCallRoomRef.current;
+    const activeInviteId = activeAcceptedInviteIdRef.current;
+    activeAcceptedInviteIdRef.current = null;
 
-    // Notify connected peers & close all RTCPeerConnections
-    for (const [remoteUid, pc] of pcsRef.current.entries()) {
-      if (room && currentUid) {
-        void sendSignal(room.id, remoteUid, 'bye');
-      }
-      pc.onicecandidate = null;
-      pc.ontrack = null;
-      pc.onconnectionstatechange = null;
-      pc.close();
+    if (meshSessionRef.current) {
+      const session = meshSessionRef.current;
+      meshSessionRef.current = null;
+      await session.dispose(true);
     }
-    pcsRef.current.clear();
-    pendingIceRef.current.clear();
-    processedSignalsRef.current.clear();
 
     // Stop screen share stream if active
     if (screenStreamRef.current) {
@@ -541,19 +333,27 @@ export function useRoomCall({
 
     if (room && currentUid) {
       try {
-        await deleteDoc(doc(db, `chatRooms/${room.id}/callPeers`, currentUid));
+        await leaveRoomCallPeer(room.id, currentUid);
       } catch {
         // ignore if already deleted
       }
     }
-  }, [currentUid, sendSignal]);
+    if (activeInviteId) {
+      await transitionCallInviteStatus(activeInviteId, 'ended').catch(() => {});
+    }
+  }, [currentUid]);
 
   // Ensure clean hang-up on tab close or component unmount
   useEffect(() => {
     const handleBeforeUnload = () => {
       const room = activeCallRoomRef.current;
       if (room && currentUid) {
-        void deleteDoc(doc(db, `chatRooms/${room.id}/callPeers`, currentUid)).catch(() => {});
+        void leaveRoomCallPeer(room.id, currentUid).catch(() => {});
+      }
+      const activeInviteId = activeAcceptedInviteIdRef.current;
+      if (activeInviteId) {
+        activeAcceptedInviteIdRef.current = null;
+        void transitionCallInviteStatus(activeInviteId, 'ended').catch(() => {});
       }
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
@@ -645,8 +445,9 @@ export function useRoomCall({
       setLocalStream(stream);
       setCallMode(resolvedMode);
       const hasVideo = stream.getVideoTracks().length > 0;
+      const hasAudio = stream.getAudioTracks().length > 0;
       setCamEnabled(hasVideo);
-      setMicEnabled(stream.getAudioTracks().length > 0);
+      setMicEnabled(hasAudio);
       setScreenSharing(false);
 
       const audioTrack = stream.getAudioTracks()[0];
@@ -655,42 +456,15 @@ export function useRoomCall({
       if (videoTrack) setSelectedVideoId(videoTrack.getSettings().deviceId || '');
       void refreshDevices();
 
-      // Register peer presence in Firestore (atomically creating system topic room if needed)
-      const roomRef = doc(db, 'chatRooms', room.id);
-      const peerRef = doc(db, `chatRooms/${room.id}/callPeers`, currentUid);
       try {
-        const batch = writeBatch(db);
-        if (room.createdBy === 'system') {
-          batch.set(
-            roomRef,
-            {
-              type: room.type,
-              name: room.name.slice(0, VALIDATION_LIMITS.roomNameMax),
-              topic: room.topic.slice(0, VALIDATION_LIMITS.categoryMax),
-              isPublic: room.isPublic,
-              participantIds: room.participantIds,
-              lastMessageText:
-                resolvedMode === 'video' ? '📹 התחילה שיחת וידאו בחדר' : '🎙️ התחילה שיחת קול בחדר',
-              lastMessageAt: serverTimestamp(),
-              createdBy: currentUid,
-              createdAt: serverTimestamp(),
-            },
-            { merge: false },
-          );
-        }
-        batch.set(peerRef, {
-          roomId: room.id,
-          uid: currentUid,
-          displayName: currentUserProfile.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
-          avatarUrl: currentUserProfile.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+        await joinRoomCallPeer({
+          room,
+          currentUid,
+          profile: currentUserProfile,
           mode: resolvedMode,
           camEnabled: hasVideo,
-          micEnabled: stream.getAudioTracks().length > 0,
-          screenSharing: false,
-          joinedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
+          micEnabled: hasAudio,
         });
-        await batch.commit();
         setActiveCallRoom(room);
         onNotifyRef.current?.(
           room.type === 'direct'
@@ -705,7 +479,7 @@ export function useRoomCall({
         stream.getTracks().forEach((t) => t.stop());
         localStreamRef.current = null;
         setLocalStream(null);
-        handleFirestoreError(err, OperationType.WRITE, `chatRooms/${room.id}/callPeers/${currentUid}`);
+        handleFirestoreError(err, OperationType.WRITE, `${getRoomCallPeersPath(room.id)}/${currentUid}`);
       } finally {
         setJoining(false);
       }
@@ -717,38 +491,17 @@ export function useRoomCall({
   joinCallRef.current = joinCall;
 
   const syncPeerFlags = useCallback(
-    async (updates: Partial<Pick<CallPeer, 'mode' | 'camEnabled' | 'micEnabled' | 'screenSharing'>>) => {
+    async (updates: PeerFlagUpdates) => {
       const room = activeCallRoomRef.current;
       if (!room || !currentUid) return;
       try {
-        await updateDoc(doc(db, `chatRooms/${room.id}/callPeers`, currentUid), {
-          ...updates,
-          updatedAt: serverTimestamp(),
-        });
+        await updateRoomCallPeerFlags(room.id, currentUid, updates);
       } catch {
         // ignore if peer doc already removed
       }
     },
     [currentUid],
   );
-
-  const renegotiateAllPeers = useCallback(async () => {
-    const room = activeCallRoomRef.current;
-    if (!room) return;
-    for (const [remoteUid, pc] of pcsRef.current.entries()) {
-      if (pc.signalingState === 'stable') {
-        try {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          if (offer.sdp) {
-            await sendSignal(room.id, remoteUid, 'offer', { sdp: offer.sdp });
-          }
-        } catch {
-          // ignore race
-        }
-      }
-    }
-  }, [sendSignal]);
 
   const toggleMic = useCallback(async () => {
     const stream = localStreamRef.current;
@@ -776,7 +529,7 @@ export function useRoomCall({
       return;
     }
 
-    // Joined audio-only -> request webcam dynamically and upgrade peers!
+    // Joined audio-only -> request webcam dynamically and upgrade peers
     try {
       const camStream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
@@ -791,20 +544,15 @@ export function useRoomCall({
       setSelectedVideoId(newVideoTrack.getSettings().deviceId || '');
       void refreshDevices();
 
-      for (const pc of pcsRef.current.values()) {
-        const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video');
-        if (videoSender) {
-          await videoSender.replaceTrack(newVideoTrack);
-        } else {
-          pc.addTrack(newVideoTrack, stream);
-        }
+      if (meshSessionRef.current) {
+        await meshSessionRef.current.replaceOrAddTrack('video', newVideoTrack, stream);
+        await meshSessionRef.current.renegotiateAll();
       }
-      await renegotiateAllPeers();
       await syncPeerFlags({ camEnabled: true, mode: 'video' });
     } catch {
       setCallError('לא ניתן להפעיל מצלמה — בדוק הרשאות מצלמה בדפדפן.');
     }
-  }, [camEnabled, refreshDevices, renegotiateAllPeers, syncPeerFlags]);
+  }, [camEnabled, refreshDevices, syncPeerFlags]);
 
   const toggleScreenShare = useCallback(async () => {
     const stream = localStreamRef.current;
@@ -823,9 +571,8 @@ export function useRoomCall({
       cameraTrackBackupRef.current = null;
       if (backupCam && backupCam.readyState === 'live') {
         stream.addTrack(backupCam);
-        for (const pc of pcsRef.current.values()) {
-          const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
-          if (sender) await sender.replaceTrack(backupCam);
+        if (meshSessionRef.current) {
+          await meshSessionRef.current.replaceOrAddTrack('video', backupCam, stream);
         }
         setCamEnabled(backupCam.enabled);
       } else {
@@ -856,16 +603,11 @@ export function useRoomCall({
       }
       stream.addTrack(screenTrack);
 
-      for (const pc of pcsRef.current.values()) {
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
-        if (sender) {
-          await sender.replaceTrack(screenTrack);
-        } else {
-          pc.addTrack(screenTrack, stream);
+      if (meshSessionRef.current) {
+        const addedNew = await meshSessionRef.current.replaceOrAddTrack('video', screenTrack, stream);
+        if (!prevCam || addedNew) {
+          await meshSessionRef.current.renegotiateAll();
         }
-      }
-      if (!prevCam) {
-        await renegotiateAllPeers();
       }
 
       screenTrack.onended = () => {
@@ -879,7 +621,7 @@ export function useRoomCall({
     } catch {
       // User cancelled screen picker
     }
-  }, [renegotiateAllPeers, screenSharing, syncPeerFlags]);
+  }, [screenSharing, syncPeerFlags]);
 
   const switchDevice = useCallback(
     async (kind: 'audioinput' | 'videoinput', deviceId: string) => {
@@ -889,7 +631,10 @@ export function useRoomCall({
         const nextStream = await navigator.mediaDevices.getUserMedia(
           kind === 'audioinput'
             ? { audio: { deviceId: { exact: deviceId } }, video: false }
-            : { video: { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 360 } }, audio: false },
+            : {
+                video: { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 360 } },
+                audio: false,
+              },
         );
         const newTrack =
           kind === 'audioinput' ? nextStream.getAudioTracks()[0] : nextStream.getVideoTracks()[0];
@@ -904,13 +649,8 @@ export function useRoomCall({
         stream.addTrack(newTrack);
 
         const trackKind = kind === 'audioinput' ? 'audio' : 'video';
-        for (const pc of pcsRef.current.values()) {
-          const sender = pc.getSenders().find((s) => s.track?.kind === trackKind);
-          if (sender) {
-            await sender.replaceTrack(newTrack);
-          } else {
-            pc.addTrack(newTrack, stream);
-          }
+        if (meshSessionRef.current) {
+          await meshSessionRef.current.replaceOrAddTrack(trackKind, newTrack, stream);
         }
         setLocalStream(new MediaStream(stream.getTracks()));
         if (kind === 'audioinput') {
@@ -935,36 +675,11 @@ export function useRoomCall({
       return;
     }
 
-    const q = query(
-      collection(db, 'callInvites'),
-      where('participantIds', 'array-contains', currentUid),
-      limit(25),
-    );
-
-    const isFreshInvite = (inv: CallInvite): boolean => {
-      const ts = inv.updatedAt || inv.createdAt;
-      if (!ts) return true;
-      if (typeof ts === 'string') {
-        const ms = Date.parse(ts);
-        return Number.isNaN(ms) || Date.now() - ms < 120_000;
-      }
-      const maybeTs = ts as Timestamp;
-      if (typeof maybeTs.toMillis === 'function') {
-        return Date.now() - maybeTs.toMillis() < 120_000;
-      }
-      return true;
-    };
-
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const all: CallInvite[] = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<CallInvite, 'id'>),
-        }));
-
+    return subscribeCallInvites(
+      currentUid,
+      (all) => {
         const incoming = all.filter(
-          (inv) => inv.calleeUid === currentUid && inv.status === 'ringing' && isFreshInvite(inv),
+          (inv) => inv.calleeUid === currentUid && inv.status === 'ringing' && isFreshCallInvite(inv),
         );
         setIncomingInvites(incoming);
 
@@ -994,6 +709,7 @@ export function useRoomCall({
                 setOutgoingInvite(null);
                 outgoingInviteIdRef.current = null;
                 pendingOutgoingRoomRef.current = null;
+                activeAcceptedInviteIdRef.current = match.id;
                 onNotifyRef.current?.(`${match.calleeName} אישר/ה את השיחה — מתחבר ל-P2P!`);
                 void joinCallRef.current(targetRoom, match.mode).then(() => setExpanded(true));
               } else if (match.status === 'rejected') {
@@ -1015,8 +731,6 @@ export function useRoomCall({
         handleFirestoreError(err, OperationType.LIST, 'callInvites');
       },
     );
-
-    return unsub;
   }, [authReady, currentUid]);
 
   const sendCallInvite = useCallback(
@@ -1037,43 +751,30 @@ export function useRoomCall({
       if (outgoingInviteIdRef.current) {
         const prevId = outgoingInviteIdRef.current;
         outgoingInviteIdRef.current = null;
-        await updateDoc(doc(db, 'callInvites', prevId), {
-          status: 'cancelled',
-          updatedAt: serverTimestamp(),
-        }).catch(() => {});
+        await transitionCallInviteStatus(prevId, 'cancelled').catch(() => {});
       }
-
-      const inviteRef = doc(collection(db, 'callInvites'));
-      const payload = {
-        roomId: room.id,
-        callerUid: currentUid,
-        callerName: currentUserProfile.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
-        callerAvatar: currentUserProfile.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
-        calleeUid,
-        calleeName: calleeName.slice(0, VALIDATION_LIMITS.displayNameMax),
-        participantIds: [currentUid, calleeUid],
-        mode,
-        subsite: subsite.slice(0, 32),
-        status: 'ringing' as const,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
 
       try {
         pendingOutgoingRoomRef.current = room;
-        outgoingInviteIdRef.current = inviteRef.id;
-        await setDoc(inviteRef, payload);
-        setOutgoingInvite({
-          id: inviteRef.id,
-          ...payload,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+        const created = await createCallInvite({
+          roomId: room.id,
+          callerUid: currentUid,
+          callerName: currentUserProfile.displayName,
+          callerAvatar: currentUserProfile.avatarUrl,
+          calleeUid,
+          calleeName,
+          mode,
+          subsite,
         });
-        onNotifyRef.current?.(`נשלחה בקשת שיחת ${mode === 'video' ? 'וידאו P2P' : 'קול P2P'} אל ${calleeName} — ממתין לאישור`);
+        outgoingInviteIdRef.current = created.id;
+        setOutgoingInvite(created);
+        onNotifyRef.current?.(
+          `נשלחה בקשת שיחת ${mode === 'video' ? 'וידאו P2P' : 'קול P2P'} אל ${calleeName} — ממתין לאישור`,
+        );
       } catch (err) {
         outgoingInviteIdRef.current = null;
         pendingOutgoingRoomRef.current = null;
-        handleFirestoreError(err, OperationType.CREATE, `callInvites/${inviteRef.id}`);
+        handleFirestoreError(err, OperationType.CREATE, 'callInvites');
       }
     },
     [currentUid, currentUserProfile],
@@ -1086,10 +787,8 @@ export function useRoomCall({
         return;
       }
       try {
-        await updateDoc(doc(db, 'callInvites', invite.id), {
-          status: 'accepted',
-          updatedAt: serverTimestamp(),
-        });
+        await transitionCallInviteStatus(invite.id, 'accepted');
+        activeAcceptedInviteIdRef.current = invite.id;
         setIncomingInvites((prev) => prev.filter((i) => i.id !== invite.id));
         await joinCall(room, invite.mode);
         setExpanded(true);
@@ -1104,10 +803,7 @@ export function useRoomCall({
     async (invite: CallInvite) => {
       if (!currentUid) return;
       try {
-        await updateDoc(doc(db, 'callInvites', invite.id), {
-          status: 'rejected',
-          updatedAt: serverTimestamp(),
-        });
+        await transitionCallInviteStatus(invite.id, 'rejected');
         setIncomingInvites((prev) => prev.filter((i) => i.id !== invite.id));
         onNotifyRef.current?.(`דחית את בקשת השיחה מ-${invite.callerName}`);
       } catch (err) {
@@ -1124,10 +820,7 @@ export function useRoomCall({
     setOutgoingInvite(null);
     if (!activeId) return;
     try {
-      await updateDoc(doc(db, 'callInvites', activeId), {
-        status: 'cancelled',
-        updatedAt: serverTimestamp(),
-      });
+      await transitionCallInviteStatus(activeId, 'cancelled');
     } catch {
       // Ignore if already updated
     }

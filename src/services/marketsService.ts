@@ -1,3 +1,4 @@
+import { fetchApiMarkets, isApiConfigured } from './apiClient';
 import { readTtlCache, writeTtlCache } from './ttlCache';
 
 export interface MarketQuoteItem {
@@ -45,6 +46,17 @@ export async function fetchLiveCryptoQuotes(forceRefresh = false): Promise<Marke
     return cached.value;
   }
 
+  // Tier 1: Edge-cached Cloudflare Worker /api/markets snapshot
+  if (isApiConfigured()) {
+    const apiData = await fetchApiMarkets();
+    if (apiData) {
+      if (apiData.crypto.length > 0) writeTtlCache(CRYPTO_CACHE_KEY, apiData.crypto, MARKETS_TTL_MS);
+      if (apiData.stocks.length > 0) writeTtlCache(STOCKS_CACHE_KEY, apiData.stocks, MARKETS_TTL_MS);
+      if (apiData.crypto.length > 0) return apiData.crypto;
+    }
+  }
+
+  // Tier 2: Direct public CoinGecko fallback if API base URL is unset
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 5000);
   try {
@@ -90,46 +102,15 @@ export async function fetchLiveStockQuotes(forceRefresh = false): Promise<Market
     return cached.value;
   }
 
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 5000);
-  try {
-    const res = await fetch('/api/broker/trends', { signal: controller.signal });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        markets?: Array<{
-          symbol?: string;
-          nameHe?: string;
-          price?: number;
-          changePct?: number;
-          currency?: string;
-        }>;
-      };
-      if (Array.isArray(data.markets) && data.markets.length > 0) {
-        const now = Date.now();
-        const mapped: MarketQuoteItem[] = data.markets
-          .filter((m) => typeof m.price === 'number' && m.symbol)
-          .slice(0, 6)
-          .map((m) => ({
-            id: (m.symbol || '').toLowerCase(),
-            symbol: m.symbol || '',
-            nameHe: m.nameHe || m.symbol || '',
-            price: m.price!,
-            currency: m.currency === 'ILS' ? 'ILS' : m.currency === 'USD' ? 'USD' : 'PTS',
-            changePct24h: Number((m.changePct ?? 0).toFixed(2)),
-            kind: 'stock',
-            updatedAt: now,
-          }));
-        if (mapped.length > 0) {
-          writeTtlCache(STOCKS_CACHE_KEY, mapped, MARKETS_TTL_MS);
-          return mapped;
-        }
-      }
+  // Tier 1: Edge-cached Cloudflare Worker /api/markets snapshot
+  if (isApiConfigured()) {
+    const apiData = await fetchApiMarkets();
+    if (apiData && apiData.stocks.length > 0) {
+      writeTtlCache(STOCKS_CACHE_KEY, apiData.stocks, MARKETS_TTL_MS);
+      return apiData.stocks;
     }
-  } catch {
-    // Fall back to cached or snapshot
-  } finally {
-    window.clearTimeout(timer);
   }
+
   return cached?.value || [...FALLBACK_STOCK_QUOTES];
 }
 

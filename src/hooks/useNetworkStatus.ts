@@ -59,7 +59,9 @@ export function useNetworkStatus(): NetworkStatusState {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 4500);
     try {
-      const res = await fetch('/api/cloudflare/status', {
+      const apiBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').trim().replace(/\/+$/, '');
+      const probeUrl = apiBase ? `${apiBase}/api/health` : '/api/cloudflare/status';
+      const res = await fetch(probeUrl, {
         method: 'GET',
         cache: 'no-store',
         signal: controller.signal,

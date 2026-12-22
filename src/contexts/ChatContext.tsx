@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { sendApiMessage } from '../services/apiClient';
 import { readTtlCache, writeTtlCache } from '../services/ttlCache';
 
 export interface DmMessageItem {
@@ -226,6 +227,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }, 1900);
       replyTimersRef.current.push(typingTimer, replyTimer);
     }
+    // Sync to Cloudflare Worker /api/messages when API session is active
+    void sendApiMessage({
+      threadId: `dm:${uid}`,
+      roomType: 'dm',
+      recipientId: uid,
+      body: clean,
+    });
   }, []);
 
   const totalUnread = useMemo(

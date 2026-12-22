@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuthContext } from './AuthContext';
+import { syncApiReaction } from '../services/apiClient';
 import { readTtlCache, writeTtlCache } from '../services/ttlCache';
 
 export type FriendRelationState =
@@ -283,6 +284,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       else next[postId] = reaction;
       return { ...prev, postReactions: next };
     });
+    void syncApiReaction(postId, reaction);
   }, []);
 
   const toggleFollowUser = useCallback((uid: string) => {

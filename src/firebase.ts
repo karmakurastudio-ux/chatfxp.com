@@ -20,7 +20,9 @@ const effectiveFirebaseConfig = {
 
 const app = initializeApp(effectiveFirebaseConfig);
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
+export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 export const auth = getAuth(app);
 
 // Keep users signed in across sessions and across subdomains using local persistence + root SSO sync

@@ -56,6 +56,7 @@ import { FounderTriageBoard, LiveSecurityAuditPanel } from './FounderTriageAndSe
 import { FounderAbExperimentsPanel, FounderEditorialAndAffiliatePanel } from './FounderEditorialAndGrowthPanel';
 import { ContextMediaManagerPanel } from './ContextMediaManagerPanel';
 import { AdminSimulationOrchestratorPanel } from './AdminSimulationOrchestratorPanel';
+import { AdminAiTaskPlannerPanel } from './AdminAiTaskPlannerPanel';
 import type {
   ScheduledSimAction,
   SimulatedDirectMessage,
@@ -92,6 +93,7 @@ interface GovernanceConsoleModalProps {
   publicRooms?: ChatRoom[];
   assignedSubsites?: string[];
   initialTab?:
+    | 'ai_planner'
     | 'triage'
     | 'simulation'
     | 'roles'
@@ -181,6 +183,7 @@ export function GovernanceConsoleModal({
   onStartDirectChatWithMember,
 }: GovernanceConsoleModalProps) {
   const [tab, setTab] = useState<
+    | 'ai_planner'
     | 'triage'
     | 'simulation'
     | 'roles'
@@ -653,6 +656,19 @@ export function GovernanceConsoleModal({
         <div className="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/50 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button
             type="button"
+            onClick={() => setTab('ai_planner')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              tab === 'ai_planner'
+                ? 'bg-[#0f5e43] text-white shadow-sm'
+                : 'text-[#0f5e43] dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            מתכנן AI · 50 עורכים
+          </button>
+
+          <button
+            type="button"
             onClick={() => setTab('triage')}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               tab === 'triage'
@@ -800,6 +816,14 @@ export function GovernanceConsoleModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* TAB: 50-USER ADMIN AI TASK PLANNER & SSE GENERATOR (Cloudflare Free Tier) */}
+          {tab === 'ai_planner' && (
+            <AdminAiTaskPlannerPanel
+              currentEmail={currentEmail}
+              currentDisplayName={currentDisplayName}
+            />
+          )}
+
           {/* TAB 0: TRIAGE QUEUE & WAITING ON FOUNDER INBOX */}
           {tab === 'triage' && (
             <FounderTriageBoard

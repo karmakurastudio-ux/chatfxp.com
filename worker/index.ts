@@ -4,6 +4,8 @@
  * Supports all *.chatfxp.com subdomains + optional standalone custom domains per site via CUSTOM_DOMAINS_JSON.
  */
 
+import { EMBEDDED_INDEX_HTML } from './embeddedHtml';
+
 interface CloudflareAiBinding {
   run(
     model: string,
@@ -36,8 +38,11 @@ type CfRequest = Request & { cf?: CfProperties };
 export interface WorkerEnv {
   AI: CloudflareAiBinding;
   ASSETS?: StaticAssetsBinding;
+  API_SERVICE?: { fetch(request: Request): Promise<Response> };
   AI_MODEL?: string;
   ROOT_DOMAIN?: string;
+  ASSET_ORIGIN_BASE?: string;
+  ASSET_FALLBACK_BASE?: string;
   CUSTOM_DOMAINS_JSON?: string;
   PORTAL_ORIGIN?: string;
   CLOUDFLARE_WORKER_SECRET?: string;
@@ -324,8 +329,88 @@ function mapCityToIsraelCity(rawCity?: string): string {
   return 'תל אביב-יפו';
 }
 
+const STATIC_MIME_TYPES: Record<string, string> = {
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function getMimeTypeForPath(pathname: string): string {
+  const lower = pathname.toLowerCase();
+  const dot = lower.lastIndexOf('.');
+  if (dot < 0) return 'application/octet-stream';
+  const ext = lower.slice(dot);
+  return STATIC_MIME_TYPES[ext] || 'application/octet-stream';
+}
+
+function isStaticAssetPath(pathname: string): boolean {
+  if (pathname === '/') return false;
+  return (
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/images/') ||
+    pathname.startsWith('/src/assets/') ||
+    /\.(js|mjs|css|map|json|webmanifest|png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf|txt|xml)$/i.test(pathname)
+  );
+}
+
+function renderSpaHtml(
+  rawHtml: string,
+  url: URL,
+  rootDomain: string,
+  matched: DomainMeta,
+  baseHeaders?: Headers,
+  status = 200,
+): Response {
+  const normalizedHost = url.hostname.toLowerCase().replace(/^www\./, '');
+  const isRootPortal = normalizedHost === rootDomain.toLowerCase();
+  const pageTitle = isRootPortal
+    ? 'chatfxp.com — פורטל הקהילות, הדיונים והחדשות של ישראל'
+    : matched.titleHe;
+  const pageDesc = isRootPortal
+    ? 'פורטל הקהילות הישראלי בעברית: פורומים, לוח יד שנייה, היכרויות, חדשות חיות, חיי לילה, מוזיקה וצ׳אט בזמן אמת.'
+    : matched.descriptionHe;
+  const safeTitle = escapeXml(pageTitle);
+  const safeDesc = escapeXml(pageDesc);
+  const canonical = `https://${escapeXml(url.hostname)}${escapeXml(url.pathname)}`;
+  let html = rawHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+  html = html.replace(
+    '</head>',
+    `  <meta name="chatfxp-subsite" content="${escapeXml(isRootPortal ? 'home' : matched.subsite)}" />\n` +
+      `  <meta name="description" content="${safeDesc}" />\n` +
+      `  <link rel="canonical" href="${canonical}" />\n` +
+      '</head>',
+  );
+  const nextHeaders = new Headers(baseHeaders);
+  nextHeaders.set('Content-Type', 'text/html; charset=utf-8');
+  if (!nextHeaders.has('Cache-Control')) {
+    nextHeaders.set('Cache-Control', 'public, max-age=60');
+  }
+  nextHeaders.set('X-ChatFXP-Subsite', isRootPortal ? 'home' : matched.subsite);
+  nextHeaders.set('X-ChatFXP-Domain', url.hostname);
+  return new Response(html, { status, headers: nextHeaders });
+}
+
 export default {
-  async fetch(request: CfRequest, env: WorkerEnv): Promise<Response> {
+  async fetch(
+    request: CfRequest,
+    env: WorkerEnv,
+    ctx?: { waitUntil(promise: Promise<unknown>): void },
+  ): Promise<Response> {
     const url = new URL(request.url);
     const model = env.AI_MODEL || '@cf/meta/llama-3.1-8b-instruct';
     const rootDomain = env.ROOT_DOMAIN || 'chatfxp.com';
@@ -734,6 +819,11 @@ export default {
       return Response.json({ provider: 'cloudflare-worker', live: true, query: q, items });
     }
 
+    // 8b. Forward any unhandled /api/* requests to chatfxp-api via Service Binding
+    if (url.pathname.startsWith('/api/') && env.API_SERVICE) {
+      return env.API_SERVICE.fetch(request);
+    }
+
     // 9. Optional reverse-proxy mode if PORTAL_ORIGIN is configured
     if (env.PORTAL_ORIGIN) {
       const origin = new URL(url.pathname + url.search, env.PORTAL_ORIGIN);
@@ -752,24 +842,77 @@ export default {
       const assetRes = await env.ASSETS.fetch(request);
       const contentType = assetRes.headers.get('Content-Type') || '';
       if (contentType.includes('text/html')) {
-        let html = await assetRes.text();
-        const safeTitle = escapeXml(matched.titleHe);
-        const safeDesc = escapeXml(matched.descriptionHe);
-        const canonical = `https://${escapeXml(url.hostname)}${escapeXml(url.pathname)}`;
-        html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
-        html = html.replace(
-          '</head>',
-          `  <meta name="chatfxp-subsite" content="${escapeXml(matched.subsite)}" />\n` +
-            `  <meta name="description" content="${safeDesc}" />\n` +
-            `  <link rel="canonical" href="${canonical}" />\n` +
-            '</head>',
-        );
-        const nextHeaders = new Headers(assetRes.headers);
-        nextHeaders.set('X-ChatFXP-Subsite', matched.subsite);
-        nextHeaders.set('X-ChatFXP-Domain', url.hostname);
-        return new Response(html, { status: assetRes.status, headers: nextHeaders });
+        const html = await assetRes.text();
+        return renderSpaHtml(html, url, rootDomain, matched, assetRes.headers, assetRes.status);
       }
       return assetRes;
+    }
+
+    // 10b. Dual-mode edge static delivery: embedded SPA HTML + caches.default CDN backed by immutable asset origin
+    if (env.ASSET_ORIGIN_BASE) {
+      if (url.pathname.includes('..') || url.pathname.includes('\\')) {
+        return new Response('Bad Request', { status: 400 });
+      }
+      if (isStaticAssetPath(url.pathname) && (request.method === 'GET' || request.method === 'HEAD')) {
+        const edgeCache = (caches as unknown as { default?: Cache }).default;
+        const cacheKey = new Request(`https://edge-assets.chatfxp.internal${url.pathname}`, { method: 'GET' });
+
+        if (edgeCache) {
+          const cached = await edgeCache.match(cacheKey);
+          if (cached) {
+            if (request.method === 'HEAD') {
+              return new Response(null, { status: cached.status, headers: cached.headers });
+            }
+            return cached;
+          }
+        }
+
+        const primaryBase = env.ASSET_ORIGIN_BASE.replace(/\/+$/, '');
+        const fallbackBase = (env.ASSET_FALLBACK_BASE || '').replace(/\/+$/, '');
+        let upstream: Response | null = null;
+        try {
+          upstream = await fetch(`${primaryBase}${url.pathname}`, {
+            headers: { 'User-Agent': 'chatfxp-edge-assets/1.0' },
+          });
+        } catch {
+          upstream = null;
+        }
+        if ((!upstream || upstream.status >= 500) && fallbackBase) {
+          try {
+            upstream = await fetch(`${fallbackBase}${url.pathname}`, {
+              headers: { 'User-Agent': 'chatfxp-edge-assets/1.0' },
+            });
+          } catch {
+            upstream = null;
+          }
+        }
+        if (!upstream || upstream.status !== 200) {
+          return new Response('Not Found', { status: 404 });
+        }
+
+        const cacheControl = url.pathname.startsWith('/assets/')
+          ? 'public, max-age=31536000, immutable'
+          : /\/(sw\.js|registerSW\.js|manifest\.webmanifest)$/.test(url.pathname)
+            ? 'public, max-age=300'
+            : 'public, max-age=86400';
+
+        const headers = new Headers();
+        headers.set('Content-Type', getMimeTypeForPath(url.pathname));
+        headers.set('Cache-Control', cacheControl);
+        headers.set('X-Content-Type-Options', 'nosniff');
+        headers.set('Access-Control-Allow-Origin', '*');
+
+        const fresh = new Response(upstream.body, { status: 200, headers });
+        if (edgeCache && ctx) {
+          ctx.waitUntil(edgeCache.put(cacheKey, fresh.clone()));
+        }
+        if (request.method === 'HEAD') {
+          return new Response(null, { status: 200, headers });
+        }
+        return fresh;
+      }
+
+      return renderSpaHtml(EMBEDDED_INDEX_HTML, url, rootDomain, matched);
     }
 
     return Response.json({

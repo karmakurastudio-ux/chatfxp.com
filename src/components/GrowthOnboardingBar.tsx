@@ -77,8 +77,8 @@ export function GrowthOnboardingBar({
     effectiveConnectDone,
   ].filter(Boolean).length;
 
-  // Hide automatically once dismissed or fully completed (after brief celebration)
-  if (!isSignedIn || state.dismissed) return null;
+  // Show Invite Friends / quick-start banner only when friends count === 0 (and not dismissed in localStorage)
+  if (!isSignedIn || state.dismissed || realFriendsCount > 0) return null;
 
   const markStep = (key: keyof Omit<GrowthChecklistState, 'dismissed'>, xpLabel: string, callback: () => void) => {
     setState((prev) => {

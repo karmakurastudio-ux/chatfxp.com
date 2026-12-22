@@ -1,0 +1,19 @@
+{
+  "name": "chatfxp-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787 --local",
+    "deploy": "wrangler deploy",
+    "typegen": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "build": "wrangler deploy --dry-run --outdir=dist",
+    "db:migrate:local": "wrangler d1 migrations apply chatfxp_db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply chatfxp_db --remote"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "wrangler": "^4.176.2"
+  }
+}

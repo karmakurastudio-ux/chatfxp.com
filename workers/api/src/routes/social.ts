@@ -1,0 +1,641 @@
+import type { AuthUser } from '../types';
+import {
+  buildClearSessionCookie,
+  buildSessionCookie,
+  getSessionUser,
+  hashPassword,
+  signSessionToken,
+  verifyPassword,
+} from '../lib/auth';
+import {
+  errorResponse,
+  jsonResponse,
+  readJsonBody,
+  verifyTurnstileIfEnabled,
+} from '../lib/http';
+
+const VALID_POST_TYPES = new Set(['text', 'image', 'poll', 'music', 'literature', 'video']);
+const VALID_REACTIONS = new Set(['like', 'love', 'haha', 'wow', 'applause']);
+const VALID_FRIEND_STATUSES = new Set([
+  'not_friends',
+  'request_sent',
+  'request_received',
+  'friends',
+  'blocked',
+]);
+
+export async function handleSocialAndAuthRoutes(
+  request: Request,
+  url: URL,
+  env: Env,
+): Promise<Response | null> {
+  const path = url.pathname;
+  const method = request.method;
+  const isProd = (env.ENV as string) === 'production';
+
+  // ── 1. Bootstrap endpoint (single lean round-trip) ─────────────────────────
+  if (path === '/api/bootstrap' && method === 'GET') {
+    const city = (url.searchParams.get('city') || 'תל אביב-יפו').trim().slice(0, 60);
+    const country = (url.searchParams.get('country') || 'IL').trim().slice(0, 12);
+    const user = await getSessionUser(request, env);
+
+    const [eventsRes, unreadDmRow, pendingReqRow] = await Promise.all([
+      env.DB.prepare(
+        `SELECT id, title, description, city, country, event_date, hebrew_date, category
+         FROM calendar_events
+         WHERE event_date >= date('now', '-1 day')
+         ORDER BY event_date ASC
+         LIMIT 12`,
+      ).all(),
+      user
+        ? env.DB.prepare(
+            `SELECT COUNT(*) AS cnt FROM messages WHERE recipient_id = ? AND is_read = 0`,
+          )
+            .bind(user.id)
+            .first<{ cnt: number }>()
+        : Promise.resolve({ cnt: 0 }),
+      user
+        ? env.DB.prepare(
+            `SELECT COUNT(*) AS cnt FROM friendships WHERE addressee_id = ? AND status = 'request_sent'`,
+          )
+            .bind(user.id)
+            .first<{ cnt: number }>()
+        : Promise.resolve({ cnt: 0 }),
+    ]);
+
+    return jsonResponse(request, env, {
+      ok: true,
+      user,
+      requestedLocation: { city, country },
+      unread: {
+        notifications: 0,
+        dms: Number(unreadDmRow?.cnt ?? 0),
+        friendRequests: Number(pendingReqRow?.cnt ?? 0),
+      },
+      events: eventsRes.results || [],
+    });
+  }
+
+  // ── 2. Community Auth (HMAC cookie + Bearer JWT in D1, zero paid auth) ─────
+  if (path === '/api/auth/me' && method === 'GET') {
+    const user = await getSessionUser(request, env);
+    return jsonResponse(request, env, { ok: true, user });
+  }
+
+  if (path === '/api/auth/register' && method === 'POST') {
+    const body = await readJsonBody<{
+      email?: string;
+      password?: string;
+      displayName?: string;
+      city?: string;
+      turnstileToken?: string;
+    }>(request);
+
+    const turnstile = await verifyTurnstileIfEnabled(request, env, body?.turnstileToken);
+    if (!turnstile.ok) {
+      return errorResponse(request, env, turnstile.error || 'Turnstile verification failed', 403);
+    }
+
+    const email = (body?.email || '').trim().toLowerCase();
+    const password = body?.password || '';
+    const displayName = (body?.displayName || '').trim().slice(0, 60) || email.split('@')[0];
+    const city = (body?.city || 'תל אביב-יפו').trim().slice(0, 60);
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 6) {
+      return errorResponse(request, env, 'נא להזין אימייל תקין וסיסמה באורך 6 תווים לפחות.', 400);
+    }
+
+    const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1')
+      .bind(email)
+      .first<{ id: string }>();
+    if (existing) {
+      return errorResponse(request, env, 'כתובת האימייל כבר רשומה במערכת.', 409);
+    }
+
+    const id = `usr-${crypto.randomUUID().slice(0, 12)}`;
+    const passwordHash = await hashPassword(password);
+    await env.DB.prepare(
+      `INSERT INTO users (id, email, display_name, role, city, country, avatar_url, bio, interests_json, password_hash)
+       VALUES (?, ?, ?, 'user', ?, 'IL', '', '', '[]', ?)`,
+    )
+      .bind(id, email, displayName, city, passwordHash)
+      .run();
+
+    const token = await signSessionToken({ sub: id, email, role: 'user' }, env);
+    const user: AuthUser = {
+      id,
+      email,
+      displayName,
+      role: 'user',
+      city,
+      country: 'IL',
+      avatarUrl: '',
+      bio: '',
+      interests: [],
+      authMethod: 'session',
+    };
+    return jsonResponse(
+      request,
+      env,
+      { ok: true, user, token },
+      { status: 201, headers: { 'Set-Cookie': buildSessionCookie(token, isProd) } },
+    );
+  }
+
+  if (path === '/api/auth/login' && method === 'POST') {
+    const body = await readJsonBody<{ email?: string; password?: string }>(request);
+    const email = (body?.email || '').trim().toLowerCase();
+    const password = body?.password || '';
+    if (!email || !password) {
+      return errorResponse(request, env, 'נא להזין אימייל וסיסמה.', 400);
+    }
+
+    const row = await env.DB.prepare(
+      `SELECT id, email, display_name, role, city, country, avatar_url, bio, interests_json, password_hash
+       FROM users WHERE email = ? LIMIT 1`,
+    )
+      .bind(email)
+      .first<{
+        id: string;
+        email: string;
+        display_name: string;
+        role: 'user' | 'editor' | 'admin';
+        city: string;
+        country: string;
+        avatar_url: string;
+        bio: string;
+        interests_json: string;
+        password_hash: string;
+      }>();
+
+    if (!row || !row.password_hash || !(await verifyPassword(password, row.password_hash))) {
+      return errorResponse(request, env, 'אימייל או סיסמה שגויים.', 401);
+    }
+
+    const token = await signSessionToken({ sub: row.id, email: row.email, role: row.role }, env);
+    return jsonResponse(
+      request,
+      env,
+      {
+        ok: true,
+        token,
+        user: {
+          id: row.id,
+          email: row.email,
+          displayName: row.display_name,
+          role: row.role,
+          city: row.city,
+          country: row.country,
+          avatarUrl: row.avatar_url,
+          bio: row.bio,
+          interests: JSON.parse(row.interests_json || '[]'),
+          authMethod: 'session',
+        },
+      },
+      { headers: { 'Set-Cookie': buildSessionCookie(token, isProd) } },
+    );
+  }
+
+  if (path === '/api/auth/logout' && method === 'POST') {
+    return jsonResponse(
+      request,
+      env,
+      { ok: true },
+      { headers: { 'Set-Cookie': buildClearSessionCookie(isProd) } },
+    );
+  }
+
+  // ── 3. Posts (list, create, delete) ────────────────────────────────────────
+  if (path === '/api/posts' && method === 'GET') {
+    const vertical = url.searchParams.get('vertical')?.trim();
+    const city = url.searchParams.get('city')?.trim();
+    const sort = url.searchParams.get('sort')?.trim() || 'new';
+    const limitVal = Math.max(1, Math.min(50, Number(url.searchParams.get('limit')) || 25));
+
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (vertical && vertical !== 'all') {
+      clauses.push('p.vertical = ?');
+      params.push(vertical);
+    }
+    if (city) {
+      clauses.push('p.city = ?');
+      params.push(city);
+    }
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const orderSql =
+      sort === 'hot'
+        ? 'ORDER BY (p.reactions_count * 2 + p.comments_count * 3) DESC, p.created_at DESC'
+        : 'ORDER BY p.created_at DESC';
+
+    const stmt = env.DB.prepare(
+      `SELECT p.*, u.display_name AS author_name, u.avatar_url AS author_avatar, u.city AS author_city
+       FROM posts p
+       JOIN users u ON u.id = p.author_id
+       ${whereSql}
+       ${orderSql}
+       LIMIT ?`,
+    );
+    const { results } = await stmt.bind(...params, limitVal).all();
+    return jsonResponse(request, env, { ok: true, posts: results || [] });
+  }
+
+  if (path === '/api/posts' && method === 'POST') {
+    const user = await getSessionUser(request, env);
+    if (!user) return errorResponse(request, env, 'נדרשת התחברות כדי לפרסם פוסט.', 401);
+
+    const body = await readJsonBody<{
+      vertical?: string;
+      category?: string;
+      city?: string;
+      country?: string;
+      title?: string;
+      body?: string;
+      mediaUrl?: string;
+      postType?: string;
+      pollOptions?: string[];
+      turnstileToken?: string;
+    }>(request);
+
+    const turnstile = await verifyTurnstileIfEnabled(request, env, body?.turnstileToken);
+    if (!turnstile.ok) {
+      return errorResponse(request, env, turnstile.error || 'Turnstile verification failed', 403);
+    }
+
+    const postBody = (body?.body || '').trim();
+    const title = (body?.title || '').trim().slice(0, 180);
+    if (!postBody && !title) {
+      return errorResponse(request, env, 'נא להזין תוכן לפוסט.', 400);
+    }
+
+    const id = `post-${crypto.randomUUID().slice(0, 12)}`;
+    const vertical = (body?.vertical || 'forum').trim().slice(0, 32);
+    const category = (body?.category || 'כללי').trim().slice(0, 60);
+    const city = (body?.city || user.city || 'תל אביב-יפו').trim().slice(0, 60);
+    const country = (body?.country || user.country || 'IL').trim().slice(0, 12);
+    const mediaUrl = (body?.mediaUrl || '').trim().slice(0, 600);
+    const postType = VALID_POST_TYPES.has(body?.postType || '') ? body!.postType! : 'text';
+    const pollJson = JSON.stringify(
+      Array.isArray(body?.pollOptions) ? body!.pollOptions!.slice(0, 6).map((s) => String(s).slice(0, 80)) : [],
+    );
+
+    await env.DB.prepare(
+      `INSERT INTO posts (id, author_id, vertical, category, city, country, title, body, media_url, post_type, poll_options_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(id, user.id, vertical, category, city, country, title, postBody.slice(0, 4000), mediaUrl, postType, pollJson)
+      .run();
+
+    const created = await env.DB.prepare(
+      `SELECT p.*, u.display_name AS author_name, u.avatar_url AS author_avatar
+       FROM posts p JOIN users u ON u.id = p.author_id
+       WHERE p.id = ? LIMIT 1`,
+    )
+      .bind(id)
+      .first();
+
+    return jsonResponse(request, env, { ok: true, post: created }, { status: 201 });
+  }
+
+  const postMatch = path.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)$/);
+  if (postMatch && method === 'DELETE') {
+    const user = await getSessionUser(request, env);
+    if (!user) return errorResponse(request, env, 'נדרשת התחברות.', 401);
+    const postId = postMatch[1];
+    const existing = await env.DB.prepare('SELECT author_id FROM posts WHERE id = ? LIMIT 1')
+      .bind(postId)
+      .first<{ author_id: string }>();
+    if (!existing) return errorResponse(request, env, 'הפוסט לא נמצא.', 404);
+    if (existing.author_id !== user.id && user.role !== 'admin') {
+      return errorResponse(request, env, 'אין הרשאה למחוק פוסט זה.', 403);
+    }
+    await env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(postId).run();
+    return jsonResponse(request, env, { ok: true, deletedId: postId });
+  }
+
+  // ── 4. Reactions ───────────────────────────────────────────────────────────
+  const reactionMatch = path.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)\/reactions$/);
+  if (reactionMatch && method === 'POST') {
+    const user = await getSessionUser(request, env);
+    if (!user) return errorResponse(request, env, 'נדרשת התחברות לריאקציה.', 401);
+    const postId = reactionMatch[1];
+    const body = await readJsonBody<{ reactionType?: string | null }>(request);
+    const reactionType = body?.reactionType;
+
+    if (!reactionType) {
+      await env.DB.prepare('DELETE FROM reactions WHERE post_id = ? AND user_id = ?')
+        .bind(postId, user.id)
+        .run();
+    } else if (VALID_REACTIONS.has(reactionType)) {
+      const id = `rx-${crypto.randomUUID().slice(0, 10)}`;
+      await env.DB.prepare(
+        `INSERT INTO reactions (id, post_id, user_id, reaction_type)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(post_id, user_id) DO UPDATE SET reaction_type = excluded.reaction_type`,
+      )
+        .bind(id, postId, user.id, reactionType)
+        .run();
+    } else {
+      return errorResponse(request, env, 'סוג ריאקציה לא תקין.', 400);
+    }
+
+    const cntRow = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM reactions WHERE post_id = ?')
+      .bind(postId)
+      .first<{ cnt: number }>();
+    const count = Number(cntRow?.cnt ?? 0);
+    await env.DB.prepare('UPDATE posts SET reactions_count = ? WHERE id = ?').bind(count, postId).run();
+    return jsonResponse(request, env, { ok: true, postId, reactionType: reactionType || null, reactionsCount: count });
+  }
+
+  // ── 5. Nested Comments ─────────────────────────────────────────────────────
+  const commentsMatch = path.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)\/comments$/);
+  if (commentsMatch && method === 'GET') {
+    const postId = commentsMatch[1];
+    const { results } = await env.DB.prepare(
+      `SELECT c.*, u.display_name AS author_name, u.avatar_url AS author_avatar
+       FROM comments c
+       JOIN users u ON u.id = c.author_id
+       WHERE c.post_id = ?
+       ORDER BY c.created_at ASC
+       LIMIT 100`,
+    )
+      .bind(postId)
+      .all();
+    return jsonResponse(request, env, { ok: true, comments: results || [] });
+  }
+
+  if (commentsMatch && method === 'POST') {
+    const user = await getSessionUser(request, env);
+    if (!user) return errorResponse(request, env, 'נדרשת התחברות כדי להגיב.', 401);
+    const postId = commentsMatch[1];
+    const body = await readJsonBody<{ body?: string; parentId?: string | null; isAnonymous?: boolean }>(request);
+    const text = (body?.body || '').trim();
+    if (!text) return errorResponse(request, env, 'תוכן התגובה ריק.', 400);
+
+    const id = `cmt-${crypto.randomUUID().slice(0, 12)}`;
+    await env.DB.prepare(
+      `INSERT INTO comments (id, post_id, parent_id, author_id, body, is_anonymous)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(id, postId, body?.parentId || null, user.id, text.slice(0, 1200), body?.isAnonymous ? 1 : 0)
+      .run();
+    await env.DB.prepare('UPDATE posts SET comments_count = comments_count + 1 WHERE id = ?').bind(postId).run();
+
+    const created = await env.DB.prepare(
+      `SELECT c.*, u.display_name AS author_name, u.avatar_url AS author_avatar
+       FROM comments c JOIN users u ON u.id = c.author_id WHERE c.id = ? LIMIT 1`,
+    )
+      .bind(id)
+      .first();
+    return jsonResponse(request, env, { ok: true, comment: created }, { status: 201 });
+  }
+
+  // ── 6. Friendships ─────────────────────────────────────────────────────────
+  if (path === '/api/friendships' && method === 'GET') {
+    const user = await getSessionUser(request, env);
+    if (!user) return jsonResponse(request, env, { ok: true, friendships: [] });
+    const { results } = await env.DB.prepare(
+      `SELECT f.*, u1.display_name AS requester_name, u2.display_name AS addressee_name
+       FROM friendships f
+       JOIN users u1 ON u1.id = f.requester_id
+       JOIN users u2 ON u2.id = f.addressee_id
+       WHERE f.requester_id = ? OR f.addressee_id = ?
+       LIMIT 100`,
+    )
+      .bind(user.id, user.id)
+      .all();
+    return jsonResponse(request, env, { ok: true, friendships: results || [] });
+  }
+
+  if (path === '/api/friendships' && (method === 'POST' || method === 'PATCH')) {
+    const user = await getSessionUser(request, env);
+    if (!user) return errorResponse(request, env, 'נדרשת התחברות.', 401);
+    const body = await readJsonBody<{ targetUserId?: string; status?: string }>(request);
+    const targetId = (body?.targetUserId || '').trim();
+    const status = (body?.status || 'request_sent').trim();
+    if (!targetId || targetId === user.id || !VALID_FRIEND_STATUSES.has(status)) {
+      return errorResponse(request, env, 'פרטי חברות לא תקינים.', 400);
+    }
+
+    const id = [user.id, targetId].sort().join('__');
+    await env.DB.prepare(
+      `INSERT INTO friendships (id, requester_id, addressee_id, status, updated_at)
+       VALUES (?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(requester_id, addressee_id) DO UPDATE SET status = excluded.status, updated_at = datetime('now')`,
+    )
+      .bind(id, user.id, targetId, status)
+      .run();
+    return jsonResponse(request, env, { ok: true, id, targetUserId: targetId, status });
+  }
+
+  // ── 7. Messages (DM Threads & Vertical Chat Rooms with cursor polling) ─────
+  if (path === '/api/messages' && method === 'GET') {
+    const threadId = url.searchParams.get('thread_id')?.trim();
+    const vertical = url.searchParams.get('vertical')?.trim();
+    const since = url.searchParams.get('since')?.trim();
+
+    if (threadId) {
+      const stmt = since
+        ? env.DB.prepare(
+            `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
+             FROM messages m JOIN users u ON u.id = m.sender_id
+             WHERE m.thread_id = ? AND m.created_at > ?
+             ORDER BY m.created_at ASC LIMIT 50`,
+          ).bind(threadId, since)
+        : env.DB.prepare(
+            `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
+             FROM messages m JOIN users u ON u.id = m.sender_id
+             WHERE m.thread_id = ?
+             ORDER BY m.created_at ASC LIMIT 50`,
+          ).bind(threadId);
+      const { results } = await stmt.all();
+      return jsonResponse(request, env, { ok: true, messages: results || [] });
+    }
+
+    if (vertical) {
+      const stmt = since
+        ? env.DB.prepare(
+            `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
+             FROM messages m JOIN users u ON u.id = m.sender_id
+             WHERE m.vertical = ? AND m.room_type = 'vertical' AND m.created_at > ?
+             ORDER BY m.created_at ASC LIMIT 50`,
+          ).bind(vertical, since)
+        : env.DB.prepare(
+            `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
+             FROM messages m JOIN users u ON u.id = m.sender_id
+             WHERE m.vertical = ? AND m.room_type = 'vertical'
+             ORDER BY m.created_at DESC LIMIT 40`,
+          ).bind(vertical);
+      const { results } = await stmt.all();
+      const ordered = since ? results || [] : (results || []).reverse();
+      return jsonResponse(request, env, { ok: true, messages: ordered });
+    }
+
+    return errorResponse(request, env, 'נדרש thread_id או vertical.', 400);
+  }
+
+  if (path === '/api/messages' && method === 'POST') {
+    const user = await getSessionUser(request, env);
+    if (!user) return errorResponse(request, env, 'נדרשת התחברות לשליחת הודעה.', 401);
+    const body = await readJsonBody<{
+      threadId?: string;
+      roomType?: 'dm' | 'vertical';
+      recipientId?: string;
+      vertical?: string;
+      body?: string;
+      mediaUrl?: string;
+    }>(request);
+
+    const text = (body?.body || '').trim();
+    if (!text) return errorResponse(request, env, 'תוכן ההודעה ריק.', 400);
+    const roomType = body?.roomType === 'vertical' ? 'vertical' : 'dm';
+    const vertical = (body?.vertical || '').trim().slice(0, 32);
+    const threadId =
+      (body?.threadId || '').trim() ||
+      (roomType === 'vertical' ? `room:${vertical || 'forum'}` : `dm:${[user.id, body?.recipientId || 'community'].sort().join('__')}`);
+
+    const id = `msg-${crypto.randomUUID().slice(0, 12)}`;
+    await env.DB.prepare(
+      `INSERT INTO messages (id, thread_id, room_type, sender_id, recipient_id, vertical, body, media_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(id, threadId, roomType, user.id, body?.recipientId || null, vertical, text.slice(0, 1500), (body?.mediaUrl || '').slice(0, 500))
+      .run();
+
+    const created = await env.DB.prepare(
+      `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
+       FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.id = ? LIMIT 1`,
+    )
+      .bind(id)
+      .first();
+    return jsonResponse(request, env, { ok: true, message: created }, { status: 201 });
+  }
+
+  // ── 8. Profile Update ──────────────────────────────────────────────────────
+  if (path === '/api/profile' && method === 'PATCH') {
+    const user = await getSessionUser(request, env);
+    if (!user) return errorResponse(request, env, 'נדרשת התחברות לעדכון פרופיל.', 401);
+    const body = await readJsonBody<{
+      displayName?: string;
+      city?: string;
+      country?: string;
+      bio?: string;
+      avatarUrl?: string;
+      interests?: string[];
+    }>(request);
+    if (!body) return errorResponse(request, env, 'גוף בקשה לא תקין.', 400);
+
+    const displayName = body.displayName ? body.displayName.trim().slice(0, 60) : user.displayName;
+    const city = body.city ? body.city.trim().slice(0, 60) : user.city;
+    const country = body.country ? body.country.trim().slice(0, 12) : user.country;
+    const bio = body.bio !== undefined ? body.bio.trim().slice(0, 300) : user.bio;
+    const avatarUrl = body.avatarUrl !== undefined ? body.avatarUrl.trim().slice(0, 500) : user.avatarUrl;
+    const interestsJson = Array.isArray(body.interests)
+      ? JSON.stringify(body.interests.slice(0, 15).map((i) => String(i).slice(0, 40)))
+      : JSON.stringify(user.interests);
+
+    await env.DB.prepare(
+      `UPDATE users SET display_name = ?, city = ?, country = ?, bio = ?, avatar_url = ?, interests_json = ? WHERE id = ?`,
+    )
+      .bind(displayName, city, country, bio, avatarUrl, interestsJson, user.id)
+      .run();
+
+    return jsonResponse(request, env, {
+      ok: true,
+      user: { ...user, displayName, city, country, bio, avatarUrl, interests: JSON.parse(interestsJson) },
+    });
+  }
+
+  // ── 9. Global Search (indexed LIKE with strict limits) ─────────────────────
+  if (path === '/api/search' && method === 'GET') {
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
+    if (q.length < 2) {
+      return jsonResponse(request, env, { ok: true, posts: [], users: [], events: [] });
+    }
+    const like = `%${q}%`;
+    const [postsRes, usersRes, eventsRes] = await Promise.all([
+      env.DB.prepare(
+        `SELECT p.id, p.title, p.body, p.vertical, p.city, p.created_at, u.display_name AS author_name
+         FROM posts p JOIN users u ON u.id = p.author_id
+         WHERE p.title LIKE ? OR p.body LIKE ? OR p.category LIKE ?
+         ORDER BY p.created_at DESC LIMIT 12`,
+      )
+        .bind(like, like, like)
+        .all(),
+      env.DB.prepare(
+        `SELECT id, display_name, city, avatar_url, bio, role
+         FROM users
+         WHERE display_name LIKE ? OR city LIKE ?
+         ORDER BY created_at DESC LIMIT 8`,
+      )
+        .bind(like, like)
+        .all(),
+      env.DB.prepare(
+        `SELECT id, title, city, event_date, hebrew_date, category
+         FROM calendar_events
+         WHERE title LIKE ? OR city LIKE ?
+         ORDER BY event_date ASC LIMIT 6`,
+      )
+        .bind(like, like)
+        .all(),
+    ]);
+
+    return jsonResponse(request, env, {
+      ok: true,
+      query: q,
+      posts: postsRes.results || [],
+      users: usersRes.results || [],
+      events: eventsRes.results || [],
+    });
+  }
+
+  // ── 10. Calendar Events ────────────────────────────────────────────────────
+  if (path === '/api/events' && method === 'GET') {
+    const city = url.searchParams.get('city')?.trim();
+    const stmt = city
+      ? env.DB.prepare(
+          `SELECT * FROM calendar_events WHERE city = ? ORDER BY event_date ASC LIMIT 30`,
+        ).bind(city)
+      : env.DB.prepare(`SELECT * FROM calendar_events ORDER BY event_date ASC LIMIT 30`);
+    const { results } = await stmt.all();
+    return jsonResponse(request, env, { ok: true, events: results || [] });
+  }
+
+  if (path === '/api/events' && method === 'POST') {
+    const user = await getSessionUser(request, env);
+    if (!user) return errorResponse(request, env, 'נדרשת התחברות ליצירת אירוע.', 401);
+    const body = await readJsonBody<{
+      title?: string;
+      description?: string;
+      city?: string;
+      country?: string;
+      eventDate?: string;
+      hebrewDate?: string;
+      category?: string;
+    }>(request);
+    if (!body?.title?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(body.eventDate || '')) {
+      return errorResponse(request, env, 'נא להזין כותרת ותאריך אירוע (YYYY-MM-DD).', 400);
+    }
+    const id = `evt-${crypto.randomUUID().slice(0, 10)}`;
+    await env.DB.prepare(
+      `INSERT INTO calendar_events (id, title, description, city, country, event_date, hebrew_date, category, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        id,
+        body.title.trim().slice(0, 140),
+        (body.description || '').trim().slice(0, 500),
+        (body.city || user.city || 'תל אביב-יפו').trim().slice(0, 60),
+        (body.country || 'IL').trim().slice(0, 12),
+        body.eventDate!,
+        (body.hebrewDate || '').trim().slice(0, 40),
+        (body.category || 'community').trim().slice(0, 32),
+        user.id,
+      )
+      .run();
+    const created = await env.DB.prepare('SELECT * FROM calendar_events WHERE id = ? LIMIT 1').bind(id).first();
+    return jsonResponse(request, env, { ok: true, event: created }, { status: 201 });
+  }
+
+  return null;
+}

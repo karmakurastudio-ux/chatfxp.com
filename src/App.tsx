@@ -50,9 +50,12 @@ import {
   Music2,
   Newspaper,
   Palette,
+  Pause,
+  Play,
   Plus,
   Radar,
   Search,
+  SkipBack,
   SlidersHorizontal,
   Sun,
   Tag,
@@ -226,8 +229,16 @@ import {
 import type { RolePreviewState } from './components/GovernanceConsoleModal';
 import { LiveCallStage, RemoteAudioBridge } from './components/LiveCallStage';
 import { P2PCallInviteOverlay } from './components/P2PCallInviteOverlay';
+import { useMediaPlayerContext } from './contexts/MediaPlayerContext';
+import { useChatContext } from './contexts/ChatContext';
+import { fetchApiBootstrap, isApiConfigured } from './services/apiClient';
 
 // Lazy-loaded heavy hubs, modals, drawers & Three.js 3D animals for much faster initial load
+const AdminAiTaskPlannerPanel = lazy(() =>
+  import('./components/AdminAiTaskPlannerPanel').then((m) => ({
+    default: m.AdminAiTaskPlannerPanel,
+  })),
+);
 const PostFeedSubsite = lazy(() =>
   import('./components/PostFeedSubsite').then((m) => ({ default: m.PostFeedSubsite })),
 );
@@ -630,6 +641,8 @@ export function App() {
 
   const [signingIn, setSigningIn] = useState(false);
   const [currentUserProfile, setCurrentUserProfile] = useState<PublicProfile | null>(null);
+  const mediaPlayer = useMediaPlayerContext();
+  const chatCtx = useChatContext();
   const {
     location: userLocation,
     setManualLocation: setManualUserLocation,
@@ -706,9 +719,15 @@ export function App() {
     document.documentElement.setAttribute('data-hub-theme', themeKey);
   }, [activeTab, showHomeHubOverview, activeSubsite]);
 
-  // Autonomous self-fetch of live Google-grounded trends, daily trivia & enriched animals DB
+  // Hydrate Worker /api/bootstrap when Cloudflare API is configured; fall back to legacy broker trends otherwise
   useEffect(() => {
     let active = true;
+    if (isApiConfigured()) {
+      void fetchApiBootstrap(detectedCity, userLocation.countryCode || 'IL').catch(() => {});
+      return () => {
+        active = false;
+      };
+    }
     fetch(`/api/broker/trends?city=${encodeURIComponent(detectedCity)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: BrokerTrendsPayload | null) => {
@@ -722,7 +741,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [detectedCity]);
+  }, [detectedCity, userLocation.countryCode]);
 
   const [privacyConsent, setPrivacyConsent] = useState<UserPrivacyConsent>({
     essentialLocked: true,
@@ -748,7 +767,12 @@ export function App() {
   const [userRoleDoc, setUserRoleDoc] = useState<UserRoleAssignment | null>(null);
   const [rolePreview, setRolePreview] = useState<RolePreviewState | null>(null);
   const [governanceOpen, setGovernanceOpen] = useState(false);
+  const [adminAiModalOpen, setAdminAiModalOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('admin_ai') === '1';
+  });
   const [governanceInitialTab, setGovernanceInitialTab] = useState<
+    | 'ai_planner'
     | 'triage'
     | 'simulation'
     | 'roles'
@@ -759,7 +783,7 @@ export function App() {
     | 'platform'
     | 'security'
     | 'audit'
-  >('triage');
+  >('ai_planner');
 
   // ── 3-Click Logo Pride Israel Flag Easter Egg State ───────────────
   const [prideEggKey, setPrideEggKey] = useState(0);
@@ -3312,6 +3336,8 @@ export function App() {
             }}
             communityMembers={communityMembers}
             onOpenProfilePeek={setPeekProfile}
+            blockedTags={blockedTags}
+            onToggleBlockPolitical={handleToggleBlockPolitical}
           />
         );
 
@@ -4143,6 +4169,7 @@ export function App() {
             <div className="hidden lg:flex items-center">
               <HeaderCompactPulseChip
                 city={detectedCity}
+                profileCity={currentUserProfile?.city}
                 countryLabel={userLocation.country}
                 userTimeZone={userLocation.timeZone}
                 userLocale={userLocation.locale}
@@ -4208,13 +4235,18 @@ export function App() {
                 title="מסנג׳ר ושיחות מהירות"
                 aria-label="מסנג׳ר ושיחות מהירות"
                 aria-expanded={messengerPopoverOpen}
-                className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
+                className={`relative w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
                   messengerPopoverOpen || desktopChatDocked || chatDrawerOpen
                     ? 'theme-accent-btn'
                     : 'bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100'
                 }`}
               >
                 <MessageCircle className="w-4 h-4" />
+                {chatCtx.totalUnread > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#0f5e43] text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center">
+                    {chatCtx.totalUnread > 9 ? '9+' : chatCtx.totalUnread}
+                  </span>
+                )}
               </button>
 
               {messengerPopoverOpen && (
@@ -4572,6 +4604,18 @@ export function App() {
 
                       {authUser && canOpenGovernance && (
                         <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              setGovernanceInitialTab('ai_planner');
+                              setGovernanceOpen(true);
+                            }}
+                            className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 font-semibold text-[#0f5e43] dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40"
+                          >
+                            <Crown className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
+                            <span>מתכנן AI ל-50 עורכים</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -4972,18 +5016,18 @@ export function App() {
             type="button"
             onClick={() => setDockOpenSignal((n) => n + 1)}
             aria-label={
-              mediaPlayback.isPlaying && mediaPlayback.titleHe
-                ? `נגן מוזיקה פועל: ${mediaPlayback.titleHe}`
+              (mediaPlayer.isPlaying || mediaPlayback.isPlaying)
+                ? `נגן מוזיקה פועל: ${mediaPlayer.isPlaying ? mediaPlayer.currentTrack.titleHe : mediaPlayback.titleHe}`
                 : 'פתח נגן מוזיקה וסטנדאפ'
             }
             aria-pressed={mediaPlayback.mode === 'expanded'}
             className={`min-h-[50px] py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors overflow-hidden ${
-              mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
+              mediaPlayer.isPlaying || mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
                 ? 'theme-accent-soft font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
-            {mediaPlayback.isPlaying ? (
+            {mediaPlayer.isPlaying || mediaPlayback.isPlaying ? (
               <span className="audio-eq-bars" aria-hidden="true">
                 <span />
                 <span />
@@ -4993,9 +5037,11 @@ export function App() {
               <Headphones className="w-[19px] h-[19px]" />
             )}
             <span className="text-[10.5px] leading-none max-w-[66px] truncate">
-              {mediaPlayback.isPlaying && mediaPlayback.titleHe
-                ? mediaPlayback.titleHe
-                : 'מוזיקה'}
+              {mediaPlayer.isPlaying
+                ? mediaPlayer.currentTrack.titleHe
+                : mediaPlayback.isPlaying && mediaPlayback.titleHe
+                  ? mediaPlayback.titleHe
+                  : 'מוזיקה'}
             </span>
           </button>
 
@@ -5093,30 +5139,64 @@ export function App() {
               <span className="hidden xl:inline">דואר</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setDockOpenSignal((n) => n + 1)}
-              aria-pressed={mediaPlayback.mode === 'expanded'}
-              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
-                  ? 'portal-nav-tab-active font-bold'
-                  : 'text-slate-700 dark:text-slate-200'
+            {/* Single Docked DJ Music Player (Play/Pause + Track/Queue Popover + Next) */}
+            <div
+              data-testid="bottom-dj-player"
+              className={`inline-flex items-center rounded-lg border transition-colors shrink-0 ${
+                mediaPlayer.isPlaying || mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
+                  ? 'bg-[#0f5e43]/12 dark:bg-emerald-500/20 border-[#0f5e43]/30 dark:border-emerald-400/30 text-[#0f5e43] dark:text-emerald-300'
+                  : 'bg-white/60 dark:bg-[#0d1e19]/80 border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200'
               }`}
-              title="נגן מוזיקה"
             >
-              {mediaPlayback.isPlaying ? (
-                <span className="audio-eq-bars" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
+              <button
+                type="button"
+                onClick={() => void mediaPlayer.togglePlay()}
+                aria-label={mediaPlayer.isPlaying ? 'השהה DJ' : 'נגן DJ חי'}
+                title={mediaPlayer.isPlaying ? 'השהה נגן DJ' : 'הפעל רדיו DJ חי'}
+                className="h-7 w-7 rounded-r-lg inline-flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+              >
+                {mediaPlayer.isPlaying ? (
+                  <Pause className="w-3.5 h-3.5 fill-current" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDockOpenSignal((n) => n + 1)}
+                aria-pressed={mediaPlayback.mode === 'expanded'}
+                className="h-7 px-1.5 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                title="פתח תור תחנות, ווליום ונגן DJ"
+              >
+                {mediaPlayer.isPlaying || mediaPlayback.isPlaying ? (
+                  <span className="audio-eq-bars" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                ) : (
+                  <Headphones className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="hidden xl:inline max-w-[116px] truncate">
+                  {mediaPlayer.isPlaying
+                    ? mediaPlayer.currentTrack.titleHe
+                    : mediaPlayback.isPlaying && mediaPlayback.titleHe
+                      ? mediaPlayback.titleHe
+                      : 'DJ מוזיקה'}
                 </span>
-              ) : (
-                <Headphones className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="hidden xl:inline max-w-[110px] truncate">
-                {mediaPlayback.isPlaying && mediaPlayback.titleHe ? mediaPlayback.titleHe : 'מוזיקה'}
-              </span>
-            </button>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => mediaPlayer.next()}
+                aria-label="תחנה הבאה"
+                title="תחנה הבאה"
+                className="hidden lg:inline-flex h-7 w-6 rounded-l-lg items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+              >
+                <SkipBack className="w-3 h-3" />
+              </button>
+            </div>
 
             <button
               type="button"
@@ -5694,6 +5774,56 @@ export function App() {
             }}
           />
         </Suspense>
+      )}
+
+      {/* ── STANDALONE 50-USER ADMIN AI TASK PLANNER MODAL (?admin_ai=1 or Governance) ── */}
+      {adminAiModalOpen && (import.meta.env.DEV || (authUser && canOpenGovernance)) && (
+        <div
+          dir="rtl"
+          role="dialog"
+          aria-modal="true"
+          aria-label="מתכנן משימות AI ל-50 עורכים"
+          onClick={() => setAdminAiModalOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-5xl max-h-[90dvh] rounded-2xl bg-white/95 dark:bg-[#091814]/95 backdrop-blur-xl border border-white/50 dark:border-emerald-200/18 shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-3 border-b border-[#e2e5dc] dark:border-[#1c352c] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <Crown className="w-4 h-4 text-[#c79236]" />
+                <h2 className="font-display text-sm font-extrabold text-slate-950 dark:text-white">
+                  מתכנן משימות AI ומחולל טיוטות · chatfxp.com (50 עורכים)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdminAiModalOpen(false)}
+                aria-label="סגור"
+                className="w-8 h-8 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
+              <Suspense
+                fallback={
+                  <div className="py-10 text-center text-xs text-slate-500">
+                    טוען מתכנן AI ולוח משימות...
+                  </div>
+                }
+              >
+                <AdminAiTaskPlannerPanel
+                  currentEmail={authUser?.email || 'founder@chatfxp.com'}
+                  currentDisplayName={
+                    currentUserProfile?.displayName || authUser?.displayName || 'מנהל מערכת'
+                  }
+                />
+              </Suspense>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── SELF-SERVE SUB-COMMUNITY ADMIN APPLICATION MODAL ───────── */}
