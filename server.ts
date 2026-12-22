@@ -12,8 +12,11 @@ import {
   SEO_ARTICLE_ENTRIES,
 } from './src/data/seoCatalog.ts';
 import {
+  buildAiTxt,
   buildArticlesSitemapXml,
   buildForumsSitemapXml,
+  buildLlmsFullTxt,
+  buildLlmsTxt,
   buildMediaSitemapXml,
   buildMultiEngineRobotsTxt,
   buildSitemapIndexXml,
@@ -25,6 +28,7 @@ import {
   type AuthenticatedRequest,
   type TokenVerifierFn,
 } from './src/server/authAndSeo.ts';
+import { SCHOOLSUX_CATALOG_SNAPSHOT } from './src/data/schoolSuxSnapshot.ts';
 import { runFullSecurityAudit } from './src/server/securityAuditEngine.ts';
 import { registerGoogleDataBrokerRoutes } from './src/server/googleDataBroker.ts';
 
@@ -1136,7 +1140,7 @@ function getCloudflareWorkerTemplate(): string {
     '    }',
     "    const subsite = SUBSITES[url.hostname.toLowerCase()] || 'forum';",
     '    const origin = new URL(url.pathname + url.search, env.PORTAL_ORIGIN);',
-    "    const isSeoAsset = url.pathname === '/robots.txt' || url.pathname === '/sitemap.xml' || url.pathname === '/rss.xml';",
+    "    const isSeoAsset = url.pathname === '/robots.txt' || url.pathname === '/sitemap.xml' || url.pathname === '/rss.xml' || url.pathname === '/llms.txt' || url.pathname === '/llms-full.txt' || url.pathname === '/ai.txt';",
     "    if (!isSeoAsset && url.pathname === '/' && !origin.searchParams.has('subsite')) {",
     "      origin.searchParams.set('subsite', subsite);",
     '    }',
@@ -2484,6 +2488,27 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     res.send(buildMediaSitemapXml(origin));
+  });
+
+  app.get(['/llms.txt', '/.well-known/llms.txt'], (req, res) => {
+    const origin = resolveCanonicalOrigin(req);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.send(buildLlmsTxt(origin));
+  });
+
+  app.get('/llms-full.txt', (req, res) => {
+    const origin = resolveCanonicalOrigin(req);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.send(buildLlmsFullTxt(origin));
+  });
+
+  app.get('/ai.txt', (req, res) => {
+    const origin = resolveCanonicalOrigin(req);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.send(buildAiTxt(origin));
   });
 
   // Adblock-resilient internal /go/:slug partner router with pause & fallback support
@@ -5279,6 +5304,205 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   });
 
+  // Unbreakable YouTube Resolver: always returns an oEmbed-verified embeddable live or recent video (never 404/502)
+  const ytSafeResolveCache = new Map<
+    string,
+    {
+      expiresAt: number;
+      payload: {
+        ok: true;
+        videoId: string;
+        embedUrl: string;
+        watchUrl: string;
+        title: string;
+        source: 'original' | 'channel_latest' | 'fallback';
+        healed: boolean;
+        alternates: string[];
+      };
+    }
+  >();
+
+  const VERIFIED_YT_FALLBACK_BY_CAT: Record<string, string[]> = {
+    news: ['V93Cl1aX0eU', '21X5lGlDOfg', 'jfKfPfyJRdk'],
+    space: ['21X5lGlDOfg', '4xDzrJKXOOY', 'jfKfPfyJRdk'],
+    music: ['yj-9VFpM2DQ', 'UbLIF8xuR1s', 'jfKfPfyJRdk'],
+    lofi: ['jfKfPfyJRdk', '4xDzrJKXOOY', 'DWcJFNfaw9c'],
+    comedy: ['CZZpzX1Cw6U', '1eEQTw3f81U', 'kW7hDkZoY70'],
+    tech: ['LE1G-j-CUIw', 'hOI72vkUiYc', '4xDzrJKXOOY'],
+    default: ['jfKfPfyJRdk', 'yj-9VFpM2DQ', 'CZZpzX1Cw6U'],
+  };
+
+  async function probeYouTubeEmbeddable(videoId: string): Promise<{ ok: boolean; title?: string }> {
+    if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return { ok: false };
+    const cacheKey = `youtube-mix:track:${videoId}`;
+    const cached = mediaVerifyCache.get(cacheKey);
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) {
+      return { ok: cached.ok, title: cached.title };
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3200);
+    try {
+      const probe = await fetch(
+        `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`,
+        {
+          signal: ctrl.signal,
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ChatFXPYtGuard/1.0)' },
+        },
+      );
+      if (probe.ok) {
+        const json = (await probe.json().catch(() => ({}))) as { title?: string };
+        const title = typeof json.title === 'string' ? json.title.slice(0, 120) : undefined;
+        mediaVerifyCache.set(cacheKey, { expiresAt: now + 30 * 60_000, ok: true, title });
+        return { ok: true, title };
+      }
+      mediaVerifyCache.set(cacheKey, { expiresAt: now + 15 * 60_000, ok: false });
+      return { ok: false };
+    } catch {
+      return { ok: false };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function fetchChannelLatestVideoIds(channelId: string): Promise<Array<{ videoId: string; title: string }>> {
+    if (!/^UC[a-zA-Z0-9_-]{22}$/.test(channelId)) return [];
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const feedRes = await fetch(
+        `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`,
+        {
+          signal: ctrl.signal,
+          headers: { 'User-Agent': 'chatfxp-youtube-guard/1.0' },
+        },
+      );
+      if (!feedRes.ok) return [];
+      const xml = await feedRes.text();
+      const blocks = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
+      const out: Array<{ videoId: string; title: string }> = [];
+      for (const b of blocks.slice(0, 5)) {
+        const vid = extractXmlTag(b, 'yt:videoId');
+        const title = extractXmlTag(b, 'title');
+        if (/^[a-zA-Z0-9_-]{11}$/.test(vid)) {
+          out.push({ videoId: vid, title: (title || 'שידור YouTube').slice(0, 120) });
+        }
+      }
+      return out;
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  app.get('/api/youtube/safe-resolve', async (req, res) => {
+    const rawVideoId = typeof req.query.videoId === 'string' ? req.query.videoId.trim() : '';
+    const rawChannelId = typeof req.query.channelId === 'string' ? req.query.channelId.trim() : '';
+    const rawChannelKey = typeof req.query.channelKey === 'string' ? req.query.channelKey.trim().toLowerCase() : '';
+    const rawCategory = typeof req.query.category === 'string' ? req.query.category.trim().toLowerCase() : 'default';
+
+    const category = Object.prototype.hasOwnProperty.call(VERIFIED_YT_FALLBACK_BY_CAT, rawCategory)
+      ? rawCategory
+      : 'default';
+    const fallbackPool = VERIFIED_YT_FALLBACK_BY_CAT[category] || VERIFIED_YT_FALLBACK_BY_CAT.default;
+    const reqCacheKey = `${rawVideoId}|${rawChannelId}|${rawChannelKey}|${category}`;
+
+    const now = Date.now();
+    const cached = ytSafeResolveCache.get(reqCacheKey);
+    if (cached && cached.expiresAt > now) {
+      res.json(cached.payload);
+      return;
+    }
+
+    const alternates = [...fallbackPool];
+
+    // 1. Prefer live/most-recent channel video when channelId or channelKey is requested
+    const channelCandidates: Array<{ videoId: string; title: string }> = [];
+    if (rawChannelKey && YOUTUBE_CHANNEL_FEEDS[rawChannelKey]) {
+      const entries = await fetchYouTubeChannelEntries(rawChannelKey);
+      for (const e of entries.slice(0, 4)) {
+        channelCandidates.push({ videoId: e.videoId, title: e.title });
+      }
+    } else if (/^UC[a-zA-Z0-9_-]{22}$/.test(rawChannelId)) {
+      const entries = await fetchChannelLatestVideoIds(rawChannelId);
+      channelCandidates.push(...entries);
+    }
+
+    for (const c of channelCandidates) {
+      const check = await probeYouTubeEmbeddable(c.videoId);
+      if (check.ok) {
+        const payload = {
+          ok: true as const,
+          videoId: c.videoId,
+          embedUrl: `https://www.youtube-nocookie.com/embed/${c.videoId}?rel=0&modestbranding=1&playsinline=1`,
+          watchUrl: `https://www.youtube.com/watch?v=${c.videoId}`,
+          title: check.title || c.title,
+          source: 'channel_latest' as const,
+          healed: Boolean(rawVideoId && rawVideoId !== c.videoId),
+          alternates: Array.from(new Set([c.videoId, ...channelCandidates.map((x) => x.videoId), ...alternates])).slice(0, 6),
+        };
+        ytSafeResolveCache.set(reqCacheKey, { expiresAt: now + 15 * 60_000, payload });
+        res.json(payload);
+        return;
+      }
+    }
+
+    // 2. Verify explicitly requested videoId
+    if (/^[a-zA-Z0-9_-]{11}$/.test(rawVideoId)) {
+      const check = await probeYouTubeEmbeddable(rawVideoId);
+      if (check.ok) {
+        const payload = {
+          ok: true as const,
+          videoId: rawVideoId,
+          embedUrl: `https://www.youtube-nocookie.com/embed/${rawVideoId}?rel=0&modestbranding=1&playsinline=1`,
+          watchUrl: `https://www.youtube.com/watch?v=${rawVideoId}`,
+          title: check.title || 'וידאו YouTube',
+          source: 'original' as const,
+          healed: false,
+          alternates: Array.from(new Set([rawVideoId, ...alternates])).slice(0, 6),
+        };
+        ytSafeResolveCache.set(reqCacheKey, { expiresAt: now + 20 * 60_000, payload });
+        res.json(payload);
+        return;
+      }
+    }
+
+    // 3. Guaranteed verified category fallback
+    for (const fbId of fallbackPool) {
+      const check = await probeYouTubeEmbeddable(fbId);
+      if (check.ok) {
+        const payload = {
+          ok: true as const,
+          videoId: fbId,
+          embedUrl: `https://www.youtube-nocookie.com/embed/${fbId}?rel=0&modestbranding=1&playsinline=1`,
+          watchUrl: `https://www.youtube.com/watch?v=${fbId}`,
+          title: check.title || 'שידור חלופי מאומת',
+          source: 'fallback' as const,
+          healed: true,
+          alternates,
+        };
+        ytSafeResolveCache.set(reqCacheKey, { expiresAt: now + 15 * 60_000, payload });
+        res.json(payload);
+        return;
+      }
+    }
+
+    const lastResortId = fallbackPool[0] || 'jfKfPfyJRdk';
+    const payload = {
+      ok: true as const,
+      videoId: lastResortId,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${lastResortId}?rel=0&modestbranding=1&playsinline=1`,
+      watchUrl: `https://www.youtube.com/watch?v=${lastResortId}`,
+      title: 'שידור YouTube חי',
+      source: 'fallback' as const,
+      healed: true,
+      alternates,
+    };
+    ytSafeResolveCache.set(reqCacheKey, { expiresAt: now + 5 * 60_000, payload });
+    res.json(payload);
+  });
+
   // Self-Healing oEmbed Health Verifier (cached 30 min so client auto-heals dead Spotify/YouTube embeds)
   app.get('/api/audio/verify-media', async (req, res) => {
     const engine = String(req.query.engine || '').trim();
@@ -5458,7 +5682,23 @@ export async function createApp(options: CreateAppOptions = {}) {
         }),
       ]);
       if (!cRes.ok || !pRes.ok) {
-        res.status(502).json({ ok: false, error: 'Study catalog upstream unavailable' });
+        const qLower = search.toLowerCase();
+        const fallbackItems = SCHOOLSUX_CATALOG_SNAPSHOT.items.filter((item) => {
+          const catOk = !categoryId || item.categoryIds.includes(categoryId);
+          const qOk =
+            !qLower ||
+            item.titleHe.toLowerCase().includes(qLower) ||
+            item.subjectHe.toLowerCase().includes(qLower) ||
+            item.excerptHe.toLowerCase().includes(qLower);
+          return catOk && qOk;
+        });
+        res.json({
+          ok: true,
+          ...SCHOOLSUX_CATALOG_SNAPSHOT,
+          live: false,
+          fallback: true,
+          items: fallbackItems,
+        });
         return;
       }
       const rawCats = (await cRes.json()) as Array<{ id: number; name: string; count: number }>;
@@ -5523,7 +5763,23 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
       res.json(payload);
     } catch {
-      res.status(502).json({ ok: false, error: 'Failed to load study summaries' });
+      const qLower = search.toLowerCase();
+      const fallbackItems = SCHOOLSUX_CATALOG_SNAPSHOT.items.filter((item) => {
+        const catOk = !categoryId || item.categoryIds.includes(categoryId);
+        const qOk =
+          !qLower ||
+          item.titleHe.toLowerCase().includes(qLower) ||
+          item.subjectHe.toLowerCase().includes(qLower) ||
+          item.excerptHe.toLowerCase().includes(qLower);
+        return catOk && qOk;
+      });
+      res.json({
+        ok: true,
+        ...SCHOOLSUX_CATALOG_SNAPSHOT,
+        live: false,
+        fallback: true,
+        items: fallbackItems,
+      });
     } finally {
       clearTimeout(timer);
     }

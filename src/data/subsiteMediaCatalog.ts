@@ -151,7 +151,7 @@ export const SUBSITE_TRENDING_MEDIA: Record<SubsiteId, SubsiteMediaBundle> = {
         engine: 'youtube-mix',
         kind: 'track',
         spotifyId: '',
-        youtubeId: 'hpf5_U2Yj90',
+        youtubeId: 'V93Cl1aX0eU',
         youtubeChannelKey: 'kan11-live',
         title: 'כאן חדשות · אולפן ומשדרים חיים',
         subtitle: 'עדכונים שוטפים, מבזקים ומהדורות תאגיד השידור הישראלי',

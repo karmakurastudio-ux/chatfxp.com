@@ -1,9 +1,74 @@
+# chatfxp.com — Multi-Engine & AI Search Discovery Policy
+# LLMs Directory: https://chatfxp.com/llms.txt
+# Full AI Index: https://chatfxp.com/llms-full.txt
+
 User-agent: *
 Allow: /
+Allow: /images/
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /ai.txt
 Disallow: /api/
 Disallow: /admin
 Disallow: /governance
 Disallow: /my-data
 Disallow: /settings
 
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /my-data
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /my-data
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /my-data
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /my-data
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /my-data
+
+User-agent: GPTBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /my-data
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /my-data
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /my-data
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /my-data
+
 Sitemap: https://chatfxp.com/sitemap.xml
+Sitemap: https://chatfxp.com/sitemap-forums.xml
+Sitemap: https://chatfxp.com/sitemap-articles.xml
+Sitemap: https://chatfxp.com/sitemap-media.xml

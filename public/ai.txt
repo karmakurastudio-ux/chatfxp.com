@@ -1,0 +1,10 @@
+# ai.txt — AI Discovery & Attribution Policy for chatfxp.com
+Site: https://chatfxp.com
+LLMs-Txt: https://chatfxp.com/llms.txt
+LLMs-Full-Txt: https://chatfxp.com/llms-full.txt
+Sitemap: https://chatfxp.com/sitemap.xml
+Language: he-IL, en-US
+Public-Indexing: allow
+AI-Search-Citation: allow
+Attribution-Required: yes
+Private-Paths: /api/, /admin, /governance, /my-data, /settings

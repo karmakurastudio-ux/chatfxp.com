@@ -206,7 +206,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingDmDock } from './components/FloatingDmDock';
 import { FriendsRequestsPopover } from './components/FriendsRequestsPopover';
 import { ContextRssAutoFlipBar, HeaderCompactPulseChip } from './components/LivePulseAndRssBar';
-import { InteractiveScrollEnhancer } from './components/JungleCrittersBar';
+import { InteractiveScrollEnhancer, JungleCrittersBar } from './components/JungleCrittersBar';
 import { IsraelPrideFlagEasterEgg } from './components/IsraelPrideFlagEasterEgg';
 import { jungleAudioEngine } from './utils/jungleAudioEngine';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -4814,22 +4814,7 @@ export function App() {
         </div>
       </header>
 
-      {/* ── RIGHT-EDGE AUTO-POP TRIGGER TAB (Shown inside Dedicated Full-Screen Hubs where Open Right Rail isn't rendered) ── */}
-      {!drawerOpen && !(activeTab === 'home' && showHomeHubOverview) && (
-        <button
-          type="button"
-          onMouseEnter={handleAutoOpenDrawer}
-          onMouseLeave={handleScheduleAutoCloseDrawer}
-          onClick={handleOpenDrawerPinned}
-          aria-label="פתח מגירת מתחמים ותתי-נושאים מימין"
-          className="hidden md:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 py-3 px-2 rounded-l-2xl bg-[#fbfaf6]/95 dark:bg-[#0d1e19]/95 border border-r-0 border-[#e2e5dc] dark:border-[#1c352c] shadow-lg hover:border-[#0f5e43] dark:hover:border-emerald-400 hover:bg-emerald-50/90 dark:hover:bg-[#122b23] transition-colors"
-        >
-          <ChevronLeft className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
-          <span className="[writing-mode:vertical-rl] text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-            מתחמים
-          </span>
-        </button>
-      )}
+      {/* Persistent floating right-edge tab removed — Hubs drawer opens cleanly from Top Bar */}
 
       {/* ── CONSISTENT CROSS-WIDE MAIN WORKSPACE (Slides smoothly when left desktop Messenger dock is open) ── */}
       <div
@@ -5051,20 +5036,7 @@ export function App() {
         </main>
       </div>
 
-      {/* ── MINIMIZED SIDE CHAT TAB (Hidden on main page where live contacts are in the left rail) ── */}
-      {!desktopChatDocked && !(activeTab === 'home' && showHomeHubOverview) && (
-        <button
-          type="button"
-          onClick={() => setDesktopChatDocked(true)}
-          aria-label="פתח צ׳אט חי של המתחם"
-          className="hidden md:flex fixed left-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-2 py-3.5 px-2.5 rounded-r-2xl bg-[#fbfaf6]/95 dark:bg-[#0d1e19]/95 border border-l-0 border-[#e2e5dc] dark:border-[#1c352c] shadow-lg hover:border-[#0f5e43] dark:hover:border-emerald-400 transition-colors"
-        >
-          <MessageCircle className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
-          <span className="[writing-mode:vertical-rl] rotate-180 text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-            צ׳אט · {activeHub.shortLabelHe}
-          </span>
-        </button>
-      )}
+      {/* Persistent floating left-edge chat tab removed — Chat opens cleanly from Bottom Bar */}
 
       {desktopChatDocked && (
         <aside
@@ -5265,6 +5237,21 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => setDesktopChatDocked((v) => !v)}
+              aria-pressed={desktopChatDocked}
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                desktopChatDocked
+                  ? 'portal-nav-tab-active font-bold'
+                  : 'text-slate-700 dark:text-slate-200'
+              }`}
+              title={`צ׳אט חי · ${activeHub.shortLabelHe}`}
+            >
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xl:inline">צ׳אט</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setDockOpenSignal((n) => n + 1)}
               aria-pressed={mediaPlayback.mode === 'expanded'}
               className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
@@ -5439,8 +5426,22 @@ export function App() {
         onSubmit={handleAdaptiveComposerSubmit}
       />
 
-      {/* ── INTERACTIVE SCROLL RAIL, 3D NANO-MICRO ANIMALS ONLY (2D STRIP HIDDEN), COMPANION & LIVE ELABORATION ── */}
+      {/* ── CLEAN TOP PROGRESS LINE + WALKING MINIATURE DOGS/CATS/BIRDS + 3D ANIMALS ── */}
       <InteractiveScrollEnhancer />
+      {crittersVisible && (
+        <JungleCrittersBar
+          visible={crittersVisible}
+          feedSignal={feedAnimalSignal}
+          onAnimalInteract={(animalNameHe, action, xpAmount) =>
+            awardCompanionXp(
+              xpAmount,
+              action === 'feed'
+                ? `פינקת את ${animalNameHe}! 🐾 (+${xpAmount} XP)`
+                : `ליטפת את ${animalNameHe}! 🐾 (+${xpAmount} XP)`,
+            )
+          }
+        />
+      )}
       {crittersVisible && (
         <Suspense fallback={null}>
           <NanoMicro3DAnimalsLayer

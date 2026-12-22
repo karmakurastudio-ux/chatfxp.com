@@ -582,7 +582,7 @@ export const CURATED_PLAYER_STATIONS: readonly CuratedPlayerStation[] = [
     titleHe: 'אדיר מילר · רגעי סטנדאפ ויראליים',
     subtitleHe: 'צחוקים מהבמה להאזנה ברקע',
     vibeHe: 'קומדיה · YouTube',
-    url: 'https://www.youtube.com/watch?v=xQ6v8d9X5y0',
+    url: 'https://www.youtube.com/watch?v=1eEQTw3f81U',
   },
   {
     id: 'st-standup-comedy-hits',

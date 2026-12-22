@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 import {
   ChevronDown,
   ChevronUp,
@@ -1152,16 +1153,13 @@ export function SpotifyMusicPlayer({
           </div>
         ) : activeItem.engine === 'youtube-mix' && youtubeEmbedUrl ? (
           <div className="p-1.5 bg-[#0f0f0f] space-y-1.5">
-            <iframe
-              key={youtubeEmbedUrl}
+            <ResilientYouTubeEmbed
+              videoId={resolvedYoutubeId}
+              channelKey={activeItem.youtubeChannelKey}
+              category={activeItem.youtubeChannelKey === 'kan11-live' || activeItem.youtubeChannelKey === 'n12-news' ? 'news' : 'music'}
               title={`Stream - ${activeYtVideo?.title || activeItem.title}`}
-              src={youtubeEmbedUrl}
-              width="100%"
-              height={minimized ? 76 : 156}
-              loading="lazy"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              className="rounded-xl border-0 block"
+              className="rounded-xl overflow-hidden w-full"
+              iframeClassName={`w-full border-0 block ${minimized ? 'h-[76px]' : 'h-[156px]'}`}
             />
             {!minimized && ytVideos.length > 1 && (
               <select

@@ -1,0 +1,24 @@
+# chatfxp.com — פורטל הקהילות הישראלי (Israeli Community Portal)
+
+> chatfxp.com is Israel’s unified Hebrew RTL community portal uniting 19 topical hubs: forums, real-time chat rooms, Israeli live news & flight/naval radars, jobs & teen employment, travel partners (Israel, Thailand, Europe, South America), nightlife galleries, second-hand marketplace, literature & creative stage, dating & co-parenting, PC hardware & AI deals, study summaries, and short-form video reels.
+
+## Core Discovery & Feeds
+- [Portal Homepage](https://chatfxp.com/): Main Hebrew RTL community feed and live pulse dashboard.
+- [Full AI Knowledge Index](https://chatfxp.com/llms-full.txt): Detailed Hebrew + English guide to all 19 hubs, articles, and capabilities.
+- [RSS Feed](https://chatfxp.com/rss.xml): Real-time community articles and portal updates in Hebrew.
+- [XML Sitemap Index](https://chatfxp.com/sitemap.xml): Master sitemap referencing forums, articles, and media.
+
+## Primary Community Verticals
+- [Forums & Discussions](https://chatfxp.com/?subsite=forum): High school, IDF, motors, tech, scopes, and daily discussions.
+- [Jobs & Teen Employment](https://chatfxp.com/?subsite=jobs): Verified jobs for youth (14–18), soldiers, students, and young professionals.
+- [Travel Partners](https://chatfxp.com/?subsite=partners): Post-army trips to Thailand, South America, Europe, and Israel weekend trips.
+- [Nightlife & Galleries](https://chatfxp.com/?subsite=nightlife): Clubs, DJ sets, and event photography in Tel Aviv, Haifa, Eilat, and Thailand.
+- [Second-Hand Marketplace](https://chatfxp.com/?subsite=marketplace): GPS-sorted apartments, PCs, smartphones, and local deals.
+- [Literature & Stage](https://chatfxp.com/?subsite=stage): Original Hebrew writing, poetry, spoken word, and creator showcases.
+- [Tech & Hardware (Sector51)](https://chatfxp.com/?subsite=sector51): PC builds, GPU pricing, KSP/Ivory comparisons, and local AI.
+- [Study Summaries](https://chatfxp.com/?subsite=schoolsux): Bagrut study summaries, essays, and book reports in Hebrew.
+- [Israeli News & Live Radars](https://chatfxp.com/?subsite=news): Live Hebrew RSS headlines, flight/maritime/ISS/SpaceX trackers, weather, and currency rates.
+
+## Policy
+- [AI Policy](https://chatfxp.com/ai.txt): Public indexing and AI search citation guidelines.
+- [Robots Policy](https://chatfxp.com/robots.txt): Crawler directives.

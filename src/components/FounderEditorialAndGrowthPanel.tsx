@@ -37,9 +37,9 @@ const EDITORIAL_SUBSITES = SUBSITES.filter((s) =>
 
 const LOCAL_PARTNER_IMAGES = [
   { label: 'חומרה וטכנולוגיה', url: '/images/portal_hero_tech.jpg' },
-  { label: 'טיולים ושותפים', url: '/images/portal_travel_partners.jpg' },
-  { label: 'קהילה ופורומים', url: '/images/portal_forum_community.jpg' },
-  { label: 'חיי לילה ומוזיקה', url: '/images/portal_nightlife_telaviv.jpg' },
+  { label: 'טיולים ושותפים', url: '/images/partners_thailand_beach.jpg' },
+  { label: 'קהילה ופורומים', url: '/images/meme_cat_coder.jpg' },
+  { label: 'חיי לילה ומוזיקה', url: '/images/nightlife_tlv_club.jpg' },
 ];
 
 const PLACEMENT_SURFACES = [

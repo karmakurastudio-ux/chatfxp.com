@@ -20,6 +20,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { PersistentRadioStrip } from './PersistentRadioStrip';
+import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 import type { ContextMediaSetting, SubsiteId } from '../types/portal';
 import {
   CURATED_PLAYER_STATIONS,
@@ -531,16 +532,30 @@ export function ContextMediaDock({
           <div className="bg-slate-950 shrink-0">
             {activeMedia.provider === 'youtube' ? (
               <div className="aspect-video w-full bg-black">
-                <iframe
-                  ref={iframeRef}
-                  key={iframeSrc}
-                  src={iframeSrc}
-                  title={activeMedia.titleHe}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  className="w-full h-full border-0"
-                />
+                {activeMedia.id.startsWith('yt_') && activeMedia.id.length === 14 ? (
+                  <ResilientYouTubeEmbed
+                    iframeRef={iframeRef}
+                    videoId={activeMedia.id.slice(3)}
+                    category={activeSubsite === 'news' ? 'news' : activeSubsite === 'meme' ? 'comedy' : activeSubsite === 'sector51' ? 'tech' : 'music'}
+                    title={activeMedia.titleHe}
+                    autoplay={ytPlayTrigger}
+                    muted={isMuted}
+                    enableJsApi
+                    className="w-full h-full"
+                    iframeClassName="w-full h-full border-0"
+                  />
+                ) : (
+                  <iframe
+                    ref={iframeRef}
+                    key={iframeSrc}
+                    src={iframeSrc}
+                    title={activeMedia.titleHe}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    className="w-full h-full border-0"
+                  />
+                )}
               </div>
             ) : (
               <iframe
