@@ -19,6 +19,7 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
+import { PersistentRadioStrip } from './PersistentRadioStrip';
 import type { ContextMediaSetting, SubsiteId } from '../types/portal';
 import {
   CURATED_PLAYER_STATIONS,
@@ -150,12 +151,13 @@ export function ContextMediaDock({
     () => savedState.contextLabelHe || 'מגה-מיקס אוטומטי · לייב',
   );
 
-  // Default to visible minimized bar with autoplay enabled (respects explicit user stop across reloads)
+  // Default to hidden_playing so NO floating card overlaps the bottom-left of the feed content.
+  // Users control playback via the embedded bottom-bar mini-player and click to open the floating popover.
   const [mode, setMode] = useState<MediaDockMode>(() => {
-    if (savedState.mode === 'closed' || savedState.mode === 'hidden_playing') {
-      return savedState.mode;
+    if (savedState.mode === 'closed') {
+      return 'closed';
     }
-    return 'minimized';
+    return 'hidden_playing';
   });
   const [hasUserActivated, setHasUserActivated] = useState<boolean>(
     () => savedState.autoplayEnabled !== false && savedState.mode !== 'closed',
@@ -186,7 +188,7 @@ export function ContextMediaDock({
         subtitleHe: activeMedia.subtitleHe,
         contextLabelHe: activeContextLabel,
         autoplayEnabled: hasUserActivated,
-        mode: mode === 'expanded' ? 'minimized' : mode,
+        mode: mode === 'expanded' ? 'hidden_playing' : mode,
       };
       window.localStorage.setItem(MEGAMIX_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -235,22 +237,19 @@ export function ContextMediaDock({
     });
   }, [hasUserActivated, mode, activeMedia.titleHe, activeMedia.provider, onPlaybackStatusChange]);
 
-  // Header/Bottom music icon toggle
+  // Header/Bottom music icon toggle: opens/closes the temporary floating queue+volume popover above the bar
   useEffect(() => {
     if (openSignalNonce <= 0) return;
     setMode((prev) => {
       if (prev === 'closed') {
         setHasUserActivated(true);
         setYtPlayTrigger(activeMedia.provider === 'youtube');
-        return 'minimized';
-      }
-      if (prev === 'hidden_playing') {
-        return 'minimized';
-      }
-      if (prev === 'minimized') {
         return 'expanded';
       }
-      return 'minimized';
+      if (prev === 'expanded') {
+        return 'hidden_playing';
+      }
+      return 'expanded';
     });
   }, [openSignalNonce, activeMedia.provider]);
 
@@ -284,7 +283,7 @@ export function ContextMediaDock({
       setActiveContextLabel(contextLabelHe || contextBundle.contextLabelHe);
       setHasUserActivated(true);
       setYtPlayTrigger(ref.provider === 'youtube');
-      setMode('minimized');
+      setMode('hidden_playing');
     });
   }, [contextBundle.contextLabelHe]);
 
@@ -381,7 +380,7 @@ export function ContextMediaDock({
   };
 
   const handleMinimizeKeepPlaying = () => {
-    setMode('minimized');
+    setMode('hidden_playing');
   };
 
   const handleStopAndClose = () => {
@@ -437,8 +436,7 @@ export function ContextMediaDock({
 
   const isAudioMounted = hasUserActivated && mode !== 'closed';
   const isExpanded = mode === 'expanded';
-  const isMinimizedBarVisible = mode === 'minimized';
-  const expandedBottomClass = chromeHidden ? 'bottom-3' : 'bottom-[82px] md:bottom-[50px]';
+  const expandedBottomClass = chromeHidden ? 'bottom-3' : 'bottom-[80px] md:bottom-[44px]';
 
   const visibleStations = useMemo(() => {
     if (activeCategory === 'favorites') return [];
@@ -454,113 +452,6 @@ export function ContextMediaDock({
           onClick={handleMinimizeKeepPlaying}
           className="fixed inset-0 z-30 bg-slate-950/25 backdrop-blur-[1px]"
         />
-      )}
-
-      {/* ── SLEEK ALWAYS-VISIBLE MINIMIZED MEGAMIX MUSIC BAR ── */}
-      {isMinimizedBarVisible && (
-        <aside
-          dir="rtl"
-          aria-label="סרגל מגה-מיקס ומוזיקה ממוזער"
-          className={`fixed z-35 ${
-            chromeHidden ? 'bottom-3' : 'bottom-[80px] md:bottom-[48px]'
-          } inset-x-3 sm:inset-x-auto sm:left-4 sm:w-[372px] rounded-2xl bg-[#fbfaf6]/96 dark:bg-[#0b1c17]/96 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-[0_8px_28px_rgba(7,19,16,0.14)] px-2.5 py-2 flex items-center justify-between gap-2 transition-all`}
-        >
-          {/* Play / Pause Primary Toggle */}
-          <button
-            type="button"
-            onClick={handleTogglePlayPause}
-            aria-label={hasUserActivated ? 'השהה מגה-מיקס' : 'הפעל מגה-מיקס'}
-            title={hasUserActivated ? 'השהה מגה-מיקס' : 'הפעל מגה-מיקס עכשיו'}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-              hasUserActivated
-                ? 'theme-accent-btn shadow-xs'
-                : 'theme-gold-btn shadow-xs'
-            }`}
-          >
-            {hasUserActivated ? (
-              <Pause className="w-4 h-4 fill-current" />
-            ) : (
-              <Play className="w-4 h-4 fill-current" />
-            )}
-          </button>
-
-          {/* Track Info (Click to Expand Station Deck) */}
-          <button
-            type="button"
-            onClick={() => setMode('expanded')}
-            className="flex-1 min-w-0 text-right group"
-            title="פתח תחנות, ספוטיפיי, יוטיוב וסטנדאפ"
-          >
-            <div className="flex items-center gap-1.5 min-w-0">
-              {hasUserActivated ? (
-                <span className="audio-eq-bars shrink-0" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              ) : (
-                <Music2 className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-              )}
-              <span className="text-xs font-bold text-slate-900 dark:text-white truncate group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 transition-colors">
-                {activeMedia.titleHe}
-              </span>
-            </div>
-            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1">
-              <span>{hasUserActivated ? 'מתנגן ברקע' : 'מושהה'}</span>
-              <span aria-hidden="true">·</span>
-              <span className="truncate">{activeContextLabel}</span>
-            </div>
-          </button>
-
-          {/* Compact Inline Megamix Controls */}
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleShuffleMegamix(true)}
-              title="החלף למגה-מיקס הבא"
-              aria-label="החלף למגה-מיקס הבא"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-[#eff3ee] dark:hover:bg-[#132922] hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
-            >
-              <Shuffle className="w-3.5 h-3.5" />
-            </button>
-
-            {activeMedia.provider === 'youtube' && hasUserActivated && (
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                title={isMuted ? 'בטל השתקה' : 'השתק'}
-                aria-label={isMuted ? 'בטל השתקה' : 'השתק'}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
-              >
-                {isMuted ? (
-                  <VolumeX className="w-3.5 h-3.5 text-rose-500" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setMode('expanded')}
-              title="הרחב נגן ותחנות"
-              aria-label="הרחב נגן ותחנות"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
-            >
-              <ChevronUp className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleHideCompletelyAndListen}
-              title="הסתר ברקע (המוזיקה תמשיך לנגן מתוך כפתור המוזיקה)"
-              aria-label="הסתר ברקע והמשך לנגן"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </aside>
       )}
 
       {/*
@@ -914,9 +805,11 @@ export function ContextMediaDock({
                 </div>
               )}
 
+              <PersistentRadioStrip />
+
               <div className="px-3.5 py-2 border-t border-[#e2e5dc] dark:border-[#1c352c] text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2 shrink-0">
                 <span className="truncate">
-                  מגה-מיקס מתנגן רצוף גם במצב ממוזער בזמן הגלישה בכל המתחמים
+                  רדיו חי ומגה-מיקס מתנגנים רצוף בכל המתחמים
                 </span>
                 <Headphones className="w-3.5 h-3.5 shrink-0 text-[#0f5e43] dark:text-emerald-400" />
               </div>

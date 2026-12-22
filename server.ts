@@ -5602,10 +5602,34 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
     });
   } else if (!IS_PROD) {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ...(hmrDisabled ? { hmr: false, ws: false } : {}),
+      },
       appType: 'custom',
     });
+    if (hmrDisabled) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result?.code) {
+            next();
+            return;
+          }
+          const patched = result.code.replace(
+            /createConnection:\s*\(\)\s*=>\s*new WebSocket\([^)]+\)/g,
+            'createConnection: () => ({ readyState: 1, OPEN: 1, addEventListener() {}, send() {}, close() {} })',
+          );
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.status(200).send(patched);
+        } catch {
+          next();
+        }
+      });
+    }
     app.use(vite.middlewares);
     app.use(async (req, res, next) => {
       if (req.method !== 'GET' || req.path.startsWith('/api/')) {

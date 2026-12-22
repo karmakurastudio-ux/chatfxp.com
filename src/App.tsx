@@ -1,8 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -178,6 +181,8 @@ import {
 } from './components/AdaptiveHubComposerModal';
 import { subscribeTopicFromMedia } from './utils/zeroApiMedia';
 import { PortalHomeHub } from './components/PortalHomeHub';
+import { FirstLoginOnboardingModal } from './components/FirstLoginOnboardingModal';
+import { useUserLocation } from './hooks/useUserLocation';
 import type { ElaborationTabId } from './components/LiveElaborationModal';
 import {
   CompanionAndRetentionEngine,
@@ -192,6 +197,10 @@ import { RealTimeChatPanel } from './components/RealTimeChatPanel';
 import { ContextMediaDock, type MediaPlaybackStatus } from './components/ContextMediaDock';
 import { ContextMediaQuickModal } from './components/ContextMediaManagerPanel';
 import { FloatingTtsPill } from './components/SpeechControls';
+import { ArticleReaderModal } from './components/ArticleReaderModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { FloatingDmDock } from './components/FloatingDmDock';
+import { FriendsRequestsPopover } from './components/FriendsRequestsPopover';
 import { ContextRssAutoFlipBar, HeaderCompactPulseChip } from './components/LivePulseAndRssBar';
 import { InteractiveScrollEnhancer } from './components/JungleCrittersBar';
 import { IsraelPrideFlagEasterEgg } from './components/IsraelPrideFlagEasterEgg';
@@ -547,6 +556,10 @@ export function App() {
   const [messengerPopoverOpen, setMessengerPopoverOpen] = useState(false);
   const [notificationsPopoverOpen, setNotificationsPopoverOpen] = useState(false);
   const [peekProfile, setPeekProfile] = useState<PublicProfile | null>(null);
+  const [liveFriendshipsCount, setLiveFriendshipsCount] = useState<number>(0);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [onboardingStep, setOnboardingStep] = useState<1 | 2>(1);
+  const [acceptedInviteName, setAcceptedInviteName] = useState<string | null>(null);
   const [feedAnimalSignal, setFeedAnimalSignal] = useState(0);
   const [profileInitialTab, setProfileInitialTab] = useState<ProfileMainTab>('overview');
   const [profileInitialSettingsTab, setProfileInitialSettingsTab] =
@@ -591,8 +604,22 @@ export function App() {
 
   const [signingIn, setSigningIn] = useState(false);
   const [currentUserProfile, setCurrentUserProfile] = useState<PublicProfile | null>(null);
+  const {
+    location: userLocation,
+    setManualLocation: setManualUserLocation,
+    requestBrowserLocation,
+  } = useUserLocation();
   const [detectedCity, setDetectedCity] = useState<string>('תל אביב-יפו');
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    if (userLocation.city) {
+      setDetectedCity(userLocation.city);
+    }
+    if (userLocation.coords) {
+      setGpsCoords(userLocation.coords);
+    }
+  }, [userLocation.city, userLocation.coords]);
 
   // ── Autonomous Live Google Data Broker, Elaboration Drawers & Companion Engine ──
   const [brokerTrends, setBrokerTrends] = useState<BrokerTrendsPayload | null>(null);
@@ -884,10 +911,23 @@ export function App() {
     saveMilkGlass(milkGlassEnabled);
   }, [milkGlassEnabled]);
 
+  // Capture incoming ?invite=<uid> referral link before Google Sign-In popup
   useEffect(() => {
-    document.documentElement.setAttribute('data-milk-glass', milkGlassEnabled ? 'on' : 'off');
-    saveMilkGlass(milkGlassEnabled);
-  }, [milkGlassEnabled]);
+    if (typeof window === 'undefined') return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawInvite = params.get('invite')?.trim() || '';
+      if (rawInvite && /^[a-zA-Z0-9_-]{1,128}$/.test(rawInvite)) {
+        window.sessionStorage.setItem('chatfxp-pending-invite-uid', rawInvite);
+        params.delete('invite');
+        const nextQuery = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    } catch {
+      // ignore storage/history restrictions
+    }
+  }, []);
 
   useEffect(() => {
     return subscribeTopicFromMedia((detail) => {
@@ -921,6 +961,17 @@ export function App() {
 
   useEffect(() => {
     const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const profileId = params.get('profile');
+      if (profileId) {
+        const found = findSimulatedProfile(profileId);
+        if (found) setPeekProfile(found);
+      }
+      const subParam = params.get('subsite');
+      if (subParam === 'reels') {
+        setActiveTab('video');
+        return;
+      }
       const resolved = resolveInitialSubsiteFromUrl(customDomains);
       setActiveSubsite(resolved);
       setActiveRoomId(getPortalHubById(resolved).defaultRoomId);
@@ -998,6 +1049,8 @@ export function App() {
         setCurrentUserProfile(null);
         setUserRoleDoc(null);
         setRolePreview(null);
+        setLiveFriendshipsCount(0);
+        setAcceptedInviteName(null);
         setPersonalSpace(loadPersonalSpace(null));
         return;
       }
@@ -1078,6 +1131,44 @@ export function App() {
             { merge: true },
           );
           await batch.commit();
+          // Open first-login onboarding & invite-friends flow for newly provisioned real users
+          setOnboardingStep(1);
+          setOnboardingOpen(true);
+        }
+
+        // Process any incoming ?invite=<uid> referral by creating a real Firestore friendship request
+        try {
+          const pendingInviteUid = window.sessionStorage.getItem('chatfxp-pending-invite-uid');
+          if (
+            pendingInviteUid &&
+            /^[a-zA-Z0-9_-]{1,128}$/.test(pendingInviteUid) &&
+            pendingInviteUid !== user.uid
+          ) {
+            window.sessionStorage.removeItem('chatfxp-pending-invite-uid');
+            const inviterSnap = await getDoc(doc(db, 'publicProfiles', pendingInviteUid));
+            const inviterName = inviterSnap.exists()
+              ? ((inviterSnap.data() as PublicProfile).displayName || 'חבר מהקהילה')
+              : 'חבר מהקהילה';
+            const friendshipId = [user.uid, pendingInviteUid].sort().join('_');
+            const friendshipRef = doc(db, 'friendships', friendshipId);
+            const existingFriendship = await getDoc(friendshipRef);
+            if (!existingFriendship.exists()) {
+              await setDoc(friendshipRef, {
+                requesterId: user.uid,
+                recipientId: pendingInviteUid,
+                participantIds: [user.uid, pendingInviteUid],
+                status: 'pending',
+                sharedTopic: 'הזמנת חבר',
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            }
+            setAcceptedInviteName(inviterName);
+            setOnboardingStep(2);
+            setOnboardingOpen(true);
+          }
+        } catch (inviteErr) {
+          console.warn('Referral invite processing skipped:', inviteErr);
         }
       } catch (err) {
         console.error('Profile auto-provisioning error:', err);
@@ -1159,10 +1250,27 @@ export function App() {
       () => setUserRoleDoc(null),
     );
 
+    const qFriendships = query(
+      collection(db, 'friendships'),
+      where('participantIds', 'array-contains', authUser.uid),
+      limit(50),
+    );
+    const unsubFriendships = onSnapshot(
+      qFriendships,
+      (snap) => {
+        setLiveFriendshipsCount(snap.docs.length);
+      },
+      (err) => {
+        console.warn('friendships listener:', err.message);
+        setLiveFriendshipsCount(0);
+      },
+    );
+
     return () => {
       unsubPub();
       unsubPriv();
       unsubRole();
+      unsubFriendships();
     };
   }, [authUser]);
 
@@ -1893,6 +2001,50 @@ export function App() {
     }
   }, [signingIn, notify]);
 
+  const handleEmailPasswordAuth = useCallback(
+    async (payload: {
+      mode: 'signin' | 'signup';
+      email: string;
+      password: string;
+      displayName?: string;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        if (payload.mode === 'signup') {
+          const cred = await createUserWithEmailAndPassword(auth, payload.email, payload.password);
+          if (payload.displayName) {
+            await updateProfile(cred.user, { displayName: payload.displayName });
+          }
+          setOtpSession(null);
+          notify('החשבון נוצר בהצלחה! ברוך הבא ל-chatfxp');
+          return { ok: true };
+        }
+        await signInWithEmailAndPassword(auth, payload.email, payload.password);
+        setOtpSession(null);
+        notify('התחברת בהצלחה ל-chatfxp');
+        return { ok: true };
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/operation-not-allowed') {
+          return {
+            ok: false,
+            error: 'כניסה במייל וסיסמה עדיין לא הופעלה במסוף Firebase. ניתן להתחבר בינתיים עם Google או קוד חד-פעמי למייל.',
+          };
+        }
+        if (code === 'auth/email-already-in-use') {
+          return { ok: false, error: 'כתובת האימייל כבר רשומה. נסה להתחבר לחשבון הקיים.' };
+        }
+        if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+          return { ok: false, error: 'אימייל או סיסמה שגויים.' };
+        }
+        if (code === 'auth/weak-password') {
+          return { ok: false, error: 'יש לבחור סיסמה חזקה יותר (לפחות 6 תווים).' };
+        }
+        return { ok: false, error: 'ההתחברות לא הצליחה. נסה שוב בעוד רגע.' };
+      }
+    },
+    [notify],
+  );
+
   const handleOtpAuthenticated = useCallback(
     (session: LoginV3OtpSession) => {
       // Security: Keep OTP Bearer token strictly in React memory (never localStorage/sessionStorage)
@@ -2377,8 +2529,11 @@ export function App() {
             updatedAt: serverTimestamp(),
           });
           await batch.commit();
-        } catch {
-          // reaction already exists or offline
+        } catch (err) {
+          const code = (err as { code?: string })?.code;
+          if (code && code !== 'already-exists' && code !== 'permission-denied') {
+            handleFirestoreError(err, OperationType.WRITE, `posts/${postId}/reactions/${authUser.uid}`);
+          }
         }
       }
     },
@@ -3037,6 +3192,17 @@ export function App() {
           }}
           onOpenElaboration={openElaboration}
           liveTrends={brokerTrends?.trendingTopics || []}
+          realFriendsCount={liveFriendshipsCount}
+          userLocale={userLocation.locale}
+          userTimeZone={userLocation.timeZone}
+          onOpenInviteFriends={
+            authUser
+              ? () => {
+                  setOnboardingStep(2);
+                  setOnboardingOpen(true);
+                }
+              : undefined
+          }
         />
       );
     }
@@ -3540,7 +3706,13 @@ export function App() {
 
   const showUnifiedFeedSortBar = useMemo(() => {
     if (activeTab !== 'home' || showHomeHubOverview) return false;
-    const dedicatedFullScreenHubs: SubsiteId[] = [
+    // Hide global dark trend/hashtag bar on verticals that already have their own filter/sort header
+    const verticalsWithOwnFilters: SubsiteId[] = [
+      'forum',
+      'marketplace',
+      'ask',
+      'tips',
+      'meme',
       'stage',
       'dating',
       'shlish',
@@ -3548,7 +3720,7 @@ export function App() {
       'sector51',
       'news',
     ];
-    return !dedicatedFullScreenHubs.includes(activeSubsite);
+    return !verticalsWithOwnFilters.includes(activeSubsite);
   }, [activeTab, showHomeHubOverview, activeSubsite]);
 
   const handleStartTopicFromHeadline = useCallback(
@@ -3582,8 +3754,8 @@ export function App() {
       {/* ── LAYER -1 LUSH JUNGLE PHOTOGRAPHIC BACKDROP ── */}
       <JungleBackdropLayer ambiance={activeAmbiance} isDark={theme === 'dark'} />
 
-      {/* ── OPEN-STYLE SINGLE-ROW TOP HEADER (52px · Brand+Search | Center Icon Tabs | Pulse+Actions+Profile) ── */}
-      <header className="sticky top-0 z-30 h-[52px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_1px_8px_rgba(7,19,16,0.05)]">
+      {/* ── SLIM SINGLE-ROW TOP HEADER (48px · Brand+Search | Center Icon Tabs | Pulse+Actions+Profile) ── */}
+      <header className="sticky top-0 z-30 h-[48px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_1px_8px_rgba(7,19,16,0.05)]">
         <div className="h-full max-w-[1880px] mx-auto px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3">
           {/* Zone 1 (RTL Start / Right): Brand Mark + Rounded Search Pill + Mobile/Hub Drawer Button */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
@@ -3937,15 +4109,33 @@ export function App() {
             <div className="hidden lg:flex items-center">
               <HeaderCompactPulseChip
                 city={detectedCity}
+                countryLabel={userLocation.country}
+                userTimeZone={userLocation.timeZone}
+                userLocale={userLocation.locale}
                 coords={gpsCoords}
                 travelZoneLabelHe={pulseCompanionZone.shortHe}
                 travelZoneTimeZone={pulseCompanionZone.timeZone}
                 travelZoneCoords={{ lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng }}
                 compactOnScroll={isPageScrolled}
+                gpsBusy={userLocation.gpsBusy}
+                onSelectLocationPreset={(preset) => {
+                  setManualUserLocation(preset);
+                  setDetectedCity(preset.city);
+                  setGpsCoords({ lat: preset.lat, lng: preset.lng });
+                  notify(`המיקום עודכן ל-${preset.city} (${preset.country})`);
+                }}
+                onRequestBrowserGps={requestBrowserLocation}
                 onPulseEventsLoaded={setPulseHotEvents}
                 onOpenElaboration={openElaboration}
               />
             </div>
+
+            <FriendsRequestsPopover
+              onOpenProfile={(prof) => setPeekProfile(prof)}
+              onOpenInviteModal={() => {
+                setOnboardingOpen(true);
+              }}
+            />
 
             {!searchOpen && (
               <button
@@ -4443,7 +4633,7 @@ export function App() {
           desktopChatDocked ? 'md:pl-[352px]' : ''
         }`}
       >
-        <main className="relative z-10 w-full px-3 sm:px-6 lg:px-8 pt-4 pb-24 md:pb-16">
+        <main className="relative z-10 w-full px-3 sm:px-5 lg:px-6 pt-2.5 pb-32 md:pb-14">
           {/* Mobile Unified Breaking News + Hot Events Bar (Portal Main Page only; desktop lives on Top of Bottom Bar) */}
           {activeTab === 'home' && showHomeHubOverview && (
             <div className="md:hidden mb-3">
@@ -4482,40 +4672,44 @@ export function App() {
           )}
 
           {activeTab === 'video' ? (
-            <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען מתחם וידאו...</div>}>
-              <ReelsAndVideoHub
-                onShareVideoToFeed={(title, url, description) => {
-                  setActiveTab('home');
-                  setShowHomeHubOverview(false);
-                  setActiveSubsite('forum');
-                  setComposerPrefill({
-                    title: title.slice(0, VALIDATION_LIMITS.titleMax),
-                    body: description,
-                    mediaUrl: url,
-                    focusMode: 'default',
-                  });
-                  setComposerOpen(true);
-                }}
-                onNotify={notify}
-                onOpenProfilePeek={setPeekProfile}
-                onReelCommentXp={(labelHe) => awardCompanionXp(5, labelHe)}
-                currentUserName={effectiveProfile?.displayName || 'את/ה'}
-                currentUserAvatar={effectiveProfile?.avatarUrl || ''}
-              />
-            </Suspense>
+            <ErrorBoundary compact fallbackTitle="שגיאה בטעינת מתחם הווידאו והרילס">
+              <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען מתחם וידאו...</div>}>
+                <ReelsAndVideoHub
+                  onShareVideoToFeed={(title, url, description) => {
+                    setActiveTab('home');
+                    setShowHomeHubOverview(false);
+                    setActiveSubsite('forum');
+                    setComposerPrefill({
+                      title: title.slice(0, VALIDATION_LIMITS.titleMax),
+                      body: description,
+                      mediaUrl: url,
+                      focusMode: 'default',
+                    });
+                    setComposerOpen(true);
+                  }}
+                  onNotify={notify}
+                  onOpenProfilePeek={setPeekProfile}
+                  onReelCommentXp={(labelHe) => awardCompanionXp(5, labelHe)}
+                  currentUserName={effectiveProfile?.displayName || 'את/ה'}
+                  currentUserAvatar={effectiveProfile?.avatarUrl || ''}
+                />
+              </Suspense>
+            </ErrorBoundary>
           ) : activeTab === 'games' ? (
-            <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען מתחם משחקים...</div>}>
-              <GamesHubSubsite
-                onAwardXp={awardCompanionXp}
-                liveTriviaQuestion={brokerTrends?.triviaQuestion || null}
-                animalsDb={brokerTrends?.animalsDb || []}
-                currentUserName={currentUserProfile?.displayName || authUser?.displayName || undefined}
-                currentUserAvatar={currentUserProfile?.avatarUrl || authUser?.photoURL || undefined}
-                currentUserCity={currentUserProfile?.city || detectedCity}
-                currentUserStreak={streakDays}
-                currentUserKarma={karmaPoints}
-              />
-            </Suspense>
+            <ErrorBoundary compact fallbackTitle="שגיאה בטעינת מתחם המשחקים">
+              <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען מתחם משחקים...</div>}>
+                <GamesHubSubsite
+                  onAwardXp={awardCompanionXp}
+                  liveTriviaQuestion={brokerTrends?.triviaQuestion || null}
+                  animalsDb={brokerTrends?.animalsDb || []}
+                  currentUserName={currentUserProfile?.displayName || authUser?.displayName || undefined}
+                  currentUserAvatar={currentUserProfile?.avatarUrl || authUser?.photoURL || undefined}
+                  currentUserCity={currentUserProfile?.city || detectedCity}
+                  currentUserStreak={streakDays}
+                  currentUserKarma={karmaPoints}
+                />
+              </Suspense>
+            </ErrorBoundary>
           ) : activeTab === 'inbox' ? (
             <CrossHubInboxView
               activeSubsite={activeSubsite}
@@ -4645,8 +4839,8 @@ export function App() {
         </main>
       </div>
 
-      {/* ── MINIMIZED SIDE CHAT TAB (Docked Unobtrusively on Left Edge — Expands as Overlay Without Squeezing Content) ── */}
-      {!desktopChatDocked && (
+      {/* ── MINIMIZED SIDE CHAT TAB (Hidden on main page where live contacts are in the left rail) ── */}
+      {!desktopChatDocked && !(activeTab === 'home' && showHomeHubOverview) && (
         <button
           type="button"
           onClick={() => setDesktopChatDocked(true)}
@@ -4663,7 +4857,7 @@ export function App() {
       {desktopChatDocked && (
         <aside
           aria-label="צ׳אט חי"
-          className="hidden md:flex flex-col fixed left-0 top-[52px] bottom-[40px] z-35 w-[348px] bg-white dark:bg-[#071310] border-r border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+          className="hidden md:flex flex-col fixed left-0 top-[48px] bottom-[38px] z-35 w-[348px] bg-white dark:bg-[#071310] border-r border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
         >
           <div className="flex-1 min-h-0 overflow-hidden">{chatPanelElement(false)}</div>
         </aside>
@@ -4712,14 +4906,7 @@ export function App() {
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
-            <div className="relative">
-              <Inbox className="w-[19px] h-[19px]" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9.5px] font-mono tabular-nums font-bold flex items-center justify-center shadow-xs">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </div>
+            <Inbox className="w-[19px] h-[19px]" />
             <span className="text-[10.5px] leading-none whitespace-nowrap">דואר</span>
           </button>
 
@@ -4798,10 +4985,10 @@ export function App() {
         </div>
       </nav>
 
-      {/* ── SINGLE-ROW COMPACT DESKTOP BOTTOM BAR (40px Total: Inline Red-Flash Breaking News + Clean Utility Icons) ── */}
+      {/* ── SLIM SINGLE-ROW COMPACT DESKTOP BOTTOM BAR (38px Total: Ticker + Docked Mini-Player + Clean Utility Icons) ── */}
       <nav
         aria-label="סרגל מבזקים וכלים מהירים"
-        className={`hidden md:block fixed bottom-0 inset-x-0 z-30 h-10 ${
+        className={`hidden md:block fixed bottom-0 inset-x-0 z-30 h-[38px] ${
           milkGlassEnabled
             ? 'milk-glass-bar border-t'
             : 'bg-[#fbfaf6]/95 dark:bg-[#071310]/95 backdrop-blur-xl border-t border-[#e2e5dc] dark:border-[#1c352c]'
@@ -4860,14 +5047,7 @@ export function App() {
               }`}
               title="דואר והתראות"
             >
-              <div className="relative">
-                <Inbox className="w-3.5 h-3.5 shrink-0" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1.5 -left-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-rose-600 text-white text-[9px] font-mono tabular-nums font-bold flex items-center justify-center">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </div>
+              <Inbox className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden xl:inline">דואר</span>
             </button>
 
@@ -4929,36 +5109,7 @@ export function App() {
               </button>
             )}
 
-            {crittersVisible && (
-              <button
-                type="button"
-                onClick={() => setFeedAnimalSignal((n) => n + 1)}
-                className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-amber-700 dark:text-[#e2b35b]"
-                title="זרוק פינוק 3D לאחת החיות הזעירות (+10 XP)"
-              >
-                <span aria-hidden="true" className="text-xs leading-none">
-                  🥭
-                </span>
-                <span className="hidden xl:inline">פנק חיה</span>
-              </button>
-            )}
-
             <PWAInstallButton compact className="h-7 px-2 rounded-lg text-[11px]" />
-
-            <button
-              type="button"
-              onClick={() => setDesktopChatDocked((v) => !v)}
-              aria-pressed={desktopChatDocked}
-              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                desktopChatDocked
-                  ? 'portal-nav-tab-active font-bold'
-                  : 'text-slate-700 dark:text-slate-200'
-              }`}
-              title="פתח או מזער צ׳אט חי בצד"
-            >
-              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden lg:inline">{desktopChatDocked ? 'מזער צ׳אט' : 'צ׳אט'}</span>
-            </button>
 
             <button
               type="button"
@@ -5030,6 +5181,7 @@ export function App() {
         signingInGoogle={signingIn}
         onClose={() => setLoginV3ModalOpen(false)}
         onSignInGoogle={handleGoogleSignIn}
+        onEmailPasswordAuth={handleEmailPasswordAuth}
         onOtpAuthenticated={handleOtpAuthenticated}
       />
 
@@ -5044,7 +5196,7 @@ export function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:w-[400px] h-dvh bg-white dark:bg-slate-950 shadow-2xl border-r border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden"
+            className="milk-glass-drawer w-full sm:w-[400px] h-dvh border-r flex flex-col overflow-hidden"
           >
             {chatPanelElement(true)}
           </div>
@@ -5133,19 +5285,33 @@ export function App() {
       )}
       <FloatingTtsPill offsetBottomClass="bottom-[88px] md:bottom-[52px]" />
 
-      <ContextMediaDock
-        activeSubsite={activeSubsite}
-        activeRoomId={activeRoomId}
-        chatOpen={chatDrawerOpen || desktopChatDocked}
-        dbSettings={contextMediaSettings}
-        externalRequest={dockExternalRequest}
-        canManageContextMedia={canManageContextMedia}
-        onOpenContextMediaEditor={() => setContextMediaModalOpen(true)}
-        onPlaybackStatusChange={setMediaPlayback}
-        openSignalNonce={dockOpenSignal}
-        stopSignalNonce={dockStopSignal}
-        chromeHidden={false}
-      />
+      <ErrorBoundary compact fallbackTitle="שגיאה בנגן המדיה">
+        <ContextMediaDock
+          activeSubsite={activeSubsite}
+          activeRoomId={activeRoomId}
+          chatOpen={chatDrawerOpen || desktopChatDocked}
+          dbSettings={contextMediaSettings}
+          externalRequest={dockExternalRequest}
+          canManageContextMedia={canManageContextMedia}
+          onOpenContextMediaEditor={() => setContextMediaModalOpen(true)}
+          onPlaybackStatusChange={setMediaPlayback}
+          openSignalNonce={dockOpenSignal}
+          stopSignalNonce={dockStopSignal}
+          chromeHidden={false}
+        />
+      </ErrorBoundary>
+
+      <ErrorBoundary compact fallbackTitle="שגיאה בחלון הצ׳אט הצף">
+        <FloatingDmDock
+          onOpenProfile={(uid) => {
+            const found = findSimulatedProfile(uid);
+            if (found) setPeekProfile(found);
+          }}
+          chromeHidden={false}
+        />
+      </ErrorBoundary>
+
+      <ArticleReaderModal onStartTopicFromHeadline={handleStartTopicFromHeadline} />
 
       {/* ── LAYER -1 AMBIANCE PICKER MODAL ─────────────────────────── */}
       {ambiancePickerOpen && (
@@ -5541,6 +5707,49 @@ export function App() {
         >
           {toastMsg}
         </div>
+      )}
+
+      {authUser && (
+        <FirstLoginOnboardingModal
+          open={onboardingOpen}
+          initialStep={onboardingStep}
+          currentUid={authUser.uid}
+          profile={currentUserProfile}
+          realFriendsCount={liveFriendshipsCount}
+          acceptedInviteName={acceptedInviteName}
+          onSaveProfile={async ({ displayName, city, topics, avatarUrl }) => {
+            try {
+              const payload: Record<string, unknown> = {
+                displayName,
+                city,
+                topics,
+                updatedAt: serverTimestamp(),
+              };
+              if (avatarUrl && avatarUrl.length <= VALIDATION_LIMITS.avatarUrlMax) {
+                payload.avatarUrl = avatarUrl;
+              }
+              await updateDoc(doc(db, 'publicProfiles', authUser.uid), payload);
+              setDetectedCity(city);
+              setManualUserLocation(city);
+              notify('הפרופיל שלך עודכן בהצלחה!');
+              return true;
+            } catch (err) {
+              console.error('Onboarding profile update failed:', err);
+              handleFirestoreError(err, OperationType.UPDATE, `publicProfiles/${authUser.uid}`);
+              return false;
+            }
+          }}
+          onComplete={() => {
+            try {
+              window.localStorage.setItem(`chatfxp-onboarding-v1-${authUser.uid}`, '1');
+            } catch {
+              // ignore
+            }
+            setOnboardingOpen(false);
+            notify('ברוך הבא ל-chatfxp!');
+          }}
+          onClose={() => setOnboardingOpen(false)}
+        />
       )}
 
       <OfflineIndicator />

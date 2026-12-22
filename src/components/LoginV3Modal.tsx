@@ -29,6 +29,12 @@ interface LoginV3ModalProps {
   signingInGoogle: boolean;
   onClose: () => void;
   onSignInGoogle: () => Promise<void>;
+  onEmailPasswordAuth?: (payload: {
+    mode: 'signin' | 'signup';
+    email: string;
+    password: string;
+    displayName?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   onOtpAuthenticated: (session: LoginV3OtpSession) => void;
 }
 
@@ -37,9 +43,12 @@ export function LoginV3Modal({
   signingInGoogle,
   onClose,
   onSignInGoogle,
+  onEmailPasswordAuth,
   onOtpAuthenticated,
 }: LoginV3ModalProps) {
-  const [method, setMethod] = useState<'google' | 'email_otp'>('google');
+  const [method, setMethod] = useState<'google' | 'password' | 'email_otp'>('google');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [password, setPassword] = useState('');
   const [step, setStep] = useState<'request' | 'verify'>('request');
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -169,7 +178,7 @@ export function LoginV3Modal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-[#fbfaf6] dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+        className="milk-glass-drawer w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border overflow-hidden"
       >
         {/* Header */}
         <div className="px-5 py-4 bg-gradient-to-l from-[#0f5e43] to-[#0a3f2d] text-white flex items-center justify-between gap-3">
@@ -194,40 +203,156 @@ export function LoginV3Modal({
 
         {/* Method Tabs */}
         <div className="p-4 sm:p-5 space-y-4">
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#eff3ee] dark:bg-[#071310] border border-[#e2e5dc] dark:border-[#1c352c]">
+          <div className={`grid ${onEmailPasswordAuth ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-xl bg-white/65 dark:bg-[#071310]/70 border border-emerald-950/10 dark:border-emerald-200/15`}>
             <button
               type="button"
               onClick={() => {
                 setMethod('google');
                 setErrorMsg('');
               }}
-              className={`min-h-[40px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+              className={`min-h-[38px] rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors ${
                 method === 'google'
                   ? 'theme-accent-btn shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                  : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span>כניסה עם Google</span>
+              <span>Google</span>
             </button>
+            {onEmailPasswordAuth && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMethod('password');
+                  setErrorMsg('');
+                }}
+                className={`min-h-[38px] rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors ${
+                  method === 'password'
+                    ? 'theme-accent-btn shadow-xs'
+                    : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>מייל וסיסמה</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 setMethod('email_otp');
                 setErrorMsg('');
               }}
-              className={`min-h-[40px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+              className={`min-h-[38px] rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors ${
                 method === 'email_otp'
                   ? 'theme-accent-btn shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                  : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
               <Mail className="w-3.5 h-3.5" />
-              <span>קוד חד-פעמי למייל</span>
+              <span>קוד למייל</span>
             </button>
           </div>
 
-          {method === 'google' ? (
+          {method === 'password' && onEmailPasswordAuth ? (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const cleanEmail = email.trim().toLowerCase();
+                if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+                  setErrorMsg('נא להזין כתובת אימייל תקינה.');
+                  return;
+                }
+                if (password.length < 6) {
+                  setErrorMsg('הסיסמה חייבת להכיל לפחות 6 תווים.');
+                  return;
+                }
+                setSubmitting(true);
+                setErrorMsg('');
+                const res = await onEmailPasswordAuth({
+                  mode: authMode,
+                  email: cleanEmail,
+                  password,
+                  displayName: displayName.trim().slice(0, 40),
+                });
+                setSubmitting(false);
+                if (!res.ok) {
+                  setErrorMsg(res.error || 'לא הצלחנו להתחבר כרגע.');
+                  return;
+                }
+                setPassword('');
+                onClose();
+              }}
+              className="space-y-3"
+            >
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-900 dark:text-white">
+                  {authMode === 'signin' ? 'כניסה לחשבון קיים' : 'פתיחת חשבון חדש'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode(authMode === 'signin' ? 'signup' : 'signin');
+                    setErrorMsg('');
+                  }}
+                  className="text-[#0f5e43] dark:text-emerald-300 font-semibold hover:underline"
+                >
+                  {authMode === 'signin' ? 'אין לך חשבון? הרשמה' : 'כבר רשום/ה? כניסה'}
+                </button>
+              </div>
+
+              {authMode === 'signup' && (
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="שם תצוגה בקהילה"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-white/85 dark:bg-[#071310]/85 border border-emerald-950/15 dark:border-emerald-200/20 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43]"
+                />
+              )}
+
+              <input
+                type="email"
+                required
+                dir="ltr"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-white/85 dark:bg-[#071310]/85 border border-emerald-950/15 dark:border-emerald-200/20 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43] text-left"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                dir="ltr"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="סיסמה (לפחות 6 תווים)"
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-white/85 dark:bg-[#071310]/85 border border-emerald-950/15 dark:border-emerald-200/20 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43] text-left"
+              />
+
+              {errorMsg && (
+                <div className="rounded-xl bg-rose-500/12 border border-rose-600/25 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
+                  {errorMsg}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full min-h-[44px] px-4 rounded-xl theme-accent-btn text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                <KeyRound className="w-4 h-4" />
+                <span>
+                  {submitting
+                    ? 'מתחבר...'
+                    : authMode === 'signin'
+                      ? 'התחבר עם מייל וסיסמה'
+                      : 'צור חשבון חדש'}
+                </span>
+              </button>
+            </form>
+          ) : method === 'google' ? (
             <div className="space-y-4">
               <div className="rounded-xl bg-white dark:bg-[#0a1915] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#0f5e43] dark:text-emerald-400">

@@ -1,12 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpLeft,
-  Calendar,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
-  CloudSun,
   Compass,
   Feather,
   Film,
@@ -14,28 +12,29 @@ import {
   Gamepad2,
   Gift,
   Globe,
+  Hash,
   Headphones,
   Heart,
   HelpCircle,
   Image as ImageIcon,
   LayoutGrid,
+  MapPin,
   MessageCircle,
   MessageSquare,
   Moon,
   Music2,
   Newspaper,
+  PanelRightClose,
+  PanelRightOpen,
   Plane,
   Plus,
-  Radar,
   Rocket,
   Share2,
   Smile,
-  Sparkles,
   Store,
-  ThumbsUp,
-  TrendingUp,
   Users,
   Video,
+  X,
 } from 'lucide-react';
 import type { PersonalSpaceData } from '../data/ageAndPersonalSpace';
 import type { UserBelongingProfile } from '../data/siteManifest';
@@ -50,6 +49,7 @@ import { formatHebrewTimeAgo } from '../utils/formatters';
 import { UserAvatar } from './PortalLogo';
 import { HUB_CASCADE_GROUPS, type HubSubItemAction } from './PortalHubsDrawer';
 import { LiveStoriesStrip } from './LiveStoriesStrip';
+import { PostReactionBar } from './PostReactionBar';
 
 import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.jpg';
 import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.jpg';
@@ -116,6 +116,10 @@ interface PortalHomeHubProps {
   onOpenChat?: () => void;
   onJoinHeadsetLounge?: () => void;
   onJoinVideoCall?: () => void;
+  realFriendsCount?: number;
+  onOpenInviteFriends?: () => void;
+  userLocale?: string;
+  userTimeZone?: string;
 }
 
 const BEST_OF_CURATED_INTERESTS: ReadonlyArray<{
@@ -319,14 +323,13 @@ const RAIL_SHORTCUTS: ReadonlyArray<{
 
 const FEED_VIEW_TABS: ReadonlyArray<{ id: HomeFeedViewId; labelHe: string }> = [
   { id: 'open_feed', labelHe: 'פיד פתוח' },
-  { id: 'groups', labelHe: 'קבוצות' },
-  { id: 'hub_banners', labelHe: 'כל המתחמים' },
   { id: 'hot', labelHe: 'חם עכשיו' },
-  { id: 'travel_nightlife', labelHe: 'בילויים וחו״ל' },
-  { id: 'tech_radar', labelHe: 'רדאר וטק' },
+  { id: 'groups', labelHe: 'קבוצות' },
 ];
 
 const JOINED_GROUPS_STORAGE_KEY = 'chatfxp-joined-groups-v1';
+const INVITE_BANNER_DISMISSED_KEY = 'chatfxp-invite-banner-dismissed-v1';
+const RIGHT_RAIL_COLLAPSED_KEY = 'chatfxp-right-rail-collapsed-v1';
 
 interface PortalCommunityGroup {
   id: string;
@@ -448,8 +451,8 @@ export function PortalHomeHub({
   unreadBySubsite,
   communityMembers = [],
   likedPostIds,
-  isMediaPlaying = false,
-  mediaPlaybackTitle = '',
+  isMediaPlaying: _isMediaPlaying = false,
+  mediaPlaybackTitle: _mediaPlaybackTitle = '',
   onSelectSubsite,
   onSelectSubItem,
   onOpenNewPost,
@@ -465,16 +468,72 @@ export function PortalHomeHub({
   onOpenGames,
   onOpenElaboration,
   liveTrends = [],
-  onOpenProfile,
+  onOpenProfile: _onOpenProfile,
   onRequireLogin,
   onOpenChat,
   onJoinVideoCall,
+  realFriendsCount,
+  onOpenInviteFriends,
+  userLocale,
+  userTimeZone,
 }: PortalHomeHubProps) {
   const [feedView, setFeedView] = useState<HomeFeedViewId>('open_feed');
   const [selectedBestOfId, setSelectedBestOfId] = useState<string>('all_best');
+  const [locationScope, setLocationScope] = useState<'all' | 'near_me'>('all');
   const [expandedRailGroupId, setExpandedRailGroupId] = useState<string | null>(null);
   const [showMoreRailHubs, setShowMoreRailHubs] = useState(false);
   const [joinedGroupIds, setJoinedGroupIds] = useState<string[]>(loadJoinedGroups);
+  const [composerExpanded, setComposerExpanded] = useState(false);
+  const [topicsMenuOpen, setTopicsMenuOpen] = useState(false);
+  const topicsMenuRef = useRef<HTMLDivElement>(null);
+  const [inviteBannerDismissed, setInviteBannerDismissed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(INVITE_BANNER_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [rightRailCollapsed, setRightRailCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(RIGHT_RAIL_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (!topicsMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (topicsMenuRef.current && !topicsMenuRef.current.contains(e.target as Node)) {
+        setTopicsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [topicsMenuOpen]);
+
+  const dismissInviteBanner = () => {
+    setInviteBannerDismissed(true);
+    try {
+      window.localStorage.setItem(INVITE_BANNER_DISMISSED_KEY, '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const toggleRightRail = () => {
+    setRightRailCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(RIGHT_RAIL_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const toggleJoinGroup = (groupId: string) => {
     setJoinedGroupIds((prev) => {
@@ -521,8 +580,16 @@ export function PortalHomeHub({
       );
       return filtered.length > 0 ? filtered : base;
     }
+    if (locationScope === 'near_me' && detectedCity) {
+      const localMatches = base.filter(
+        (p) => (p.city || '').includes(detectedCity) || detectedCity.includes(p.city || '___'),
+      );
+      if (localMatches.length > 0) {
+        base = localMatches;
+      }
+    }
     return base;
-  }, [recentPosts, feedView, selectedBestOfId]);
+  }, [recentPosts, feedView, selectedBestOfId, locationScope, detectedCity]);
 
   const onlineContacts = useMemo(() => {
     return communityMembers
@@ -531,67 +598,73 @@ export function PortalHomeHub({
   }, [communityMembers, profile?.uid]);
 
   return (
-    <div dir="rtl" className="w-full pb-12">
-      <div className="flex items-start gap-5 xl:gap-7 2xl:gap-8">
-        {/* ── RIGHT STICKY OPEN RAIL (RTL Start · Profile, Cascading Hubs & Shortcuts) ── */}
+    <div dir="rtl" className="w-full pb-20">
+      <div className="flex items-start gap-3.5 xl:gap-5">
+        {/* ── RIGHT STICKY FROSTED-GLASS NAVIGATION RAIL (Narrowed & Collapsible to 60px Icon Rail) ── */}
         <aside
           aria-label="ניווט ראשי וקיצורים"
-          className="hidden lg:flex flex-col w-[248px] xl:w-[276px] 2xl:w-[300px] shrink-0 sticky top-[62px] max-h-[calc(100dvh-112px)] overflow-y-auto no-scrollbar pb-6 space-y-1"
+          className={`hidden lg:flex flex-col shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto no-scrollbar rounded-2xl bg-white/80 dark:bg-[#071813]/82 backdrop-blur-md border border-white/55 dark:border-emerald-200/18 shadow-lg transition-[width,padding] duration-200 ${
+            rightRailCollapsed ? 'w-[60px] p-1.5 items-center space-y-1' : 'w-[228px] xl:w-[240px] max-w-[240px] p-2 space-y-0.5'
+          }`}
         >
-          {/* User Profile Entry */}
-          <button
-            type="button"
-            onClick={() => {
-              if (isSignedIn && onOpenProfile) onOpenProfile();
-              else onRequireLogin();
-            }}
-            className="w-full px-2.5 py-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-2.5 text-right transition-colors"
-          >
-            <UserAvatar
-              src={profile?.avatarUrl || ''}
-              name={profile?.displayName || 'אורח בפורטל'}
-              size="sm"
-            />
-            <div className="min-w-0">
-              <div className="text-[13px] font-bold text-slate-950 dark:text-white truncate">
-                {profile?.displayName || 'התחבר לפורטל'}
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {isSignedIn ? detectedCity : 'כניסה מהירה ב-Google או מייל'}
-              </div>
-            </div>
-          </button>
+          {/* Compact Rail Header with Collapse/Expand Toggle (No Duplicate DNA Profile Block) */}
+          <div className={`w-full flex items-center pb-1 ${rightRailCollapsed ? 'justify-center' : 'justify-between px-1.5'}`}>
+            {!rightRailCollapsed && (
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                מתחמי הפורטל
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={toggleRightRail}
+              title={rightRailCollapsed ? 'הרחב סרגל צד' : 'כווץ לסרגל אייקונים'}
+              aria-label={rightRailCollapsed ? 'הרחב סרגל צד' : 'כווץ לסרגל אייקונים'}
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-[#0f5e43] dark:text-slate-300 dark:hover:text-emerald-400 hover:bg-white/75 dark:hover:bg-[#112c24]/80 transition-colors shrink-0"
+            >
+              {rightRailCollapsed ? (
+                <PanelRightOpen className="w-4 h-4" />
+              ) : (
+                <PanelRightClose className="w-4 h-4" />
+              )}
+            </button>
+          </div>
 
           {/* News & Live Feed */}
           <button
             type="button"
             onClick={() => onSelectSubsite('news')}
-            className="w-full px-2.5 py-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center justify-between gap-2 text-right transition-colors"
+            title="חדשות ומבזקים"
+            className={`w-full rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center transition-colors ${
+              rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'
+            }`}
           >
-            <span className="inline-flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-emerald-100/80 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Newspaper className="w-4 h-4" />
-              </span>
+            <span className="w-8 h-8 rounded-xl bg-emerald-100/80 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Newspaper className="w-4 h-4" />
+            </span>
+            {!rightRailCollapsed && (
               <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
                 חדשות ומבזקים
               </span>
-            </span>
+            )}
           </button>
 
           {/* Reels, Podcasts & YouTube Video Hub */}
           <button
             type="button"
             onClick={() => onOpenReelsVideo?.()}
-            className="w-full px-2.5 py-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center justify-between gap-2 text-right transition-colors"
+            title="רילס, סטנדאפ ומוזיקה"
+            className={`w-full rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center transition-colors ${
+              rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'
+            }`}
           >
-            <span className="inline-flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-rose-100/80 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                <Film className="w-4 h-4" />
-              </span>
+            <span className="w-8 h-8 rounded-xl bg-rose-100/80 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+              <Film className="w-4 h-4" />
+            </span>
+            {!rightRailCollapsed && (
               <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
                 רילס, סטנדאפ ומוזיקה
               </span>
-            </span>
+            )}
           </button>
 
           {/* Games & Daily Challenges Hub */}
@@ -599,62 +672,66 @@ export function PortalHomeHub({
             <button
               type="button"
               onClick={onOpenGames}
-              className="w-full px-2.5 py-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center justify-between gap-2 text-right transition-colors"
+              title="משחקים, טריוויה ואתגרים"
+              className={`w-full rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center transition-colors ${
+                rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'
+              }`}
             >
-              <span className="inline-flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-amber-100/80 dark:bg-amber-950/40 text-amber-700 dark:text-[#e2b35b] flex items-center justify-center shrink-0">
-                  <Gamepad2 className="w-4 h-4" />
-                </span>
+              <span className="w-8 h-8 rounded-xl bg-amber-100/80 dark:bg-amber-950/40 text-amber-700 dark:text-[#e2b35b] flex items-center justify-center shrink-0">
+                <Gamepad2 className="w-4 h-4" />
+              </span>
+              {!rightRailCollapsed && (
                 <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
                   משחקים, טריוויה ואתגרים
                 </span>
-              </span>
+              )}
             </button>
           )}
 
-          {/* Cascading Hub Groups (Forums, Dating Goals, Stage Poetry/Novels, Nightlife Venues, Radar, etc.) */}
+          {/* Cascading Hub Groups (Unified unread badge lives in top bar bell only) */}
           {HUB_CASCADE_GROUPS.slice(0, 6).map((group) => {
             const Icon = group.icon;
-            const isExpanded = expandedRailGroupId === group.id;
-            const unread = unreadBySubsite[group.hubId] || 0;
+            const isExpanded = !rightRailCollapsed && expandedRailGroupId === group.id;
             return (
-              <div key={group.id} className="space-y-0.5">
-                <div className="flex items-center rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] transition-colors">
+              <div key={group.id} className="w-full space-y-0.5">
+                <div className={`flex items-center rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] transition-colors ${rightRailCollapsed ? 'justify-center' : ''}`}>
                   <button
                     type="button"
                     onClick={() => onSelectSubsite(group.hubId)}
-                    className="flex-1 min-w-0 px-2.5 py-2 flex items-center gap-2.5 text-right"
+                    title={group.labelHe}
+                    className={`flex items-center transition-colors ${
+                      rightRailCollapsed ? 'justify-center p-1.5 w-full' : 'flex-1 min-w-0 px-2 py-1.5 gap-2 text-right'
+                    }`}
                   >
                     <span className="w-8 h-8 rounded-xl bg-[#eff3ee] dark:bg-[#132922] text-[#0f5e43] dark:text-emerald-400 flex items-center justify-center shrink-0">
                       <Icon className="w-4 h-4" />
                     </span>
-                    <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                      {group.labelHe}
-                    </span>
-                    {unread > 0 && (
-                      <span className="mr-auto font-mono tabular-nums text-[10px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded-full shrink-0">
-                        {unread}
+                    {!rightRailCollapsed && (
+                      <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {group.labelHe}
                       </span>
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setExpandedRailGroupId((prev) => (prev === group.id ? null : group.id))}
-                    aria-label={`הצג תתי-נושאים של ${group.labelHe}`}
-                    aria-expanded={isExpanded}
-                    className="w-8 h-8 ml-1 rounded-lg flex items-center justify-center text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400 shrink-0"
-                  >
-                    {isExpanded ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                  </button>
+                  {!rightRailCollapsed && (
+                    <button
+                      type="button"
+                      onClick={() => setExpandedRailGroupId((prev) => (prev === group.id ? null : group.id))}
+                      aria-label={`הצג תתי-נושאים של ${group.labelHe}`}
+                      aria-expanded={isExpanded}
+                      className="w-7 h-7 ml-1 rounded-lg flex items-center justify-center text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400 shrink-0"
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
                 </div>
 
                 {isExpanded && (
-                  <div className="pr-10 pl-2 pb-1 space-y-0.5">
+                  <div className="pr-9 pl-2 pb-1 space-y-0.5">
                     {group.subItems.map((sub) => (
                       <button
                         key={sub.id}
@@ -663,7 +740,7 @@ export function PortalHomeHub({
                           if (onSelectSubItem) onSelectSubItem(sub);
                           else onSelectSubsite(sub.targetSubsite);
                         }}
-                        className="w-full py-1.5 px-2.5 rounded-lg text-right text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132922] hover:text-[#0f5e43] dark:hover:text-emerald-400 flex items-center justify-between gap-1.5 transition-colors"
+                        className="w-full py-1 px-2 rounded-lg text-right text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132922] hover:text-[#0f5e43] dark:hover:text-emerald-400 flex items-center justify-between gap-1.5 transition-colors"
                       >
                         <span className="truncate">{sub.labelHe}</span>
                         <ChevronLeft className="w-3 h-3 opacity-50 shrink-0" />
@@ -675,308 +752,302 @@ export function PortalHomeHub({
             );
           })}
 
-          {/* Megamix Music Shortcut */}
+          {/* Standard Music Nav Link (No Embedded Live Player Card) */}
           <button
             type="button"
             onClick={() => onOpenMusicDock?.()}
-            className="w-full px-2.5 py-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center justify-between gap-2 text-right transition-colors"
+            title="מוזיקה ומגה-מיקס"
+            className={`w-full rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center transition-colors ${
+              rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'
+            }`}
           >
-            <span className="inline-flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-amber-100/80 dark:bg-amber-950/40 text-[#b07d24] dark:text-[#e2b35b] flex items-center justify-center shrink-0">
-                <Headphones className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  מוזיקה ומגה-מיקס
-                </div>
-                {isMediaPlaying && mediaPlaybackTitle && (
-                  <div className="text-[10px] text-[#0f5e43] dark:text-emerald-400 truncate">
-                    {mediaPlaybackTitle}
-                  </div>
-                )}
-              </div>
+            <span className="w-8 h-8 rounded-xl bg-amber-100/80 dark:bg-amber-950/40 text-[#b07d24] dark:text-[#e2b35b] flex items-center justify-center shrink-0">
+              <Headphones className="w-4 h-4" />
             </span>
-            {isMediaPlaying && (
-              <span className="audio-eq-bars shrink-0" aria-hidden="true">
-                <span />
-                <span />
-                <span />
+            {!rightRailCollapsed && (
+              <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                מוזיקה ומגה-מיקס
               </span>
             )}
           </button>
 
-          {/* Show More / Less Hubs */}
-          <button
-            type="button"
-            onClick={() => setShowMoreRailHubs((v) => !v)}
-            className="w-full px-2.5 py-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-2.5 text-right transition-colors"
-          >
-            <span className="w-8 h-8 rounded-xl bg-[#e6ebe4] dark:bg-[#142b23] text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-              {showMoreRailHubs ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </span>
-            <span className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">
-              {showMoreRailHubs ? 'הצג פחות' : 'הצג עוד מתחמים'}
-            </span>
-          </button>
+          {/* Show More / Less Hubs (Hidden in collapsed icon rail) */}
+          {!rightRailCollapsed && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowMoreRailHubs((v) => !v)}
+                className="w-full px-2 py-1.5 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-2 text-right transition-colors"
+              >
+                <span className="w-8 h-8 rounded-xl bg-[#e6ebe4] dark:bg-[#142b23] text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                  {showMoreRailHubs ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </span>
+                <span className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">
+                  {showMoreRailHubs ? 'הצג פחות' : 'הצג עוד מתחמים'}
+                </span>
+              </button>
 
-          {showMoreRailHubs && (
-            <div className="pr-3 pt-0.5 pb-1 grid grid-cols-1 gap-0.5">
-              {EXTRA_RAIL_HUBS.map((item) => (
+              {showMoreRailHubs && (
+                <div className="pr-3 pt-0.5 pb-1 grid grid-cols-1 gap-0.5">
+                  {EXTRA_RAIL_HUBS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectSubsite(item.id)}
+                      className="w-full px-2 py-1 rounded-lg text-right text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-[#eaece4] dark:hover:bg-[#11241e] hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
+                    >
+                      {item.labelHe}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Hairline Divider + Your Shortcuts */}
+              <div className="my-1.5 border-t border-[#e2e5dc] dark:border-[#1c352c]" />
+              <div className="px-2 pt-0.5 pb-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                הקיצורים שלך · ישראל והעולם
+              </div>
+
+              <div className="space-y-0.5">
+                {RAIL_SHORTCUTS.map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => {
+                      if (sc.zoneId && onLaunchTravelGroup) {
+                        onLaunchTravelGroup(sc.zoneId, sc.labelHe);
+                      } else {
+                        onSelectSubsite(sc.subsite);
+                      }
+                    }}
+                    className="w-full px-2 py-1 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-2 text-right transition-colors"
+                  >
+                    <img
+                      src={sc.image}
+                      alt={sc.labelHe}
+                      referrerPolicy="no-referrer"
+                      className="w-7 h-7 rounded-lg object-cover shrink-0 border border-[#e2e5dc] dark:border-[#1c352c]"
+                    />
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                      {sc.labelHe}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </aside>
+
+        {/* ── CENTER OPEN SOCIAL CANVAS (Slim Banner + 1-Row Composer + 1-Row Filter Bar + Above-the-Fold Feed) ── */}
+        <section
+          aria-label="פיד הפורטל הפתוח"
+          className="flex-1 min-w-0 max-w-[920px] mx-auto space-y-2.5"
+        >
+          {/* Single-Line Dismissible Invite Friends Prompt (Only When Signed-In User Has 0 Friends) */}
+          {isSignedIn && onOpenInviteFriends && realFriendsCount === 0 && !inviteBannerDismissed && (
+            <div className="rounded-xl milk-glass-surface border border-[#0f5e43]/25 dark:border-emerald-400/25 px-3 py-1.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Users className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
+                <span className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                  התחלת את הדרך שלך? הזמן/י חברים למעגל שלך
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => onSelectSubsite(item.id)}
-                  className="w-full px-2.5 py-1.5 rounded-lg text-right text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-[#eaece4] dark:hover:bg-[#11241e] hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
+                  onClick={onOpenInviteFriends}
+                  className="h-6.5 px-2.5 rounded-lg theme-accent-btn text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  {item.labelHe}
+                  <Share2 className="w-3 h-3" />
+                  <span>שלח הזמנה</span>
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={dismissInviteBanner}
+                  aria-label="סגור באנר הזמנת חברים"
+                  title="סגור"
+                  className="w-6 h-6 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Hairline Divider + Your Shortcuts (Global Travel & Communities) */}
-          <div className="my-2 border-t border-[#e2e5dc] dark:border-[#1c352c]" />
-          <div className="px-2.5 pt-1 pb-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
-            הקיצורים שלך · ישראל והעולם
-          </div>
-
-          <div className="space-y-1">
-            {RAIL_SHORTCUTS.map((sc) => (
-              <button
-                key={sc.id}
-                type="button"
-                onClick={() => {
-                  if (sc.zoneId && onLaunchTravelGroup) {
-                    onLaunchTravelGroup(sc.zoneId, sc.labelHe);
-                  } else {
-                    onSelectSubsite(sc.subsite);
-                  }
-                }}
-                className="w-full px-2.5 py-1.5 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-2.5 text-right transition-colors"
-              >
-                <img
-                  src={sc.image}
-                  alt={sc.labelHe}
-                  referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-lg object-cover shrink-0 border border-[#e2e5dc] dark:border-[#1c352c]"
-                />
-                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                  {sc.labelHe}
-                </span>
-              </button>
-            ))}
-          </div>
-        </aside>
-
-        {/* ── CENTER OPEN SOCIAL CANVAS (Stories + Composer + Curated Interests + Open Feed) ── */}
-        <section
-          aria-label="פיד הפורטל הפתוח"
-          className="flex-1 min-w-0 max-w-[780px] xl:max-w-[860px] 2xl:max-w-[960px] mx-auto space-y-4"
-        >
-          {/* 1. Live Interactive Community Stories Ring & Full Viewer */}
-          <LiveStoriesStrip
-            currentUserProfile={profile}
-            onOpenProfilePeek={(p) => {
-              if (onOpenProfilePeek) onOpenProfilePeek(p);
-              else onStartDirectChat?.(p.uid, p.displayName);
-            }}
-            onStartDirectChat={(uid, name, prompt) => {
-              if (onStartDirectChat) onStartDirectChat(uid, name, prompt);
-              else onOpenChat?.();
-            }}
-            onStoryReactionXp={onStoryReactionXp}
-          />
-
-          {/* 2. Clean Open Status Composer Card ("על מה את/ה חושב/ת?") */}
-          <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs p-3.5 space-y-3">
-            <div className="flex items-center gap-2.5">
+          {/* 1. Compact Single-Row Post Composer (Expands Extra Options on Click/Focus) */}
+          <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs px-2.5 py-2 space-y-2">
+            <div className="flex items-center gap-2">
               <UserAvatar
                 src={profile?.avatarUrl || ''}
                 name={profile?.displayName || 'אורח'}
                 size="sm"
               />
-              <button
-                type="button"
-                onClick={onOpenNewPost}
-                className="flex-1 h-10 px-4 rounded-full bg-[#f2f4ef] dark:bg-[#132922] hover:bg-[#e8ede6] dark:hover:bg-[#18332a] text-right text-xs sm:text-sm text-slate-600 dark:text-slate-300 transition-colors truncate"
-              >
-                על מה את/ה חושב/ת{profile?.displayName ? `, ${profile.displayName}` : ''}?
-              </button>
-            </div>
-
-            <div className="pt-2 border-t border-[#ecefe8] dark:border-[#193028] grid grid-cols-5 gap-1">
-              <button
-                type="button"
-                onClick={() => (onOpenQuickPost ? onOpenQuickPost('photo') : onOpenNewPost())}
-                className="h-9 rounded-xl hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
-              >
-                <ImageIcon className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                <span className="hidden xs:inline sm:inline">תמונה</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => (onOpenQuickPost ? onOpenQuickPost('video') : onOpenNewPost())}
-                className="h-9 rounded-xl hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
-              >
-                <Video className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                <span className="hidden xs:inline sm:inline">וידאו</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => (onOpenQuickPost ? onOpenQuickPost('meme') : onOpenNewPost())}
-                className="h-9 rounded-xl hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
-              >
-                <Smile className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span className="hidden xs:inline sm:inline">מם</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => (onOpenQuickPost ? onOpenQuickPost('music') : onOpenMusicDock?.())}
-                className="h-9 rounded-xl hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
-              >
-                <Music2 className="w-4 h-4 text-[#c79236] dark:text-[#e2b35b] shrink-0" />
-                <span className="hidden xs:inline sm:inline">מוזיקה</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => (onOpenQuickPost ? onOpenQuickPost('question') : onOpenNewPost())}
-                className="h-9 rounded-xl hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
-              >
-                <HelpCircle className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                <span className="hidden xs:inline sm:inline">שאלה</span>
-              </button>
-            </div>
-          </div>
-
-          {/* 2B. Curated "Best Of..." Interests Strip + Live Expandable Tools */}
-          <div className="rounded-2xl bg-white/90 dark:bg-[#0d1e19]/90 border border-[#e2e5dc] dark:border-[#1c352c] p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-white">
-                <Sparkles className="w-3.5 h-3.5 text-[#c79236]" />
-                <span>תחומי עניין נבחרים · הכי טוב בקהילה</span>
+              <input
+                type="text"
+                readOnly
+                onFocus={() => setComposerExpanded(true)}
+                onClick={() => setComposerExpanded(true)}
+                placeholder={`על מה את/ה חושב/ת${profile?.displayName ? `, ${profile.displayName}` : ''}?`}
+                aria-label="על מה את/ה חושב/ת?"
+                className="flex-1 min-w-0 h-8.5 px-3.5 rounded-full bg-[#f2f4ef] dark:bg-[#132922] hover:bg-[#e8ede6] dark:hover:bg-[#18332a] text-right text-xs sm:text-[13px] text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:placeholder:text-slate-400 outline-none cursor-pointer transition-colors"
+              />
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => (onOpenQuickPost ? onOpenQuickPost('photo') : onOpenNewPost())}
+                  title="הוסף תמונה"
+                  aria-label="הוסף תמונה"
+                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center text-[#0f5e43] dark:text-emerald-400 transition-colors"
+                >
+                  <ImageIcon className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (onOpenQuickPost ? onOpenQuickPost('video') : onOpenNewPost())}
+                  title="הוסף וידאו"
+                  aria-label="הוסף וידאו"
+                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center text-rose-600 dark:text-rose-400 transition-colors"
+                >
+                  <Video className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (onOpenQuickPost ? onOpenQuickPost('meme') : onOpenNewPost())}
+                  title="הוסף מם"
+                  aria-label="הוסף מם"
+                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center text-amber-600 dark:text-amber-400 transition-colors"
+                >
+                  <Smile className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (onOpenQuickPost ? onOpenQuickPost('music') : onOpenMusicDock?.())}
+                  title="שתף מוזיקה"
+                  aria-label="שתף מוזיקה"
+                  className="hidden sm:flex w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] items-center justify-center text-[#c79236] dark:text-[#e2b35b] transition-colors"
+                >
+                  <Music2 className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (onOpenQuickPost ? onOpenQuickPost('question') : onOpenNewPost())}
+                  title="שאלה / סקר"
+                  aria-label="שאלה / סקר"
+                  className="hidden sm:flex w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] items-center justify-center text-sky-600 dark:text-sky-400 transition-colors"
+                >
+                  <HelpCircle className="w-4 h-4" />
+                </button>
               </div>
+            </div>
 
-              {onOpenElaboration && (
+            {composerExpanded && (
+              <div className="pt-2 border-t border-[#ecefe8] dark:border-[#193028] flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-1 flex-wrap">
                   <button
                     type="button"
-                    onClick={() => onOpenElaboration('calendar')}
-                    className="h-7 px-2 rounded-lg bg-[#f3f6f1] dark:bg-[#132922] hover:border-[#0f5e43] border border-transparent text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
+                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('photo') : onOpenNewPost())}
+                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                   >
-                    <Calendar className="w-3 h-3 text-[#0f5e43] dark:text-emerald-400" />
-                    <span>לוח שנה</span>
+                    <ImageIcon className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                    <span>תמונה</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => onOpenElaboration('weather')}
-                    className="h-7 px-2 rounded-lg bg-[#f3f6f1] dark:bg-[#132922] hover:border-[#0f5e43] border border-transparent text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
+                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('video') : onOpenNewPost())}
+                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                   >
-                    <CloudSun className="w-3 h-3 text-amber-500" />
-                    <span>תחזית</span>
+                    <Video className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                    <span>וידאו</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => onOpenElaboration('markets')}
-                    className="h-7 px-2 rounded-lg bg-[#f3f6f1] dark:bg-[#132922] hover:border-[#0f5e43] border border-transparent text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
+                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('meme') : onOpenNewPost())}
+                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                   >
-                    <TrendingUp className="w-3 h-3 text-sky-600 dark:text-sky-400" />
-                    <span>שווקים</span>
+                    <Smile className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>מם</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => onOpenElaboration('radar')}
-                    className="h-7 px-2 rounded-lg bg-[#f3f6f1] dark:bg-[#132922] hover:border-[#0f5e43] border border-transparent text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
+                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('music') : onOpenMusicDock?.())}
+                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                   >
-                    <Radar className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-                    <span>מכ״מים ו-SpaceX</span>
+                    <Music2 className="w-3.5 h-3.5 text-[#c79236] dark:text-[#e2b35b]" />
+                    <span>מוזיקה</span>
                   </button>
-                  {onOpenGames && (
-                    <button
-                      type="button"
-                      onClick={onOpenGames}
-                      className="h-7 px-2.5 rounded-lg theme-gold-btn text-[11px] font-bold inline-flex items-center gap-1"
-                    >
-                      <Gamepad2 className="w-3 h-3" />
-                      <span>משחקים</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('question') : onOpenNewPost())}
+                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                    <span>שאלה / סקר</span>
+                  </button>
                 </div>
-              )}
-            </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {BEST_OF_CURATED_INTERESTS.map((item) => {
-                const active = selectedBestOfId === item.id;
-                return (
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedBestOfId(item.id);
-                      if (feedView === 'hub_banners' || feedView === 'groups') {
-                        setFeedView('open_feed');
-                      }
-                    }}
-                    className={`h-7 px-2.5 rounded-xl text-[11px] font-bold transition-colors whitespace-nowrap ${
-                      active
-                        ? 'theme-accent-btn shadow-xs'
-                        : 'bg-[#f4f6f1] dark:bg-[#122820] text-slate-700 dark:text-slate-200 hover:bg-[#e7ede4] dark:hover:bg-[#18352b]'
-                    }`}
+                    onClick={() => setComposerExpanded(false)}
+                    className="h-7 px-2 rounded-lg text-[11px] font-medium text-slate-500 hover:bg-black/5 dark:hover:bg-white/10"
                   >
-                    {item.labelHe}
+                    כווץ
                   </button>
-                );
-              })}
-            </div>
-
-            {liveTrends.length > 0 && (
-              <div className="pt-2 border-t border-[#ecefe8] dark:border-[#193028] flex items-center gap-1.5 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => onOpenElaboration?.('broker')}
-                  className="text-[11px] font-extrabold text-[#0f5e43] dark:text-emerald-400 hover:underline inline-flex items-center gap-1 shrink-0"
-                >
-                  <Flame className="w-3 h-3 text-rose-500" />
-                  <span>חם עכשיו:</span>
-                </button>
-                {liveTrends.slice(0, 4).map((trend) => {
-                  const dotTone =
-                    trend.beamColor === 'red'
-                      ? 'bg-red-500'
-                      : trend.beamColor === 'yellow'
-                        ? 'bg-amber-400'
-                        : trend.beamColor === 'blue'
-                          ? 'bg-sky-500'
-                          : 'bg-emerald-500';
-                  return (
-                    <button
-                      key={trend.id}
-                      type="button"
-                      onClick={() => onOpenElaboration?.('broker')}
-                      title={trend.headlineHe}
-                      className="h-6 px-2 rounded-lg bg-[#f6f8f4] dark:bg-[#11251e] border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43] text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 max-w-[200px] truncate transition-colors"
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotTone}`} />
-                      <span className="truncate">{trend.tagHe}</span>
-                    </button>
-                  );
-                })}
+                  <button
+                    type="button"
+                    onClick={onOpenNewPost}
+                    className="h-7 px-3 rounded-lg theme-accent-btn text-[11px] font-bold"
+                  >
+                    פתח פוסט מלא
+                  </button>
+                </div>
               </div>
             )}
           </div>
 
-          {/* 3. Open Feed vs Full Hubs Segmented Switcher */}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
+          {/* 2. ONE Slim Merged Feed Filter Row (Never Renders חם עכשיו Twice) */}
+          <div className="flex items-center justify-between gap-2">
             <div
               role="tablist"
               aria-label="סינון פיד הפורטל"
               className="flex items-center gap-1 flex-wrap"
             >
-              {FEED_VIEW_TABS.map((tab) => {
+              <button
+                type="button"
+                role="tab"
+                aria-selected={feedView === 'open_feed' && locationScope === 'all'}
+                onClick={() => {
+                  setFeedView('open_feed');
+                  setLocationScope('all');
+                }}
+                className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  feedView === 'open_feed' && locationScope === 'all'
+                    ? 'theme-accent-btn font-bold shadow-xs'
+                    : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                }`}
+              >
+                פיד פתוח
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={locationScope === 'near_me'}
+                onClick={() => {
+                  setFeedView('open_feed');
+                  setLocationScope((prev) => (prev === 'near_me' ? 'all' : 'near_me'));
+                }}
+                className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
+                  locationScope === 'near_me'
+                    ? 'theme-accent-btn font-bold shadow-xs'
+                    : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                }`}
+              >
+                <MapPin className="w-3 h-3 shrink-0" />
+                <span>לידי / מקומי</span>
+              </button>
+
+              {FEED_VIEW_TABS.filter((t) => t.id !== 'open_feed').map((tab) => {
                 const active = feedView === tab.id;
                 return (
                   <button
@@ -984,27 +1055,161 @@ export function PortalHomeHub({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => setFeedView(tab.id)}
-                    className={`h-8 px-3 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+                    onClick={() => {
+                      setFeedView(tab.id);
+                      if (tab.id !== 'hot') setLocationScope('all');
+                    }}
+                    className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
                       active
                         ? 'theme-accent-btn font-bold shadow-xs'
-                        : 'bg-white dark:bg-[#0d1e19] text-slate-600 dark:text-slate-300 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                        : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
                     }`}
                   >
-                    {tab.id === 'groups' && <Users className="w-3.5 h-3.5" />}
-                    {tab.id === 'hub_banners' && <LayoutGrid className="w-3.5 h-3.5" />}
-                    {tab.id === 'hot' && <Flame className="w-3.5 h-3.5" />}
+                    {tab.id === 'groups' && <Users className="w-3 h-3" />}
+                    {tab.id === 'hot' && <Flame className="w-3 h-3" />}
                     <span>{tab.labelHe}</span>
                   </button>
                 );
               })}
+
+              {/* Compact Topics & Trending Tags Dropdown */}
+              <div ref={topicsMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setTopicsMenuOpen((v) => !v)}
+                  aria-expanded={topicsMenuOpen}
+                  className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border ${
+                    topicsMenuOpen || selectedBestOfId !== 'all_best' || ['hub_banners', 'travel_nightlife', 'tech_radar'].includes(feedView)
+                      ? 'bg-[#0f5e43]/12 dark:bg-emerald-500/20 border-[#0f5e43]/35 text-[#0f5e43] dark:text-emerald-300 font-bold'
+                      : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                  }`}
+                >
+                  <Hash className="w-3 h-3 shrink-0" />
+                  <span>
+                    {selectedBestOfId !== 'all_best'
+                      ? BEST_OF_CURATED_INTERESTS.find((b) => b.id === selectedBestOfId)?.labelHe || 'נושאים ותגיות'
+                      : 'נושאים ותגיות'}
+                  </span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${topicsMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {topicsMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-9 z-40 w-[290px] sm:w-[320px] rounded-2xl bg-white/95 dark:bg-[#0a1c16]/95 backdrop-blur-xl border border-[#e2e5dc] dark:border-[#1c352c] shadow-xl p-3 space-y-2.5"
+                  >
+                    {/* Trending Hashtags */}
+                    {liveTrends.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                          תגיות ומגמות עכשיו
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {liveTrends.slice(0, 6).map((trend) => {
+                            const dotTone =
+                              trend.beamColor === 'red'
+                                ? 'bg-red-500'
+                                : trend.beamColor === 'yellow'
+                                  ? 'bg-amber-400'
+                                  : trend.beamColor === 'blue'
+                                    ? 'bg-sky-500'
+                                    : 'bg-emerald-500';
+                            return (
+                              <button
+                                key={trend.id}
+                                type="button"
+                                onClick={() => {
+                                  setTopicsMenuOpen(false);
+                                  onOpenElaboration?.('broker');
+                                }}
+                                title={trend.headlineHe}
+                                className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43] text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 max-w-full truncate"
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotTone}`} />
+                                <span className="truncate">{trend.tagHe}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Topic / Vertical Filters */}
+                    <div className="space-y-1.5 pt-2 border-t border-[#ecefe8] dark:border-[#193028]">
+                      <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                        סינון לפי תחום
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {BEST_OF_CURATED_INTERESTS.map((item) => {
+                          const active = selectedBestOfId === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedBestOfId(item.id);
+                                if (feedView === 'hub_banners' || feedView === 'groups') {
+                                  setFeedView('open_feed');
+                                }
+                                setTopicsMenuOpen(false);
+                              }}
+                              className={`h-6.5 px-2 rounded-lg text-[11px] font-semibold transition-colors ${
+                                active
+                                  ? 'theme-accent-btn font-bold'
+                                  : 'bg-[#f4f6f1] dark:bg-[#122820] text-slate-700 dark:text-slate-200 hover:bg-[#e7ede4] dark:hover:bg-[#18352b]'
+                              }`}
+                            >
+                              {item.labelHe}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Extra Views */}
+                    <div className="flex items-center gap-1 pt-2 border-t border-[#ecefe8] dark:border-[#193028] flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeedView('hub_banners');
+                          setTopicsMenuOpen(false);
+                        }}
+                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-[#0f5e43] inline-flex items-center gap-1"
+                      >
+                        <LayoutGrid className="w-3 h-3" />
+                        <span>כל המתחמים</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeedView('travel_nightlife');
+                          setTopicsMenuOpen(false);
+                        }}
+                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        בילויים וחו״ל
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeedView('tech_radar');
+                          setTopicsMenuOpen(false);
+                        }}
+                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        רדאר וטק
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {!isSignedIn && (
               <button
                 type="button"
                 onClick={onRequireLogin}
-                className="h-8 px-3 rounded-xl theme-gold-btn text-xs font-bold whitespace-nowrap shrink-0"
+                className="h-7.5 px-3 rounded-xl theme-gold-btn text-xs font-bold whitespace-nowrap shrink-0"
               >
                 כניסה מהירה
               </button>
@@ -1171,9 +1376,9 @@ export function PortalHomeHub({
                     key={post.id}
                     className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs overflow-hidden"
                   >
-                    {/* Post Author & Hub Header */}
-                    <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                    {/* Post Author & Hub Header (Compact for Above-the-Fold Visibility) */}
+                    <div className="px-3.5 pt-2.5 pb-1.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <UserAvatar
                           src={post.authorAvatar || ''}
                           name={post.authorName}
@@ -1192,7 +1397,7 @@ export function PortalHomeHub({
                             </button>
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                            <span>{formatHebrewTimeAgo(post.createdAt)}</span>
+                            <span>{formatHebrewTimeAgo(post.createdAt, { locale: userLocale, timeZone: userTimeZone })}</span>
                             <span aria-hidden="true">·</span>
                             <span>{post.city || detectedCity}</span>
                             <span aria-hidden="true">·</span>
@@ -1204,14 +1409,14 @@ export function PortalHomeHub({
                       <button
                         type="button"
                         onClick={() => onSelectSubsite(post.subsite)}
-                        className="h-7 px-2.5 rounded-lg text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400 hover:bg-[#eff3ee] dark:hover:bg-[#132922] whitespace-nowrap shrink-0 transition-colors"
+                        className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400 hover:bg-[#eff3ee] dark:hover:bg-[#132922] whitespace-nowrap shrink-0 transition-colors"
                       >
                         למתחם ←
                       </button>
                     </div>
 
                     {/* Post Title & Prose */}
-                    <div className="px-4 pb-3 space-y-1.5">
+                    <div className="px-3.5 pb-2 space-y-1">
                       <button
                         type="button"
                         onClick={() => onOpenPost(post)}
@@ -1221,7 +1426,7 @@ export function PortalHomeHub({
                           {post.title}
                         </h3>
                       </button>
-                      <p className="text-xs sm:text-[13.5px] text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-3">
+                      <p className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-snug line-clamp-2">
                         {post.body}
                       </p>
                     </div>
@@ -1238,56 +1443,19 @@ export function PortalHomeHub({
                           alt={post.title}
                           loading="lazy"
                           referrerPolicy="no-referrer"
-                          className="w-full max-h-[380px] object-cover hover:scale-[1.01] transition-transform duration-300"
+                          className="w-full max-h-[340px] object-cover hover:scale-[1.01] transition-transform duration-300"
                         />
                       </button>
                     )}
 
-                    {/* Clean Engagement Row */}
-                    <div className="px-4 py-2 border-t border-[#ecefe8] dark:border-[#193028] flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onLikePost?.(post.id)}
-                          className={`h-8 px-3 rounded-xl inline-flex items-center gap-1.5 font-semibold transition-colors ${
-                            isLiked
-                              ? 'text-[#0f5e43] dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50'
-                              : 'hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
-                          }`}
-                        >
-                          <ThumbsUp className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
-                          <span className="font-mono tabular-nums">{post.likesCount}</span>
-                          <span className="hidden sm:inline">לייק</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onOpenPost(post)}
-                          className="h-8 px-3 rounded-xl hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1.5 font-semibold transition-colors"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span className="font-mono tabular-nums">{post.commentsCount}</span>
-                          <span className="hidden sm:inline">תגובות</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onSharePost?.(post)}
-                          className="h-8 px-3 rounded-xl hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1.5 font-semibold transition-colors"
-                        >
-                          <Share2 className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">שתף</span>
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenPost(post)}
-                        className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400 whitespace-nowrap"
-                      >
-                        קרא עוד
-                      </button>
-                    </div>
+                    {/* Upgraded Facebook-Level Reaction, Share & Bookmark Row */}
+                    <PostReactionBar
+                      post={post}
+                      isLikedFallback={isLiked}
+                      onLikePost={onLikePost}
+                      onOpenPost={onOpenPost}
+                      onSharePost={onSharePost}
+                    />
                   </article>
                 );
               })}
@@ -1303,41 +1471,29 @@ export function PortalHomeHub({
               </button>
             </div>
           )}
+
+          {/* Live Interactive Community Stories Strip — Displayed Under Posts */}
+          <div className="pt-2">
+            <LiveStoriesStrip
+              currentUserProfile={profile}
+              onOpenProfilePeek={(p) => {
+                if (onOpenProfilePeek) onOpenProfilePeek(p);
+                else onStartDirectChat?.(p.uid, p.displayName);
+              }}
+              onStartDirectChat={(uid, name, prompt) => {
+                if (onStartDirectChat) onStartDirectChat(uid, name, prompt);
+                else onOpenChat?.();
+              }}
+              onStoryReactionXp={onStoryReactionXp}
+            />
+          </div>
         </section>
 
-        {/* ── LEFT STICKY OPEN RAIL (RTL End · Spotlight, Global Travel & Live Online Contacts) ── */}
+        {/* ── LEFT STICKY FROSTED-GLASS RAIL (RTL End · Narrowed, Spotlight Removed) ── */}
         <aside
-          aria-label="מומלץ, עולם ואנשי קשר מחוברים"
-          className="hidden xl:flex flex-col w-[268px] 2xl:w-[300px] shrink-0 sticky top-[62px] max-h-[calc(100dvh-112px)] overflow-y-auto no-scrollbar pb-6 space-y-4"
+          aria-label="עולם ואנשי קשר מחוברים"
+          className="hidden xl:flex flex-col w-[228px] 2xl:w-[240px] max-w-[240px] shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto no-scrollbar p-2.5 space-y-3 rounded-2xl bg-white/80 dark:bg-[#071813]/82 backdrop-blur-md border border-white/55 dark:border-emerald-200/18 shadow-lg"
         >
-          {/* Featured Hub / Spotlight (Matching Top-Left Card of Screenshot) */}
-          <div className="space-y-2">
-            <div className="px-1 text-xs font-bold text-slate-500 dark:text-slate-400">
-              מומלץ היום בפורטל
-            </div>
-            <button
-              type="button"
-              onClick={() => onSelectSubsite('dating')}
-              className="w-full p-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-2.5 text-right transition-colors"
-            >
-              <img
-                src={datingBannerImg}
-                alt="היכרויות וחברים"
-                referrerPolicy="no-referrer"
-                className="w-20 h-16 rounded-xl object-cover shrink-0 border border-[#e2e5dc] dark:border-[#1c352c]"
-              />
-              <div className="min-w-0 space-y-0.5">
-                <div className="text-xs font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
-                  היכרויות וחברים · סוויפ מותאם אישית
-                </div>
-                <div className="text-[11px] text-[#0f5e43] dark:text-emerald-400 truncate">
-                  זוגיות, חברות או תחביבים
-                </div>
-              </div>
-            </button>
-          </div>
-
-          <div className="border-t border-[#e2e5dc] dark:border-[#1c352c]" />
 
           {/* Global Travel Passport & Events */}
           <div className="space-y-2">

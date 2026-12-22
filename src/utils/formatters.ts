@@ -1,7 +1,15 @@
 import type { Timestamp } from 'firebase/firestore';
 import { ISRAEL_CITIES, type IsraelCity } from '../types/portal';
 
-export function formatHebrewTimeAgo(value?: Timestamp | string | Date | null): string {
+export interface FormatLocaleOptions {
+  locale?: string;
+  timeZone?: string;
+}
+
+export function formatHebrewTimeAgo(
+  value?: Timestamp | string | Date | null,
+  options?: FormatLocaleOptions,
+): string {
   if (!value) return 'עכשיו';
   let date: Date;
   if (typeof value === 'string') {
@@ -15,6 +23,7 @@ export function formatHebrewTimeAgo(value?: Timestamp | string | Date | null): s
   }
 
   if (Number.isNaN(date.getTime())) return 'עכשיו';
+  const locale = options?.locale || 'he-IL';
   const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
   if (diffSec < 60) return 'עכשיו';
   const diffMin = Math.floor(diffSec / 60);
@@ -23,7 +32,48 @@ export function formatHebrewTimeAgo(value?: Timestamp | string | Date | null): s
   if (diffHr < 24) return `לפני ${diffHr} שע׳`;
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay < 7) return `לפני ${diffDay} ימים`;
-  return date.toLocaleDateString('he-IL', { day: 'numeric', month: 'short' });
+  try {
+    return date.toLocaleDateString(locale, {
+      day: 'numeric',
+      month: 'short',
+      timeZone: options?.timeZone || 'Asia/Jerusalem',
+    });
+  } catch {
+    return date.toLocaleDateString('he-IL', { day: 'numeric', month: 'short' });
+  }
+}
+
+export function formatLocalDateTime(
+  value?: Timestamp | string | Date | null,
+  options?: FormatLocaleOptions,
+): string {
+  if (!value) return '';
+  const date =
+    typeof value === 'string'
+      ? new Date(value)
+      : value instanceof Date
+        ? value
+        : typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function'
+          ? value.toDate()
+          : null;
+  if (!date || Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(options?.locale || 'he-IL', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: options?.timeZone || 'Asia/Jerusalem',
+    }).format(date);
+  } catch {
+    return date.toLocaleString('he-IL');
+  }
+}
+
+export function formatLocalNumber(value: number, locale = 'he-IL'): string {
+  try {
+    return new Intl.NumberFormat(locale).format(value);
+  } catch {
+    return value.toLocaleString('he-IL');
+  }
 }
 
 export function formatShekels(price: number): string {

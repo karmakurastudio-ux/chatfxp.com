@@ -6,483 +6,537 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  ExternalLink,
+  Droplets,
   Flame,
   Globe,
+  MapPin,
   MessageSquarePlus,
   Moon,
+  Navigation,
   RefreshCw,
   Sparkles,
   Sun,
-  Ticket,
+  TrendingDown,
+  TrendingUp,
+  Wind,
 } from 'lucide-react';
-import type { IsraelPulseData, RssArticle, RssTopicId, SubsiteId } from '../types/portal';
-
-// Context-based RSS topic priority per active hub
-const SUBSITE_RSS_PRIORITY: Record<SubsiteId, readonly RssTopicId[]> = {
-  forum: ['tabloids', 'music_celebs', 'invest_tech', 'unboxing_influencers', 'economy'],
-  meme: ['tabloids', 'unboxing_influencers', 'music_celebs', 'invest_tech'],
-  nightlife: ['music_celebs', 'tabloids', 'unboxing_influencers'],
-  dating: ['tabloids', 'music_celebs', 'unboxing_influencers'],
-  girls: ['tabloids', 'music_celebs', 'unboxing_influencers'],
-  proud: ['music_celebs', 'tabloids', 'unboxing_influencers'],
-  stage: ['music_celebs', 'unboxing_influencers', 'tabloids', 'parasha_barmitzvah'],
-  sector51: ['invest_tech', 'unboxing_influencers', 'economy'],
-  marketplace: ['economy', 'invest_tech', 'unboxing_influencers'],
-  jobs: ['economy', 'invest_tech'],
-  news: ['economy', 'invest_tech', 'tabloids', 'music_celebs', 'unboxing_influencers', 'parasha_barmitzvah'],
-  ask: ['tabloids', 'music_celebs', 'economy', 'unboxing_influencers'],
-  tips: ['unboxing_influencers', 'invest_tech', 'music_celebs', 'tabloids'],
-  schoolsux: ['invest_tech', 'unboxing_influencers', 'music_celebs', 'parasha_barmitzvah'],
-  hevre: ['music_celebs', 'tabloids', 'economy'],
-  mekusharim: ['unboxing_influencers', 'tabloids', 'music_celebs', 'economy'],
-  partners: ['music_celebs', 'economy', 'tabloids'],
-  shlish: ['parasha_barmitzvah', 'economy', 'music_celebs'],
-  babylee: ['economy', 'tabloids', 'parasha_barmitzvah'],
-};
-
-const EXTRA_CONTEXT_HEADLINES: readonly RssArticle[] = [
-  {
-    id: 'ctx-auto-ev',
-    sourceId: 'calcalist',
-    sourceName: 'רכב וטכנולוגיה',
-    topicId: 'economy',
-    topicLabelHe: 'רכבים חדשים',
-    title: 'דגמי הרכב החשמליים החדשים שמגיעים לישראל השנה — ומה ירד במחיר',
-    summary: 'השוואת טווח נסיעה, טעינה מהירה ודגמי כניסה לצעירים בישראל.',
-    link: '',
-    publishedAt: new Date().toISOString(),
-    categoryHe: 'רכבים חדשים',
-  },
-  {
-    id: 'ctx-laptop-ai',
-    sourceId: 'calcalist',
-    sourceName: 'טק ולפטופים',
-    topicId: 'invest_tech',
-    topicLabelHe: 'לפטופים ו-AI',
-    title: 'לפטופים חדשים ללימודים וגיימינג: אילו מעבדים וכרטיסי מסך שווים את הכסף עכשיו',
-    summary: 'סקירת ביצועים וסוללה לדגמי 2026 הפופולריים בארץ.',
-    link: '',
-    publishedAt: new Date().toISOString(),
-    categoryHe: 'לפטופים וטק',
-  },
-  {
-    id: 'ctx-singers-live',
-    sourceId: 'ynet',
-    sourceName: 'מוזיקה וזמרים',
-    topicId: 'music_celebs',
-    topicLabelHe: 'זמרים והופעות',
-    title: 'לוח ההופעות החם בישראל: סינגלים חדשים, פסטיבלים ומחירי כרטיסים לנוער',
-    summary: 'כל השמות החמים על הבמה המרכזית וההשקות המפתיעות של השבוע.',
-    link: '',
-    publishedAt: new Date().toISOString(),
-    categoryHe: 'זמרים והופעות',
-  },
-  {
-    id: 'ctx-creators-trend',
-    sourceId: 'walla',
-    sourceName: 'יוצרים ורשת',
-    topicId: 'unboxing_influencers',
-    topicLabelHe: 'יוצרים ואמנות',
-    title: 'היוצרים והאמנים הישראלים ששוברים את הרשת השבוע עם פורמט וידאו וסטנדאפ קצר',
-    summary: 'הטרנדים הכי מדוברים בקרב צעירים ויוצרי תוכן בארץ.',
-    link: '',
-    publishedAt: new Date().toISOString(),
-    categoryHe: 'יוצרים וטרנדים',
-  },
-  {
-    id: 'ctx-gossip-buzz',
-    sourceId: 'walla',
-    sourceName: 'בידור ורכילות',
-    topicId: 'tabloids',
-    topicLabelHe: 'רכילות ובידור',
-    title: 'מאחורי הקלעים של ההשקות והפרמיירות של השבוע — מה כולם מדברים עליו',
-    summary: 'הרגעים הוויראליים, הפרידות והשיתופים הכי חמים בביצה.',
-    link: '',
-    publishedAt: new Date().toISOString(),
-    categoryHe: 'רכילות ובידור',
-  },
-];
-
-interface DualClockSnapshot {
-  destTime: string;
-  israelTime: string;
-  israelHour: number;
-  destHour: number;
-  dayHe: string;
-  dateHe: string;
-  shortDate: string;
-}
-
-function getHourInTimeZone(date: Date, timeZone: string): number {
-  try {
-    const raw = new Intl.DateTimeFormat('en-GB', {
-      hour: '2-digit',
-      hour12: false,
-      timeZone,
-    }).format(date);
-    const parsed = Number.parseInt(raw, 10);
-    return Number.isFinite(parsed) ? parsed % 24 : date.getHours();
-  } catch {
-    return date.getHours();
-  }
-}
-
-function getDualClockNow(destTimeZone: string): DualClockSnapshot {
-  const now = new Date();
-  try {
-    const israelTime = new Intl.DateTimeFormat('he-IL', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      timeZone: 'Asia/Jerusalem',
-    }).format(now);
-    const destTime = new Intl.DateTimeFormat('he-IL', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      timeZone: destTimeZone,
-    }).format(now);
-    const dayHe = new Intl.DateTimeFormat('he-IL', {
-      weekday: 'long',
-      timeZone: 'Asia/Jerusalem',
-    }).format(now);
-    const dateHe = new Intl.DateTimeFormat('he-IL', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      timeZone: 'Asia/Jerusalem',
-    }).format(now);
-    const shortDate = dateHe.replace(/[./]\d{4}$/, '');
-    return {
-      destTime,
-      israelTime,
-      israelHour: getHourInTimeZone(now, 'Asia/Jerusalem'),
-      destHour: getHourInTimeZone(now, destTimeZone),
-      dayHe,
-      dateHe,
-      shortDate,
-    };
-  } catch {
-    const fallback = now.toTimeString().slice(0, 5);
-    const h = now.getHours();
-    return {
-      destTime: fallback,
-      israelTime: fallback,
-      israelHour: h,
-      destHour: h,
-      dayHe: 'היום',
-      dateHe: '',
-      shortDate: '',
-    };
-  }
-}
+import { useDataFeedContext } from '../contexts/DataFeedContext';
+import { useLocationContext } from '../contexts/LocationContext';
+import { LOCATION_PRESETS, type LocationPreset } from '../services/locationService';
+import { formatMarketPrice } from '../services/marketsService';
+import { wmoCodeToHebrew } from '../services/weatherService';
+import type { IsraelPulseData, RssArticle, SubsiteId } from '../types/portal';
 
 interface TopIsraelPulseBarProps {
   city: string;
+  countryLabel?: string;
+  userTimeZone?: string;
+  userLocale?: string;
   coords: { lat: number; lng: number } | null;
   travelZoneLabelHe?: string;
   travelZoneTimeZone?: string;
   travelZoneCoords?: { lat: number; lng: number };
   compactOnScroll?: boolean;
+  gpsBusy?: boolean;
+  onSelectLocationPreset?: (preset: LocationPreset) => void;
+  onRequestBrowserGps?: () => void;
   onPulseEventsLoaded?: (events: IsraelPulseData['events']) => void;
   onOpenElaboration?: (tab: 'calendar' | 'weather' | 'markets' | 'radar' | 'broker') => void;
 }
 
-type ExtendedPulseData = IsraelPulseData & {
-  destWeather?: { tempC: number; conditionHe: string } | null;
-  bangkokWeather?: { tempC: number; conditionHe: string } | null;
-};
+type PopoverMode = 'closed' | 'weather' | 'calendar';
 
-type TempDelta = 'up' | 'down' | null;
+function formatHebrewDayNumber(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+      day: 'numeric',
+      timeZone,
+    }).format(date);
+  } catch {
+    return '';
+  }
+}
+
+function formatHebrewMonthYear(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+      month: 'long',
+      year: 'numeric',
+      timeZone,
+    }).format(date);
+  } catch {
+    return '';
+  }
+}
+
+function getWorldClockTime(timeZone: string, locale = 'he-IL'): string {
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone,
+    }).format(new Date());
+  } catch {
+    return new Date().toTimeString().slice(0, 5);
+  }
+}
+
+const WEEKDAYS_HE = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'] as const;
 
 /**
- * Compact Inline Live Pulse Widget embedded cleanly INSIDE the single 48px Top Header.
- * Pressing any field elaborates into full Calendar, 7-Day Forecast, Live Markets, or Radars/SpaceX.
+ * Compact Inline Live Pulse Widget inside the single 48px Top Header.
+ * Keeps exact frosted visual style while adding:
+ * - Click Weather pill -> Frosted-glass 3-day Open-Meteo Forecast Popover + City/GPS switcher
+ * - Click Date/Clock pill -> Interactive Hebrew + Gregorian Mini-Calendar Popover
  */
 export function HeaderCompactPulseChip({
   city,
-  coords,
+  countryLabel = 'ישראל',
+  userTimeZone,
+  userLocale,
   travelZoneLabelHe = 'תאילנד',
   travelZoneTimeZone = 'Asia/Bangkok',
-  travelZoneCoords = { lat: 13.7563, lng: 100.5018 },
   compactOnScroll = false,
+  gpsBusy: propGpsBusy = false,
+  onSelectLocationPreset,
+  onRequestBrowserGps,
   onPulseEventsLoaded,
   onOpenElaboration,
 }: TopIsraelPulseBarProps) {
-  const [clock, setClock] = useState<DualClockSnapshot>(() => getDualClockNow(travelZoneTimeZone));
-  const [pulse, setPulse] = useState<ExtendedPulseData | null>(null);
-  const [popoverOpen, setPopoverOpen] = useState(false);
+  const {
+    location,
+    weather,
+    clock,
+    gpsBusy: ctxGpsBusy,
+    selectLocationPreset,
+    upgradeToBrowserGps,
+    refreshWeather,
+  } = useLocationContext();
 
-  const [israelTimeBlink, setIsraelTimeBlink] = useState(0);
-  const [dayBlink, setDayBlink] = useState(0);
-  const [israelTempFlash, setIsraelTempFlash] = useState<{ key: number; dir: TempDelta }>({
+  const [popoverMode, setPopoverMode] = useState<PopoverMode>('closed');
+  const [pulse, setPulse] = useState<IsraelPulseData | null>(null);
+  const [calMonthOffset, setCalMonthOffset] = useState(0);
+  const [tempDelta, setTempDelta] = useState<{ key: number; dir: 'up' | 'down' | null }>({
     key: 0,
     dir: null,
   });
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const prevTempRef = useRef<number | null>(null);
 
-  const prevIsraelTimeRef = useRef(clock.israelTime);
-  const prevDateRef = useRef(clock.dateHe);
-  const prevIsraelTempRef = useRef<number | null>(null);
+  const effectiveCity = location.city || city || 'תל אביב-יפו';
+  const effectiveCountry = location.country || countryLabel || 'ישראל';
+  const effectiveTz = location.timeZone || userTimeZone || 'Asia/Jerusalem';
+  const effectiveLocale = location.locale || userLocale || 'he-IL';
+  const effectiveGpsBusy = propGpsBusy || ctxGpsBusy;
 
+  // Close popovers on outside click / Escape
   useEffect(() => {
-    const syncClock = () => {
-      const next = getDualClockNow(travelZoneTimeZone);
-      setClock((prev) => {
-        if (
-          prev.israelTime === next.israelTime &&
-          prev.destTime === next.destTime &&
-          prev.dateHe === next.dateHe &&
-          prev.israelHour === next.israelHour &&
-          prev.destHour === next.destHour
-        ) {
-          return prev;
-        }
-        return next;
-      });
+    if (popoverMode === 'closed') return;
+    const onDocClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setPopoverMode('closed');
+      }
     };
-    syncClock();
-    const id = window.setInterval(syncClock, 1000);
-    return () => window.clearInterval(id);
-  }, [travelZoneTimeZone]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPopoverMode('closed');
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [popoverMode]);
+
+  // Supplementary holidays/events from /api/israel-pulse if available
+  useEffect(() => {
+    let active = true;
+    const qs = new URLSearchParams();
+    qs.set('city', effectiveCity);
+    qs.set('lat', String(location.coords.lat));
+    qs.set('lng', String(location.coords.lng));
+    fetch(`/api/israel-pulse?${qs.toString()}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: IsraelPulseData | null) => {
+        if (!active || !data) return;
+        setPulse(data);
+        if (Array.isArray(data.events) && onPulseEventsLoaded) {
+          onPulseEventsLoaded(data.events);
+        }
+      })
+      .catch(() => {
+        // Optional holiday enrichment only
+      });
+    return () => {
+      active = false;
+    };
+  }, [effectiveCity, location.coords.lat, location.coords.lng, onPulseEventsLoaded]);
+
+  const tempRounded = weather ? Math.round(weather.tempC) : null;
 
   useEffect(() => {
-    if (prevIsraelTimeRef.current && prevIsraelTimeRef.current !== clock.israelTime) {
-      setIsraelTimeBlink((k) => k + 1);
+    if (tempRounded === null) return;
+    if (prevTempRef.current !== null && prevTempRef.current !== tempRounded) {
+      setTempDelta((prev) => ({
+        key: prev.key + 1,
+        dir: tempRounded > prevTempRef.current! ? 'up' : 'down',
+      }));
     }
-    prevIsraelTimeRef.current = clock.israelTime;
-  }, [clock.israelTime]);
+    prevTempRef.current = tempRounded;
+  }, [tempRounded]);
 
-  useEffect(() => {
-    if (prevDateRef.current && prevDateRef.current !== clock.dateHe) {
-      setDayBlink((k) => k + 1);
+  // Build interactive month calendar grid (Gregorian + Hebrew dates)
+  const calendarModel = useMemo(() => {
+    const base = new Date(clock.nowMs);
+    const target = new Date(base.getFullYear(), base.getMonth() + calMonthOffset, 1, 12, 0, 0);
+    const year = target.getFullYear();
+    const month = target.getMonth();
+    const firstWeekday = target.getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const monthTitle = new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(target);
+    const hebrewRange = formatHebrewMonthYear(target, effectiveTz);
+
+    const cells: Array<{
+      key: string;
+      day: number | null;
+      hebrewDay: string;
+      isToday: boolean;
+      isWeekend: boolean;
+    }> = [];
+    for (let i = 0; i < firstWeekday; i += 1) {
+      cells.push({ key: `e-${i}`, day: null, hebrewDay: '', isToday: false, isWeekend: false });
     }
-    prevDateRef.current = clock.dateHe;
-  }, [clock.dateHe]);
-
-  const loadPulse = useCallback(async () => {
-    try {
-      const qs = new URLSearchParams();
-      if (city) qs.set('city', city);
-      if (coords) {
-        qs.set('lat', String(coords.lat));
-        qs.set('lng', String(coords.lng));
-      }
-      qs.set('destLat', String(travelZoneCoords.lat));
-      qs.set('destLng', String(travelZoneCoords.lng));
-      const res = await fetch(`/api/israel-pulse?${qs.toString()}`);
-      if (!res.ok) return;
-      const data = (await res.json()) as ExtendedPulseData;
-      setPulse(data);
-      if (Array.isArray(data.events) && onPulseEventsLoaded) {
-        onPulseEventsLoaded(data.events);
-      }
-    } catch {
-      // retain existing snapshot
+    const todayY = base.getFullYear();
+    const todayM = base.getMonth();
+    const todayD = base.getDate();
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const cellDate = new Date(year, month, d, 12, 0, 0);
+      const wd = cellDate.getDay();
+      cells.push({
+        key: `d-${year}-${month}-${d}`,
+        day: d,
+        hebrewDay: formatHebrewDayNumber(cellDate, effectiveTz),
+        isToday: year === todayY && month === todayM && d === todayD,
+        isWeekend: wd === 5 || wd === 6,
+      });
     }
-  }, [city, coords, travelZoneCoords.lat, travelZoneCoords.lng, onPulseEventsLoaded]);
+    return { monthTitle, hebrewRange, cells };
+  }, [clock.nowMs, calMonthOffset, effectiveTz]);
 
-  useEffect(() => {
-    void loadPulse();
-    const id = window.setInterval(() => void loadPulse(), 3 * 60_000);
-    return () => window.clearInterval(id);
-  }, [loadPulse]);
+  const handleSelectPreset = (preset: LocationPreset) => {
+    selectLocationPreset(preset);
+    onSelectLocationPreset?.(preset);
+  };
 
-  const weather = pulse?.weather;
-  const destWeather = pulse?.destWeather ?? pulse?.bangkokWeather;
-  const israelTempRounded = weather ? Math.round(weather.tempC) : null;
-  const destTempRounded = destWeather ? Math.round(destWeather.tempC) : null;
-
-  useEffect(() => {
-    if (israelTempRounded === null) return;
-    if (prevIsraelTempRef.current !== null && prevIsraelTempRef.current !== israelTempRounded) {
-      const dir: TempDelta = israelTempRounded > prevIsraelTempRef.current ? 'up' : 'down';
-      setIsraelTempFlash((prev) => ({ key: prev.key + 1, dir }));
+  const handleGpsClick = () => {
+    if (onRequestBrowserGps) {
+      onRequestBrowserGps();
     }
-    prevIsraelTempRef.current = israelTempRounded;
-  }, [israelTempRounded]);
+    void upgradeToBrowserGps();
+  };
 
-  const israelIsDay = clock.israelHour >= 6 && clock.israelHour < 19;
-  const destIsDay = clock.destHour >= 6 && clock.destHour < 19;
-  const holiday = pulse?.nextHoliday;
-  const fullDay = pulse?.dayOfWeekHe || clock.dayHe;
-  const fullDate = pulse?.gregorianDateHe || clock.dateHe;
-
-  const tempBlinkClass =
-    israelTempFlash.dir === 'up'
-      ? 'pulse-blink-temp-up'
-      : israelTempFlash.dir === 'down'
-        ? 'pulse-blink-temp-down'
-        : '';
-
-  const openTab = (tab: 'calendar' | 'weather' | 'markets' | 'radar' | 'broker') => {
-    setPopoverOpen(false);
+  const openFullTab = (tab: 'calendar' | 'weather' | 'markets' | 'radar' | 'broker') => {
+    setPopoverMode('closed');
     onOpenElaboration?.(tab);
   };
 
+  const worldTime = useMemo(
+    () => getWorldClockTime(travelZoneTimeZone, effectiveLocale),
+    [travelZoneTimeZone, effectiveLocale, clock.time],
+  );
+
+  const holiday = pulse?.nextHoliday;
+  const conditionText = weather?.conditionHe || (weather ? wmoCodeToHebrew(weather.weatherCode) : '');
+
   return (
-    <div
-      className="relative hidden lg:flex items-center shrink-0"
-      onMouseEnter={() => setPopoverOpen(true)}
-      onMouseLeave={() => setPopoverOpen(false)}
-    >
+    <div ref={containerRef} className="relative hidden lg:flex items-center shrink-0">
       <div className="h-8 px-1.5 rounded-xl bg-[#f4f3ee]/80 dark:bg-[#10241e]/80 border border-[#e2e5dc]/80 dark:border-[#1c352c] inline-flex items-center gap-1 text-[11px] text-slate-700 dark:text-slate-200 whitespace-nowrap">
-        {/* Press Time -> Calendar / World Clock */}
+        {/* Live Clock -> toggles Mini Calendar */}
         <button
           type="button"
-          onClick={() => openTab('calendar')}
-          title="לחץ ללוח שנה מלא, תאריך עברי וחגים"
-          className={`h-6 px-1.5 rounded-lg hover:bg-white dark:hover:bg-[#19352b] inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-[#0f5e43] dark:text-emerald-400 transition-colors ${
-            israelTimeBlink > 0 ? 'pulse-blink-time' : ''
+          onClick={() => setPopoverMode((m) => (m === 'calendar' ? 'closed' : 'calendar'))}
+          title={`שעון חי (${effectiveTz}) · לחץ ללוח שנה`}
+          className={`h-6 px-1.5 rounded-lg inline-flex items-center gap-1 font-mono font-semibold tabular-nums transition-colors ${
+            popoverMode === 'calendar'
+              ? 'bg-white dark:bg-[#19352b] text-[#0f5e43] dark:text-emerald-300 shadow-xs'
+              : 'hover:bg-white dark:hover:bg-[#19352b] text-[#0f5e43] dark:text-emerald-400'
           }`}
-          key={`il-t-${israelTimeBlink}`}
         >
           <Clock className="w-3.5 h-3.5 shrink-0" />
-          <span>{clock.israelTime}</span>
+          <span>{clock.time}</span>
         </button>
 
-        {/* Press Temp -> Full 7-Day & Hourly Forecast */}
-        {israelTempRounded !== null && (
-          <button
-            type="button"
-            onClick={() => openTab('weather')}
-            title="לחץ לתחזית מלאה ל-7 ימים ושעתי"
-            key={`il-w-${israelTempFlash.key}`}
-            className={`h-6 px-1.5 rounded-lg hover:bg-white dark:hover:bg-[#19352b] inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums text-[#8c621b] dark:text-[#e2b35b] transition-colors ${tempBlinkClass}`}
-          >
-            <span key={israelIsDay ? 'sun' : 'moon'} className="sun-moon-morph inline-flex">
-              {israelIsDay ? (
-                <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 text-indigo-400 dark:text-sky-300 shrink-0" />
-              )}
-            </span>
-            <span>{israelTempRounded}°</span>
-            {israelTempFlash.dir === 'up' && <ArrowUp className="w-2.5 h-2.5 text-amber-500" />}
-            {israelTempFlash.dir === 'down' && <ArrowDown className="w-2.5 h-2.5 text-sky-500" />}
-          </button>
-        )}
+        {/* Live Weather Pill -> toggles 3-day Forecast & City Switcher */}
+        <button
+          type="button"
+          onClick={() => setPopoverMode((m) => (m === 'weather' ? 'closed' : 'weather'))}
+          title={`מזג אוויר חי ב${effectiveCity} · לחץ לתחזית 3 ימים`}
+          key={`w-${tempDelta.key}`}
+          className={`h-6 px-1.5 rounded-lg inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums transition-colors ${
+            popoverMode === 'weather'
+              ? 'bg-white dark:bg-[#19352b] text-[#8c621b] dark:text-[#e2b35b] shadow-xs'
+              : 'hover:bg-white dark:hover:bg-[#19352b] text-[#8c621b] dark:text-[#e2b35b]'
+          }`}
+        >
+          {clock.isDaytime ? (
+            <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+          ) : (
+            <Moon className="w-3.5 h-3.5 text-indigo-400 dark:text-sky-300 shrink-0" />
+          )}
+          <span>{tempRounded !== null ? `${tempRounded}°` : '--°'}</span>
+          {tempDelta.dir === 'up' && <ArrowUp className="w-2.5 h-2.5 text-amber-500" />}
+          {tempDelta.dir === 'down' && <ArrowDown className="w-2.5 h-2.5 text-sky-500" />}
+        </button>
 
-        {/* Press Date -> Full Calendar */}
+        {/* Date Pill -> toggles Interactive Hebrew + Gregorian Mini-Calendar */}
         {!compactOnScroll && (
           <button
             type="button"
-            onClick={() => openTab('calendar')}
-            title="לחץ ללוח שנה חודשי וחגים"
-            key={`day-${dayBlink}`}
-            className={`hidden xl:inline-flex h-6 px-1.5 rounded-lg hover:bg-white dark:hover:bg-[#19352b] items-center gap-1 text-slate-600 dark:text-slate-300 transition-colors ${
-              dayBlink > 0 ? 'pulse-blink-day' : ''
+            onClick={() => setPopoverMode((m) => (m === 'calendar' ? 'closed' : 'calendar'))}
+            title="לחץ ללוח שנה אינטראקטיבי (עברי + לועזי)"
+            className={`hidden xl:inline-flex h-6 px-1.5 rounded-lg items-center gap-1 transition-colors ${
+              popoverMode === 'calendar'
+                ? 'bg-white dark:bg-[#19352b] text-slate-900 dark:text-white shadow-xs'
+                : 'hover:bg-white dark:hover:bg-[#19352b] text-slate-600 dark:text-slate-300'
             }`}
           >
             <Calendar className="w-3 h-3 shrink-0" />
-            <span>{fullDay}</span>
+            <span>{clock.dayLabel}</span>
             <span className="font-mono tabular-nums">{clock.shortDate}</span>
           </button>
         )}
       </div>
 
-      {/* Hover/Click Popover with instant 1-click jump to every Elaboration Drawer */}
-      {popoverOpen && (
+      {/* ── Weather & 3-Day Forecast Popover ── */}
+      {popoverMode === 'weather' && (
         <div
           dir="rtl"
-          className="absolute right-0 top-10 z-50 w-80 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-3.5 space-y-3 text-xs"
+          className="milk-glass-drawer absolute right-0 top-10 z-50 w-80 rounded-2xl border border-white/60 dark:border-emerald-200/15 p-3.5 space-y-3 text-xs shadow-2xl"
         >
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#e2e5dc] dark:border-[#1c352c]">
-            <div className="space-y-0.5">
-              <div className="font-bold text-slate-900 dark:text-white">{city || 'ישראל'}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {fullDay}, {fullDate}
+          <div className="flex items-start justify-between gap-2 pb-2 border-b border-emerald-950/10 dark:border-emerald-200/15">
+            <div className="min-w-0">
+              <div className="font-bold text-slate-950 dark:text-white inline-flex items-center gap-1 truncate">
+                <MapPin className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
+                <span className="truncate">
+                  {effectiveCity}
+                  {effectiveCountry && effectiveCountry !== 'ישראל' ? ` · ${effectiveCountry}` : ''}
+                </span>
               </div>
-              {pulse?.hebrewDateHe && (
-                <div className="text-[11px] text-[#0f5e43] dark:text-emerald-400 font-medium">
-                  {pulse.hebrewDateHe}
-                </div>
-              )}
-            </div>
-            <div className="text-left">
-              <div className="font-mono text-base font-bold tabular-nums text-slate-950 dark:text-white">
-                {clock.israelTime}
+              <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                {conditionText || 'טוען תחזית חיה...'}
               </div>
-              {israelTempRounded !== null && (
-                <div className="text-[11px] text-[#8c621b] dark:text-[#e2b35b] font-semibold inline-flex items-center gap-1">
-                  {israelIsDay ? <Sun className="w-3 h-3 text-amber-500" /> : <Moon className="w-3 h-3 text-sky-400" />}
-                  <span>
-                    {israelTempRounded}° {weather?.conditionHe || ''}
+              <div className="flex items-center gap-2.5 mt-1 text-[10px] text-slate-600 dark:text-slate-300">
+                {typeof weather?.humidity === 'number' && (
+                  <span className="inline-flex items-center gap-0.5">
+                    <Droplets className="w-3 h-3 text-sky-500" />
+                    {weather.humidity}%
                   </span>
+                )}
+                {typeof weather?.windKmh === 'number' && (
+                  <span className="inline-flex items-center gap-0.5">
+                    <Wind className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                    {weather.windKmh} קמ״ש
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="text-left shrink-0">
+              <div className="font-mono text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">
+                {tempRounded !== null ? `${tempRounded}°` : '--'}
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshWeather(true)}
+                className="text-[10px] text-[#0f5e43] dark:text-emerald-300 hover:underline inline-flex items-center gap-0.5"
+              >
+                <RefreshCw className="w-2.5 h-2.5" />
+                רענן
+              </button>
+            </div>
+          </div>
+
+          {/* 3-Day Open-Meteo Forecast */}
+          {weather?.daily && weather.daily.length > 0 && (
+            <div className="grid grid-cols-3 gap-1.5">
+              {weather.daily.slice(0, 3).map((day) => (
+                <div
+                  key={day.date}
+                  className="rounded-xl bg-white/65 dark:bg-[#0d221c]/70 border border-emerald-950/10 dark:border-emerald-200/15 p-2 text-center space-y-1"
+                >
+                  <div className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                    {day.dayLabelHe}
+                  </div>
+                  <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                    {day.conditionHe}
+                  </div>
+                  <div className="font-mono text-[11px] font-bold tabular-nums text-slate-900 dark:text-white">
+                    {day.tempMax}°{' '}
+                    <span className="font-normal text-slate-500 dark:text-slate-400">{day.tempMin}°</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* City Switcher + GPS */}
+          <div className="flex items-center gap-1.5 pt-2 border-t border-emerald-950/10 dark:border-emerald-200/15">
+            <select
+              aria-label="בחר עיר או מדינה"
+              value={LOCATION_PRESETS.find((p) => p.city === effectiveCity)?.id || LOCATION_PRESETS[0].id}
+              onChange={(e) => {
+                const found = LOCATION_PRESETS.find((p) => p.id === e.target.value);
+                if (found) handleSelectPreset(found);
+              }}
+              className="flex-1 min-w-0 h-8 px-2 rounded-lg bg-white/85 dark:bg-[#0d221c]/85 border border-emerald-950/12 dark:border-emerald-200/18 text-[11px] font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43]"
+            >
+              {LOCATION_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.city} ({preset.country})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={effectiveGpsBusy}
+              onClick={handleGpsClick}
+              title="זהה מיקום מדויק עם GPS"
+              className="h-8 px-2.5 rounded-lg bg-[#0f5e43]/12 hover:bg-[#0f5e43]/20 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+            >
+              <Navigation className="w-3 h-3" />
+              <span>{effectiveGpsBusy ? '...' : 'GPS'}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1">
+              <Globe className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+              {travelZoneLabelHe}: <span className="font-mono font-semibold">{worldTime}</span>
+            </span>
+            {onOpenElaboration && (
+              <button
+                type="button"
+                onClick={() => openFullTab('weather')}
+                className="font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline"
+              >
+                תחזית 7 ימים ←
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Interactive Hebrew + Gregorian Mini-Calendar Popover ── */}
+      {popoverMode === 'calendar' && (
+        <div
+          dir="rtl"
+          className="milk-glass-drawer absolute right-0 top-10 z-50 w-80 rounded-2xl border border-white/60 dark:border-emerald-200/15 p-3.5 space-y-2.5 text-xs shadow-2xl"
+        >
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-emerald-950/10 dark:border-emerald-200/15">
+            <div>
+              <div className="font-bold text-slate-950 dark:text-white">{clock.dayLabel}, {clock.dateStr}</div>
+              <div className="text-[11px] text-[#0f5e43] dark:text-emerald-300 font-medium">
+                {clock.hebrewDateStr || pulse?.hebrewDateHe}
+              </div>
+            </div>
+            <div className="font-mono text-sm font-extrabold tabular-nums px-2 py-1 rounded-lg bg-[#0f5e43]/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300">
+              {clock.timeWithSeconds}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setCalMonthOffset((o) => o - 1)}
+              aria-label="חודש קודם"
+              className="w-7 h-7 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <div className="text-center">
+              <div className="font-bold text-slate-900 dark:text-white">{calendarModel.monthTitle}</div>
+              <div className="text-[10px] text-slate-600 dark:text-slate-300">{calendarModel.hebrewRange}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCalMonthOffset((o) => o + 1)}
+              aria-label="חודש הבא"
+              className="w-7 h-7 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-500 dark:text-slate-400">
+            {WEEKDAYS_HE.map((w) => (
+              <div key={w}>{w}</div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {calendarModel.cells.map((cell) =>
+              cell.day === null ? (
+                <div key={cell.key} />
+              ) : (
+                <div
+                  key={cell.key}
+                  className={`rounded-lg py-1 leading-tight ${
+                    cell.isToday
+                      ? 'bg-[#0f5e43] text-white font-bold shadow-xs'
+                      : cell.isWeekend
+                        ? 'bg-emerald-500/10 text-slate-800 dark:text-slate-200'
+                        : 'text-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  <div className="text-[11px] font-mono tabular-nums">{cell.day}</div>
+                  <div className={`text-[8px] ${cell.isToday ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                    {cell.hebrewDay}
+                  </div>
+                </div>
+              ),
+            )}
+          </div>
+
+          {(holiday || (pulse?.events && pulse.events.length > 0)) && (
+            <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/15 space-y-1">
+              {holiday && (
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
+                    <Sparkles className="w-3.5 h-3.5 text-[#c79236]" />
+                    {holiday.titleHe}
+                  </span>
+                  {typeof holiday.daysUntil === 'number' && holiday.daysUntil >= 0 && (
+                    <span className="font-mono text-slate-500 dark:text-slate-400">
+                      {holiday.daysUntil === 0 ? 'היום' : `בעוד ${holiday.daysUntil} י׳`}
+                    </span>
+                  )}
                 </div>
               )}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold">
-              <Globe className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
-              <span>{travelZoneLabelHe}</span>
-            </div>
-            <div className="inline-flex items-center gap-2 font-mono tabular-nums text-slate-700 dark:text-slate-200">
-              <span>{clock.destTime}</span>
-              {destTempRounded !== null && (
-                <span className="inline-flex items-center gap-0.5 text-slate-500 dark:text-slate-400">
-                  {destIsDay ? <Sun className="w-3 h-3 text-amber-500" /> : <Moon className="w-3 h-3 text-sky-400" />}
-                  <span>{destTempRounded}°</span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {holiday && (
-            <div className="pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c] flex items-center justify-between gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
-                <Sparkles className="w-3.5 h-3.5 text-[#c79236]" />
-                <span>{holiday.titleHe}</span>
-              </span>
-              {typeof holiday.daysUntil === 'number' && holiday.daysUntil >= 0 && (
-                <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                  {holiday.daysUntil === 0 ? 'היום' : `בעוד ${holiday.daysUntil} ימים`}
-                </span>
-              )}
+              {pulse?.events?.slice(0, 2).map((ev, i) => (
+                <div key={ev.id || i} className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
+                  • {ev.titleHe} {ev.cityHe ? `(${ev.cityHe})` : ''}
+                </div>
+              ))}
             </div>
           )}
 
-          {onOpenElaboration && (
-            <div className="pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c] grid grid-cols-2 gap-1.5">
+          <div className="flex items-center justify-between pt-1">
+            <button
+              type="button"
+              onClick={() => setCalMonthOffset(0)}
+              className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:underline"
+            >
+              היום
+            </button>
+            {onOpenElaboration && (
               <button
                 type="button"
-                onClick={() => openTab('calendar')}
-                className="px-2.5 py-1.5 rounded-xl bg-[#f6f4ee] dark:bg-[#132922] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-800 dark:text-slate-100 font-bold text-[11px] text-right transition-colors"
+                onClick={() => openFullTab('calendar')}
+                className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline"
               >
-                לוח שנה וחגים
+                פתח לוח שנה מלא ←
               </button>
-              <button
-                type="button"
-                onClick={() => openTab('weather')}
-                className="px-2.5 py-1.5 rounded-xl bg-[#f6f4ee] dark:bg-[#132922] hover:bg-amber-50 dark:hover:bg-amber-950/30 text-slate-800 dark:text-slate-100 font-bold text-[11px] text-right transition-colors"
-              >
-                תחזית 7 ימים
-              </button>
-              <button
-                type="button"
-                onClick={() => openTab('markets')}
-                className="px-2.5 py-1.5 rounded-xl bg-[#f6f4ee] dark:bg-[#132922] hover:bg-blue-50 dark:hover:bg-blue-950/30 text-slate-800 dark:text-slate-100 font-bold text-[11px] text-right transition-colors"
-              >
-                שווקים ומניות
-              </button>
-              <button
-                type="button"
-                onClick={() => openTab('radar')}
-                className="px-2.5 py-1.5 rounded-xl bg-[#f6f4ee] dark:bg-[#132922] hover:bg-cyan-50 dark:hover:bg-cyan-950/30 text-slate-800 dark:text-slate-100 font-bold text-[11px] text-right transition-colors"
-              >
-                מכ״מים ו-SpaceX
-              </button>
-              <button
-                type="button"
-                onClick={() => openTab('broker')}
-                className="col-span-2 px-2.5 py-1.5 rounded-xl bg-[#0f5e43] hover:bg-[#0a4632] text-white font-bold text-[11px] text-center transition-colors"
-              >
-                מרכז עדכונים חי מהעולם →
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -499,307 +553,197 @@ interface ContextRssAutoFlipBarProps {
   compact?: boolean;
 }
 
-type BreakingBeamColor = 'red' | 'yellow' | 'blue' | 'emerald';
+type TickerTab = 'news' | 'stocks' | 'crypto' | 'culture';
 
-interface UnifiedTickerItem {
-  id: string;
-  kind: 'breaking' | 'event';
-  beamColor: BreakingBeamColor;
-  categoryHe: string;
-  title: string;
-  link: string;
-}
-
-function resolveBeamColor(topicId?: string, title = '', kind: 'breaking' | 'event' = 'breaking'): BreakingBeamColor {
-  if (kind === 'event') return 'emerald';
-  const id = (topicId || '').toLowerCase();
-  if (id === 'tabloids' || id === 'music_celebs') return 'yellow';
-  if (id === 'economy' || id === 'invest_tech') return 'blue';
-  if (id === 'parasha_barmitzvah' || id === 'unboxing_influencers') return 'emerald';
-  const lower = title.toLowerCase();
-  if (lower.includes('בורסה') || lower.includes('שקל') || lower.includes('דולר') || lower.includes('כלכל') || lower.includes('הייטק') || lower.includes('מניו')) {
-    return 'blue';
-  }
-  if (lower.includes('רכילו') || lower.includes('סלב') || lower.includes('פפראצי') || lower.includes('השקה') || lower.includes('ריאליטי') || lower.includes('בידור')) {
-    return 'yellow';
-  }
-  return 'red';
-}
-
-const BEAM_CLASS_MAP: Record<BreakingBeamColor, string> = {
-  red: 'breaking-beam-wrap breaking-beam-red',
-  yellow: 'breaking-beam-wrap breaking-beam-yellow',
-  blue: 'breaking-beam-wrap breaking-beam-blue',
-  emerald: 'breaking-beam-wrap breaking-beam-emerald',
-};
-
-const BEAM_PILL_LIT: Record<BreakingBeamColor, string> = {
-  red: 'bg-red-600 text-white shadow-[0_0_12px_rgba(220,38,38,0.65)]',
-  yellow: 'bg-amber-400 text-slate-950 shadow-[0_0_12px_rgba(245,158,11,0.65)]',
-  blue: 'bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.65)]',
-  emerald: 'bg-emerald-600 text-white shadow-[0_0_12px_rgba(16,185,129,0.60)]',
-};
-
-const BEAM_PILL_IDLE: Record<BreakingBeamColor, string> = {
-  red: 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/10',
-  yellow: 'text-amber-600 dark:text-amber-300 hover:bg-amber-400/15',
-  blue: 'text-blue-600 dark:text-sky-400 hover:bg-blue-500/10',
-  emerald: 'text-[#0f5e43] dark:text-emerald-400 hover:bg-emerald-500/10',
-};
-
-const BEAM_DOT_COLOR: Record<BreakingBeamColor, string> = {
-  red: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.85)]',
-  yellow: 'bg-amber-400 shadow-[0_0_8px_rgba(250,204,21,0.9)]',
-  blue: 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.85)]',
-  emerald: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)]',
-};
+const TICKER_TABS: ReadonlyArray<{ id: TickerTab; labelHe: string }> = [
+  { id: 'news', labelHe: 'חדשות' },
+  { id: 'stocks', labelHe: 'מניות' },
+  { id: 'crypto', labelHe: 'קריפטו' },
+  { id: 'culture', labelHe: 'תרבות' },
+];
 
 /**
- * Unified Breaking News + Hot Events Auto-Flip Ticker.
- * Emits a color-coded sweeping light beam matching the headline category on every update.
+ * Bottom Multi-Tab Live Ticker:
+ * - Tabs: חדשות / מניות / קריפטו / תרבות
+ * - Pause on hover
+ * - Green/Red % change badges for Crypto & Stocks (CoinGecko + markets refreshed every 60s)
+ * - Clicking any headline opens the in-app frosted-glass ArticleReaderModal
  */
 export function ContextRssAutoFlipBar({
-  activeSubsite,
-  hotEvents = [],
   compactOnScroll = false,
   inlineBottom = false,
   onStartTopicFromHeadline,
   onOpenNewsHub,
   compact = false,
 }: ContextRssAutoFlipBarProps) {
-  const [articles, setArticles] = useState<RssArticle[]>([]);
+  const {
+    newsArticles,
+    cultureArticles,
+    cryptoQuotes,
+    stockQuotes,
+    openArticleReader,
+    refreshAll,
+  } = useDataFeedContext();
+
+  const [tab, setTab] = useState<TickerTab>('news');
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [beamFlashKey, setBeamFlashKey] = useState(0);
-  const [isBeamLit, setIsBeamLit] = useState(false);
-  const hasMountedRef = useRef(false);
 
-  const triggerBeamFlash = useCallback(() => {
-    setBeamFlashKey((k) => k + 1);
-    setIsBeamLit(true);
-  }, []);
-
-  useEffect(() => {
-    if (!isBeamLit) return;
-    const id = window.setTimeout(() => setIsBeamLit(false), 1250);
-    return () => window.clearTimeout(id);
-  }, [isBeamLit, beamFlashKey]);
-
-  const loadRss = useCallback(
-    async (manual = false) => {
-      if (manual) setRefreshing(true);
-      try {
-        const res = await fetch('/api/rss?source=all&topic=all');
-        if (!res.ok) return;
-        const data = (await res.json()) as { items?: RssArticle[] };
-        if (Array.isArray(data.items) && data.items.length > 0) {
-          setArticles(data.items);
-          if (hasMountedRef.current) {
-            triggerBeamFlash();
-          }
-        }
-      } catch {
-        // fallback headlines will be used
-      } finally {
-        if (manual) window.setTimeout(() => setRefreshing(false), 350);
-      }
-    },
-    [triggerBeamFlash],
-  );
-
-  useEffect(() => {
-    void loadRss(false);
-    const id = window.setInterval(() => void loadRss(false), 3 * 60_000);
-    return () => window.clearInterval(id);
-  }, [loadRss]);
-
-  const unifiedFeed = useMemo<UnifiedTickerItem[]>(() => {
-    const priority = SUBSITE_RSS_PRIORITY[activeSubsite] || [
-      'tabloids',
-      'music_celebs',
-      'invest_tech',
-      'economy',
-    ];
-    const pool = [...articles, ...EXTRA_CONTEXT_HEADLINES];
-    const seenTitles = new Set<string>();
-    const deduped = pool.filter((item) => {
-      const k = item.title.trim();
-      if (!k || seenTitles.has(k)) return false;
-      seenTitles.add(k);
-      return true;
-    });
-
-    const scored = [...deduped]
-      .sort((a, b) => {
-        const aRank = priority.indexOf(a.topicId);
-        const bRank = priority.indexOf(b.topicId);
-        const aScore = aRank === -1 ? 99 : aRank;
-        const bScore = bRank === -1 ? 99 : bRank;
-        if (aScore !== bScore) return aScore - bScore;
-        return (b.isLive ? 1 : 0) - (a.isLive ? 1 : 0);
-      })
-      .slice(0, 18)
-      .map<UnifiedTickerItem>((item) => ({
-        id: item.id,
-        kind: 'breaking',
-        beamColor: resolveBeamColor(item.topicId, item.title, 'breaking'),
-        categoryHe: item.topicLabelHe || item.categoryHe || 'חדשות',
-        title: item.title,
-        link: item.link || '',
-      }));
-
-    const eventItems: UnifiedTickerItem[] = (hotEvents || []).slice(0, 6).map((ev, i) => ({
-      id: `hot-ev-${ev.id || i}`,
-      kind: 'event',
-      beamColor: 'emerald',
-      categoryHe: 'אירוע חם',
-      title: `${ev.titleHe}${ev.cityHe ? ` · ${ev.cityHe}` : ''}`,
-      link: '',
-    }));
-
-    const merged: UnifiedTickerItem[] = [];
-    let evIdx = 0;
-    for (let i = 0; i < scored.length; i += 1) {
-      merged.push(scored[i]);
-      if ((i + 1) % 2 === 0 && evIdx < eventItems.length) {
-        merged.push(eventItems[evIdx]);
-        evIdx += 1;
-      }
-    }
-    while (evIdx < eventItems.length) {
-      merged.push(eventItems[evIdx]);
-      evIdx += 1;
-    }
-
-    return merged;
-  }, [articles, activeSubsite, hotEvents]);
+  const activeArticles: RssArticle[] = tab === 'culture' ? cultureArticles : newsArticles;
+  const activeMarkets = tab === 'crypto' ? cryptoQuotes : stockQuotes;
+  const isMarketTab = tab === 'stocks' || tab === 'crypto';
+  const listLength = isMarketTab ? activeMarkets.length : activeArticles.length;
 
   useEffect(() => {
     setIndex(0);
-  }, [activeSubsite]);
+  }, [tab]);
 
   useEffect(() => {
-    if (paused || unifiedFeed.length <= 1) return;
+    if (paused || listLength <= 1) return;
     const id = window.setInterval(() => {
-      setIndex((prev) => (prev + 1) % unifiedFeed.length);
-    }, 6500);
+      setIndex((prev) => (prev + 1) % listLength);
+    }, isMarketTab ? 4500 : 6200);
     return () => window.clearInterval(id);
-  }, [paused, unifiedFeed.length]);
+  }, [paused, listLength, isMarketTab]);
 
-  const current = unifiedFeed[index % Math.max(1, unifiedFeed.length)];
-
-  useEffect(() => {
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      return;
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshAll(true);
+    } finally {
+      window.setTimeout(() => setRefreshing(false), 300);
     }
-    if (current) {
-      triggerBeamFlash();
-    }
-  }, [current?.id, triggerBeamFlash]);
+  }, [refreshAll]);
 
-  if (!current) return null;
-
-  const goNext = () => setIndex((prev) => (prev + 1) % unifiedFeed.length);
-  const goPrev = () => setIndex((prev) => (prev - 1 + unifiedFeed.length) % unifiedFeed.length);
-  const isEvent = current.kind === 'event';
-  const beamClass = isBeamLit ? BEAM_CLASS_MAP[current.beamColor] : '';
+  const currentArticle = !isMarketTab && activeArticles.length > 0 ? activeArticles[index % activeArticles.length] : null;
+  const currentQuote = isMarketTab && activeMarkets.length > 0 ? activeMarkets[index % activeMarkets.length] : null;
 
   return (
     <div
-      key={`rss-flash-${beamFlashKey}`}
       dir="rtl"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className={`flex items-center justify-between gap-2 min-w-0 overflow-hidden transition-colors duration-300 ${beamClass} ${
+      className={`flex items-center justify-between gap-2 min-w-0 overflow-hidden ${
         inlineBottom
-          ? 'flex-1 h-8 px-2'
+          ? 'flex-1 h-8 px-1.5'
           : compact
             ? 'px-3 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80'
             : 'px-3 sm:px-6 lg:px-8 h-9 border-b border-[#e2e5dc]/80 dark:border-[#1c352c]/80 bg-[#f8f7f2]/95 dark:bg-[#0a1915]/95'
       }`}
     >
-      <div className="relative z-10 flex items-center gap-2 min-w-0 flex-1">
-        <span
-          aria-hidden="true"
-          className={`w-2 h-2 rounded-full shrink-0 transition-all duration-300 ${BEAM_DOT_COLOR[current.beamColor]}`}
-        />
-        <button
-          type="button"
-          onClick={onOpenNewsHub}
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-all duration-300 ${
-            isBeamLit ? BEAM_PILL_LIT[current.beamColor] : BEAM_PILL_IDLE[current.beamColor]
-          }`}
-        >
-          {isEvent ? (
-            <Ticket className="w-3.5 h-3.5 shrink-0" />
-          ) : (
-            <Flame className="w-3.5 h-3.5 shrink-0" />
-          )}
-          <span>{isEvent ? 'אירוע חם' : current.beamColor === 'yellow' ? 'בידור' : current.beamColor === 'blue' ? 'כלכלה' : 'מבזק'}</span>
-        </button>
-
-        {!compactOnScroll && (
-          <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0 hidden xl:inline">
-            {current.categoryHe}
-          </span>
-        )}
-
-        {current.link ? (
-          <a
-            href={current.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-medium text-slate-900 dark:text-slate-100 hover:underline truncate flex items-center gap-1 min-w-0"
-            title={current.title}
-          >
-            <span className="truncate">{current.title}</span>
-            <ExternalLink className="w-3 h-3 text-slate-400 shrink-0 hidden 2xl:inline" />
-          </a>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenNewsHub}
-            className="text-xs font-medium text-slate-900 dark:text-slate-100 hover:underline truncate text-right min-w-0"
-            title={current.title}
-          >
-            {current.title}
-          </button>
-        )}
+      {/* Compact Category Switcher */}
+      <div className="hidden sm:flex items-center gap-0.5 shrink-0 bg-black/[0.04] dark:bg-white/[0.06] rounded-lg p-0.5">
+        {TICKER_TABS.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`h-6 px-2 rounded-md text-[10px] font-bold whitespace-nowrap transition-colors ${
+                active
+                  ? 'bg-white dark:bg-[#143027] text-[#0f5e43] dark:text-emerald-300 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {t.labelHe}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex items-center gap-0.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => onStartTopicFromHeadline(current.title, current.link)}
-          className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:bg-[#eff3ee] dark:hover:bg-[#132922] whitespace-nowrap transition-colors"
-          title="פתח דיון בקהילה על מבזק זה"
-        >
-          <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
-          {!compactOnScroll && <span className="hidden 2xl:inline">דיון</span>}
-        </button>
+      {/* Main Content Slot */}
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        {isMarketTab ? (
+          <div className="flex items-center gap-2.5 min-w-0 overflow-x-auto no-scrollbar">
+            {activeMarkets.map((q) => {
+              const up = q.changePct24h >= 0;
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={onOpenNewsHub}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white/75 dark:bg-[#10241e]/80 border border-black/5 dark:border-white/10 text-[11px] whitespace-nowrap shrink-0 hover:border-[#0f5e43] transition-colors"
+                >
+                  <span className="font-bold text-slate-900 dark:text-white">{q.symbol}</span>
+                  <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                    {formatMarketPrice(q)}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-0.5 font-mono font-bold tabular-nums text-[10px] px-1 rounded ${
+                      up
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    {up ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
+                    {up ? '+' : ''}
+                    {q.changePct24h.toFixed(2)}%
+                  </span>
+                </button>
+              );
+            })}
+            {!currentQuote && (
+              <span className="text-xs text-slate-500">טוען נתוני שוק...</span>
+            )}
+          </div>
+        ) : currentArticle ? (
+          <>
+            <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]" />
+            <button
+              type="button"
+              onClick={onOpenNewsHub}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold text-[#0f5e43] dark:text-emerald-300 bg-emerald-500/10 whitespace-nowrap shrink-0"
+            >
+              <Flame className="w-3 h-3 shrink-0" />
+              <span>{currentArticle.sourceName}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openArticleReader(currentArticle)}
+              className="text-xs font-medium text-slate-900 dark:text-slate-100 hover:underline truncate text-right min-w-0 flex-1"
+              title={currentArticle.title}
+            >
+              {currentArticle.title}
+            </button>
+          </>
+        ) : null}
+      </div>
 
+      {/* Controls */}
+      <div className="flex items-center gap-0.5 shrink-0">
+        {currentArticle && !compactOnScroll && (
+          <button
+            type="button"
+            onClick={() => onStartTopicFromHeadline(currentArticle.title, currentArticle.link || '')}
+            className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:bg-[#eff3ee] dark:hover:bg-[#132922] whitespace-nowrap transition-colors"
+            title="פתח דיון בקהילה על מבזק זה"
+          >
+            <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden 2xl:inline">דיון</span>
+          </button>
+        )}
         <button
           type="button"
-          onClick={goPrev}
-          aria-label="מבזק קודם"
+          onClick={() => listLength > 0 && setIndex((prev) => (prev - 1 + listLength) % listLength)}
+          aria-label="קודם"
           className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
         >
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
-          onClick={goNext}
-          aria-label="מבזק הבא"
+          onClick={() => listLength > 0 && setIndex((prev) => (prev + 1) % listLength)}
+          aria-label="הבא"
           className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
-          onClick={() => void loadRss(true)}
-          aria-label="רענן מבזקים"
+          onClick={() => void handleRefresh()}
+          aria-label="רענן מבזקים ושווקים"
           className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
         >
           <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />

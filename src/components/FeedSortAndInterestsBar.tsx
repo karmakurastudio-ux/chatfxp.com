@@ -55,8 +55,19 @@ export function FeedSortAndInterestsBar({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [blockManagerOpen, setBlockManagerOpen] = useState(false);
   const [customBlockInput, setCustomBlockInput] = useState('');
-  const [bannerDismissed, setBannerDismissed] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const blockRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!blockManagerOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (blockRef.current && !blockRef.current.contains(e.target as Node)) {
+        setBlockManagerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [blockManagerOpen]);
 
   useEffect(() => {
     if (!dropdownOpen) return;
@@ -183,20 +194,22 @@ export function FeedSortAndInterestsBar({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setBlockManagerOpen((v) => !v)}
-            className={`h-8 px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-              blockedTags.length > 0
-                ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/60'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-[#eff3ee] dark:hover:bg-[#132922]'
-            }`}
-          >
-            <Ban className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              חסום תגיות{blockedTags.length > 0 ? ` (${blockedTags.length})` : ''}
-            </span>
-          </button>
+          <div ref={blockRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setBlockManagerOpen((v) => !v)}
+              className={`h-8 px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                blockedTags.length > 0
+                  ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/60'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-[#eff3ee] dark:hover:bg-[#132922]'
+              }`}
+            >
+              <Ban className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                חסום תגיות{blockedTags.length > 0 ? ` (${blockedTags.length})` : ''}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -226,34 +239,7 @@ export function FeedSortAndInterestsBar({
         })}
       </div>
 
-      {/* Row 3: 9GAG-Inspired "Want fewer political content? Block tags" Control Banner */}
-      {!bannerDismissed && !isPoliticalBlocked && (
-        <div className="rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300/70 dark:border-amber-700/50 border-r-4 border-r-[#c79236] px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="font-semibold text-slate-800 dark:text-amber-100">
-              רוצה פחות תוכן פוליטי בפיד?
-            </span>
-            <button
-              type="button"
-              onClick={onToggleBlockPolitical}
-              className="inline-flex items-center gap-1 font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline whitespace-nowrap"
-            >
-              <Ban className="w-3.5 h-3.5 shrink-0" />
-              <span>חסום תגיות פוליטיקה</span>
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => setBannerDismissed(true)}
-            aria-label="הסתר הודעה"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:bg-amber-200/50 dark:hover:bg-amber-900/40 shrink-0"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Block Tags Manager Drawer */}
+      {/* Block Tags Manager Popover (includes political content filter toggle) */}
       {blockManagerOpen && (
         <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-3.5 space-y-3 shadow-sm">
           <div className="flex items-center justify-between gap-2">

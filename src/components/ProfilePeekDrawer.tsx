@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  Ban,
   Briefcase,
+  Check,
   Flower2,
   Heart,
   MapPin,
@@ -8,11 +10,15 @@ import {
   Phone,
   Sparkles,
   UserCheck,
+  UserMinus,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
+import { useChatContext } from '../contexts/ChatContext';
+import { useSocialContext } from '../contexts/SocialContext';
+import { SYSTEM_SIMULATED_PROFILES_50 } from '../data/systemProfiles50';
 import type { CallMode, PublicProfile } from '../types/portal';
-import { emitSocialStorageUpdate } from '../utils/profileLookup';
 import { UserAvatar } from './PortalLogo';
 
 interface ProfilePeekDrawerProps {
@@ -23,20 +29,9 @@ interface ProfilePeekDrawerProps {
   onSendFlowerXp?: (displayName: string) => void;
 }
 
-const FRIENDS_STORAGE_KEY = 'chatfxp-friends-v1';
-const EXTRA_FLOWERS_KEY = 'chatfxp-profile-flowers-v1';
+type ProfileTab = 'about' | 'posts' | 'creations' | 'friends';
 
-function loadFriendSet(): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(FRIENDS_STORAGE_KEY);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return new Set(
-      Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [],
-    );
-  } catch {
-    return new Set();
-  }
-}
+const EXTRA_FLOWERS_KEY = 'chatfxp-profile-flowers-v1';
 
 function loadFlowersMap(): Record<string, number> {
   try {
@@ -55,13 +50,25 @@ export function ProfilePeekDrawer({
   onStartDirectCall,
   onSendFlowerXp,
 }: ProfilePeekDrawerProps) {
-  const [friendUids, setFriendUids] = useState<Set<string>>(loadFriendSet);
+  const {
+    getFriendState,
+    sendFriendRequest,
+    acceptFriendRequest,
+    unfriend,
+    blockUser,
+    unblockUser,
+    isFollowingUser,
+    toggleFollowUser,
+  } = useSocialContext();
+  const { openDirectChat } = useChatContext();
+
   const [flowersMap, setFlowersMap] = useState<Record<string, number>>(loadFlowersMap);
   const [flowerFlash, setFlowerFlash] = useState(false);
+  const [activeTab, setActiveTab] = useState<ProfileTab>('about');
 
   useEffect(() => {
     if (!profile) return;
-    setFriendUids(loadFriendSet());
+    setActiveTab('about');
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -69,25 +76,29 @@ export function ProfilePeekDrawer({
     return () => window.removeEventListener('keydown', onKey);
   }, [profile, onClose]);
 
+  const sampleFriends = useMemo(() => {
+    if (!profile) return [];
+    return SYSTEM_SIMULATED_PROFILES_50.filter((p) => p.uid !== profile.uid).slice(0, 6);
+  }, [profile]);
+
   if (!profile) return null;
 
-  const isFriend = friendUids.has(profile.uid);
+  const friendState = getFriendState(profile.uid);
+  const isFollowing = isFollowingUser(profile.uid);
   const totalFlowers = (profile.flowers || 0) + (flowersMap[profile.uid] || 0);
   const firstName = profile.displayName.split(' ')[0] || profile.displayName;
 
-  const toggleFriend = () => {
-    setFriendUids((prev) => {
-      const next = new Set(prev);
-      if (next.has(profile.uid)) next.delete(profile.uid);
-      else next.add(profile.uid);
-      try {
-        window.localStorage.setItem(FRIENDS_STORAGE_KEY, JSON.stringify(Array.from(next)));
-        emitSocialStorageUpdate();
-      } catch {
-        /* ignore */
-      }
-      return next;
+  const handleOpenDm = (prompt?: string) => {
+    openDirectChat({
+      uid: profile.uid,
+      name: profile.displayName,
+      avatarUrl: profile.avatarUrl,
+      city: profile.city,
+      isOnline: profile.isOnline,
+      initialMessage: prompt,
     });
+    onStartDirectChat(profile.uid, profile.displayName, prompt);
+    onClose();
   };
 
   const handleSendFlower = () => {
@@ -95,7 +106,6 @@ export function ProfilePeekDrawer({
       const next = { ...prev, [profile.uid]: (prev[profile.uid] || 0) + 1 };
       try {
         window.localStorage.setItem(EXTRA_FLOWERS_KEY, JSON.stringify(next));
-        emitSocialStorageUpdate();
       } catch {
         /* ignore */
       }
@@ -123,7 +133,7 @@ export function ProfilePeekDrawer({
       <aside
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[390px] h-full bg-white dark:bg-[#0b1b16] border-r border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl flex flex-col overflow-y-auto"
+        className="milk-glass-drawer w-full max-w-[420px] h-full border-r flex flex-col overflow-y-auto"
       >
         {/* Cover Banner */}
         <div className="relative h-28 bg-gradient-to-l from-[#0a3f2d] via-[#0f5e43] to-[#c79236] shrink-0">
@@ -136,8 +146,8 @@ export function ProfilePeekDrawer({
             <X className="w-4 h-4" />
           </button>
           <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-black/35 text-emerald-200 text-[11px] font-bold inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            מחובר/ת עכשיו
+            <span className={`w-2 h-2 rounded-full ${profile.isOnline ? 'bg-emerald-400' : 'bg-slate-400'}`} />
+            {profile.isOnline ? 'מחובר/ת עכשיו' : 'נראה/תה לאחרונה'}
           </span>
         </div>
 
@@ -164,7 +174,7 @@ export function ProfilePeekDrawer({
             <h2 className="font-display text-xl font-extrabold text-slate-950 dark:text-white leading-tight">
               {profile.displayName}
             </h2>
-            <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <span className="font-mono" dir="ltr">
                 @{profile.handle}
               </span>
@@ -181,41 +191,63 @@ export function ProfilePeekDrawer({
             </div>
           </div>
 
-          {/* Primary Actions: DM, Friend, Flower, Voice Call */}
+          {/* Primary Actions: DM, Full Friend State Machine, Flower, Voice/Follow */}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => {
-                onClose();
-                onStartDirectChat(profile.uid, profile.displayName);
-              }}
+              onClick={() => handleOpenDm()}
               className="h-10 rounded-xl theme-accent-btn text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-xs hover:opacity-95 transition-opacity"
             >
               <MessageCircle className="w-4 h-4" />
               <span>הודעה פרטית</span>
             </button>
 
-            <button
-              type="button"
-              onClick={toggleFriend}
-              className={`h-10 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors border ${
-                isFriend
-                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
-                  : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-800 dark:text-slate-100 border-transparent hover:border-[#0f5e43]/40'
-              }`}
-            >
-              {isFriend ? (
-                <>
-                  <UserCheck className="w-4 h-4" />
-                  <span>חברים ✓</span>
-                </>
-              ) : (
-                <>
-                  <UserPlus className="w-4 h-4" />
-                  <span>הוסף לחברים</span>
-                </>
-              )}
-            </button>
+            {friendState === 'friends' ? (
+              <button
+                type="button"
+                onClick={() => void unfriend(profile.uid)}
+                className="h-10 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300 border-emerald-300 dark:border-emerald-700"
+              >
+                <UserCheck className="w-4 h-4" />
+                <span>חברים ✓</span>
+              </button>
+            ) : friendState === 'request_sent' ? (
+              <button
+                type="button"
+                onClick={() => void unfriend(profile.uid)}
+                className="h-10 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300/70"
+              >
+                <UserMinus className="w-4 h-4" />
+                <span>בקשה נשלחה</span>
+              </button>
+            ) : friendState === 'request_received' ? (
+              <button
+                type="button"
+                onClick={() => void acceptFriendRequest(profile.uid)}
+                className="h-10 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border bg-[#0f5e43] text-white border-[#0f5e43]"
+              >
+                <Check className="w-4 h-4" />
+                <span>אשר בקשת חברות</span>
+              </button>
+            ) : friendState === 'blocked' ? (
+              <button
+                type="button"
+                onClick={() => unblockUser(profile.uid)}
+                className="h-10 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-300/70"
+              >
+                <Ban className="w-4 h-4" />
+                <span>בטל חסימה</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void sendFriendRequest(profile.uid, profile.topics?.[0] || 'forum')}
+                className="h-10 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors border bg-[#f4f6f2] dark:bg-[#132922] text-slate-800 dark:text-slate-100 border-transparent hover:border-[#0f5e43]/40"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>הוסף לחברים</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -243,67 +275,146 @@ export function ProfilePeekDrawer({
                 <span>שיחת קול</span>
               </button>
             ) : (
-              <div className="h-10 rounded-xl bg-[#f4f6f2] dark:bg-[#132922] text-slate-600 dark:text-slate-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => toggleFollowUser(profile.uid)}
+                className="h-10 rounded-xl bg-[#f4f6f2] dark:bg-[#132922] text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              >
                 <Sparkles className="w-3.5 h-3.5 text-[#c79236]" />
-                <span>{profile.postsCount || 12} פוסטים</span>
-              </div>
+                <span>{isFollowing ? 'עוקב/ת ✓' : 'עקוב'}</span>
+              </button>
             )}
           </div>
 
-          {/* Bio & Dating Intent */}
-          <div className="rounded-2xl bg-[#f6f8f4] dark:bg-[#122620] border border-[#e5ebe0] dark:border-[#1f3b31] p-3.5 space-y-2">
-            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">על עצמי</div>
-            <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-              {profile.bio || 'פעיל/ה בקהילת chatfxp — אוהב/ת שיחות טובות, מוזיקה ומפגשים חדשים.'}
-            </p>
-            {(profile.datingIntent || profile.datingLookingFor) && (
-              <div className="pt-1.5 border-t border-[#e5ebe0] dark:border-[#1f3b31] flex items-center gap-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-300">
-                <Heart className="w-3.5 h-3.5 shrink-0" />
-                <span>{profile.datingIntent || profile.datingLookingFor}</span>
-              </div>
-            )}
+          {/* Facebook-Style Profile Tabs */}
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.06]">
+            {(
+              [
+                { id: 'about', label: 'אודות' },
+                { id: 'posts', label: 'פוסטים' },
+                { id: 'creations', label: 'הבמה האישית' },
+                { id: 'friends', label: 'חברים' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-1 h-8 rounded-lg text-[11px] font-bold transition-colors ${
+                  activeTab === tab.id
+                    ? 'bg-white dark:bg-[#143027] text-[#0f5e43] dark:text-emerald-300 shadow-xs'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          {/* Interests / Topics */}
-          {profile.topics && profile.topics.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                תחומי עניין
+          {activeTab === 'about' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-white/75 dark:bg-[#122620]/80 border border-black/5 dark:border-white/10 p-3.5 space-y-2">
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">על עצמי</div>
+                <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+                  {profile.bio || 'פעיל/ה בקהילת chatfxp — אוהב/ת שיחות טובות, מוזיקה ומפגשים חדשים.'}
+                </p>
+                {(profile.datingIntent || profile.datingLookingFor) && (
+                  <div className="pt-1.5 border-t border-black/5 dark:border-white/10 flex items-center gap-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-300">
+                    <Heart className="w-3.5 h-3.5 shrink-0" />
+                    <span>{profile.datingIntent || profile.datingLookingFor}</span>
+                  </div>
+                )}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {profile.topics.map((topic) => (
-                  <span
-                    key={topic}
-                    className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-semibold border border-emerald-200/60 dark:border-emerald-800/50"
+
+              {profile.topics && profile.topics.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {profile.topics.map((topic) => (
+                    <span
+                      key={topic}
+                      className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-semibold border border-emerald-200/60 dark:border-emerald-800/50"
+                    >
+                      #{topic}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-1.5 pt-1">
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  שבור את הקרח בלחיצה אחת
+                </div>
+                {icebreakers.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    onClick={() => handleOpenDm(prompt)}
+                    className="w-full px-3 py-2 rounded-xl bg-white/85 dark:bg-[#122620] hover:bg-emerald-50 dark:hover:bg-[#173329] border border-black/5 dark:border-white/10 text-right text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors"
                   >
-                    #{topic}
-                  </span>
+                    {prompt}
+                  </button>
                 ))}
               </div>
             </div>
           )}
 
-          {/* One-Tap Hebrew Icebreakers */}
-          <div className="space-y-2 pt-1">
-            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-              שבור את הקרח בלחיצה אחת
+          {activeTab === 'posts' && (
+            <div className="space-y-2.5">
+              <div className="rounded-2xl bg-white/75 dark:bg-[#122620]/80 border border-black/5 dark:border-white/10 p-3.5 text-xs space-y-1">
+                <div className="font-bold text-slate-900 dark:text-white">
+                  {profile.postsCount || 12} פוסטים פעילים בקהילה
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  שלח הודעה פרטית כדי לדבר עם {firstName} על הדיונים האחרונים ב{profile.city || 'אזור'}.
+                </p>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              {icebreakers.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onStartDirectChat(profile.uid, profile.displayName, prompt);
-                  }}
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#122620] hover:bg-emerald-50 dark:hover:bg-[#173329] border border-[#e2e5dc] dark:border-[#1f3b31] text-right text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors"
+          )}
+
+          {activeTab === 'creations' && (
+            <div className="rounded-2xl bg-white/75 dark:bg-[#122620]/80 border border-black/5 dark:border-white/10 p-3.5 text-xs space-y-2">
+              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#c79236]" />
+                <span>הבמה האישית של {firstName}</span>
+              </div>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                יצירות, שירים, סיפורים ותוכן אישי שפורסמו על ידי {profile.displayName} יופיעו כאן.
+              </p>
+            </div>
+          )}
+
+          {activeTab === 'friends' && (
+            <div className="grid grid-cols-2 gap-2">
+              {sampleFriends.map((f) => (
+                <div
+                  key={f.uid}
+                  className="rounded-xl bg-white/75 dark:bg-[#122620]/80 border border-black/5 dark:border-white/10 p-2.5 flex items-center gap-2"
                 >
-                  {prompt}
-                </button>
+                  <UserAvatar src={f.avatarUrl} name={f.displayName} size="xs" />
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
+                      {f.displayName}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1">
+                      <Users className="w-2.5 h-2.5" />
+                      {f.city}
+                    </div>
+                  </div>
+                </div>
               ))}
             </div>
-          </div>
+          )}
+
+          {/* Subtle Safety Action */}
+          {friendState !== 'blocked' && (
+            <button
+              type="button"
+              onClick={() => blockUser(profile.uid)}
+              className="text-[11px] text-slate-500 hover:text-rose-600 inline-flex items-center gap-1 pt-2"
+            >
+              <Ban className="w-3 h-3" />
+              <span>חסום משתמש זה</span>
+            </button>
+          )}
         </div>
       </aside>
     </div>

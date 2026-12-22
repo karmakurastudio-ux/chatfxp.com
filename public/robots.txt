@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /governance
+Disallow: /my-data
+Disallow: /settings
+
+Sitemap: https://chatfxp.com/sitemap.xml

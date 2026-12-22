@@ -8,11 +8,17 @@ interface ErrorBoundaryState {
   message: string;
 }
 
+interface ErrorBoundaryProps {
+  children: React.ReactNode;
+  compact?: boolean;
+  fallbackTitle?: string;
+}
+
 export class ErrorBoundary extends React.Component<
-  { children: React.ReactNode },
+  ErrorBoundaryProps,
   ErrorBoundaryState
 > {
-  constructor(props: { children: React.ReactNode }) {
+  constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false, message: '' };
   }
@@ -37,6 +43,34 @@ export class ErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
+      if (this.props.compact) {
+        return (
+          <div
+            dir="rtl"
+            className="milk-glass-drawer rounded-2xl border border-amber-500/30 p-3.5 flex items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+              <div className="min-w-0">
+                <div className="font-bold text-slate-900 dark:text-white truncate">
+                  {this.props.fallbackTitle || 'הרכיב נתקל בתקלה זמנית'}
+                </div>
+                <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                  {this.state.message.slice(0, 90)}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, message: '' })}
+              className="h-7 px-2.5 rounded-lg bg-[#0f5e43] text-white font-bold inline-flex items-center gap-1 shrink-0"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>נסה שוב</span>
+            </button>
+          </div>
+        );
+      }
       return (
         <div
           dir="rtl"
@@ -45,7 +79,9 @@ export class ErrorBoundary extends React.Component<
           <div className="max-w-md w-full bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
             <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
               <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h1 className="text-lg font-semibold">שגיאת טעינה ב-chatfxp.com</h1>
+              <h1 className="text-lg font-semibold">
+                {this.props.fallbackTitle || 'שגיאת טעינה ב-chatfxp.com'}
+              </h1>
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               חלק מהנתונים לא נטענו כראוי. ניתן לרענן את העמוד כדי להמשיך לגלוש.

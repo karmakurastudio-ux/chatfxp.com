@@ -93,7 +93,7 @@ export function MyPostsDrawer({
       aria-labelledby="my-posts-title"
       className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 pb-16 sm:pb-3"
     >
-      <div className="w-full max-w-2xl max-h-[85dvh] bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div className="milk-glass-drawer w-full max-w-2xl max-h-[85dvh] border rounded-2xl overflow-hidden flex flex-col">
         <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
           <div>
             <h2

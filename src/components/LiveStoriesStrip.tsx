@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -383,13 +384,13 @@ export function LiveStoriesStrip({
         })}
       </div>
 
-      {/* ── FULL STORY VIEWER MODAL ── */}
-      {activeStory && viewerIndex !== null && (
+      {/* ── FULL STORY VIEWER MODAL (Portaled to body at z-[100] so it never bleeds behind cards) ── */}
+      {activeStory && viewerIndex !== null && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`סטורי של ${activeStory.profile.displayName}`}
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
           onClick={() => setViewerIndex(null)}
         >
           <div
@@ -561,16 +562,17 @@ export function LiveStoriesStrip({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {/* ── CREATE MY STORY MODAL ── */}
-      {creatorOpen && (
+      {/* ── CREATE MY STORY MODAL (Portaled to body at z-[100]) ── */}
+      {creatorOpen && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
           aria-label="צור סטורי חדש"
-          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setCreatorOpen(false)}
         >
           <form
@@ -664,7 +666,8 @@ export function LiveStoriesStrip({
               </div>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body,
       )}
     </section>
   );

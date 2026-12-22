@@ -13,6 +13,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { useMediaPlayerContext } from '../contexts/MediaPlayerContext';
 import { SYSTEM_SIMULATED_PROFILES_50 } from '../data/systemProfiles50';
 import type { PublicProfile } from '../types/portal';
 import { parseZeroApiMediaUrl } from '../utils/zeroApiMedia';
@@ -165,10 +166,18 @@ export function VerticalReelsViewerModal({
   onOpenProfilePeek,
   onCommentXp,
 }: VerticalReelsViewerModalProps) {
+  const { pauseForExternalMedia } = useMediaPlayerContext();
   const [activeIndex, setActiveIndex] = useState(
     Math.max(0, Math.min(initialIndex, reels.length - 1)),
   );
   const [muted, setMuted] = useState(false);
+
+  // Auto-pause global DJ/radio player whenever a Reel is unmuted
+  useEffect(() => {
+    if (!muted) {
+      pauseForExternalMedia();
+    }
+  }, [muted, pauseForExternalMedia]);
   const [commentsOpenMobile, setCommentsOpenMobile] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [heartBurstNonce, setHeartBurstNonce] = useState(0);

@@ -17,6 +17,7 @@ import {
   Bell,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -432,6 +433,20 @@ export function PostFeedSubsite({
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerTab, setComposerTab] = useState<'write' | 'preview'>('write');
   const [showMobileShortcuts, setShowMobileShortcuts] = useState(false);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const createMenuRef = useRef<HTMLDivElement | null>(null);
+  const categoryScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!createMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
+        setCreateMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [createMenuOpen]);
 
   // Authentic Stips (5-Flower Economy + Gratitude Wall) & AskPeople (Asker Updates) local persistence
   const [stipsFlowersByPost, setStipsFlowersByPost] = useState<Record<string, string[]>>(() => {
@@ -1092,110 +1107,142 @@ export function PostFeedSubsite({
   const previewDraftImageSrc = resolveLocalImageSrc(draftImage);
 
   return (
-    <div className="space-y-2.5 lg:space-y-4">
-      {/* Spotlight Notebook Header + Clean Visual Controls */}
-      <div className="bg-white/95 dark:bg-[#111827]/95 border border-slate-200/90 dark:border-slate-800 rounded-xl lg:rounded-2xl p-3 sm:p-4 lg:p-5 space-y-2.5 lg:space-y-3 shadow-2xs">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-lg sm:text-xl font-display font-bold text-slate-900 dark:text-white truncate">
-              {config.titleHe}
-            </h2>
-            <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-              {config.descriptionHe}
-            </p>
-          </div>
+    <div className="space-y-2">
+      {/* Compact 2-Row Header Card (scrolls naturally with feed to maximize viewport height) */}
+      <div className="bg-white/88 dark:bg-[#0d1e19]/88 backdrop-blur-md border border-white/55 dark:border-[#1c352c] rounded-2xl p-3 space-y-2 shadow-xs">
+        {/* ROW 1: Title on Right · Split-Button CTA + Compact Hub Pill on Left */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <h2 className="text-base sm:text-lg font-display font-extrabold text-slate-900 dark:text-white truncate">
+            {config.titleHe}
+          </h2>
+
           <div className="flex items-center gap-1.5 shrink-0">
-            {/* Notebook vs Full Cards View Switcher (Strictly for Forum/Ask/Tips reading — NOT Marketplace or Memes) */}
-            {subsite !== 'marketplace' && subsite !== 'meme' && (
-              <div
-                role="group"
-                aria-label="תצוגת פוסטים"
-                className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800"
+            {subsite === 'forum' && onNavigateSubsite && (
+              <button
+                type="button"
+                onClick={() => onNavigateSubsite('hevre')}
+                title="מעבר למחזורי התיכון והאוניברסיטה"
+                className="hidden sm:inline-flex h-8 px-2.5 rounded-lg bg-sky-600/12 hover:bg-sky-600/20 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25 text-[11px] font-bold items-center whitespace-nowrap transition-colors"
               >
-                <button
-                  type="button"
-                  onClick={() => setViewMode('notebook')}
-                  title="תצוגת מחברת — נקי, קריא ומסודר"
-                  aria-label="תצוגת מחברת"
-                  className={`min-h-[34px] px-2.5 lg:px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
-                    viewMode === 'notebook'
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">מחברת</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('cards')}
-                  title="תצוגת כרטיסים מלאה"
-                  aria-label="תצוגת כרטיסים"
-                  className={`min-h-[34px] px-2.5 lg:px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
-                    viewMode === 'cards'
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <LayoutList className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">מלא</span>
-                </button>
-              </div>
+                hevre.chatfxp.com
+              </button>
             )}
 
-            {subsite === 'forum' && (
+            {/* Compact Split-Button: Primary CTA + Dropdown for View Mode / Templates / Mod Request */}
+            <div ref={createMenuRef} className="relative inline-flex items-stretch shrink-0">
               <button
                 type="button"
-                onClick={() => setShowMobileShortcuts((v) => !v)}
-                title="תבניות פתיחה מהירות"
-                aria-label="תבניות פתיחה מהירות"
-                className={`h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
-                  showMobileShortcuts
-                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 text-amber-700 dark:text-amber-300'
-                    : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400'
-                }`}
+                onClick={() => {
+                  if (!currentUid) {
+                    onRequireLogin();
+                    return;
+                  }
+                  setComposerOpen((prev) => !prev);
+                }}
+                className="h-8 px-3 rounded-r-xl bg-[#0f5e43] hover:bg-[#0a4632] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span className="hidden sm:inline">תבניות</span>
+                {composerOpen ? <X className="w-3.5 h-3.5" /> : <PenLine className="w-3.5 h-3.5" />}
+                <span>{composerOpen ? 'סגור' : ctaLabel}</span>
               </button>
-            )}
-            {currentUid && !canModHere && onApplyModerator && (
               <button
                 type="button"
-                onClick={onApplyModerator}
-                title="בקשה לניהול קהילה (Sub-Community Admin)"
-                className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
-                  hasAppliedForSubsite
-                    ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400'
-                }`}
+                onClick={() => setCreateMenuOpen((v) => !v)}
+                aria-label="אפשרויות תצוגה ותבניות"
+                aria-expanded={createMenuOpen}
+                className="h-8 px-2 rounded-l-xl bg-[#0b4b35] hover:bg-[#083a29] text-white border-r border-white/20 flex items-center justify-center transition-colors"
               >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {hasAppliedForSubsite ? 'בקשת ניהול נשלחה' : 'בקשה לניהול קהילה'}
-                </span>
+                <ChevronDown className="w-3.5 h-3.5" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                if (!currentUid) {
-                  onRequireLogin();
-                  return;
-                }
-                setComposerOpen((prev) => !prev);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 shadow-2xs"
-            >
-              {composerOpen ? <X className="w-4 h-4" /> : <PenLine className="w-4 h-4" />}
-              <span>{composerOpen ? 'סגור' : ctaLabel}</span>
-            </button>
+
+              {createMenuOpen && (
+                <div
+                  dir="rtl"
+                  className="milk-glass-drawer absolute left-0 top-9 z-40 w-52 rounded-xl border border-white/65 dark:border-emerald-200/15 shadow-2xl p-1.5 space-y-0.5 text-xs"
+                >
+                  {subsite !== 'marketplace' && subsite !== 'meme' && (
+                    <>
+                      <div className="px-2 py-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                        מצב תצוגה
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewMode('notebook');
+                          setCreateMenuOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold ${
+                          viewMode === 'notebook'
+                            ? 'bg-[#0f5e43]/15 text-[#0f5e43] dark:text-emerald-300'
+                            : 'text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>תצוגת מחברת</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewMode('cards');
+                          setCreateMenuOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold ${
+                          viewMode === 'cards'
+                            ? 'bg-[#0f5e43]/15 text-[#0f5e43] dark:text-emerald-300'
+                            : 'text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        <LayoutList className="w-3.5 h-3.5" />
+                        <span>תצוגת כרטיסים מלאה</span>
+                      </button>
+                    </>
+                  )}
+                  {subsite === 'forum' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMobileShortcuts((v) => !v);
+                        setCreateMenuOpen(false);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <Zap className="w-3.5 h-3.5 text-amber-500" />
+                      <span>תבניות פתיחה מהירות</span>
+                    </button>
+                  )}
+                  {currentUid && !canModHere && onApplyModerator && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onApplyModerator();
+                        setCreateMenuOpen(false);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>{hasAppliedForSubsite ? 'בקשת ניהול נשלחה' : 'בקשה לניהול קהילה'}</span>
+                    </button>
+                  )}
+                  {subsite === 'forum' && onNavigateSubsite && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNavigateSubsite('hevre');
+                        setCreateMenuOpen(false);
+                      }}
+                      className="sm:hidden w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold text-sky-700 dark:text-sky-300 hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <span>כניסה ל-hevre.chatfxp.com</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Clean On-Demand 1-Click Pre-Made Topic Shortcuts (Hidden by default to reduce screen clutter) */}
+        {/* Optional On-Demand Templates Strip (Hidden by default) */}
         {subsite === 'forum' && showMobileShortcuts && (
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="pt-1.5 border-t border-black/5 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {FORUM_SHORTCUT_BANK.map((tpl) => (
               <button
                 key={tpl.label}
@@ -1204,7 +1251,7 @@ export function PostFeedSubsite({
                   applyShortcutTemplate(tpl);
                   setShowMobileShortcuts(false);
                 }}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-300 transition-colors whitespace-nowrap shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#0f5e43] text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
               >
                 + {tpl.label}
               </button>
@@ -1212,357 +1259,175 @@ export function PostFeedSubsite({
           </div>
         )}
 
-        {/* High School & University Friends Bridge (when on forum.chatfxp.com) */}
-        {subsite === 'forum' && onNavigateSubsite && (selectedCategory === 'תיכון ובגרויות' || selectedCategory === 'הכל') && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-            <span className="text-slate-600 dark:text-slate-300">
-              מחפש/ת חברים מהתיכון, מהאוניברסיטה או ממחזור הגיוס? שמור/י את החבר׳ה שלך במקום אחד:
-            </span>
+        {/* ROW 2: Horizontally Scrollable Category Pills (Right, with Fade Masks + Chevrons) · Compact Sort Dropdown + Bookmark Icon (Left) */}
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-black/5 dark:border-white/10 min-w-0">
+          {/* Scrollable Category Pills with subtle fade edges & chevrons */}
+          <div className="relative flex items-center flex-1 min-w-0">
             <button
               type="button"
-              onClick={() => onNavigateSubsite('hevre')}
-              className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold transition-colors whitespace-nowrap"
+              onClick={() => categoryScrollRef.current?.scrollBy({ left: 180, behavior: 'smooth' })}
+              aria-label="גלול קטגוריות ימינה"
+              className="hidden sm:flex w-6 h-6 rounded-full bg-white/90 dark:bg-[#132922] border border-black/10 dark:border-white/10 items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 z-10 hover:border-[#0f5e43]"
             >
-              כניסה ל-hevre.chatfxp.com
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="relative flex-1 min-w-0 overflow-hidden mx-1">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-white/90 dark:from-[#0d1e19]/90 to-transparent z-[1]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-white/90 dark:from-[#0d1e19]/90 to-transparent z-[1]"
+              />
+              <div
+                ref={categoryScrollRef}
+                className="flex items-center gap-1 overflow-x-auto no-scrollbar px-2 py-0.5 scroll-smooth"
+              >
+                {config.categoriesHe.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`h-7 px-2.5 rounded-lg text-[11.5px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      selectedCategory === cat
+                        ? 'theme-accent-btn shadow-xs'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => categoryScrollRef.current?.scrollBy({ left: -180, behavior: 'smooth' })}
+              aria-label="גלול קטגוריות שמאלה"
+              className="hidden sm:flex w-6 h-6 rounded-full bg-white/90 dark:bg-[#132922] border border-black/10 dark:border-white/10 items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 z-10 hover:border-[#0f5e43]"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
             </button>
           </div>
-        )}
 
-        {/* Comfortable Resolution-Scaling Category Tabs & Context-Based Sort Bar */}
-        <div className="space-y-2.5 pt-2.5 lg:pt-3 border-t border-slate-100 dark:border-slate-800">
-          {/* Category Tabs — Scale wider and airier on tablet/desktop */}
-          <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900 overflow-x-auto no-scrollbar max-w-full">
-            {config.categoriesHe.map((cat) => (
+          {/* Left Controls: Compact Sort Dropdown + Bookmark Icon + Optional Filter Chips */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {activeTagFilter && (
               <button
-                key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`min-h-[38px] sm:min-h-[40px] lg:min-h-[42px] px-3.5 sm:px-4 lg:px-5 rounded-lg text-xs sm:text-[13px] lg:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  selectedCategory === cat
-                    ? 'theme-accent-btn shadow-xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/60'
+                onClick={() => setActiveTagFilter('')}
+                className="h-7 px-2 rounded-lg theme-accent-btn text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                #{activeTagFilter} ×
+              </button>
+            )}
+            {subsite === 'marketplace' && (
+              <input
+                type="number"
+                min={0}
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+                placeholder="עד ₪"
+                className="w-20 h-7 px-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] tabular-nums text-slate-900 dark:text-slate-100"
+              />
+            )}
+            {subsite === 'marketplace' && (
+              <button
+                type="button"
+                onClick={() => setOnlyNearCity((v) => !v)}
+                className={`h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 border whitespace-nowrap ${
+                  onlyNearCity
+                    ? 'theme-accent-soft border-current'
+                    : 'bg-white/80 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                 }`}
               >
-                {cat}
+                <MapPin className="w-3 h-3" />
+                <span className="hidden md:inline">{detectedCity}</span>
               </button>
-            ))}
-          </div>
+            )}
 
-          {/* Context-Based Sorting & Relevant Filters (Zero Misplaced Features) */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900 overflow-x-auto no-scrollbar max-w-full">
+            {/* Compact Sort Select */}
+            <select
+              aria-label="מיין דיונים לפי"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as FeedSortKey)}
+              className="h-7 px-2 rounded-lg bg-slate-100/90 dark:bg-[#132922] border border-black/10 dark:border-white/10 text-[11px] font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#0f5e43] cursor-pointer"
+            >
               {subsite === 'marketplace' ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('new')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'new'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>חדש ביותר</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('price_asc')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'price_asc'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <ArrowUpNarrowWide className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>מחיר: נמוך לגבוה</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('price_desc')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'price_desc'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <ArrowDownWideNarrow className="w-3.5 h-3.5" />
-                    <span>מחיר: גבוה לנמוך</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('nearest')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'nearest'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>קרוב אליי</span>
-                  </button>
+                  <option value="new">חדש ביותר</option>
+                  <option value="price_asc">מחיר: נמוך לגבוה</option>
+                  <option value="price_desc">מחיר: גבוה לנמוך</option>
+                  <option value="nearest">קרוב אליי</option>
                 </>
               ) : subsite === 'ask' ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('hot')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'hot'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Flame className="w-3.5 h-3.5 text-orange-500" />
-                    <span>הכי מדובר</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('unanswered')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'unanswered'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <HelpCircle className="w-3.5 h-3.5 text-blue-500" />
-                    <span>מחכה למענה</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('polls')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'polls'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <BarChart2 className="w-3.5 h-3.5" />
-                    <span>סקרים</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('new')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'new'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>חדש</span>
-                  </button>
+                  <option value="hot">הכי מדובר</option>
+                  <option value="unanswered">מחכה למענה</option>
+                  <option value="polls">סקרים</option>
+                  <option value="new">חדש</option>
                 </>
               ) : subsite === 'tips' ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('hot')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'hot'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Flame className="w-3.5 h-3.5 text-orange-500" />
-                    <span>שאלות חמות</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('new')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'new'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>חדשות</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('unanswered')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'unanswered'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
-                    <span>ללא מענה</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('helpful')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'helpful'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Flower2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>הכי הרבה פרחים</span>
-                  </button>
+                  <option value="hot">שאלות חמות</option>
+                  <option value="new">חדשות</option>
+                  <option value="unanswered">ללא מענה</option>
+                  <option value="helpful">הכי הרבה פרחים</option>
                 </>
               ) : subsite === 'meme' ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('hot')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'hot'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Flame className="w-3.5 h-3.5 text-orange-500" />
-                    <span>חם · Hot</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('rising')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'rising'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>עולה · Rising</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('new')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'new'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>חדש · Fresh</span>
-                  </button>
+                  <option value="hot">חם</option>
+                  <option value="rising">עולה</option>
+                  <option value="new">חדש</option>
                 </>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('hot')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'hot'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Flame className="w-3.5 h-3.5 text-orange-500" />
-                    <span>חם</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('new')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'new'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>חדש</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('discussed')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'discussed'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>דיונים פעילים</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortBy('karma')}
-                    className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 rounded-lg text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                      sortBy === 'karma'
-                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <TrendingUp className="w-3.5 h-3.5 text-blue-600" />
-                    <span>קארמה</span>
-                  </button>
+                  <option value="hot">חם</option>
+                  <option value="new">חדש</option>
+                  <option value="discussed">דיונים פעילים</option>
+                  <option value="karma">קארמה</option>
                 </>
               )}
-            </div>
+            </select>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {activeTagFilter && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTagFilter('')}
-                  className="min-h-[36px] px-3 rounded-xl theme-accent-btn text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  #{activeTagFilter} ×
-                </button>
-              )}
-              {subsite === 'marketplace' && (
-                <input
-                  type="number"
-                  min={0}
-                  value={maxPrice}
-                  onChange={(e) => setMaxPrice(e.target.value)}
-                  placeholder="עד מחיר ₪"
-                  className="w-32 min-h-[36px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs tabular-nums text-slate-900 dark:text-slate-100"
-                />
-              )}
-              {currentUid && mySubsitePostCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setOnlyMine((v) => !v)}
-                  className={`min-h-[36px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1 border transition-colors whitespace-nowrap ${
-                    onlyMine
-                      ? 'theme-accent-btn border-transparent'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <span>
-                    {subsite === 'marketplace' ? 'המודעות שלי' : 'הפוסטים שלי'} ({mySubsitePostCount})
-                  </span>
-                </button>
-              )}
+            {currentUid && mySubsitePostCount > 0 && (
               <button
                 type="button"
-                onClick={() => setOnlyFavorites((v) => !v)}
-                className={`min-h-[36px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
-                  onlyFavorites
-                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                onClick={() => setOnlyMine((v) => !v)}
+                title={subsite === 'marketplace' ? 'המודעות שלי' : 'הפוסטים שלי'}
+                className={`h-7 px-2 rounded-lg text-[11px] font-semibold border whitespace-nowrap ${
+                  onlyMine
+                    ? 'theme-accent-btn border-transparent'
+                    : 'bg-white/80 dark:bg-[#132922] border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-current' : ''}`} />
-                <span>שמורים</span>
-                {subsiteFavoriteCount > 0 && (
-                  <span className="font-mono tabular-nums">({subsiteFavoriteCount})</span>
-                )}
+                שלי ({mySubsitePostCount})
               </button>
-              {subsite === 'marketplace' && (
-                <button
-                  type="button"
-                  onClick={() => setOnlyNearCity((v) => !v)}
-                  className={`min-h-[36px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border transition-colors whitespace-nowrap ${
-                    onlyNearCity
-                      ? 'theme-accent-soft border-current font-semibold'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>רק ב{detectedCity}</span>
-                </button>
+            )}
+
+            {/* Compact Bookmark / Saved Icon Button */}
+            <button
+              type="button"
+              onClick={() => setOnlyFavorites((v) => !v)}
+              title={`שמורים${subsiteFavoriteCount > 0 ? ` (${subsiteFavoriteCount})` : ''}`}
+              aria-label="שמורים"
+              className={`h-7 w-7 rounded-lg inline-flex items-center justify-center border transition-colors relative ${
+                onlyFavorites
+                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
+                  : 'bg-white/80 dark:bg-[#132922] border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-current' : ''}`} />
+              {subsiteFavoriteCount > 0 && (
+                <span className="absolute -top-1 -left-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-500 text-white text-[8.5px] font-mono font-bold flex items-center justify-center">
+                  {subsiteFavoriteCount}
+                </span>
               )}
-            </div>
+            </button>
           </div>
+        </div>
 
           {/* Authentic Stips (tips) Reliability, Flower Economy & Gratitude Wall Strip */}
           {subsite === 'tips' && (
@@ -1671,7 +1536,6 @@ export function PostFeedSubsite({
               ))}
             </div>
           )}
-        </div>
       </div>
 
       {/* Next-Gen Smart Rich Composer (Formatting, Emojis, GIFs, YouTube Auto-Preview, Multi-Photo Ref) */}
