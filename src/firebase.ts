@@ -10,6 +10,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
   type Firestore,
@@ -47,14 +48,36 @@ const app = initializeApp(firebaseConfig);
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
 
+function isEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 function createScalableFirestore(): Firestore {
+  const isBrowser = typeof window !== 'undefined';
+  const embedded = isEmbeddedIframe();
   try {
     return initializeFirestore(
       app,
       {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        localCache:
+          isBrowser && !embedded
+            ? persistentLocalCache({
+                tabManager: persistentMultipleTabManager(),
+              })
+            : memoryLocalCache(),
+        ignoreUndefinedProperties: true,
+        ...(isBrowser
+          ? {
+              // Avoids 10s WebChannel streaming stalls behind iframe/preview/proxy intermediaries
+              experimentalForceLongPolling: true,
+              experimentalLongPollingOptions: { timeoutSeconds: 20 },
+            }
+          : {}),
       },
       FIRESTORE_DATABASE_ID,
     );
@@ -146,14 +169,37 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+let connectionTestStarted = false;
+
 export async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    const isOfflineErr =
+      error instanceof Error &&
+      (error.message.includes('the client is offline') ||
+        error.message.includes('Could not reach Cloud Firestore backend'));
+    if (!isOfflineErr) return;
+
+    // Retry once after a short backoff before flagging configuration
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+    } catch (retryError) {
+      if (
+        retryError instanceof Error &&
+        (retryError.message.includes('the client is offline') ||
+          retryError.message.includes('Could not reach Cloud Firestore backend'))
+      ) {
+        console.error('Please check your Firebase configuration.');
+      }
     }
   }
 }
 
-void testConnection();
+if (!connectionTestStarted) {
+  connectionTestStarted = true;
+  void testConnection();
+}
