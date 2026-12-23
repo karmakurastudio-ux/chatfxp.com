@@ -760,6 +760,9 @@ export interface PortalPost {
   isPinned?: boolean;
   isOfficialEditorial?: boolean;
   postedAsPersonaId?: string;
+  author_type?: 'user' | 'ai_worker';
+  tags?: string[];
+  source?: 'firestore' | 'ai_worker_cron' | 'sim_planner' | 'rss_localized';
   createdAt?: Timestamp | string;
   updatedAt?: Timestamp | string;
   isDemo?: boolean;
@@ -990,9 +993,19 @@ export const RSS_TOPICS: readonly RssTopicMeta[] = [
   },
 ] as const;
 
+export type RssSourceId =
+  | 'ynet'
+  | 'calcalist'
+  | 'walla'
+  | 'google'
+  | 'geektime'
+  | 'kan'
+  | 'globes'
+  | 'timeout';
+
 export interface RssArticle {
   id: string;
-  sourceId: 'ynet' | 'calcalist' | 'walla' | 'google';
+  sourceId: RssSourceId;
   sourceName: string;
   topicId: RssTopicId;
   topicLabelHe: string;
@@ -1002,6 +1015,10 @@ export interface RssArticle {
   publishedAt: string;
   categoryHe: string;
   isLive?: boolean;
+  clusterSources?: string[];
+  sourceCount?: number;
+  detectedCity?: string;
+  targetSubsite?: SubsiteId;
 }
 
 export interface WeeklyParashaInfo {

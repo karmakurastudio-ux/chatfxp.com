@@ -1298,7 +1298,7 @@ export function NanoMicro3DAnimalsLayer({
       <div
         ref={mountRef}
         aria-hidden="true"
-        className="fixed inset-0 z-30 pointer-events-none overflow-hidden"
+        className="fixed inset-0 z-0 md:z-30 pointer-events-none overflow-hidden"
       />
       {bubble && (
         <div
@@ -1312,7 +1312,7 @@ export function NanoMicro3DAnimalsLayer({
             bubbleHoverRef.current = false;
             scheduleBubbleDismiss(2200);
           }}
-          className="fixed z-40 -translate-x-1/2 -translate-y-full pointer-events-auto"
+          className="hidden md:block fixed z-40 -translate-x-1/2 -translate-y-full pointer-events-auto"
         >
           <div
             dir="rtl"

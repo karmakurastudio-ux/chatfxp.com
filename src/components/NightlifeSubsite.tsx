@@ -438,15 +438,15 @@ export function NightlifeSubsite({
 
   return (
     <div className="space-y-5 max-w-[1720px] mx-auto" dir="rtl">
-      {/* Vibrant Widescreen Nightlife Hero */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-l from-[#120b24] via-[#1c1030] to-[#0a231c] border border-fuchsia-400/25 shadow-xl">
+      {/* Compact Mobile Hero (~64px) / Widescreen Hero on md+ */}
+      <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-l from-[#120b24] via-[#1c1030] to-[#0a231c] border border-fuchsia-400/25 shadow-xl">
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-[radial-gradient(circle_at_85%_20%,rgba(217,70,239,0.22),transparent_48%),radial-gradient(circle_at_15%_80%,rgba(226,179,91,0.24),transparent_45%)] pointer-events-none"
         />
-        <div className="relative z-10 p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-bold text-amber-300">
+        <div className="relative z-10 px-3.5 py-2.5 sm:p-4 flex items-center justify-between gap-2.5">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <div className="hidden md:flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-bold text-amber-300">
               <span className="inline-flex items-center gap-1.5">
                 <PartyPopper className="w-3.5 h-3.5" />
                 <span>חיי לילה · ישראל ותאילנד</span>
@@ -464,12 +464,15 @@ export function NightlifeSubsite({
                 {posts.length} גלריות
               </span>
             </div>
-            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white truncate">
-              הלילה רק מתחיל — איפה יוצאים, רוקדים ונפגשים?
-            </h1>
+            <div className="flex items-center gap-2 min-w-0">
+              <PartyPopper className="w-4 h-4 text-amber-300 shrink-0 md:hidden" />
+              <h1 className="text-base sm:text-lg md:text-xl font-extrabold tracking-tight text-white truncate">
+                חיי לילה · איפה יוצאים הלילה?
+              </h1>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() =>
@@ -478,7 +481,7 @@ export function NightlifeSubsite({
                   'סט חימום ללילה · תל אביב – בנגקוק',
                 )
               }
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white/12 hover:bg-white/20 text-white border border-white/20 text-xs font-bold backdrop-blur-sm transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl bg-white/12 hover:bg-white/20 text-white border border-white/20 text-xs font-bold backdrop-blur-sm transition-colors whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5 fill-current text-amber-300" />
               <span>סט חימום</span>
@@ -492,7 +495,7 @@ export function NightlifeSubsite({
                 }
                 setComposerOpen((prev) => !prev);
               }}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-gradient-to-l from-fuchsia-500 via-rose-500 to-amber-500 hover:brightness-110 text-white text-xs font-extrabold shadow-lg shadow-fuchsia-900/30 transition-all whitespace-nowrap"
+              className="hidden md:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-gradient-to-l from-fuchsia-500 via-rose-500 to-amber-500 hover:brightness-110 text-white text-xs font-extrabold shadow-lg shadow-fuchsia-900/30 transition-all whitespace-nowrap"
             >
               <ImagePlus className="w-3.5 h-3.5" />
               <span>{composerOpen ? 'סגור טופס' : 'שתף מסיבה / גלריה'}</span>
@@ -501,8 +504,8 @@ export function NightlifeSubsite({
         </div>
       </div>
 
-      {/* Category Filter Strip */}
-      <div className="flex items-center gap-2 flex-wrap">
+      {/* Category Filter Strip (Single horizontal scrollable strip on mobile) */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap py-0.5">
         {filterTabs.map((tab) => {
           const Icon = tab.icon;
           const active = sectionFilter === tab.id;
@@ -511,13 +514,13 @@ export function NightlifeSubsite({
               key={tab.id}
               type="button"
               onClick={() => setSectionFilter(tab.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
                 active
                   ? 'bg-gradient-to-l from-fuchsia-600 to-amber-500 text-white shadow-md shadow-fuchsia-500/20'
-                  : 'bg-white dark:bg-[#0d1e19] text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-fuchsia-400/60'
+                  : 'bg-white/92 dark:bg-[#0d1e19]/92 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-fuchsia-400/60'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-3.5 h-3.5 shrink-0" />
               <span>{tab.label}</span>
             </button>
           );
@@ -969,16 +972,18 @@ export function NightlifeSubsite({
                         </div>
                       )}
 
-                      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div className="ps-4 pe-4 py-3.5 flex-1 flex flex-col justify-between gap-3">
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <UserAvatar
-                                name={post.authorName}
-                                src={post.authorAvatar}
-                                size="xs"
-                              />
-                              <div className="min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                              <div className="shrink-0 pt-0.5">
+                                <UserAvatar
+                                  name={post.authorName}
+                                  src={post.authorAvatar}
+                                  size="xs"
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1 text-right">
                                 <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                                   {post.authorName}
                                 </div>

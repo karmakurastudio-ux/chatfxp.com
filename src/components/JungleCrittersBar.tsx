@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 type WalkingPetSpecies = 'dog_golden' | 'dog_corgi' | 'cat_tabby' | 'cat_tuxedo' | 'bird_blue' | 'bird_sparrow';
-type WalkingPetBehavior = 'walk' | 'pause' | 'happy' | 'hop';
+type WalkingPetBehavior = 'walk' | 'pause' | 'happy' | 'fly' | 'glide';
 
 interface WalkingPetSpec {
   id: string;
@@ -19,7 +19,9 @@ interface WalkingPetRuntime {
   behavior: WalkingPetBehavior;
   stateEndsAt: number;
   phase: number;
-  hopY: number;
+  hopY: number; // px above bottom edge (dogs/cats: 0..7px, birds: 65..280px airborne)
+  targetFlyY: number;
+  tiltDeg: number;
 }
 
 const WALKING_PETS: readonly WalkingPetSpec[] = [
@@ -64,18 +66,18 @@ const WALKING_PETS: readonly WalkingPetSpec[] = [
     species: 'bird_blue',
     group: 'bird',
     nameHe: 'צופית · ציפור שיר כחולה',
-    factHe: 'מדלגת ומרפרפת בכנפיים מקצה לקצה ומביאה חדשות 🐦',
+    factHe: 'עפה ומרחפת מעל הפיד בכנפיים פתוחות ומביאה חדשות מהשמיים 🐦',
     soundHe: 'ציוץ ציוץ! 🎵',
-    baseSpeed: 3.3,
+    baseSpeed: 5.8,
   },
   {
     id: 'pet-sparrow',
     species: 'bird_sparrow',
     group: 'bird',
     nameHe: 'דרור · ציפור זעירה',
-    factHe: 'קופצנית במיוחד ואוהבת פירורים ליד החדשות 🐤',
+    factHe: 'גולש ברוח בין הג׳ונגל למתחמים ואוהב פירורים באוויר 🐤',
     soundHe: 'צ׳ירפ! 🌿',
-    baseSpeed: 3.0,
+    baseSpeed: 5.1,
   },
 ];
 
@@ -84,13 +86,17 @@ function createInitialRuntime(): Record<string, WalkingPetRuntime> {
   const initial: Record<string, WalkingPetRuntime> = {};
   WALKING_PETS.forEach((pet, idx) => {
     const spread = 8 + ((idx * 16 + Math.random() * 7) % 82);
+    const isBird = pet.group === 'bird';
+    const startAltitude = isBird ? 95 + idx * 24 + Math.random() * 65 : 0;
     initial[pet.id] = {
       xPct: spread,
       dir: idx % 2 === 0 ? 1 : -1,
-      behavior: idx % 3 === 0 ? 'pause' : 'walk',
+      behavior: isBird ? 'fly' : idx % 3 === 0 ? 'pause' : 'walk',
       stateEndsAt: now + 2200 + Math.random() * 4800,
       phase: Math.random() * Math.PI * 2,
-      hopY: 0,
+      hopY: startAltitude,
+      targetFlyY: startAltitude,
+      tiltDeg: 0,
     };
   });
   return initial;
@@ -105,11 +111,18 @@ function MiniaturePetSvg({
   stride: number;
   behavior: WalkingPetBehavior;
 }) {
-  const isMoving = behavior === 'walk' || behavior === 'hop' || behavior === 'happy';
+  const isMoving = behavior === 'walk' || behavior === 'fly' || behavior === 'happy';
   const legA = isMoving ? Math.sin(stride) * 2.2 : 0;
   const legB = isMoving ? Math.sin(stride + Math.PI) * 2.2 : 0;
   const tailWag = Math.sin(stride * 1.4) * (behavior === 'happy' ? 3.2 : 1.8);
-  const wingFlap = isMoving ? Math.sin(stride * 2.1) * 3.5 : Math.sin(stride * 0.4) * 0.8;
+  const wingFlap =
+    behavior === 'glide'
+      ? -1.2
+      : Math.sin(stride * (behavior === 'happy' ? 2.4 : 1.85)) * 7.2;
+  const farWingFlap =
+    behavior === 'glide'
+      ? -0.8
+      : Math.sin(stride * (behavior === 'happy' ? 2.4 : 1.85) + 0.35) * 6.2;
   const headBob = isMoving ? Math.abs(Math.sin(stride)) * 0.9 : 0;
 
   if (species === 'dog_golden') {
@@ -234,54 +247,71 @@ function MiniaturePetSvg({
 
   if (species === 'bird_blue') {
     return (
-      <svg width="24" height="20" viewBox="0 0 24 20" fill="none" aria-hidden="true">
-        {/* Tail feathers */}
-        <path d="M6.5 11.5 L1.5 9.2 L3 12.8 Z" fill="#0284C7" />
-        {/* Round songbird body */}
-        <ellipse cx="11.5" cy="11.5" rx="5.2" ry="3.7" fill="#0EA5E9" />
-        <ellipse cx="12.5" cy="13.2" rx="3.4" ry="2" fill="#E0F2FE" />
-        {/* Flapping Wing */}
+      <svg width="28" height="24" viewBox="0 0 28 24" fill="none" aria-hidden="true">
+        {/* Far Wing (behind body for 3D flight depth) */}
         <path
-          d={`M8.5 10.5 Q11.5 ${7.2 - wingFlap * 0.7} 14.5 ${10.5 - wingFlap * 0.25} Q11.5 12.6 8.5 10.5 Z`}
+          d={`M12 11.8 Q15.2 ${5.5 - farWingFlap} 19.2 ${9.2 - farWingFlap * 0.75} Q15.4 11.4 12 11.8 Z`}
+          fill="#0284C7"
+          opacity="0.88"
+        />
+        {/* Fanned Flight Tail Feathers */}
+        <path d="M8 12.6 L1.5 10.2 L3.4 13.6 L1.8 15.2 L8.2 14 Z" fill="#0369A1" />
+        {/* Streamlined Flying Body */}
+        <ellipse cx="13.5" cy="13" rx="5.8" ry="3.1" fill="#0EA5E9" />
+        <ellipse cx="14.6" cy="14.3" rx="3.7" ry="1.5" fill="#E0F2FE" />
+        {/* Tucked Airborne Feet */}
+        <path d="M10.8 15.6 L9.2 16.5 M12.2 15.8 L10.8 16.7" stroke="#B45309" strokeWidth="1" strokeLinecap="round" />
+        {/* Near Articulated Flapping Wing */}
+        <path
+          d={`M10.2 12.4 Q12.6 ${4.8 - wingFlap} 17.6 ${8.4 - wingFlap * 0.85} Q13.8 13.5 10.2 12.4 Z`}
           fill="#0369A1"
         />
-        {/* Head + Beak */}
-        <circle cx="16.5" cy="8.2" r="2.7" fill="#38BDF8" />
-        <polygon points="18.9,7.6 22.3,8.5 18.9,9.4" fill="#F59E0B" />
-        <circle cx="17.2" cy="7.8" r="0.65" fill="#0F172A" />
-        {/* Hopping bird legs */}
         <path
-          d={`M10.5 15 L${10 + legA * 0.5} 18.6 M13 15 L${13.4 + legB * 0.5} 18.6`}
-          stroke="#B45309"
-          strokeWidth="1.2"
+          d={`M11.2 12.2 Q13.1 ${6.8 - wingFlap * 0.75} 16.5 ${9.2 - wingFlap * 0.65}`}
+          stroke="#7DD3FC"
+          strokeWidth="0.9"
           strokeLinecap="round"
         />
+        {/* Head + Beak */}
+        <circle cx="19.2" cy="11.2" r="2.6" fill="#38BDF8" />
+        <polygon points="21.5,10.6 25.4,11.4 21.5,12.4" fill="#F59E0B" />
+        <circle cx="20" cy="10.8" r="0.65" fill="#0F172A" />
       </svg>
     );
   }
 
-  // bird_sparrow
+  // bird_sparrow (airborne soaring & flapping sparrow)
   return (
-    <svg width="23" height="20" viewBox="0 0 23 20" fill="none" aria-hidden="true">
-      <path d="M6.2 11.6 L1.5 9.8 L3.2 13 Z" fill="#78350F" />
-      <ellipse cx="11.3" cy="11.8" rx="4.9" ry="3.5" fill="#B45309" />
-      <ellipse cx="12.3" cy="13.3" rx="3.3" ry="2.1" fill="#FEF3C7" />
-      {/* Wing */}
+    <svg width="27" height="24" viewBox="0 0 27 24" fill="none" aria-hidden="true">
+      {/* Far Wing */}
       <path
-        d={`M8.2 10.8 Q11.2 ${7.5 - wingFlap * 0.7} 14.2 ${10.8 - wingFlap * 0.25} Q11.2 12.8 8.2 10.8 Z`}
+        d={`M11.5 12 Q14.8 ${5.8 - farWingFlap} 18.6 ${9.4 - farWingFlap * 0.75} Q15 11.6 11.5 12 Z`}
         fill="#78350F"
+        opacity="0.88"
       />
-      {/* Head + Reddish Robin/Sparrow Breast */}
-      <circle cx="16" cy="8.4" r="2.6" fill="#92400E" />
-      <ellipse cx="15.3" cy="11.2" rx="1.6" ry="1.5" fill="#EA580C" opacity="0.85" />
-      <polygon points="18.3,7.9 21.4,8.6 18.3,9.4" fill="#D97706" />
-      <circle cx="16.7" cy="8" r="0.6" fill="#0F172A" />
+      {/* Flight Tail */}
+      <path d="M7.8 12.8 L1.4 10.6 L3.2 13.8 L1.8 15.2 L8 14.2 Z" fill="#78350F" />
+      {/* Streamlined Flying Body */}
+      <ellipse cx="13.2" cy="13.2" rx="5.5" ry="3" fill="#B45309" />
+      <ellipse cx="14.4" cy="14.5" rx="3.5" ry="1.5" fill="#FEF3C7" />
+      {/* Tucked Airborne Feet */}
+      <path d="M10.6 15.8 L9.1 16.6 M12 16 L10.6 16.8" stroke="#78350F" strokeWidth="1" strokeLinecap="round" />
+      {/* Near Flapping Wing */}
       <path
-        d={`M10.4 15.1 L${9.9 + legA * 0.5} 18.6 M12.8 15.1 L${13.1 + legB * 0.5} 18.6`}
-        stroke="#78350F"
-        strokeWidth="1.15"
+        d={`M9.8 12.6 Q12.2 ${5 - wingFlap} 17.2 ${8.6 - wingFlap * 0.85} Q13.4 13.7 9.8 12.6 Z`}
+        fill="#92400E"
+      />
+      <path
+        d={`M10.8 12.4 Q12.8 ${7 - wingFlap * 0.75} 16 ${9.4 - wingFlap * 0.65}`}
+        stroke="#FDE68A"
+        strokeWidth="0.85"
         strokeLinecap="round"
       />
+      {/* Head + Warm Orange Breast + Beak */}
+      <circle cx="18.6" cy="11.4" r="2.5" fill="#92400E" />
+      <ellipse cx="17.8" cy="13.5" rx="1.6" ry="1.2" fill="#EA580C" opacity="0.9" />
+      <polygon points="20.9,10.8 24.4,11.5 20.9,12.3" fill="#D97706" />
+      <circle cx="19.3" cy="11" r="0.6" fill="#0F172A" />
     </svg>
   );
 }
@@ -306,6 +336,7 @@ export function JungleCrittersBar({
     nameHe: string;
     textHe: string;
     xPct: number;
+    yPx: number;
   } | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -329,18 +360,22 @@ export function JungleCrittersBar({
     if (current) {
       current.behavior = 'happy';
       current.stateEndsAt = performance.now() + 2600;
+      if (picked.group === 'bird') {
+        current.targetFlyY = Math.min(260, current.hopY + 38);
+      }
       setActiveBubble({
         id: picked.id,
         nameHe: picked.nameHe,
         textHe: `${picked.soundHe} תודה על הפינוק!`,
         xPct: current.xPct,
+        yPx: current.hopY,
       });
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
       bubbleTimerRef.current = window.setTimeout(() => setActiveBubble(null), 3200);
     }
   }, [feedSignal, visible]);
 
-  // Smooth autonomous random-walk animation loop (~24fps lightweight UI ticks)
+  // Smooth autonomous random-walk (dogs/cats) & aerial flight (birds) animation loop
   useEffect(() => {
     if (!visible || reducedMotion) return;
     let rafId = 0;
@@ -351,26 +386,63 @@ export function JungleCrittersBar({
       const dt = Math.min(0.08, (now - lastTime) / 1000);
       lastTime = now;
 
+      const maxSkyY =
+        typeof window !== 'undefined'
+          ? Math.max(150, Math.min(340, Math.round(window.innerHeight * 0.42)))
+          : 260;
+
       const state = runtimeRef.current;
       for (const spec of WALKING_PETS) {
         const p = state[spec.id];
         if (!p) continue;
 
+        if (spec.group === 'bird') {
+          // Birds ALWAYS fly, swoop, and glide through the air (never walk on the ground!)
+          if (now >= p.stateEndsAt) {
+            const r = Math.random();
+            p.behavior = r < 0.34 ? 'glide' : 'fly';
+            p.targetFlyY = 78 + Math.random() * (maxSkyY - 78);
+            if (Math.random() < 0.22) p.dir = p.dir === 1 ? -1 : 1;
+            p.stateEndsAt = now + 2600 + Math.random() * 4200;
+          }
+
+          const speedMult = p.behavior === 'glide' ? 1.18 : p.behavior === 'happy' ? 1.45 : 1;
+          p.xPct += p.dir * spec.baseSpeed * speedMult * dt;
+          if (p.xPct <= 3) {
+            p.xPct = 3;
+            p.dir = 1;
+            p.targetFlyY = 85 + Math.random() * (maxSkyY - 85);
+          } else if (p.xPct >= 95) {
+            p.xPct = 95;
+            p.dir = -1;
+            p.targetFlyY = 85 + Math.random() * (maxSkyY - 85);
+          }
+
+          p.phase += dt * (p.behavior === 'happy' ? 16 : p.behavior === 'glide' ? 4 : 11.5);
+          const wave = Math.sin(p.phase * 0.38) * (p.behavior === 'glide' ? 14 : 9);
+          const desiredY = Math.max(64, Math.min(maxSkyY, p.targetFlyY + wave));
+          const deltaY = (desiredY - p.hopY) * Math.min(1, dt * 2.2);
+          p.hopY += deltaY;
+          // Natural pitch angle: nose lifts slightly when climbing, dips gently when swooping
+          p.tiltDeg = Math.max(-18, Math.min(18, -deltaY * 14));
+          continue;
+        }
+
+        // Dogs & Cats: autonomous random-walk along the bottom edge
         if (now >= p.stateEndsAt) {
           const r = Math.random();
           if (r < 0.28) {
             p.behavior = 'pause';
             p.stateEndsAt = now + 1800 + Math.random() * 3400;
           } else {
-            p.behavior = spec.group === 'bird' && r > 0.65 ? 'hop' : 'walk';
+            p.behavior = 'walk';
             if (Math.random() < 0.35) p.dir = p.dir === 1 ? -1 : 1;
             p.stateEndsAt = now + 3200 + Math.random() * 6200;
           }
         }
 
-        if (p.behavior === 'walk' || p.behavior === 'hop') {
-          const speedMult = p.behavior === 'hop' ? 1.25 : 1;
-          p.xPct += p.dir * spec.baseSpeed * speedMult * dt;
+        if (p.behavior === 'walk') {
+          p.xPct += p.dir * spec.baseSpeed * dt;
           if (p.xPct <= 3) {
             p.xPct = 3;
             p.dir = 1;
@@ -378,17 +450,17 @@ export function JungleCrittersBar({
             p.xPct = 95;
             p.dir = -1;
           }
-          p.phase += dt * (spec.group === 'bird' ? 13 : 9.5);
-          p.hopY =
-            spec.group === 'bird'
-              ? Math.abs(Math.sin(p.phase * 0.7)) * (p.behavior === 'hop' ? 10 : 4.5)
-              : Math.abs(Math.sin(p.phase)) * 1.1;
+          p.phase += dt * 9.5;
+          p.hopY = Math.abs(Math.sin(p.phase)) * 1.1;
+          p.tiltDeg = 0;
         } else if (p.behavior === 'happy') {
           p.phase += dt * 16;
           p.hopY = Math.abs(Math.sin(p.phase)) * 6.5;
+          p.tiltDeg = 0;
         } else {
           p.phase += dt * 2.2;
           p.hopY = 0;
+          p.tiltDeg = 0;
         }
       }
 
@@ -414,12 +486,16 @@ export function JungleCrittersBar({
       p.behavior = 'happy';
       p.stateEndsAt = performance.now() + 2400;
       p.dir = p.dir === 1 ? -1 : 1;
+      if (spec.group === 'bird') {
+        p.targetFlyY = Math.min(280, p.hopY + 35);
+      }
       setPets({ ...runtimeRef.current });
       setActiveBubble({
         id: spec.id,
         nameHe: spec.nameHe,
         textHe: spec.factHe,
         xPct: p.xPct,
+        yPx: p.hopY,
       });
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
       bubbleTimerRef.current = window.setTimeout(() => setActiveBubble(null), 3600);
@@ -430,17 +506,18 @@ export function JungleCrittersBar({
   return (
     <div
       aria-hidden="false"
-      aria-label="חיות זעירות מטיילות — כלבים, חתולים וציפורים"
-      className="fixed bottom-[76px] md:bottom-[36px] inset-x-0 h-[34px] z-20 pointer-events-none select-none overflow-visible"
+      aria-label="חיות זעירות — כלבים וחתולים מטיילים וציפורים עפות"
+      className="fixed bottom-[76px] md:bottom-[36px] inset-x-0 h-[34px] z-0 md:z-20 opacity-65 md:opacity-100 pointer-events-none select-none overflow-visible"
     >
       {activeBubble && (
         <div
           dir="rtl"
           style={{
             left: `${Math.min(82, Math.max(18, activeBubble.xPct))}%`,
+            bottom: `${Math.round(36 + activeBubble.yPx)}px`,
             transform: 'translateX(-50%)',
           }}
-          className="absolute bottom-[36px] z-30 pointer-events-auto max-w-[235px] px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#c79236]/55 shadow-lg text-[11px] leading-snug"
+          className="hidden md:block absolute z-30 pointer-events-auto max-w-[235px] px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#c79236]/55 shadow-lg text-[11px] leading-snug"
         >
           <div className="font-bold text-[#0f5e43] dark:text-emerald-300">{activeBubble.nameHe}</div>
           <div className="text-slate-700 dark:text-slate-200">{activeBubble.textHe}</div>
@@ -459,9 +536,9 @@ export function JungleCrittersBar({
             aria-label={`לטף את ${spec.nameHe}`}
             style={{
               left: `${p.xPct}%`,
-              transform: `translate(-50%, ${-p.hopY.toFixed(1)}px) scaleX(${p.dir})`,
+              transform: `translate(-50%, ${-p.hopY.toFixed(1)}px) scaleX(${p.dir}) rotate(${p.tiltDeg.toFixed(1)}deg)`,
             }}
-            className="absolute bottom-0 pointer-events-auto cursor-pointer p-0.5 rounded-full hover:drop-shadow-[0_2px_6px_rgba(199,146,54,0.65)] focus:outline-none transition-[filter]"
+            className="absolute bottom-0 pointer-events-none md:pointer-events-auto cursor-pointer p-0.5 rounded-full hover:drop-shadow-[0_2px_6px_rgba(199,146,54,0.65)] focus:outline-none transition-[filter]"
           >
             <MiniaturePetSvg species={spec.species} stride={p.phase} behavior={p.behavior} />
           </button>

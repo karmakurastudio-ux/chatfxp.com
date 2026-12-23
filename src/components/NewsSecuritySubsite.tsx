@@ -5,7 +5,9 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   Copy,
   ExternalLink,
   Flame,
@@ -23,6 +25,7 @@ import {
   Share2,
   Shield,
   ShieldAlert,
+  SlidersHorizontal,
   TrendingUp,
   Tv,
   Wallet,
@@ -58,6 +61,10 @@ const RSS_SOURCES = [
   { id: 'all', label: 'כל המקורות' },
   { id: 'ynet', label: 'ynet' },
   { id: 'calcalist', label: 'כלכליסט' },
+  { id: 'globes', label: 'גלובס' },
+  { id: 'geektime', label: 'גיקטיים' },
+  { id: 'kan', label: 'כאן 11' },
+  { id: 'timeout', label: 'Time Out' },
   { id: 'walla', label: 'וואלה' },
   { id: 'google', label: 'Google News' },
 ] as const;
@@ -195,6 +202,7 @@ export function NewsSecuritySubsite({
   const [activeSource, setActiveSource] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'desks' | 'stream'>('desks');
   const [newsSearch, setNewsSearch] = useState('');
+  const [toolbarExpanded, setToolbarExpanded] = useState(false);
 
   const [articles, setArticles] = useState<RssArticle[]>([]);
   const [liveSources, setLiveSources] = useState<string[]>([]);
@@ -404,219 +412,251 @@ export function NewsSecuritySubsite({
     });
   };
 
+  const hasActiveToolbarFilters =
+    activeSource !== 'all' || newsSearch.trim().length > 0 || viewMode !== 'desks';
+
   return (
-    <div className="space-y-5">
-      {/* ── TROPICAL EMERALD & GOLD EDITORIAL HERO BANNER ── */}
-      <section className="rounded-2xl overflow-hidden bg-gradient-to-l from-[#0a3f2d] via-[#0f5e43] to-[#147454] text-white px-5 py-5 sm:px-6 sm:py-6 shadow-sm border border-[#0f5e43]/30">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-white/12 border border-white/20 flex items-center justify-center shrink-0">
-              <Newspaper className="w-6 h-6 text-[#e2b35b]" />
+    <div className="space-y-4">
+      {/* ── CONSOLIDATED SINGLE-ROW COLLAPSIBLE NEWS TOOLBAR (Collapsed by default so articles stay above the fold) ── */}
+      <section
+        aria-label="סרגל חדשות, מקורות ופרשת השבוע"
+        className="bg-white/95 dark:bg-[#0f1f1a]/95 backdrop-blur-md border border-[#e2e5dc] dark:border-[#1c352c] rounded-2xl px-3 py-2 shadow-xs"
+      >
+        <div className="flex items-center justify-between gap-2 min-h-[34px]">
+          {/* Start: Compact Title + Single-Row Scrollable Topic Chips */}
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar">
+            <div className="inline-flex items-center gap-1.5 shrink-0">
+              <Newspaper className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+              <h2 className="font-display text-sm font-extrabold text-slate-950 dark:text-white whitespace-nowrap">
+                {activeTopicMeta ? activeTopicMeta.labelHe : 'חדשות היום'}
+              </h2>
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/12 text-[#0f5e43] dark:text-emerald-300 font-mono tabular-nums shrink-0">
+                <Flame className="w-2.5 h-2.5 text-rose-500" />
+                {filteredArticles.length}
+              </span>
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight">
-                  {activeTopicMeta ? activeTopicMeta.labelHe : 'חדשות היום ב-chatfxp'}
-                </h2>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#c79236] text-[#08251b]">
-                  <Flame className="w-3 h-3" />
-                  חי · {liveSources.length > 0 ? liveSources.length : 6} מקורות
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-emerald-100/90 mt-1 max-w-2xl leading-relaxed">
-                {activeTopicMeta
-                  ? activeTopicMeta.descriptionHe
-                  : liveSources.length > 0
-                    ? `מבזקים, הייטק, כלכלה, תרבות, מוזיקה ופרשת השבוע בעברית · מחובר ל-${liveSources.join(' · ')}`
-                    : 'מבזקים, הייטק, כלכלה, תרבות, מוזיקה ופרשת השבוע בעברית — מתעדכן בזמן אמת.'}
-              </p>
-            </div>
+
+            <span aria-hidden="true" className="h-4 w-px bg-[#e2e5dc] dark:bg-[#1c352c] shrink-0" />
+
+            <button
+              type="button"
+              onClick={() => setActiveTopic('all')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                activeTopic === 'all'
+                  ? 'theme-accent-btn shadow-2xs'
+                  : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-700 dark:text-slate-300 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
+              }`}
+            >
+              <Tv className="w-3 h-3" />
+              <span>הכל</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTopic('saved')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                activeTopic === 'saved'
+                  ? 'bg-[#c79236] text-[#08251b]'
+                  : 'bg-amber-50/80 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/50'
+              }`}
+            >
+              <Bookmark className={`w-3 h-3 ${savedIds.length > 0 ? 'fill-current' : ''}`} />
+              <span>שמורים ({savedIds.length})</span>
+            </button>
+
+            {RSS_TOPICS.map((topic) => {
+              const Icon = TOPIC_ICONS[topic.id];
+              const isSelected = activeTopic === topic.id;
+              return (
+                <button
+                  key={topic.id}
+                  type="button"
+                  onClick={() => setActiveTopic(topic.id)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    isSelected
+                      ? 'theme-accent-btn shadow-2xs'
+                      : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-700 dark:text-slate-300 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
+                  }`}
+                >
+                  <Icon className="w-3 h-3" />
+                  <span>{topic.shortLabelHe}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          {/* End: Compact Parasha Pill + Expand Filters Toggle + Refresh */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {parasha && activeTopic !== 'parasha_barmitzvah' && (
+              <button
+                type="button"
+                onClick={() => setActiveTopic('parasha_barmitzvah')}
+                title={`${parasha.parashaHe} · הדלקת נרות ת״א ${parasha.candleLightingTlv} · ירושלים ${parasha.candleLightingJlm} · צאת שבת ${parasha.havdalahTlv}`}
+                className="hidden xl:inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-amber-50/85 dark:bg-amber-950/35 border border-amber-200/70 dark:border-amber-800/45 text-[11px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/45 transition-colors whitespace-nowrap"
+              >
+                <BookOpen className="w-3 h-3 text-[#c79236]" />
+                <span>{parasha.parashaHe}</span>
+                <span className="font-mono text-[10px] opacity-80">{parasha.candleLightingTlv}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setToolbarExpanded((v) => !v)}
+              aria-expanded={toolbarExpanded}
+              className={`h-7 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                toolbarExpanded || hasActiveToolbarFilters
+                  ? 'border-[#0f5e43] bg-[#0f5e43]/10 text-[#0f5e43] dark:border-emerald-400 dark:text-emerald-300'
+                  : 'border-[#e2e5dc] dark:border-[#1c352c] text-slate-600 dark:text-slate-300 hover:bg-[#f4f6f2] dark:hover:bg-[#132922]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3 h-3" />
+              <span className="hidden sm:inline">מקורות וסינון</span>
+              {toolbarExpanded ? (
+                <ChevronUp className="w-3 h-3" />
+              ) : (
+                <ChevronDown className="w-3 h-3" />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => void fetchRss(activeSource)}
-              className="h-10 px-4 rounded-xl bg-white text-[#0c4a35] hover:bg-emerald-50 text-xs font-extrabold inline-flex items-center gap-2 shadow-sm transition-colors whitespace-nowrap"
+              title="רענן חדשות חמות"
+              aria-label="רענן חדשות חמות"
+              className="w-7 h-7 rounded-lg bg-[#f4f6f2] dark:bg-[#132922] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-[#0f5e43] dark:text-emerald-300 inline-flex items-center justify-center transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingRss ? 'animate-spin' : ''}`} />
-              <span>רענן חדשות חמות</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                securitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-              }
-              className="h-10 px-3.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-            >
-              <Shield className="w-3.5 h-3.5 text-[#e2b35b]" />
-              <span className="hidden sm:inline">סורק אבטחה ו-IP</span>
             </button>
           </div>
         </div>
-      </section>
 
-      {/* ── CLEAN SEARCH & TOPIC FILTER CARD ── */}
-      <section className="bg-white dark:bg-[#0f1f1a] border border-[#e2e5dc] dark:border-[#1c352c] rounded-2xl p-4 space-y-3.5 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={newsSearch}
-              onChange={(e) => setNewsSearch(e.target.value)}
-              placeholder="חפש נושא חדשותי בעברית (למשל: הייטק, כלכלה, מוזיקה, ספורט)..."
-              className="w-full h-10 pr-10 pl-3 rounded-xl bg-[#f4f6f2] dark:bg-[#132922] border border-transparent focus:border-[#0f5e43] dark:focus:border-emerald-400 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none transition-colors"
-            />
-          </div>
+        {/* Collapsible Details Panel (Search + Source Chips + View Toggle + Parasha + Security Scanner) */}
+        {toolbarExpanded && (
+          <div className="mt-2.5 pt-2.5 border-t border-[#ecefe8] dark:border-[#1c352c] space-y-2.5">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={newsSearch}
+                  onChange={(e) => setNewsSearch(e.target.value)}
+                  placeholder="חפש נושא חדשותי בעברית (הייטק, כלכלה, מוזיקה, ספורט)..."
+                  className="w-full h-9 pr-9 pl-3 rounded-xl bg-[#f4f6f2] dark:bg-[#132922] border border-transparent focus:border-[#0f5e43] dark:focus:border-emerald-400 text-xs text-slate-900 dark:text-white focus:outline-none transition-colors"
+                />
+              </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#f4f6f2] dark:bg-[#132922]">
+              <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                {activeTopic === 'all' && (
+                  <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-[#f4f6f2] dark:bg-[#132922]">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('desks')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        viewMode === 'desks'
+                          ? 'bg-white dark:bg-[#0f1f1a] text-[#0f5e43] dark:text-emerald-300 shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3 h-3" />
+                      עמוד שער
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('stream')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        viewMode === 'stream'
+                          ? 'bg-white dark:bg-[#0f1f1a] text-[#0f5e43] dark:text-emerald-300 shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <List className="w-3 h-3" />
+                      רשימה
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolbarExpanded(false);
+                    securitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="h-8 px-2.5 rounded-xl bg-[#0f5e43]/10 hover:bg-[#0f5e43]/18 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>סורק אבטחה ו-IP</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Source Chips */}
+            <div className="flex flex-wrap items-center gap-1">
               {RSS_SOURCES.map((src) => (
                 <button
                   key={src.id}
                   type="button"
                   onClick={() => setActiveSource(src.id)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     activeSource === src.id
-                      ? 'bg-white dark:bg-[#0f1f1a] text-[#0f5e43] dark:text-emerald-300 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-[#0f5e43] text-white shadow-2xs'
+                      : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {src.label}
                 </button>
               ))}
+              {liveSources.length > 0 && (
+                <span className="mr-auto text-[10.5px] text-slate-400 dark:text-slate-500">
+                  מחובר ל-{liveSources.length} מקורות חיים
+                </span>
+              )}
             </div>
 
-            {activeTopic === 'all' && (
-              <div className="flex items-center gap-0.5 p-1 rounded-xl bg-[#f4f6f2] dark:bg-[#132922]">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('desks')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                    viewMode === 'desks'
-                      ? 'bg-white dark:bg-[#0f1f1a] text-[#0f5e43] dark:text-emerald-300 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  עמוד שער
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('stream')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                    viewMode === 'stream'
-                      ? 'bg-white dark:bg-[#0f1f1a] text-[#0f5e43] dark:text-emerald-300 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <List className="w-3.5 h-3.5" />
-                  רשימה
-                </button>
+            {/* Compact Parasha Times + Color Beams Summary */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#ecefe8] dark:border-[#1c352c] text-[11px] text-slate-600 dark:text-slate-300">
+              {parasha ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-[#c79236] shrink-0" />
+                  <span className="font-bold text-slate-900 dark:text-white">{parasha.parashaHe}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>נרות ת״א {parasha.candleLightingTlv}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>ירושלים {parasha.candleLightingJlm}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>צאת שבת {parasha.havdalahTlv}</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTopic('parasha_barmitzvah')}
+                    className="inline-flex items-center gap-0.5 font-bold text-[#0f5e43] dark:text-emerald-400 hover:underline mr-1"
+                  >
+                    למדור הפרשה
+                    <ChevronLeft className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-rose-500" />
+                  מבזקים
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-blue-500" />
+                  כלכלה
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-violet-500" />
+                  הייטק
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-amber-400" />
+                  בידור
+                </span>
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Wrapped Topic Pills (No Horizontal Scrollbar) */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setActiveTopic('all')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap ${
-              activeTopic === 'all'
-                ? 'theme-accent-btn shadow-xs'
-                : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-700 dark:text-slate-300 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
-            }`}
-          >
-            <Tv className="w-3.5 h-3.5" />
-            הכל
-            <span className="opacity-75 font-mono tabular-nums">({articles.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTopic('saved')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap ${
-              activeTopic === 'saved'
-                ? 'bg-[#c79236] text-[#08251b] shadow-xs'
-                : 'bg-amber-50/80 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/50'
-            }`}
-          >
-            <Bookmark className={`w-3.5 h-3.5 ${savedIds.length > 0 ? 'fill-current' : ''}`} />
-            שמורים
-            <span className="opacity-80 font-mono tabular-nums">({savedIds.length})</span>
-          </button>
-
-          {RSS_TOPICS.map((topic) => {
-            const Icon = TOPIC_ICONS[topic.id];
-            const isSelected = activeTopic === topic.id;
-            const count = topicCounts[topic.id] ?? articlesByTopic[topic.id]?.length ?? 0;
-            return (
-              <button
-                key={topic.id}
-                type="button"
-                onClick={() => setActiveTopic(topic.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
-                  isSelected
-                    ? 'theme-accent-btn shadow-xs'
-                    : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-700 dark:text-slate-300 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {topic.shortLabelHe}
-                <span className="opacity-75 font-mono tabular-nums">({count})</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Color-Coded Breaking Beams Legend */}
-        <div className="pt-2.5 border-t border-[#ecefe8] dark:border-[#1c352c] flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)] animate-pulse" />
-            <span>אדום: מבזקים חמים</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
-            <span>צהוב: רכילות ובידור</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)]" />
-            <span>כחול: כלכלה ושווקים</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.8)]" />
-            <span>סגול: הייטק וחדשנות</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-fuchsia-500 shadow-[0_0_8px_rgba(217,70,239,0.8)]" />
-            <span>ורוד: מוזיקה וסלבס</span>
-          </span>
-        </div>
-
-        {/* Weekly Parasha Compact Strip on Mixed Front Page */}
-        {activeTopic === 'all' && parasha && (
-          <div className="pt-3 border-t border-[#ecefe8] dark:border-[#1c352c] flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-300">
-              <BookOpen className="w-4 h-4 text-[#c79236] shrink-0" />
-              <span className="font-bold text-slate-900 dark:text-white">{parasha.parashaHe}</span>
-              <span aria-hidden="true">·</span>
-              <span>הדלקת נרות ת״א {parasha.candleLightingTlv}</span>
-              <span aria-hidden="true">·</span>
-              <span>ירושלים {parasha.candleLightingJlm}</span>
-              <span aria-hidden="true">·</span>
-              <span>צאת שבת {parasha.havdalahTlv}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setActiveTopic('parasha_barmitzvah')}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#0f5e43] dark:text-emerald-400 hover:underline whitespace-nowrap"
-            >
-              למדור פרשת השבוע ובר מצווה
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
           </div>
         )}
       </section>
@@ -849,11 +889,19 @@ export function NewsSecuritySubsite({
                       </a>
 
                       <div className="p-4 space-y-2">
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                           <span className={`w-2 h-2 rounded-full ${beam.dotClass}`} />
                           <span className="font-bold text-[#0f5e43] dark:text-emerald-400">
                             {item.sourceName}
                           </span>
+                          {item.sourceCount && item.sourceCount > 1 && (
+                            <span
+                              title={item.clusterSources?.join(' · ')}
+                              className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-[#0f5e43] dark:text-emerald-300 text-[10px] font-bold"
+                            >
+                              {item.sourceCount} מקורות
+                            </span>
+                          )}
                           <span aria-hidden="true">·</span>
                           <span className="tabular-nums">{formatHebrewTimeAgo(item.publishedAt)}</span>
                         </div>
@@ -1354,6 +1402,14 @@ function ArticleRow({
           <span className="font-medium text-slate-700 dark:text-slate-300">
             {article.sourceName}
           </span>
+          {article.sourceCount && article.sourceCount > 1 && (
+            <span
+              title={article.clusterSources?.join(' · ')}
+              className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-[#0f5e43] dark:text-emerald-300 text-[10px] font-bold"
+            >
+              סוקר ב-{article.sourceCount} מקורות
+            </span>
+          )}
           <span aria-hidden="true">·</span>
           <span>{article.categoryHe}</span>
           <span aria-hidden="true">·</span>

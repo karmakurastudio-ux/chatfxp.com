@@ -5,6 +5,7 @@ import {
   Briefcase,
   Check,
   Edit3,
+  Flag,
   Globe,
   GraduationCap,
   Handshake,
@@ -93,6 +94,7 @@ interface DatingSubsiteProps {
   onNavigateSubsite?: (subsite: SubsiteId) => void;
   onRequireLogin: () => void;
   requestedIntentFilter?: 'הכל' | DatingConnectionIntent | null;
+  onReportProfile?: (profile: PublicProfile) => void;
 }
 
 type GenderFilterId = 'all' | 'female' | 'male';
@@ -218,6 +220,7 @@ export function DatingSubsite({
   onNavigateSubsite,
   onRequireLogin,
   requestedIntentFilter = null,
+  onReportProfile,
 }: DatingSubsiteProps) {
   const initialSavedFilters = useMemo(() => loadSavedDatingFilters(), []);
   const [viewMode, setViewMode] = useState<ViewModeId>(initialSavedFilters.viewMode || 'swipe');
@@ -696,9 +699,9 @@ export function DatingSubsite({
             </div>
           </div>
 
-          {/* Clean View Switcher & Filters Toggle */}
-          <div className="pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 p-0.5 rounded-xl bg-black/35 backdrop-blur-md border border-white/15">
+          {/* Clean Single-Strip View Switcher + Quick Online/Verified + Custom Filters Toggle */}
+          <div className="pt-2.5 border-t border-white/15 flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap sm:justify-between">
+            <div className="flex items-center gap-1 p-0.5 rounded-xl bg-black/35 backdrop-blur-md border border-white/15 shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('swipe')}
@@ -709,24 +712,24 @@ export function DatingSubsite({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>סוויפ והתאמות ({visibleProfiles.length})</span>
+                <span>סוויפ ({visibleProfiles.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
-                className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                   viewMode === 'grid'
                     ? 'bg-white text-slate-950 shadow-xs'
                     : 'text-emerald-50/85 hover:text-white'
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>תצוגת רשת ({visibleProfiles.length})</span>
+                <span>רשת ({visibleProfiles.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('matches')}
-                className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                   viewMode === 'matches'
                     ? 'bg-[#e2b35b] text-slate-950 shadow-xs'
                     : 'text-amber-100 hover:text-white'
@@ -737,14 +740,43 @@ export function DatingSubsite({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setFiltersExpanded((v) => !v)}
-              className="h-9 px-3.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>{filtersExpanded ? 'הסתר סינון מותאם' : 'הצג סינון מותאם (מגדר, גיל, חברות/זוגיות)'}</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setOnlineOnly((v) => !v)}
+                className={`h-8 px-2.5 rounded-xl text-xs font-semibold border whitespace-nowrap transition-colors ${
+                  onlineOnly
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                    : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                }`}
+              >
+                מחוברים עכשיו
+              </button>
+              <button
+                type="button"
+                onClick={() => setVerifiedOnly((v) => !v)}
+                className={`h-8 px-2.5 rounded-xl text-xs font-semibold border whitespace-nowrap inline-flex items-center gap-1 transition-colors ${
+                  verifiedOnly
+                    ? 'bg-sky-400 text-slate-950 border-sky-300'
+                    : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                }`}
+              >
+                <BadgeCheck className="w-3.5 h-3.5" />
+                <span>מאומתים</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltersExpanded((v) => !v)}
+                className={`h-8 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  filtersExpanded
+                    ? 'bg-white text-slate-950 border-white'
+                    : 'bg-white/12 hover:bg-white/20 border-white/20 text-white'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{filtersExpanded ? 'סגור סינון' : 'סינון מותאם'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -1499,14 +1531,28 @@ export function DatingSubsite({
                       <div className="md:col-span-6 p-5 sm:p-6 flex flex-col justify-between gap-4">
                         <div className="space-y-3.5">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="font-bold text-[#0f5e43] dark:text-emerald-400">
+                            <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 font-bold text-[#0f5e43] dark:text-emerald-300">
                               {card.datingIntent || 'פתוח/ה לחברות או דייטים'}
                             </span>
-                            {card.isOnline && (
-                              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                                מחובר/ת עכשיו
-                              </span>
-                            )}
+                            <div className="flex items-center gap-2">
+                              {card.isOnline && (
+                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                  מחובר/ת עכשיו
+                                </span>
+                              )}
+                              {onReportProfile && (
+                                <button
+                                  type="button"
+                                  onClick={() => onReportProfile(card)}
+                                  title="דווח או חסום פרופיל"
+                                  aria-label="דווח או חסום פרופיל"
+                                  className="h-7 px-2 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1 transition-colors"
+                                >
+                                  <Flag className="w-3.5 h-3.5" />
+                                  <span>דווח / חסום</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
@@ -1867,14 +1913,27 @@ export function DatingSubsite({
 
                     <div className="p-4 space-y-2.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#0f5e43] dark:text-emerald-400 truncate">
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 font-semibold text-[#0f5e43] dark:text-emerald-300 truncate">
                           {profile.datingIntent || 'חברות ודייטים'}
                         </span>
-                        {profile.gender && profile.gender !== 'unspecified' && (
-                          <span className="text-slate-500 dark:text-slate-400 shrink-0">
-                            {GENDER_LABEL_HE[profile.gender]}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {profile.gender && profile.gender !== 'unspecified' && (
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {GENDER_LABEL_HE[profile.gender]}
+                            </span>
+                          )}
+                          {onReportProfile && (
+                            <button
+                              type="button"
+                              onClick={() => onReportProfile(profile)}
+                              title="דווח או חסום פרופיל"
+                              aria-label="דווח או חסום פרופיל"
+                              className="w-6 h-6 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
+                            >
+                              <Flag className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-3">

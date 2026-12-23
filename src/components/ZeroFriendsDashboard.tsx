@@ -1,0 +1,356 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Check,
+  Clock,
+  Compass,
+  Film,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import type { SubsiteId } from '../types/portal';
+import {
+  DISCOVERY_OPEN_GROUPS,
+  DISCOVERY_PUBLIC_REELS,
+  fetchFrankfurterForexRates,
+  fetchLiveNewsAndFinanceRss,
+  loadDiscoveryJoinedIds,
+  saveDiscoveryJoinedIds,
+  type ForexSnapshot,
+  type LiveRssHeadline,
+} from '../services/liveSources';
+
+interface ZeroFriendsDashboardProps {
+  detectedCity: string;
+  refreshIntervalSec: number;
+  liveRefreshPaused: boolean;
+  onChangeRefreshInterval: (sec: number) => void;
+  onTogglePauseRefresh: () => void;
+  onSelectSubsite: (subsite: SubsiteId) => void;
+  onOpenReelsVideo?: () => void;
+  onOpenInviteFriends?: () => void;
+  onNotify?: (msg: string) => void;
+}
+
+export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
+  detectedCity,
+  refreshIntervalSec,
+  liveRefreshPaused,
+  onChangeRefreshInterval,
+  onTogglePauseRefresh,
+  onSelectSubsite,
+  onOpenReelsVideo,
+  onOpenInviteFriends,
+  onNotify,
+}) => {
+  const [joinedIds, setJoinedIds] = useState<string[]>(loadDiscoveryJoinedIds);
+  const [headlines, setHeadlines] = useState<LiveRssHeadline[]>([]);
+  const [forex, setForex] = useState<ForexSnapshot | null>(null);
+  const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>(() =>
+    new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+  );
+  const [refreshing, setRefreshing] = useState(false);
+
+  const runLiveRefresh = useCallback(async (manual = false) => {
+    setRefreshing(true);
+    try {
+      const [rssRes, forexRes] = await Promise.all([
+        fetchLiveNewsAndFinanceRss(),
+        fetchFrankfurterForexRates(),
+      ]);
+      setHeadlines(rssRes.items.slice(0, 3));
+      setForex(forexRes);
+      setLastUpdatedLabel(
+        new Date().toLocaleTimeString('he-IL', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+      );
+      if (manual) {
+        onNotify?.('לוח הגילוי הציבורי והמבזקים עודכנו בהצלחה');
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, [onNotify]);
+
+  useEffect(() => {
+    void runLiveRefresh(false);
+  }, [runLiveRefresh]);
+
+  useEffect(() => {
+    if (liveRefreshPaused) return;
+    const ms = Math.max(60, Math.min(180, refreshIntervalSec)) * 1000;
+    const id = window.setInterval(() => {
+      void runLiveRefresh(false);
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [liveRefreshPaused, refreshIntervalSec, runLiveRefresh]);
+
+  const handleToggleJoin = (entityId: string, titleHe: string) => {
+    setJoinedIds((prev) => {
+      const exists = prev.includes(entityId);
+      const next = exists ? prev.filter((id) => id !== entityId) : [...prev, entityId];
+      saveDiscoveryJoinedIds(next);
+      onNotify?.(exists ? `הוסרת מ-${titleHe}` : `הצטרפת בהצלחה אל "${titleHe}"!`);
+      return next;
+    });
+  };
+
+  return (
+    <section
+      dir="rtl"
+      aria-label="לוח גילוי ציבורי ועדכונים חיים"
+      className="rounded-2xl bg-white/92 dark:bg-[#0c1e19]/92 border border-[#dce3d7] dark:border-[#1c362d] p-4 shadow-sm backdrop-blur-xl space-y-4"
+    >
+      {/* Top Header + Live Auto-Refresh Controller */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-200/75 dark:border-emerald-900/50">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <Compass className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-950 dark:text-white">
+              לוח גילוי ציבורי חי · {detectedCity || 'ישראל'}
+            </h2>
+          </div>
+          <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+            קהילות פתוחות, עמודים, פורומים ורילס מובילים — הצטרפו בלחיצה אחת או הזמינו חברים
+          </p>
+        </div>
+
+        {/* Live Auto-Refresh Controls */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100/90 dark:bg-[#112620] text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+            <Clock className="w-3 h-3 text-[#0f5e43] dark:text-emerald-400" />
+            <span>עודכן: {lastUpdatedLabel}</span>
+          </span>
+
+          <select
+            aria-label="תדירות רענון אוטומטי"
+            value={refreshIntervalSec}
+            onChange={(e) => onChangeRefreshInterval(Number(e.target.value))}
+            className="h-7 px-2 rounded-lg bg-slate-100/90 dark:bg-[#112620] border border-slate-200 dark:border-emerald-900/60 text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none"
+          >
+            <option value={60}>כל 60 שנ׳</option>
+            <option value={90}>כל 90 שנ׳</option>
+            <option value={120}>כל 120 שנ׳</option>
+            <option value={180}>כל 180 שנ׳</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={onTogglePauseRefresh}
+            aria-pressed={liveRefreshPaused}
+            title={liveRefreshPaused ? 'חדש רענון אוטומטי' : 'השהה רענון אוטומטי'}
+            className={`h-7 px-2 rounded-lg font-bold inline-flex items-center gap-1 transition-colors ${
+              liveRefreshPaused
+                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                : 'bg-slate-100/90 dark:bg-[#112620] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-[#19352b]'
+            }`}
+          >
+            {liveRefreshPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+            <span>{liveRefreshPaused ? 'מושהה' : 'חי'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void runLiveRefresh(true)}
+            disabled={refreshing}
+            className="h-7 px-2.5 rounded-lg bg-[#0f5e43] hover:bg-[#0b4a34] text-white font-bold inline-flex items-center gap-1 disabled:opacity-60 transition-colors"
+          >
+            <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>רענן</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Live External Feed Snapshot Strip (Google News RSS + Frankfurter Forex) */}
+      {(headlines.length > 0 || forex) && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
+          <div className="lg:col-span-2 rounded-xl bg-[#f5f7f2] dark:bg-[#10251e] border border-[#e3e8de] dark:border-[#1c382f] p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-extrabold text-[#0f5e43] dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>מבזקי חדשות וכלכלה חיים (RSS)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => onSelectSubsite('news')}
+                className="hover:underline text-[10.5px]"
+              >
+                לכל המבזקים ←
+              </button>
+            </div>
+            <ul className="space-y-1">
+              {headlines.map((item) => (
+                <li key={item.id} className="text-xs text-slate-800 dark:text-slate-100 truncate">
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-[#0f5e43] dark:hover:text-emerald-300 hover:underline"
+                  >
+                    • {item.titleHe}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {forex && (
+            <div className="rounded-xl bg-[#fbf8f0] dark:bg-[#14231c] border border-amber-200/70 dark:border-amber-700/30 p-2.5 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-[11px] font-extrabold text-amber-800 dark:text-amber-300">
+                <span className="inline-flex items-center gap-1">
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>שערי מט״ח · Frankfurter</span>
+                </span>
+                <span className="font-mono text-[10px] opacity-80">{forex.date}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 mt-1.5">
+                {forex.rates.slice(0, 4).map((r) => (
+                  <div
+                    key={r.pair}
+                    className="rounded-lg bg-white/80 dark:bg-[#0d1c17] px-2 py-1 flex items-center justify-between text-[11px]"
+                  >
+                    <span className="font-bold text-slate-700 dark:text-slate-200">{r.labelHe}</span>
+                    <span className="font-mono font-extrabold tabular-nums text-slate-950 dark:text-white">
+                      {r.rate.toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Suggested Open Groups, Pages & Forums (1-Click Join / Follow) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5">
+            <Users className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+            <span>קבוצות פתוחות, עמודים ופורומים מומלצים להצטרפות</span>
+          </h3>
+          {onOpenInviteFriends && (
+            <button
+              type="button"
+              onClick={onOpenInviteFriends}
+              className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline"
+            >
+              + הזמן חברים אישיים
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {DISCOVERY_OPEN_GROUPS.map((item) => {
+            const joined = joinedIds.includes(item.id);
+            return (
+              <article
+                key={item.id}
+                className="rounded-xl bg-[#f8f9f6] dark:bg-[#10241d] border border-[#e3e7de] dark:border-[#1c372d] p-3 flex flex-col justify-between gap-2.5"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-1.5 text-[10.5px]">
+                    <span className="font-bold text-[#0f5e43] dark:text-emerald-300">
+                      {item.categoryHe}
+                    </span>
+                    <span className="font-mono text-slate-500 dark:text-slate-400">
+                      {item.membersLabelHe}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onSelectSubsite(item.subsiteTarget as SubsiteId)}
+                    className="text-right text-xs font-extrabold text-slate-950 dark:text-white hover:text-[#0f5e43] dark:hover:text-emerald-300 leading-snug block"
+                  >
+                    {item.titleHe}
+                  </button>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
+                    {item.subtitleHe}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleJoin(item.id, item.titleHe)}
+                    aria-pressed={joined}
+                    className={`flex-1 h-7.5 px-2.5 rounded-lg text-[11px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors ${
+                      joined
+                        ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 border border-emerald-500/35'
+                        : 'bg-[#0f5e43] hover:bg-[#0b4a34] text-white'
+                    }`}
+                  >
+                    {joined ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                    <span>
+                      {joined
+                        ? item.kind === 'page'
+                          ? 'עוקב/ת'
+                          : 'הצטרפת'
+                        : item.kind === 'page'
+                          ? 'עקוב'
+                          : 'הצטרף'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectSubsite(item.subsiteTarget as SubsiteId)}
+                    className="h-7.5 px-2.5 rounded-lg bg-white dark:bg-[#0b1914] border border-slate-200 dark:border-emerald-900/60 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-[#0f5e43]"
+                  >
+                    כניסה
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Trending Public Reels Strip */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5">
+            <Film className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span>רילס ציבוריים מומלצים</span>
+          </h3>
+          {onOpenReelsVideo && (
+            <button
+              type="button"
+              onClick={onOpenReelsVideo}
+              className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline"
+            >
+              לכל סרטוני ה-Reels ←
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {DISCOVERY_PUBLIC_REELS.map((reel) => (
+            <button
+              key={reel.id}
+              type="button"
+              onClick={() => onOpenReelsVideo?.()}
+              className={`rounded-xl bg-gradient-to-l ${reel.gradientClass} text-white p-3 text-right flex flex-col justify-between min-h-[96px] hover:opacity-95 transition-opacity`}
+            >
+              <div className="flex items-center justify-between text-[10px] text-white/85">
+                <span className="font-bold">{reel.tagHe}</span>
+                <span className="font-mono px-1.5 py-0.5 rounded bg-black/30">{reel.durationLabel}</span>
+              </div>
+              <div className="mt-2">
+                <div className="text-xs font-extrabold leading-snug line-clamp-2">{reel.titleHe}</div>
+                <div className="text-[10px] text-white/75 mt-1">
+                  {reel.creatorHe} · {reel.viewsLabel}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};

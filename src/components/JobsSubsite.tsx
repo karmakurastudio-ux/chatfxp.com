@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import {
   Briefcase,
   Building2,
+  Flag,
   Heart,
   MapPin,
   MessageCircle,
@@ -44,6 +45,7 @@ interface JobsSubsiteProps {
   onLikePost: (postId: string) => Promise<void>;
   onAddComment: (postId: string, body: string, isAnonymous: boolean) => Promise<void>;
   onStartDirectChat: (targetUid: string, targetName: string, targetAvatar?: string) => void;
+  onReportPost?: (post: PortalPost) => void;
 }
 
 type JobModeFilter = 'all' | 'recruiter' | 'wanted';
@@ -62,6 +64,7 @@ export function JobsSubsite({
   onLikePost,
   onAddComment,
   onStartDirectChat,
+  onReportPost,
 }: JobsSubsiteProps) {
   const [modeFilter, setModeFilter] = useState<JobModeFilter>('all');
   const [ageFilter, setAgeFilter] = useState<AgeFilter>('all');
@@ -181,22 +184,25 @@ export function JobsSubsite({
 
   return (
     <div className="space-y-4">
-      {/* Header Banner */}
-      <section className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-cyan-700 dark:text-cyan-400">
-              <Briefcase className="w-4 h-4" />
+      {/* Compact Header Banner on Mobile / Full Hero on md+ */}
+      <section className="rounded-2xl bg-white/92 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-white/65 dark:border-[#1c352c] px-3.5 py-2.5 sm:p-5 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="hidden md:flex items-center gap-2 text-xs font-medium text-cyan-700 dark:text-cyan-400">
+              <Briefcase className="w-4 h-4 shrink-0" />
               <span>נוער 14–18 · חיילים 18–21 · הייטק ועבודה מרחוק</span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-              לוח דרושים ומחפשי עבודה (Wanted)
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Briefcase className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0 md:hidden" />
+              <h1 className="text-base sm:text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100 truncate md:mt-1">
+                לוח דרושים ומחפשי עבודה
+              </h1>
+            </div>
+            <p className="hidden md:block text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
               מגייסים מפרסמים משרות עם שכר שקוף — או פרסמו מודעת Wanted אישית ותנו למעסיקים לפנות אליכם בצ׳אט.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="hidden md:flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => handleOpenComposer('recruiter')}
@@ -216,9 +222,9 @@ export function JobsSubsite({
           </div>
         </div>
 
-        {/* Comfortable Resolution-Scaling Filter & Salary Sort Bar */}
-        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900 overflow-x-auto no-scrollbar">
+        {/* Sleek Single-Strip Scrollable Filter & Salary Sort Bar */}
+        <div className="mt-2 sm:mt-3.5 pt-2 sm:pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap sm:justify-between">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900 shrink-0">
             {(
               [
                 ['all', 'הכל'],
@@ -230,9 +236,9 @@ export function JobsSubsite({
                 key={key}
                 type="button"
                 onClick={() => setModeFilter(key)}
-                className={`min-h-[38px] lg:min-h-[42px] px-3.5 lg:px-5 rounded-lg text-xs sm:text-[13px] lg:text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   modeFilter === key
-                    ? 'theme-accent-btn font-semibold'
+                    ? 'theme-accent-btn shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-800'
                 }`}
               >
@@ -241,12 +247,12 @@ export function JobsSubsite({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900 text-xs">
+          <div className="flex items-center gap-1.5 shrink-0 sm:flex-wrap">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900 text-xs shrink-0">
               <button
                 type="button"
                 onClick={() => setJobSort('newest')}
-                className={`min-h-[34px] px-3 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                className={`h-7 px-2.5 rounded-lg font-medium whitespace-nowrap transition-colors ${
                   jobSort === 'newest'
                     ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-500 dark:text-slate-400'
@@ -257,7 +263,7 @@ export function JobsSubsite({
               <button
                 type="button"
                 onClick={() => setJobSort('wage_desc')}
-                className={`min-h-[34px] px-3 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                className={`h-7 px-2.5 rounded-lg font-medium whitespace-nowrap transition-colors ${
                   jobSort === 'wage_desc'
                     ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-500 dark:text-slate-400'
@@ -267,7 +273,7 @@ export function JobsSubsite({
               </button>
             </div>
 
-            <div className="flex items-center gap-1 text-xs">
+            <div className="flex items-center gap-1 text-xs shrink-0">
               {(
                 [
                   ['all', 'כל הגילאים'],
@@ -280,7 +286,7 @@ export function JobsSubsite({
                   key={ageKey}
                   type="button"
                   onClick={() => setAgeFilter(ageKey)}
-                  className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                  className={`h-8 px-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                     ageFilter === ageKey
                       ? 'theme-accent-soft font-semibold'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -295,7 +301,7 @@ export function JobsSubsite({
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
               aria-label="סינון לפי עיר"
-              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200"
+              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 shrink-0"
             >
               <option value="הכל">כל הערים</option>
               {ISRAEL_CITIES.map((c) => (
@@ -475,40 +481,48 @@ export function JobsSubsite({
             return (
               <article
                 key={post.id}
-                className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3"
+                className={`rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-white/65 dark:border-[#1c352c] border-r-4 shadow-xs hover:shadow-md transition-shadow ps-4 pe-4 py-3.5 sm:p-5 space-y-2.5 sm:space-y-3 ${
+                  isWanted ? 'border-r-indigo-500' : 'border-r-cyan-600'
+                }`}
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <UserAvatar src={post.authorAvatar} name={post.authorName} size="sm" />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div className="shrink-0 pt-0.5">
+                      <UserAvatar src={post.authorAvatar} name={post.authorName} size="sm" />
+                    </div>
+                    <div className="min-w-0 flex-1 text-right">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                         <span className="font-semibold text-slate-900 dark:text-slate-100">
                           {post.authorName}
                         </span>
-                        <span>·</span>
-                        <span className={isWanted ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-cyan-700 dark:text-cyan-400 font-semibold'}>
-                          {isWanted ? 'מחפש עבודה (Wanted)' : post.category}
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold ${
+                            isWanted
+                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                              : 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300'
+                          }`}
+                        >
+                          {isWanted ? 'מחפש עבודה · Wanted' : post.category}
                         </span>
-                        <span>·</span>
                         <span className="inline-flex items-center gap-0.5">
-                          <MapPin className="w-3 h-3" />
-                          {post.city}
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span>{post.city}</span>
                         </span>
-                        <span>·</span>
+                        <span aria-hidden="true">·</span>
                         <span>{formatHebrewTimeAgo(post.createdAt)}</span>
                       </div>
-                      <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 mt-1">
+                      <h2 className="text-[15px] sm:text-lg font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug break-words">
                         {post.title}
                       </h2>
                     </div>
                   </div>
 
                   {post.price > 0 && (
-                    <div className="text-left shrink-0">
-                      <div className="text-base font-bold font-mono text-emerald-700 dark:text-emerald-400">
+                    <div className="text-left shrink-0 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 px-2.5 py-1.5">
+                      <div className="text-sm sm:text-base font-extrabold font-mono tabular-nums text-emerald-700 dark:text-emerald-300 leading-none">
                         ₪{post.price.toLocaleString('he-IL')}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[10px] font-semibold text-emerald-800/75 dark:text-emerald-400/80 mt-0.5">
                         {post.price <= 250 ? 'לשעה / משמרת' : 'לחודש / פרויקט'}
                       </div>
                     </div>
@@ -536,7 +550,7 @@ export function JobsSubsite({
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>תגובות ({comments.length || post.commentsCount})</span>
                     </button>
-                    {isOwner && (
+                    {isOwner ? (
                       <button
                         type="button"
                         onClick={() => onDeletePost(post.id)}
@@ -545,7 +559,18 @@ export function JobsSubsite({
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>מחק</span>
                       </button>
-                    )}
+                    ) : onReportPost ? (
+                      <button
+                        type="button"
+                        onClick={() => onReportPost(post)}
+                        title="דווח או חסום מודעה"
+                        aria-label="דווח או חסום מודעה"
+                        className="h-8 px-2 rounded-lg text-xs text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1 transition-colors"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">דווח</span>
+                      </button>
+                    ) : null}
                   </div>
 
                   <button

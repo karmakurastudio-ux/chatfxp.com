@@ -792,20 +792,22 @@ export function HevreSubsite({
                 key={post.id}
                 className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden"
               >
-                <div className="p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <UserAvatar name={post.authorName} src={post.authorAvatar} size="sm" />
-                      <div className="min-w-0">
+                <div className="ps-4 pe-4 py-3.5 sm:p-5 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="shrink-0 pt-0.5">
+                        <UserAvatar name={post.authorName} src={post.authorAvatar} size="sm" />
+                      </div>
+                      <div className="min-w-0 flex-1 text-right">
                         <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
                           {post.authorName}
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
                           <span>{post.category}</span>
                           <span aria-hidden="true">·</span>
                           <span className="inline-flex items-center gap-0.5">
-                            <MapPin className="w-3 h-3" />
-                            {post.city}
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span>{post.city}</span>
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>{formatHebrewTimeAgo(post.createdAt)}</span>

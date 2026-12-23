@@ -173,24 +173,27 @@ export function PartnersSubsite({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              <Compass className="w-4 h-4" />
+      <section className="rounded-2xl bg-white/92 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-white/65 dark:border-[#1c352c] px-3.5 py-2.5 sm:p-5 shadow-xs">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="hidden md:flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <Compass className="w-4 h-4 shrink-0" />
               <span>טיולים בארץ ובחו״ל · נוודים דיגיטליים · טיול אחרי צבא</span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-              שותפים לטיולים בארץ ובחו״ל
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Compass className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 md:hidden" />
+              <h1 className="text-base sm:text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100 truncate md:mt-1">
+                שותפים לטיולים בארץ ובחו״ל
+              </h1>
+            </div>
+            <p className="hidden md:block text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
               מחפשים שותפים לתאילנד, דרום אמריקה, פסטיבלים באירופה או קמפינג סופ״ש בצפון ובאילת? פתחו מודעה ותתחברו בצ׳אט.
             </p>
           </div>
           <button
             type="button"
             onClick={() => (currentUserUid ? setComposerOpen((v) => !v) : onRequestAuth())}
-            className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0"
+            className="hidden md:inline-flex h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold items-center gap-1.5 shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>חפש שותפים לטיול</span>
@@ -198,7 +201,7 @@ export function PartnersSubsite({
         </div>
 
         {/* Scope & Category Filter */}
-        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="mt-2 sm:mt-4 pt-2 sm:pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap sm:justify-between">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -394,28 +397,30 @@ export function PartnersSubsite({
                   className="w-full h-52 sm:h-60 object-cover"
                 />
               )}
-              <div className="p-4 sm:p-5 space-y-3">
+              <div className="ps-4 pe-4 py-3.5 sm:p-5 space-y-2.5 sm:space-y-3">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <UserAvatar src={post.authorAvatar} name={post.authorName} size="sm" />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div className="shrink-0 pt-0.5">
+                      <UserAvatar src={post.authorAvatar} name={post.authorName} size="sm" />
+                    </div>
+                    <div className="min-w-0 flex-1 text-right">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
                         <span className="font-semibold text-slate-900 dark:text-slate-100">
                           {post.authorName}
                         </span>
-                        <span>·</span>
+                        <span aria-hidden="true">·</span>
                         <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
                           {post.category}
                         </span>
-                        <span>·</span>
+                        <span aria-hidden="true">·</span>
                         <span className="inline-flex items-center gap-0.5">
-                          <MapPin className="w-3 h-3" />
-                          {post.city}
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span>{post.city}</span>
                         </span>
-                        <span>·</span>
+                        <span aria-hidden="true">·</span>
                         <span>{formatHebrewTimeAgo(post.createdAt)}</span>
                       </div>
-                      <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 mt-1">
+                      <h2 className="text-[15px] sm:text-lg font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug break-words">
                         {post.title}
                       </h2>
                     </div>

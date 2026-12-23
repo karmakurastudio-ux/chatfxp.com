@@ -8,6 +8,7 @@ import {
   Compass,
   Feather,
   Film,
+  Flag,
   Flame,
   Gamepad2,
   Gift,
@@ -45,12 +46,26 @@ import {
   type GlobalTravelZoneId,
 } from '../config/interestsAndTravel';
 import { SUBSITES, type PortalPost, type PublicProfile, type SubsiteId } from '../types/portal';
+import type { HevrutaGroup, TraditionLevel } from '../types/portalSuite';
+import {
+  DISCOVERY_PUBLIC_CHANNELS,
+  loadDiscoveryJoinedIds,
+  saveDiscoveryJoinedIds,
+} from '../services/liveSources';
+import { HEVRUTA_STUDY_GROUPS, SHIDDUCH_PROFILES } from '../services/traditionModeService';
 import { formatHebrewTimeAgo } from '../utils/formatters';
 import { UserAvatar } from './PortalLogo';
 import { HUB_CASCADE_GROUPS, type HubSubItemAction } from './PortalHubsDrawer';
 import { LiveStoriesStrip } from './LiveStoriesStrip';
 import { PostReactionBar } from './PostReactionBar';
 import { GrowthOnboardingBar } from './GrowthOnboardingBar';
+import { DailyDigestStreakCard } from './DailyDigestStreakCard';
+import { DailyPasukAndRabbiCard, ShabbatQuietBanner } from './DailyPasukAndRabbiCard';
+import { ZeroFriendsDashboard } from './ZeroFriendsDashboard';
+import {
+  AnonymousConfessionCard,
+  QuickAnonymousConfessionBox,
+} from './AnonymousConfessionCard';
 
 import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.jpg';
 import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.jpg';
@@ -121,6 +136,25 @@ interface PortalHomeHubProps {
   onOpenInviteFriends?: () => void;
   userLocale?: string;
   userTimeZone?: string;
+  claimedToday?: boolean;
+  justCelebratedStreak?: boolean;
+  onClaimDailyStreak?: () => boolean;
+  onReportPost?: (post: PortalPost) => void;
+  onQuickPublishAnonymous?: (payload: {
+    mood: 'confession' | 'dilemma' | 'advice' | 'secret_praise';
+    title: string;
+    body: string;
+    city: string;
+  }) => Promise<void>;
+  traditionLevel?: TraditionLevel;
+  shabbatQuietMode?: boolean;
+  onToggleShabbatQuietMode?: () => void;
+  onOpenSpirituality?: () => void;
+  liveRefreshIntervalSec?: number;
+  liveRefreshPaused?: boolean;
+  onChangeLiveRefreshInterval?: (sec: number) => void;
+  onToggleLiveRefreshPaused?: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 const BEST_OF_CURATED_INTERESTS: ReadonlyArray<{
@@ -137,7 +171,14 @@ const BEST_OF_CURATED_INTERESTS: ReadonlyArray<{
   { id: 'best_ask', labelHe: 'שאלות ודילמות', subsites: ['ask', 'tips'] },
 ];
 
-type HomeFeedViewId = 'open_feed' | 'groups' | 'hub_banners' | 'hot' | 'travel_nightlife' | 'tech_radar';
+type HomeFeedViewId =
+  | 'open_feed'
+  | 'groups'
+  | 'shidduchim'
+  | 'hub_banners'
+  | 'hot'
+  | 'travel_nightlife'
+  | 'tech_radar';
 
 interface VisualHubBanner {
   id: SubsiteId;
@@ -449,8 +490,8 @@ export function PortalHomeHub({
   onSelectTravelZone,
   onLaunchTravelGroup,
   userBelonging: _userBelonging,
-  streakDays: _streakDays,
-  karmaPoints: _karmaPoints,
+  streakDays,
+  karmaPoints,
   myOwnPostsCount,
   recentPosts,
   unreadBySubsite,
@@ -482,6 +523,20 @@ export function PortalHomeHub({
   onOpenInviteFriends,
   userLocale,
   userTimeZone,
+  claimedToday = false,
+  justCelebratedStreak = false,
+  onClaimDailyStreak,
+  onReportPost,
+  onQuickPublishAnonymous,
+  traditionLevel = 'secular',
+  shabbatQuietMode = false,
+  onToggleShabbatQuietMode,
+  onOpenSpirituality,
+  liveRefreshIntervalSec = 90,
+  liveRefreshPaused = false,
+  onChangeLiveRefreshInterval,
+  onToggleLiveRefreshPaused,
+  onNotify,
 }: PortalHomeHubProps) {
   const [feedView, setFeedView] = useState<HomeFeedViewId>('open_feed');
   const [selectedBestOfId, setSelectedBestOfId] = useState<string>('all_best');
@@ -489,9 +544,27 @@ export function PortalHomeHub({
   const [expandedRailGroupId, setExpandedRailGroupId] = useState<string | null>(null);
   const [showMoreRailHubs, setShowMoreRailHubs] = useState(false);
   const [joinedGroupIds, setJoinedGroupIds] = useState<string[]>(loadJoinedGroups);
+  const [joinedChannelIds, setJoinedChannelIds] = useState<string[]>(loadDiscoveryJoinedIds);
+  const [hevrutaTrackFilter, setHevrutaTrackFilter] = useState<'הכל' | HevrutaGroup['genderTrack']>('הכל');
+  const [observantContactFilter, setObservantContactFilter] = useState<'הכל' | 'ישיבה' | 'שכונה' | 'חוגי לימוד'>('הכל');
+  const [requestedShidduchIds, setRequestedShidduchIds] = useState<string[]>([]);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [topicsMenuOpen, setTopicsMenuOpen] = useState(false);
   const topicsMenuRef = useRef<HTMLDivElement>(null);
+
+  const isObservantMode = traditionLevel === 'observant';
+  const isTraditionalOrObservant = traditionLevel === 'traditional' || traditionLevel === 'observant';
+  const isColdStartZeroFriends = !isSignedIn || realFriendsCount === 0;
+
+  const toggleJoinChannel = (channelId: string, titleHe: string) => {
+    setJoinedChannelIds((prev) => {
+      const exists = prev.includes(channelId);
+      const next = exists ? prev.filter((id) => id !== channelId) : [...prev, channelId];
+      saveDiscoveryJoinedIds(next);
+      onNotify?.(exists ? `עזבת את הערוץ "${titleHe}"` : `הצטרפת לערוץ הציבורי "${titleHe}"!`);
+      return next;
+    });
+  };
   const [inviteBannerDismissed, setInviteBannerDismissed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -849,6 +922,22 @@ export function PortalHomeHub({
           aria-label="פיד הפורטל הפתוח"
           className="flex-1 min-w-0 max-w-[920px] mx-auto space-y-2.5"
         >
+          {/* Daily Personalized Hebrew Digest & Streak Rewards */}
+          {onClaimDailyStreak && (
+            <DailyDigestStreakCard
+              displayName={profile?.displayName}
+              detectedCity={detectedCity}
+              streakDays={streakDays}
+              karmaPoints={karmaPoints}
+              claimedToday={claimedToday}
+              justCelebrated={justCelebratedStreak}
+              posts={recentPosts}
+              onClaimDailyStreak={onClaimDailyStreak}
+              onOpenPost={onOpenPost}
+              onSelectSubsite={onSelectSubsite}
+            />
+          )}
+
           {/* Compact Interactive Growth, Onboarding & Invite Checklist (Single Row, Dismissible) */}
           <GrowthOnboardingBar
             isSignedIn={isSignedIn}
@@ -1042,6 +1131,8 @@ export function PortalHomeHub({
 
               {FEED_VIEW_TABS.filter((t) => t.id !== 'open_feed').map((tab) => {
                 const active = feedView === tab.id;
+                const dynamicLabel =
+                  tab.id === 'groups' && isObservantMode ? 'חברותות ושיעורים' : tab.labelHe;
                 return (
                   <button
                     key={tab.id}
@@ -1060,10 +1151,34 @@ export function PortalHomeHub({
                   >
                     {tab.id === 'groups' && <Users className="w-3 h-3" />}
                     {tab.id === 'hot' && <Flame className="w-3 h-3" />}
-                    <span>{tab.labelHe}</span>
+                    <span>{dynamicLabel}</span>
                   </button>
                 );
               })}
+
+              {/* Values-Oriented Shidduchim / Dating Adaptive Tab */}
+              {isTraditionalOrObservant && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={feedView === 'shidduchim'}
+                  onClick={() => {
+                    if (isObservantMode) {
+                      setFeedView('shidduchim');
+                    } else {
+                      onSelectSubsite('dating');
+                    }
+                  }}
+                  className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
+                    feedView === 'shidduchim'
+                      ? 'theme-accent-btn font-bold shadow-xs'
+                      : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                  }`}
+                >
+                  <Heart className="w-3 h-3 text-rose-500" />
+                  <span>{isObservantMode ? 'שידוכים / היכרויות' : 'היכרויות'}</span>
+                </button>
+              )}
 
               {/* Compact Topics & Trending Tags Dropdown */}
               <div ref={topicsMenuRef} className="relative">
@@ -1209,9 +1324,84 @@ export function PortalHomeHub({
             )}
           </div>
 
-          {/* 4.0 SPACIOUS 2-COLUMN GROUPS DIRECTORY (Screenshot 2 Layout with Emerald & Gold Polish) */}
+          {/* 4.0 SPACIOUS 2-COLUMN GROUPS / HEVRUTA DIRECTORY */}
           {feedView === 'groups' ? (
             <div className="space-y-4">
+              {isObservantMode && (
+                <div className="space-y-3 rounded-2xl bg-gradient-to-l from-amber-50/90 via-white/95 to-emerald-50/85 dark:from-[#1b2218]/95 dark:via-[#0d1e19]/95 dark:to-[#0f241d]/95 border border-amber-300/60 dark:border-amber-700/40 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white">
+                        חברותות ושיעורים · קהילת הלימוד
+                      </h2>
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        מסלולי לימוד מותאמים (גברים, נשים, משפחות) בגמרא, הלכה, פרשת השבוע ומוסר
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {(['הכל', 'גברים בלבד', 'נשים בלבד', 'משפחות וקהילה'] as const).map((track) => (
+                        <button
+                          key={track}
+                          type="button"
+                          onClick={() => setHevrutaTrackFilter(track)}
+                          className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors ${
+                            hevrutaTrackFilter === track
+                              ? 'bg-[#0f5e43] text-white'
+                              : 'bg-white/85 dark:bg-[#112620] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-emerald-900'
+                          }`}
+                        >
+                          {track}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {HEVRUTA_STUDY_GROUPS.filter(
+                      (g) => hevrutaTrackFilter === 'הכל' || g.genderTrack === hevrutaTrackFilter,
+                    ).map((hev) => {
+                      const joined = joinedGroupIds.includes(hev.id);
+                      return (
+                        <article
+                          key={hev.id}
+                          className="rounded-xl bg-white/95 dark:bg-[#0c1d17] border border-amber-200/70 dark:border-emerald-900/60 p-3.5 flex flex-col justify-between gap-2.5"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-900 dark:text-amber-200 font-bold">
+                                {hev.genderTrack}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 font-bold">
+                                #{hev.topicTag}
+                              </span>
+                            </div>
+                            <h3 className="text-sm font-extrabold text-slate-950 dark:text-white leading-snug">
+                              {hev.titleHe}
+                            </h3>
+                            <p className="text-xs text-slate-600 dark:text-slate-300">{hev.descHe}</p>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {hev.scheduleHe} · {hev.locationOrZoomHe} · {hev.membersCount} לומדים
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleJoinGroup(hev.id)}
+                            className={`h-8 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                              joined
+                                ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300'
+                                : 'bg-[#0f5e43] hover:bg-[#0b4a34] text-white'
+                            }`}
+                          >
+                            {joined && <Check className="w-3.5 h-3.5" />}
+                            <span>{joined ? 'רשום/ה לחברותא' : 'הצטרף לשיעור / חברותא'}</span>
+                          </button>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white">
@@ -1355,10 +1545,146 @@ export function PortalHomeHub({
                 );
               })}
             </div>
-          ) : (
-            /* 4B. RICH OPEN SOCIAL FEED STREAM (Facebook-Style Airy Cards with Tropical Emerald Polish) */
+          ) : feedView === 'shidduchim' ? (
+            /* 4A. VALUES-ORIENTED SHIDDUCHIM & MARRIAGE-MINDED INTRODUCTIONS */
             <div className="space-y-4">
+              <div className="rounded-2xl bg-gradient-to-l from-amber-50/95 via-white/95 to-emerald-50/90 dark:from-[#1f1e15]/95 dark:via-[#0d1e19]/95 dark:to-[#0f241d]/95 border border-amber-300/60 dark:border-amber-700/40 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white">
+                    שידוכים והיכרויות ממוקדות ערכים · בניית בית נאמן
+                  </h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    פרופילים מכבדים עם השקפה, נוסח תפילה וערכי משפחה — והיכרות מסודרת דרך שדכן או חבר קרוב (ללא החלקות שטחיות).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectSubsite('dating')}
+                  className="h-8 px-3 rounded-xl bg-white dark:bg-[#112620] border border-slate-200 dark:border-emerald-900 text-xs font-bold text-slate-700 dark:text-slate-200"
+                >
+                  למתחם ההיכרויות המלא ←
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {SHIDDUCH_PROFILES.map((cand) => {
+                  const requested = requestedShidduchIds.includes(cand.id);
+                  return (
+                    <article
+                      key={cand.id}
+                      className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 shadow-xs flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center gap-3">
+                          <UserAvatar src={cand.avatarUrl} name={cand.displayName} size="md" />
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-extrabold text-slate-950 dark:text-white">
+                              {cand.displayName}, {cand.age} · {cand.city}
+                            </h3>
+                            <div className="text-[11px] text-amber-800 dark:text-amber-300 font-bold">
+                              {cand.hashkafaHe} · נוסח {cand.nusach}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {cand.occupationHe}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl bg-[#f7f8f4] dark:bg-[#10241d] p-2.5 space-y-1 text-xs">
+                          <div className="text-slate-800 dark:text-slate-100">
+                            <strong className="text-[#0f5e43] dark:text-emerald-300">ערכי משפחה:</strong>{' '}
+                            {cand.familyValuesHe}
+                          </div>
+                          <div className="text-slate-700 dark:text-slate-200">
+                            <strong className="text-amber-700 dark:text-amber-300">מחפש/ת:</strong>{' '}
+                            {cand.seekingHe}
+                          </div>
+                        </div>
+
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          איש קשר / ממליץ: <strong className="text-slate-700 dark:text-slate-200">{cand.shadchanNameHe}</strong>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRequestedShidduchIds((prev) =>
+                            prev.includes(cand.id) ? prev : [...prev, cand.id],
+                          );
+                          onNotify?.(`בקשת היכרות מכבדת הועברה אל ${cand.shadchanNameHe}`);
+                        }}
+                        className={`h-9 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                          requested
+                            ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 border border-emerald-500/35'
+                            : 'bg-[#0f5e43] hover:bg-[#0b4a34] text-white'
+                        }`}
+                      >
+                        {requested ? <Check className="w-3.5 h-3.5" /> : <Heart className="w-3.5 h-3.5" />}
+                        <span>{requested ? 'בקשת היכרות נשלחה לשדכן' : 'היכרות דרך שדכן / חבר קרוב'}</span>
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            /* 4B. RICH OPEN SOCIAL FEED STREAM (Facebook-Style Airy Cards + Anonymous Confession Cards) */
+            <div className="space-y-4">
+              {/* Calm Shabbat Quiet Mode Banner + Daily Pasuk & AI Rabbi Card (Traditional / Observant Modes) */}
+              {isTraditionalOrObservant && (
+                <>
+                  {onToggleShabbatQuietMode && (
+                    <ShabbatQuietBanner
+                      shabbatQuietMode={shabbatQuietMode}
+                      onToggleQuietMode={onToggleShabbatQuietMode}
+                      cityName={detectedCity || 'ישראל'}
+                    />
+                  )}
+                  <DailyPasukAndRabbiCard
+                    compact
+                    onOpenSiddur={onOpenSpirituality}
+                    onNotify={onNotify}
+                  />
+                </>
+              )}
+
+              {/* Zero-Friends / Cold-Start Public Discovery Dashboard (Never Empty Wall!) */}
+              {isColdStartZeroFriends && (
+                <ZeroFriendsDashboard
+                  detectedCity={detectedCity}
+                  refreshIntervalSec={liveRefreshIntervalSec}
+                  liveRefreshPaused={liveRefreshPaused}
+                  onChangeRefreshInterval={(sec) => onChangeLiveRefreshInterval?.(sec)}
+                  onTogglePauseRefresh={() => onToggleLiveRefreshPaused?.()}
+                  onSelectSubsite={onSelectSubsite}
+                  onOpenReelsVideo={onOpenReelsVideo}
+                  onOpenInviteFriends={onOpenInviteFriends}
+                  onNotify={onNotify}
+                />
+              )}
+
+              {onQuickPublishAnonymous && (
+                <QuickAnonymousConfessionBox
+                  detectedCity={detectedCity}
+                  traditionLevel={traditionLevel}
+                  onPublishAnonymous={onQuickPublishAnonymous}
+                />
+              )}
+
               {feedPosts.map((post, index) => {
+                if (post.isAnonymous || post.subsite === 'ask') {
+                  return (
+                    <AnonymousConfessionCard
+                      key={post.id}
+                      post={post}
+                      onOpenPost={onOpenPost}
+                      onSharePost={onSharePost}
+                      onReportPost={onReportPost}
+                    />
+                  );
+                }
+
                 const hubCfg = SUBSITES.find((s) => s.id === post.subsite);
                 const isLiked = likedPostIds?.has(post.id) ?? false;
                 const displayPhoto =
@@ -1369,16 +1695,18 @@ export function PortalHomeHub({
                     key={post.id}
                     className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs overflow-hidden"
                   >
-                    {/* Post Author & Hub Header (Compact for Above-the-Fold Visibility) */}
-                    <div className="px-3.5 pt-2.5 pb-1.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <UserAvatar
-                          src={post.authorAvatar || ''}
-                          name={post.authorName}
-                          size="sm"
-                        />
-                        <div className="min-w-0">
-                          <div className="text-xs sm:text-[13px] text-slate-900 dark:text-white leading-snug truncate">
+                    {/* Post Author & Hub Header (Airy RTL Spacing, Zero Avatar/Headline Overlap) */}
+                    <div className="ps-3.5 pe-3.5 pt-3 pb-2 flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <div className="shrink-0 pt-0.5">
+                          <UserAvatar
+                            src={post.authorAvatar || ''}
+                            name={post.authorName}
+                            size="sm"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1 text-right">
+                          <div className="text-xs sm:text-[13px] text-slate-900 dark:text-white leading-snug break-words">
                             <span className="font-bold">{post.authorName}</span>{' '}
                             <span className="text-slate-500 dark:text-slate-400">במתחם</span>{' '}
                             <button
@@ -1389,37 +1717,50 @@ export function PortalHomeHub({
                               {hubCfg?.shortLabelHe || post.category}
                             </button>
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
                             <span>{formatHebrewTimeAgo(post.createdAt, { locale: userLocale, timeZone: userTimeZone })}</span>
                             <span aria-hidden="true">·</span>
                             <span>{post.city || detectedCity}</span>
                             <span aria-hidden="true">·</span>
-                            <Globe className="w-3 h-3 inline opacity-75" />
+                            <Globe className="w-3 h-3 inline opacity-75 shrink-0" />
                           </div>
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onSelectSubsite(post.subsite)}
-                        className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400 hover:bg-[#eff3ee] dark:hover:bg-[#132922] whitespace-nowrap shrink-0 transition-colors"
-                      >
-                        למתחם ←
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {onReportPost && (
+                          <button
+                            type="button"
+                            onClick={() => onReportPost(post)}
+                            title="דווח או חסום פוסט"
+                            aria-label="דווח או חסום פוסט"
+                            className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
+                          >
+                            <Flag className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onSelectSubsite(post.subsite)}
+                          className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400 hover:bg-[#eff3ee] dark:hover:bg-[#132922] whitespace-nowrap transition-colors"
+                        >
+                          למתחם ←
+                        </button>
+                      </div>
                     </div>
 
                     {/* Post Title & Prose */}
-                    <div className="px-3.5 pb-2 space-y-1">
+                    <div className="ps-3.5 pe-3.5 pb-2.5 space-y-1">
                       <button
                         type="button"
                         onClick={() => onOpenPost(post)}
                         className="block text-right w-full group"
                       >
-                        <h3 className="font-display text-sm sm:text-base font-bold text-slate-950 dark:text-white group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 leading-snug transition-colors">
+                        <h3 className="font-display text-[15px] sm:text-base font-bold text-slate-950 dark:text-white group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 leading-snug break-words transition-colors">
                           {post.title}
                         </h3>
                       </button>
-                      <p className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-snug line-clamp-2">
+                      <p className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-2 break-words">
                         {post.body}
                       </p>
                     </div>
@@ -1570,11 +1911,15 @@ export function PortalHomeHub({
 
           <div className="border-t border-[#e2e5dc] dark:border-[#1c352c]" />
 
-          {/* Online Contacts (Click to Start 1-on-1 Live Chat) */}
-          <div className="space-y-1.5">
+          {/* Online Contacts / Cold-Start Public Channels / Observant Community Rail */}
+          <div className="space-y-2">
             <div className="px-1 flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                אנשי קשר וצ׳אט חי
+                {isObservantMode
+                  ? 'חברי ישיבה וקהילה'
+                  : isColdStartZeroFriends
+                    ? 'ערוצי קהילה פתוחים ומומלצים'
+                    : 'אנשי קשר וצ׳אט חי'}
               </span>
               <div className="flex items-center gap-1">
                 <button
@@ -1598,64 +1943,140 @@ export function PortalHomeHub({
               </div>
             </div>
 
-            <div className="space-y-0.5">
-              {onlineContacts.map((member) => (
-                <div
-                  key={member.uid}
-                  className="px-1.5 py-1 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-1.5 transition-colors group"
-                >
+            {/* Observant Mode Quick Community Filter Chips */}
+            {isObservantMode && (
+              <div className="px-1 flex flex-wrap gap-1">
+                {(['הכל', 'ישיבה', 'שכונה', 'חוגי לימוד'] as const).map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setObservantContactFilter(chip)}
+                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold transition-colors ${
+                      observantContactFilter === chip
+                        ? 'bg-[#0f5e43] text-white'
+                        : 'bg-white/80 dark:bg-[#11241e] text-slate-600 dark:text-slate-300 border border-[#e2e5dc] dark:border-[#1c352c]'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Zero-Friends Cold-Start State: Suggested Public Channels + Invite Prompt (No Hardcoded Personal Friends) */}
+            {isColdStartZeroFriends ? (
+              <div className="space-y-1.5">
+                {DISCOVERY_PUBLIC_CHANNELS.map((ch) => {
+                  const joined = joinedChannelIds.includes(ch.id);
+                  return (
+                    <div
+                      key={ch.id}
+                      className="px-2 py-1.5 rounded-xl bg-white/75 dark:bg-[#0d1f19]/80 border border-[#e2e5dc]/80 dark:border-[#1c352c] flex items-center justify-between gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectSubsite(ch.subsiteTarget as SubsiteId)}
+                        className="min-w-0 flex-1 text-right"
+                      >
+                        <div className="text-[12px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {ch.titleHe}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {ch.membersLabelHe} · {ch.subtitleHe}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleJoinChannel(ch.id, ch.titleHe)}
+                        className={`h-6.5 px-2 rounded-lg text-[10.5px] font-extrabold shrink-0 transition-colors ${
+                          joined
+                            ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300'
+                            : 'bg-[#0f5e43] hover:bg-[#0b4a34] text-white'
+                        }`}
+                      >
+                        {joined ? 'מחובר' : 'הצטרף'}
+                      </button>
+                    </div>
+                  );
+                })}
+                {onOpenInviteFriends && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (onOpenProfilePeek) {
-                        onOpenProfilePeek(member);
-                      } else if (onStartDirectChat) {
-                        onStartDirectChat(member.uid, member.displayName);
-                      } else {
-                        onOpenChat?.();
-                      }
-                    }}
-                    title={`הצג כרטיס פרופיל של ${member.displayName}`}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-right py-0.5"
+                    onClick={onOpenInviteFriends}
+                    className="w-full h-8 rounded-xl bg-[#0f5e43]/10 hover:bg-[#0f5e43]/20 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-extrabold transition-colors"
                   >
-                    <div className="relative shrink-0">
-                      <UserAvatar
-                        src={member.avatarUrl}
-                        name={member.displayName}
-                        size="sm"
-                      />
-                      <span
-                        aria-label="מחובר"
-                        className="w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#f8f7f2] dark:border-[#071310] absolute -bottom-0.5 -left-0.5"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {member.displayName}
-                      </div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                        {member.city || 'ישראל'}
-                      </div>
-                    </div>
+                    + הוסף או הזמן חברים אישיים לצ׳אט
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onStartDirectChat) {
-                        onStartDirectChat(member.uid, member.displayName);
-                      } else {
-                        onOpenChat?.();
-                      }
-                    }}
-                    title={`פתח צ׳אט מהיר עם ${member.displayName}`}
-                    aria-label={`צ׳אט מהיר עם ${member.displayName}`}
-                    className="w-7 h-7 rounded-lg opacity-75 group-hover:opacity-100 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-400 flex items-center justify-center shrink-0 transition-all"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-0.5">
+                {onlineContacts
+                  .filter((_, idx) =>
+                    !isObservantMode ||
+                    observantContactFilter === 'הכל' ||
+                    (observantContactFilter === 'ישיבה' && idx % 3 === 0) ||
+                    (observantContactFilter === 'שכונה' && idx % 3 === 1) ||
+                    (observantContactFilter === 'חוגי לימוד' && idx % 3 === 2),
+                  )
+                  .map((member) => (
+                    <div
+                      key={member.uid}
+                      className="px-1.5 py-1 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-1.5 transition-colors group"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onOpenProfilePeek) {
+                            onOpenProfilePeek(member);
+                          } else if (onStartDirectChat) {
+                            onStartDirectChat(member.uid, member.displayName);
+                          } else {
+                            onOpenChat?.();
+                          }
+                        }}
+                        title={`הצג כרטיס פרופיל של ${member.displayName}`}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-right py-0.5"
+                      >
+                        <div className="relative shrink-0">
+                          <UserAvatar
+                            src={member.avatarUrl}
+                            name={member.displayName}
+                            size="sm"
+                          />
+                          <span
+                            aria-label="מחובר"
+                            className="w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#f8f7f2] dark:border-[#071310] absolute -bottom-0.5 -left-0.5"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {member.displayName}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            {member.city || 'ישראל'}
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onStartDirectChat) {
+                            onStartDirectChat(member.uid, member.displayName);
+                          } else {
+                            onOpenChat?.();
+                          }
+                        }}
+                        title={`פתח צ׳אט מהיר עם ${member.displayName}`}
+                        aria-label={`צ׳אט מהיר עם ${member.displayName}`}
+                        className="w-7 h-7 rounded-lg opacity-75 group-hover:opacity-100 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-400 flex items-center justify-center shrink-0 transition-all"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
         </aside>
       </div>

@@ -134,7 +134,7 @@ export function SubsiteThemedScroller({ activeSubsite }: { activeSubsite: Subsit
 
   return (
     <div
-      className="fixed left-0.5 sm:left-1 top-[116px] lg:top-[136px] bottom-[108px] lg:bottom-[56px] z-20 pointer-events-none flex items-center select-none"
+      className="hidden md:flex fixed left-0.5 sm:left-1 top-[116px] lg:top-[136px] bottom-[108px] lg:bottom-[56px] z-20 pointer-events-none items-center select-none"
       aria-label={`מחוון מיקום עדין: ${labelHe}`}
     >
       <div

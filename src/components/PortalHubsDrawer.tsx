@@ -205,6 +205,10 @@ interface PortalHubsDrawerProps {
   onSelectInterest?: (interest: PortalInterestSpec) => void;
   onTogglePinInterest?: (interestId: string) => void;
   onSelectTravelZone?: (zoneId: GlobalTravelZoneId) => void;
+  onOpenHoroscope?: () => void;
+  onOpenTradition?: () => void;
+  onOpenMysticTools?: () => void;
+  onOpenAirportLoad?: () => void;
 }
 
 /**
@@ -233,6 +237,10 @@ export function PortalHubsDrawer({
   onSelectInterest,
   onTogglePinInterest,
   onSelectTravelZone,
+  onOpenHoroscope,
+  onOpenTradition,
+  onOpenMysticTools,
+  onOpenAirportLoad,
 }: PortalHubsDrawerProps) {
   const initialExpanded =
     HUB_CASCADE_GROUPS.find(
@@ -241,6 +249,7 @@ export function PortalHubsDrawer({
 
   const [expandedGroupId, setExpandedGroupId] = useState<string | null>(initialExpanded);
   const [interestsExpanded, setInterestsExpanded] = useState(false);
+  const [toolsExpanded, setToolsExpanded] = useState(false);
 
   if (!open) return null;
 
@@ -407,6 +416,106 @@ export function PortalHubsDrawer({
               );
             })}
           </div>
+
+          {/* Collapsible Spirituality, Zmanim & Utilities (Migrated unique links into existing right-hand drawer) */}
+          {(onOpenHoroscope || onOpenTradition || onOpenMysticTools || onOpenAirportLoad) && (
+            <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/12">
+              <button
+                type="button"
+                onClick={() => setToolsExpanded((v) => !v)}
+                aria-expanded={toolsExpanded}
+                className="w-full px-2 py-1.5 rounded-xl flex items-center justify-between text-[11.5px] font-bold text-slate-800 dark:text-slate-100 hover:bg-white/65 dark:hover:bg-[#132922]"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                  <span>רוחניות, זמנים וכלים שימושיים</span>
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${toolsExpanded ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {toolsExpanded && (
+                <div className="mt-1 px-1 mr-3 border-r border-emerald-950/15 dark:border-emerald-200/20 space-y-0.5">
+                  {onOpenHoroscope && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenHoroscope();
+                        onClose();
+                      }}
+                      className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">הורוסקופ יומי ושנתי</span>
+                      <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
+                    </button>
+                  )}
+                  {onOpenMysticTools && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenMysticTools();
+                        onClose();
+                      }}
+                      className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">טארוט יומי ומחשבון גימטריה</span>
+                      <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
+                    </button>
+                  )}
+                  {onOpenTradition && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenTradition();
+                          onClose();
+                        }}
+                        className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate">סידור, תהילים, עומר ומצפן</span>
+                        <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenTradition();
+                          onClose();
+                        }}
+                        className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate">זמני כניסת שבת וזמני היום</span>
+                        <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
+                      </button>
+                    </>
+                  )}
+                  {onOpenAirportLoad && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenAirportLoad();
+                        onClose();
+                      }}
+                      className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">מד עומס בנתב״ג</span>
+                      <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectHub('shlish');
+                      onClose();
+                    }}
+                    className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
+                  >
+                    <span className="truncate">שליש · היכרויות למגזר הדתי</span>
+                    <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Extra Communities Compact Row */}
           {extraHubs.length > 0 && (

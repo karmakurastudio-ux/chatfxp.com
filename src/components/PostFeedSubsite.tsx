@@ -100,6 +100,10 @@ import {
   RichContentRenderer,
   RichTextToolbar,
 } from './RichContentTools';
+import {
+  AnonymousConfessionCard,
+  QuickAnonymousConfessionBox,
+} from './AnonymousConfessionCard';
 
 export interface NewPostDraft {
   subsite: PostSubsiteId;
@@ -616,7 +620,7 @@ export function PostFeedSubsite({
 
   useEffect(() => {
     if (!externalSortMode) return;
-    if (externalSortMode === 'new') setSortBy('new');
+    if (externalSortMode === 'new' || externalSortMode === 'friends') setSortBy('new');
     else if (externalSortMode === 'rising' || externalSortMode === 'trending') setSortBy('rising');
     else if (externalSortMode === 'top') setSortBy('karma');
     else setSortBy('hot');
@@ -1533,7 +1537,7 @@ export function PostFeedSubsite({
 
           {/* Authentic AskPeople (ask) Life-Stage Age Filter Strip */}
           {subsite === 'ask' && (
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 overflow-x-auto">
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 overflow-x-auto no-scrollbar">
               <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">גילאים ושלב בחיים:</span>
               {(
                 [
@@ -1559,6 +1563,36 @@ export function PostFeedSubsite({
             </div>
           )}
       </div>
+
+      {/* Fast Inline Anonymous Question / Confession Box for Ask Hub */}
+      {subsite === 'ask' && !composerOpen && (
+        <QuickAnonymousConfessionBox
+          detectedCity={detectedCity}
+          onPublishAnonymous={async ({ mood, title, body, city }) => {
+            if (!currentUid) {
+              onRequireLogin();
+              return;
+            }
+            const catMap = {
+              confession: 'וידויים וסודות',
+              dilemma: 'דילמות אישיות',
+              advice: 'התייעצות כללית',
+              secret_praise: 'פרגון ואהבה',
+            } as const;
+            await onCreatePost({
+              subsite: 'ask',
+              category: catMap[mood] || 'דילמות אישיות',
+              title,
+              body,
+              city,
+              price: 0,
+              imageUrl: '',
+              isAnonymous: true,
+              pollOptions: [],
+            });
+          }}
+        />
+      )}
 
       {/* Next-Gen Smart Rich Composer (Formatting, Emojis, GIFs, YouTube Auto-Preview, Multi-Photo Ref) */}
       {composerOpen && (
@@ -2117,6 +2151,19 @@ export function PostFeedSubsite({
 
             const hasOtherFocused = Boolean(expandedPostId && !isExpanded);
 
+            if (subsite === 'ask' && !isExpanded && !isEditing && (!post.pollOptions || post.pollOptions.length === 0)) {
+              return (
+                <div id={`article-${post.id}`} key={post.id}>
+                  <AnonymousConfessionCard
+                    post={post}
+                    onOpenPost={() => openReading()}
+                    onSharePost={onSharePost}
+                    onReportPost={!isOwner ? onReportPost : undefined}
+                  />
+                </div>
+              );
+            }
+
             return (
               <article
                 id={`article-${post.id}`}
@@ -2180,17 +2227,17 @@ export function PostFeedSubsite({
                         }`}
                       />
                       {subsite === 'marketplace' && (
-                        <div className="absolute top-3 left-3 px-3 py-1 rounded-lg bg-slate-950/85 text-white text-sm font-semibold tabular-nums backdrop-blur-xs">
+                        <div className="absolute top-3 left-3 px-3 py-1 rounded-xl bg-emerald-700/95 text-white text-xs sm:text-sm font-extrabold font-mono tabular-nums shadow-md backdrop-blur-xs border border-white/25">
                           {formatShekels(post.price)}
                         </div>
                       )}
                     </div>
                   )}
 
-                  <div className={`${isNotebookCompact ? 'p-4 sm:p-5 space-y-2' : 'p-5 space-y-3'}`}>
+                  <div className={`${isNotebookCompact ? 'ps-4 pe-4 py-3.5 sm:p-5 space-y-2' : 'ps-4 pe-4 py-4 sm:p-5 space-y-3'}`}>
                     {/* Metadata + Self-Moderation Row */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-start justify-between gap-2.5 flex-wrap">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
                         {!post.isAnonymous && onOpenProfilePeek ? (
                           <button
                             type="button"
@@ -2203,7 +2250,7 @@ export function PostFeedSubsite({
                               )
                             }
                             aria-label={`פתח כרטיס פרופיל של ${post.authorName}`}
-                            className="shrink-0 hover:opacity-85 transition-opacity"
+                            className="shrink-0 pt-0.5 hover:opacity-85 transition-opacity"
                           >
                             <UserAvatar
                               src={post.authorAvatar}
@@ -2212,13 +2259,15 @@ export function PostFeedSubsite({
                             />
                           </button>
                         ) : (
-                          <UserAvatar
-                            src={post.isAnonymous ? '' : post.authorAvatar}
-                            name={post.isAnonymous ? 'אנונימי' : post.authorName}
-                            size="sm"
-                          />
+                          <div className="shrink-0 pt-0.5">
+                            <UserAvatar
+                              src={post.isAnonymous ? '' : post.authorAvatar}
+                              name={post.isAnonymous ? 'אנונימי' : post.authorName}
+                              size="sm"
+                            />
+                          </div>
                         )}
-                        <div className="min-w-0 text-xs text-slate-500 dark:text-slate-400 truncate">
+                        <div className="min-w-0 flex-1 text-right text-xs text-slate-500 dark:text-slate-400 leading-snug break-words">
                           {!post.isAnonymous && onOpenProfilePeek ? (
                             <button
                               type="button"
@@ -2280,7 +2329,7 @@ export function PostFeedSubsite({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         {subsite === 'marketplace' && !resolvedImg && (
-                          <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                          <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-300 font-mono tabular-nums">
                             {formatShekels(post.price)}
                           </span>
                         )}
@@ -2740,16 +2789,16 @@ export function PostFeedSubsite({
                       <Share2 className="w-[18px] h-[18px]" />
                     </button>
 
-                    {currentUid && onReportPost && !isOwner && (
+                    {onReportPost && !isOwner && (
                       <button
                         type="button"
                         onClick={() => onReportPost(post)}
-                        title="דווח על תוכן זה לצוות הניהול"
-                        aria-label="דווח על פוסט"
+                        title="דווח או חסום תוכן זה"
+                        aria-label="דווח או חסום פוסט"
                         className="inline-flex items-center gap-1 h-8 px-2 rounded-xl text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors whitespace-nowrap"
                       >
                         <ShieldAlert className="w-3.5 h-3.5" />
-                        <span className="hidden xl:inline">דווח</span>
+                        <span className="hidden xl:inline">דווח / חסום</span>
                       </button>
                     )}
                   </div>

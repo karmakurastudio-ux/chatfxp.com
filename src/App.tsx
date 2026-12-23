@@ -4,6 +4,7 @@ import {
   getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -54,13 +55,13 @@ import {
   Music2,
   Newspaper,
   Palette,
-  Pause,
-  Play,
   Plus,
+  QrCode,
   Radar,
   Search,
-  SkipBack,
+  Shield,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   Tag,
   Trees,
@@ -176,7 +177,17 @@ import { useRoomCall } from './hooks/useRoomCall';
 import { useSubsiteSeo } from './hooks/useSubsiteSeo';
 import { usePostAnalytics } from './hooks/usePostAnalytics';
 import { useFollowNotifications, type PortalNotification } from './hooks/useFollowNotifications';
+import { useBrowserPushNotifications, type PushNavigationTarget } from './hooks/useBrowserPushNotifications';
 import { useUserStreakAndKarma } from './hooks/useUserStreak';
+import {
+  useCommunitySafety,
+  type ReportTargetDraft,
+} from './hooks/useCommunitySafety';
+import {
+  ReportAndBlockModal,
+  SafetyAndModerationQueueModal,
+} from './components/SafetyModerationModals';
+import { BrowserPushSettingsCard } from './components/BrowserPushSettingsCard';
 import { ChatFxpMark, UserAvatar } from './components/PortalLogo';
 import type { PersonaAliasState } from './components/UniversalSectionEngine';
 import { PortalHubsDrawer, type HubSubItemAction } from './components/PortalHubsDrawer';
@@ -186,6 +197,14 @@ import {
   type ProfileSettingsSection,
 } from './components/YouAccountView';
 import type { LoginV3OtpSession } from './components/LoginV3Modal';
+import {
+  JungleLoginGatePage,
+  type GoogleAuthAttemptResult,
+} from './components/JungleLoginGatePage';
+import {
+  QrLoginApproveModal,
+  type PendingQrApproval,
+} from './components/QrLoginApproveModal';
 import { FeedSortAndInterestsBar } from './components/FeedSortAndInterestsBar';
 import {
   AdaptiveHubComposerModal,
@@ -211,6 +230,32 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingDmDock } from './components/FloatingDmDock';
 import { FriendsRequestsPopover } from './components/FriendsRequestsPopover';
 import { ContextRssAutoFlipBar, HeaderCompactPulseChip } from './components/LivePulseAndRssBar';
+import { usePortalI18n } from './i18n/portalI18n';
+import {
+  loadLiveRefreshPrefs,
+  saveLiveRefreshPrefs,
+  type LiveRefreshPrefs,
+} from './services/liveSources';
+import {
+  loadTraditionSettings,
+  saveTraditionSettings,
+  TRADITION_LEVEL_META,
+} from './services/traditionModeService';
+import type {
+  DailyUtilitySectionId,
+  HoroscopeSignId,
+  UserProfileTraditionSettings,
+} from './types/portalSuite';
+import type { SpiritualityModuleId } from './components/SpiritualityAndToolsHub';
+const SpiritualityAndToolsHub = lazy(() =>
+  import('./components/SpiritualityAndToolsHub').then((m) => ({ default: m.SpiritualityAndToolsHub })),
+);
+const TopicEntityHub = lazy(() =>
+  import('./components/TopicAndCreatorHubs').then((m) => ({ default: m.TopicEntityHub })),
+);
+const CreatorProfileHub = lazy(() =>
+  import('./components/TopicAndCreatorHubs').then((m) => ({ default: m.CreatorProfileHub })),
+);
 import { InteractiveScrollEnhancer, JungleCrittersBar } from './components/JungleCrittersBar';
 import { IsraelPrideFlagEasterEgg } from './components/IsraelPrideFlagEasterEgg';
 import { jungleAudioEngine } from './utils/jungleAudioEngine';
@@ -241,16 +286,8 @@ import {
 import type { RolePreviewState } from './components/GovernanceConsoleModal';
 import { LiveCallStage, RemoteAudioBridge } from './components/LiveCallStage';
 import { P2PCallInviteOverlay } from './components/P2PCallInviteOverlay';
-import { useMediaPlayerContext } from './contexts/MediaPlayerContext';
-import { useChatContext } from './contexts/ChatContext';
-import { fetchApiBootstrap, isApiConfigured } from './services/apiClient';
 
 // Lazy-loaded heavy hubs, modals, drawers & Three.js 3D animals for much faster initial load
-const AdminAiTaskPlannerPanel = lazy(() =>
-  import('./components/AdminAiTaskPlannerPanel').then((m) => ({
-    default: m.AdminAiTaskPlannerPanel,
-  })),
-);
 const PostFeedSubsite = lazy(() =>
   import('./components/PostFeedSubsite').then((m) => ({ default: m.PostFeedSubsite })),
 );
@@ -354,7 +391,7 @@ const VOTED_POLLS_STORAGE_KEY = 'chatfxp-voted-polls-v1';
 const ALIAS_STORAGE_KEY = 'chatfxp-persona-alias-v1';
 const WORKSPACE_PLACE_STORAGE_KEY = 'chatfxp-workspace-place-v1';
 
-type ShellTabId = 'home' | 'video' | 'games' | 'inbox' | 'you';
+type ShellTabId = 'home' | 'video' | 'games' | 'spirituality' | 'inbox' | 'you';
 
 interface SavedWorkspacePlace {
   activeSubsite?: SubsiteId;
@@ -389,6 +426,7 @@ function loadSavedWorkspacePlace(): SavedWorkspacePlace {
       parsed.activeTab === 'home' ||
       parsed.activeTab === 'video' ||
       parsed.activeTab === 'games' ||
+      parsed.activeTab === 'spirituality' ||
       parsed.activeTab === 'inbox' ||
       parsed.activeTab === 'you'
         ? parsed.activeTab
@@ -522,6 +560,27 @@ export function App() {
   });
   const activeHub = useMemo(() => getPortalHubById(activeSubsite), [activeSubsite]);
 
+  // ── Profile-Controlled 3-Tier Tradition Mode & Live Auto-Refresh Controller ──
+  const [traditionSettings, setTraditionSettings] = useState<UserProfileTraditionSettings>(
+    () => loadTraditionSettings(),
+  );
+  const [liveRefreshPrefs, setLiveRefreshPrefs] = useState<LiveRefreshPrefs>(() =>
+    loadLiveRefreshPrefs(),
+  );
+
+  const handleUpdateTraditionSettings = useCallback(
+    (next: UserProfileTraditionSettings) => {
+      setTraditionSettings(next);
+      saveTraditionSettings(next);
+    },
+    [],
+  );
+
+  const handleUpdateLiveRefreshPrefs = useCallback((next: LiveRefreshPrefs) => {
+    setLiveRefreshPrefs(next);
+    saveLiveRefreshPrefs(next);
+  }, []);
+
   const [theme, setTheme] = useState<'light' | 'dark'>(loadInitialTheme);
   const [ambianceId, setAmbianceId] = useState<AmbianceThemeId>(loadSavedAmbiance);
   const [milkGlassEnabled, setMilkGlassEnabled] = useState<boolean>(loadSavedMilkGlass);
@@ -548,6 +607,18 @@ export function App() {
   const [drawerPinned, setDrawerPinned] = useState(false);
   const drawerHoverTimerRef = useRef<number | null>(null);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+
+  // ── Portal Language Sync (persisted from Login Screen 6-language switcher) ──
+  const portalI18n = usePortalI18n();
+
+  // ── Dedicated "רוחניות וכלים" Hub & Entity Hubs State ──
+  const [spiritualityModule, setSpiritualityModule] = useState<SpiritualityModuleId>('horoscope');
+  const [spiritualitySign, setSpiritualitySign] = useState<HoroscopeSignId>('cancer');
+  const [spiritualityUtilitySection, setSpiritualityUtilitySection] =
+    useState<DailyUtilitySectionId>('calendar');
+  const [activeEntityView, setActiveEntityView] = useState<
+    null | { kind: 'topic'; tag: string } | { kind: 'creator'; authorId: string; authorName?: string }
+  >(null);
   const [desktopChatDocked, setDesktopChatDocked] = useState<boolean>(
     () => initialPlace.desktopChatDocked ?? false,
   );
@@ -601,6 +672,19 @@ export function App() {
   const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
   const [otpSession, setOtpSession] = useState<LoginV3OtpSession | null>(null);
   const [loginV3ModalOpen, setLoginV3ModalOpen] = useState(false);
+  const [pendingQrApproval, setPendingQrApproval] = useState<PendingQrApproval | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const sessionId = (params.get('qr_login') || '').trim().slice(0, 64);
+      const code = (params.get('code') || '').trim().toUpperCase().slice(0, 16);
+      if (sessionId && code) return { sessionId, code };
+    } catch {
+      // ignore malformed URL
+    }
+    return null;
+  });
+  const [qrApproveModalOpen, setQrApproveModalOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [messengerPopoverOpen, setMessengerPopoverOpen] = useState(false);
   const [notificationsPopoverOpen, setNotificationsPopoverOpen] = useState(false);
@@ -653,8 +737,6 @@ export function App() {
 
   const [signingIn, setSigningIn] = useState(false);
   const [currentUserProfile, setCurrentUserProfile] = useState<PublicProfile | null>(null);
-  const mediaPlayer = useMediaPlayerContext();
-  const chatCtx = useChatContext();
   const {
     location: userLocation,
     setManualLocation: setManualUserLocation,
@@ -715,7 +797,10 @@ export function App() {
   // Auto-sync per-function themed scrollbar & active tab inner light silhouette
   useEffect(() => {
     let themeKey = 'home';
-    if (activeTab === 'video') themeKey = 'video';
+    if (activeEntityView) themeKey = 'topics';
+    else if (activeTab === 'spirituality') {
+      themeKey = spiritualityModule === 'horoscope' ? 'horoscope' : 'utilities';
+    } else if (activeTab === 'video') themeKey = 'video';
     else if (activeTab === 'games') themeKey = 'games';
     else if (activeTab === 'inbox') themeKey = 'inbox';
     else if (activeTab === 'you') themeKey = 'you';
@@ -729,17 +814,11 @@ export function App() {
       }
     }
     document.documentElement.setAttribute('data-hub-theme', themeKey);
-  }, [activeTab, showHomeHubOverview, activeSubsite]);
+  }, [activeTab, showHomeHubOverview, activeSubsite, spiritualityModule, activeEntityView]);
 
-  // Hydrate Worker /api/bootstrap when Cloudflare API is configured; fall back to legacy broker trends otherwise
+  // Autonomous self-fetch of live Google-grounded trends, daily trivia & enriched animals DB
   useEffect(() => {
     let active = true;
-    if (isApiConfigured()) {
-      void fetchApiBootstrap(detectedCity, userLocation.countryCode || 'IL').catch(() => {});
-      return () => {
-        active = false;
-      };
-    }
     fetch(`/api/broker/trends?city=${encodeURIComponent(detectedCity)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: BrokerTrendsPayload | null) => {
@@ -753,7 +832,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [detectedCity, userLocation.countryCode]);
+  }, [detectedCity]);
 
   const [privacyConsent, setPrivacyConsent] = useState<UserPrivacyConsent>({
     essentialLocked: true,
@@ -779,12 +858,7 @@ export function App() {
   const [userRoleDoc, setUserRoleDoc] = useState<UserRoleAssignment | null>(null);
   const [rolePreview, setRolePreview] = useState<RolePreviewState | null>(null);
   const [governanceOpen, setGovernanceOpen] = useState(false);
-  const [adminAiModalOpen, setAdminAiModalOpen] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('admin_ai') === '1';
-  });
   const [governanceInitialTab, setGovernanceInitialTab] = useState<
-    | 'ai_planner'
     | 'triage'
     | 'simulation'
     | 'roles'
@@ -795,7 +869,7 @@ export function App() {
     | 'platform'
     | 'security'
     | 'audit'
-  >('ai_planner');
+  >('triage');
 
   // ── 3-Click Logo Pride Israel Flag Easter Egg State ───────────────
   const [prideEggKey, setPrideEggKey] = useState(0);
@@ -810,6 +884,61 @@ export function App() {
   );
   const [executedSimActions, setExecutedSimActions] = useState<ScheduledSimAction[]>([]);
   const [simGeneratedPosts, setSimGeneratedPosts] = useState<PortalPost[]>([]);
+  const [aiWorkerCronPosts, setAiWorkerCronPosts] = useState<PortalPost[]>([]);
+  const [friendUids, setFriendUids] = useState<Set<string>>(() => new Set());
+  const [seenPostIds, setSeenPostIds] = useState<Set<string>>(() => {
+    try {
+      const raw = window.localStorage.getItem('chatfxp-seen-posts-v1');
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []);
+    } catch {
+      return new Set();
+    }
+  });
+
+  const markPostSeen = useCallback((postId: string) => {
+    if (!postId) return;
+    setSeenPostIds((prev) => {
+      if (prev.has(postId)) return prev;
+      const next = new Set(prev);
+      next.add(postId);
+      try {
+        window.localStorage.setItem('chatfxp-seen-posts-v1', JSON.stringify(Array.from(next).slice(-120)));
+      } catch {
+        // ignore storage quota
+      }
+      return next;
+    });
+  }, []);
+
+  // Fetch scheduled 50-user AI worker + RSS localized posts from Worker/Express cron feed table
+  useEffect(() => {
+    let active = true;
+    fetch('/api/feed/ai-workers?limit=30')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; posts?: PortalPost[] } | null) => {
+        if (!active || !data?.ok || !Array.isArray(data.posts)) return;
+        const normalized: PortalPost[] = data.posts.map((p) => {
+          const matchedSim = SYSTEM_SIMULATED_PROFILES_50.find(
+            (prof) => prof.uid === p.authorId || prof.displayName === p.authorName,
+          );
+          return {
+            ...p,
+            authorAvatar: p.authorAvatar || matchedSim?.avatarUrl || '',
+            author_type: 'ai_worker',
+            source: p.source || 'ai_worker_cron',
+            isDemo: true,
+          };
+        });
+        setAiWorkerCronPosts(normalized);
+      })
+      .catch(() => {
+        // Resilient fallback to in-house 50-user pack
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const simMatrixResult = useMemo(
     () => generateFull50x50MessageMatrix(simState.matrixSeedNonce),
@@ -857,6 +986,9 @@ export function App() {
             likesCount: 3 + Math.floor(Math.random() * 18),
             commentsCount: 1 + Math.floor(Math.random() * 6),
             isPublic: true,
+            author_type: 'ai_worker',
+            source: 'sim_planner',
+            tags: actor.topics.slice(0, 4),
             createdAt: new Date().toISOString(),
             isDemo: true,
           };
@@ -1103,28 +1235,18 @@ export function App() {
 
   // ── Shared Google Auth + Cross-Subdomain SSO Sync ─────────────────
   useEffect(() => {
-    let active = true;
     void getRedirectResult(auth)
       .then((cred) => {
-        if (!active || !cred?.user) return;
-        setOtpSession(null);
-        void syncCrossSubdomainSsoSession(cred.user);
-        notify('התחברת בהצלחה עם Google לכל מתחמי chatfxp.com');
-      })
-      .catch((err) => {
-        if (!active) return;
-        const code = (err as { code?: string })?.code || '';
-        if (code && code !== 'auth/no-current-user') {
-          console.warn('[auth] Google redirect sign-in failed:', code, err);
-          notify(`ההתחברות עם Google לא הושלמה (${code}). נסה שוב.`);
+        if (cred?.user) {
+          setOtpSession(null);
+          void syncCrossSubdomainSsoSession(cred.user);
+          notify('התחברת בהצלחה עם Google לכל מתחמי chatfxp.com');
         }
+      })
+      .catch(() => {
+        // Redirect result is optional; errors are handled on interactive attempts
       });
-    return () => {
-      active = false;
-    };
-  }, [notify]);
 
-  useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
       setAuthUser(user);
       setAuthReady(true);
@@ -1409,10 +1531,23 @@ export function App() {
       qFriendships,
       (snap) => {
         setLiveFriendshipsCount(snap.docs.length);
+        const uids = new Set<string>();
+        snap.docs.forEach((docSnap) => {
+          const data = docSnap.data() as { participantIds?: unknown };
+          if (Array.isArray(data.participantIds)) {
+            data.participantIds.forEach((pid) => {
+              if (typeof pid === 'string' && pid && pid !== authUser.uid) {
+                uids.add(pid);
+              }
+            });
+          }
+        });
+        setFriendUids(uids);
       },
       (err) => {
         console.warn('friendships listener:', err.message);
         setLiveFriendshipsCount(0);
+        setFriendUids(new Set());
       },
     );
 
@@ -1424,8 +1559,14 @@ export function App() {
     };
   }, [authUser]);
 
-  // ── Public Firestore Streams (Exact Collection Names Matching firestore.rules!) ──
+  // ── Community Firestore Streams (Active Strictly After Authentication) ──
   useEffect(() => {
+    if (!authReady || (!authUser && !otpSession)) {
+      setLivePosts([]);
+      setLiveProfiles([]);
+      setLivePublicRooms([]);
+      return;
+    }
     const qPosts = query(
       collection(db, 'posts'),
       where('isPublic', '==', true),
@@ -1521,7 +1662,7 @@ export function App() {
       unsubGlobalConfig();
       unsubNativeSlots();
     };
-  }, []);
+  }, [authReady, authUser, otpSession]);
 
   // ── Protected Girls Subsite Stream (Strictly When Female or Admin) ──
   useEffect(() => {
@@ -1778,26 +1919,53 @@ export function App() {
     return () => unsubs.forEach((u) => u());
   }, [governanceOpen, authUser, isActualGlobalAdmin, isActualFounder]);
 
-  // ── Merged Community Data (Live Firestore + All Original Seed Data + 50 Active Profiles Pack) ──
+  // ── Merged Community Data (Live Firestore User Posts + 50-User AI Worker Cron & Planner + Localized RSS) ──
   const basePosts = useMemo(() => {
-    const merged: PortalPost[] = [...livePosts];
-    const seen = new Set(livePosts.map((p) => p.id));
-    const seeds = [
-      ...(simState.enabled ? simGeneratedPosts : []),
-      ...(simState.enabled ? SIMULATED_COMMUNITY_POSTS_PACK : []),
-      ...INITIAL_COMMUNITY_POSTS,
-      ...NEW_SUBSITES_SEED_POSTS,
-      ...STAGE_SEED_POSTS,
-      ...NEW_THREE_SUBSITES_POSTS,
+    const merged: PortalPost[] = livePosts.map((p) => ({
+      ...p,
+      author_type: p.author_type || (p.postedAsPersonaId ? 'ai_worker' : 'user'),
+      source: p.source || 'firestore',
+    }));
+    const seen = new Set(merged.map((p) => p.id));
+    const aiWorkerSeeds: PortalPost[] = [
+      ...aiWorkerCronPosts.map((p) => ({
+        ...p,
+        author_type: 'ai_worker' as const,
+        source: p.source || ('ai_worker_cron' as const),
+      })),
+      ...(simState.enabled
+        ? simGeneratedPosts.map((p) => ({
+            ...p,
+            author_type: 'ai_worker' as const,
+            source: p.source || ('sim_planner' as const),
+          }))
+        : []),
+      ...(simState.enabled
+        ? SIMULATED_COMMUNITY_POSTS_PACK.map((p) => ({
+            ...p,
+            author_type: 'ai_worker' as const,
+            source: 'sim_planner' as const,
+          }))
+        : []),
+      ...[
+        ...INITIAL_COMMUNITY_POSTS,
+        ...NEW_SUBSITES_SEED_POSTS,
+        ...STAGE_SEED_POSTS,
+        ...NEW_THREE_SUBSITES_POSTS,
+      ].map((p) => ({
+        ...p,
+        author_type: 'ai_worker' as const,
+        source: 'rss_localized' as const,
+      })),
     ];
-    for (const seed of seeds) {
+    for (const seed of aiWorkerSeeds) {
       if (!seen.has(seed.id)) {
         seen.add(seed.id);
         merged.push(seed);
       }
     }
     return merged;
-  }, [livePosts, simState.enabled, simGeneratedPosts]);
+  }, [livePosts, aiWorkerCronPosts, simState.enabled, simGeneratedPosts]);
 
   // ── Extracted In-House Social Loop Hooks (Zero Firestore Quota Burn) ──
   const currentActorName =
@@ -1858,7 +2026,45 @@ export function App() {
     [basePosts, simLikesDelta, simCommentsByPost],
   );
 
-  // Curated posts respecting blockedTags (e.g. political filter), active interest, and unified Reddit/9GAG sort
+  // ── Community Safety, User Blocking & Admin Moderation Queue ──
+  const [reportTarget, setReportTarget] = useState<ReportTargetDraft | null>(null);
+  const [safetyQueueOpen, setSafetyQueueOpen] = useState(false);
+
+  const communitySafety = useCommunitySafety({
+    uid: authUser?.uid || otpSession?.user.uid || null,
+    displayName:
+      currentUserProfile?.displayName ||
+      authUser?.displayName ||
+      otpSession?.user.displayName ||
+      'חבר קהילה',
+    isAdmin: isActualGlobalAdmin,
+    onToast: notify,
+  });
+
+  const openReportModalForPost = useCallback((post: PortalPost) => {
+    setReportTarget({
+      targetType: 'post',
+      targetId: post.id,
+      targetTitle: post.title,
+      targetAuthorId: post.authorId || '',
+      targetAuthorName: post.isAnonymous ? 'חבר אנונימי' : post.authorName || 'חבר קהילה',
+      subsite: post.subsite,
+    });
+  }, []);
+
+  const openReportModalForProfile = useCallback((profile: PublicProfile) => {
+    setReportTarget({
+      targetType: 'user',
+      targetId: profile.uid,
+      targetTitle: `פרופיל: ${profile.displayName}`,
+      targetAuthorId: profile.uid,
+      targetAuthorName: profile.displayName,
+      subsite: 'dating',
+    });
+  }, []);
+
+  // Curated posts merging real friends (author_type='user') + 50-user AI workers (author_type='ai_worker'),
+  // prioritizing unseen friend posts, interleaving AI persona/RSS posts, and enforcing blockedTags + globalSortMode + safety moderation in real time.
   const curatedPosts = useMemo(() => {
     const lowerBlocked = blockedTags.map((t) => t.trim().toLowerCase()).filter(Boolean);
     const politicalKeywords = ['פוליטיקה', 'ממשלה', 'בחירות', 'כנסת', 'מדיני', 'פוליטי'];
@@ -1868,8 +2074,19 @@ export function App() {
       ? PORTAL_INTERESTS.find((item) => item.id === activeInterestId) || null
       : null;
 
+    const myUid = authUser?.uid || null;
+
     const filtered = allPosts.filter((post) => {
-      const hay = `${post.title} ${post.body} ${post.category}`.toLowerCase();
+      if (communitySafety.removedPostIds.has(post.id)) return false;
+      if (
+        post.authorId &&
+        (communitySafety.blockedAuthorIds.has(post.authorId) ||
+          communitySafety.suspendedAuthorIds.has(post.authorId))
+      ) {
+        return false;
+      }
+      const tagsStr = Array.isArray(post.tags) ? post.tags.join(' ') : '';
+      const hay = `${post.title} ${post.body} ${post.category} ${post.city} ${tagsStr}`.toLowerCase();
       if (hidePolitics && politicalKeywords.some((kw) => hay.includes(kw))) {
         return false;
       }
@@ -1882,14 +2099,20 @@ export function App() {
           return false;
         }
       }
+      if (globalSortMode === 'friends') {
+        const isRealUserPost = post.author_type === 'user';
+        const isFriendOrSelf =
+          isRealUserPost && (friendUids.has(post.authorId) || (myUid !== null && post.authorId === myUid));
+        return isFriendOrSelf;
+      }
       return true;
     });
 
     const nowMs = Date.now();
-    return [...filtered].sort((a, b) => {
+    const comparePosts = (a: PortalPost, b: PortalPost) => {
       const aTime = tsToMs(a.createdAt) || 0;
       const bTime = tsToMs(b.createdAt) || 0;
-      if (globalSortMode === 'new') return bTime - aTime;
+      if (globalSortMode === 'new' || globalSortMode === 'friends') return bTime - aTime;
       if (globalSortMode === 'top') return b.likesCount - a.likesCount || b.commentsCount - a.commentsCount;
       if (globalSortMode === 'rising' || globalSortMode === 'trending') {
         const ageA = Math.max(0.5, (nowMs - aTime) / 3_600_000);
@@ -1905,8 +2128,69 @@ export function App() {
       const bestA = a.likesCount * 1.2 + a.commentsCount * 2.5 + (a.isPinned ? 100 : 0);
       const bestB = b.likesCount * 1.2 + b.commentsCount * 2.5 + (b.isPinned ? 100 : 0);
       return bestB - bestA;
-    });
-  }, [allPosts, blockedTags, activeInterestId, globalSortMode]);
+    };
+
+    if (globalSortMode === 'friends') {
+      return [...filtered].sort(comparePosts);
+    }
+
+    // Partition into unseen friend posts, other real user posts, and 50-user AI worker / localized RSS posts
+    const unseenFriendPosts: PortalPost[] = [];
+    const otherUserPosts: PortalPost[] = [];
+    const aiWorkerPosts: PortalPost[] = [];
+
+    for (const post of filtered) {
+      const isUserAuthor = post.author_type === 'user';
+      if (isUserAuthor && friendUids.has(post.authorId) && !seenPostIds.has(post.id)) {
+        unseenFriendPosts.push(post);
+      } else if (isUserAuthor) {
+        otherUserPosts.push(post);
+      } else {
+        aiWorkerPosts.push(post);
+      }
+    }
+
+    unseenFriendPosts.sort(comparePosts);
+    otherUserPosts.sort(comparePosts);
+    aiWorkerPosts.sort(comparePosts);
+
+    // New user with 0 friends (or no user posts): seamlessly surface rich 50-user AI persona + RSS localized feed
+    const userQueue = [...unseenFriendPosts, ...otherUserPosts];
+    if (userQueue.length === 0) {
+      return aiWorkerPosts;
+    }
+
+    // Prioritize unseen friend posts at top (up to 2), then interleave 2 user posts : 1 AI worker post
+    const interleaved: PortalPost[] = [];
+    let uIdx = 0;
+    let aiIdx = 0;
+
+    while (uIdx < unseenFriendPosts.length && uIdx < 2) {
+      interleaved.push(userQueue[uIdx++]);
+    }
+
+    while (uIdx < userQueue.length || aiIdx < aiWorkerPosts.length) {
+      for (let k = 0; k < 2 && uIdx < userQueue.length; k++) {
+        interleaved.push(userQueue[uIdx++]);
+      }
+      if (aiIdx < aiWorkerPosts.length) {
+        interleaved.push(aiWorkerPosts[aiIdx++]);
+      }
+    }
+
+    return interleaved;
+  }, [
+    allPosts,
+    blockedTags,
+    activeInterestId,
+    globalSortMode,
+    friendUids,
+    seenPostIds,
+    authUser?.uid,
+    communitySafety.removedPostIds,
+    communitySafety.blockedAuthorIds,
+    communitySafety.suspendedAuthorIds,
+  ]);
 
   const allGirlsPosts = useMemo(() => {
     const merged: GirlsPost[] = [...liveGirlsPosts];
@@ -1957,8 +2241,18 @@ export function App() {
     for (const m of INITIAL_COMMUNITY_PROFILES) {
       if (!byId.has(m.uid)) byId.set(m.uid, m);
     }
-    return Array.from(byId.values());
-  }, [liveProfiles, simState.enabled, simState.activeProfileIds]);
+    return Array.from(byId.values()).filter(
+      (m) =>
+        !communitySafety.blockedAuthorIds.has(m.uid) &&
+        !communitySafety.suspendedAuthorIds.has(m.uid),
+    );
+  }, [
+    liveProfiles,
+    simState.enabled,
+    simState.activeProfileIds,
+    communitySafety.blockedAuthorIds,
+    communitySafety.suspendedAuthorIds,
+  ]);
 
   const simHealthChecks = useMemo(
     () =>
@@ -2078,7 +2372,141 @@ export function App() {
     clearAllSimDmUnread();
   }, [markAllFollowRead, markAllSimNotifsRead, clearAllSimDmUnread]);
 
-  const { streakDays, karmaPoints, votesMap, voteOnTarget } = useUserStreakAndKarma();
+  // ── Browser Push Notifications for Forum & Chat Updates ─────────
+  const handleOpenPushTarget = useCallback((target: PushNavigationTarget) => {
+    if (target.kind === 'chat') {
+      if (target.chatRoomId) {
+        setActiveRoomId(target.chatRoomId);
+      }
+      if (typeof window !== 'undefined' && window.innerWidth >= 1280) {
+        setDesktopChatDocked(true);
+      } else {
+        setChatDrawerOpen(true);
+      }
+      return;
+    }
+    if (target.subsite) {
+      const validHub = PORTAL_HUBS.find((h) => h.id === target.subsite);
+      if (validHub) {
+        setActiveSubsite(validHub.id);
+        setShowHomeHubOverview(false);
+        setActiveTab('home');
+      }
+    }
+    if (target.postId) {
+      setHighlightedArticleId(target.postId);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const browserPush = useBrowserPushNotifications({
+    onOpenTarget: handleOpenPushTarget,
+    onToast: notify,
+  });
+
+  // Trigger browser Push Notification on newly arriving forum replies / follow alerts
+  const seenPushNotifIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (seenPushNotifIdsRef.current === null) {
+      seenPushNotifIdsRef.current = new Set(notifications.map((n) => n.id));
+      return;
+    }
+    for (const item of notifications) {
+      if (seenPushNotifIdsRef.current.has(item.id)) continue;
+      seenPushNotifIdsRef.current.add(item.id);
+      if (item.read) continue;
+      const subLabel = PORTAL_HUBS.find((h) => h.id === item.subsite)?.shortLabelHe || 'הפורום';
+      void browserPush.deliverNotification({
+        kind: 'forum',
+        title: `תגובה חדשה ב${subLabel} · ${item.authorName}`,
+        body: item.previewText || item.postTitle,
+        tag: `forum-notif-${item.id}`,
+        subsite: item.subsite,
+        postId: item.postId,
+        url: `/?subsite=${encodeURIComponent(item.subsite)}`,
+      });
+    }
+  }, [notifications, browserPush.deliverNotification]);
+
+  // Trigger browser Push Notification on newly published live forum posts from other users
+  const seenLivePostIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (livePosts.length === 0) return;
+    if (seenLivePostIdsRef.current === null) {
+      seenLivePostIdsRef.current = new Set(livePosts.map((p) => p.id));
+      return;
+    }
+    for (const post of livePosts) {
+      if (seenLivePostIdsRef.current.has(post.id)) continue;
+      seenLivePostIdsRef.current.add(post.id);
+      if (authUser?.uid && post.authorId === authUser.uid) continue;
+      const subLabel = PORTAL_HUBS.find((h) => h.id === post.subsite)?.shortLabelHe || 'הפורום';
+      void browserPush.deliverNotification({
+        kind: 'forum',
+        title: `פוסט חדש ב${subLabel} מאת ${post.authorName}`,
+        body: post.title,
+        tag: `forum-post-${post.id}`,
+        subsite: post.subsite,
+        postId: post.id,
+        url: `/?subsite=${encodeURIComponent(post.subsite)}`,
+      });
+    }
+  }, [livePosts, authUser?.uid, browserPush.deliverNotification]);
+
+  // Trigger browser Push Notification on newly arriving live/DM chat messages
+  const seenSimDmMsgIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const entries = Object.entries(simDmMessagesMap);
+    if (seenSimDmMsgIdsRef.current === null) {
+      const initial = new Set<string>();
+      for (const [, list] of entries) {
+        for (const msg of list) initial.add(msg.id);
+      }
+      seenSimDmMsgIdsRef.current = initial;
+      return;
+    }
+    for (const [roomId, list] of entries) {
+      for (const msg of list) {
+        if (seenSimDmMsgIdsRef.current.has(msg.id)) continue;
+        seenSimDmMsgIdsRef.current.add(msg.id);
+        if (msg.senderId === 'me' || msg.senderId === 'guest' || (authUser?.uid && msg.senderId === authUser.uid)) {
+          continue;
+        }
+        void browserPush.deliverNotification({
+          kind: 'chat',
+          title: `הודעת צ׳אט חדשה מ-${msg.senderName}`,
+          body: msg.text,
+          tag: `chat-dm-${msg.id}`,
+          chatRoomId: roomId,
+          url: '/?openChat=1',
+        });
+      }
+    }
+  }, [simDmMessagesMap, authUser?.uid, browserPush.deliverNotification]);
+
+  const handleIncomingLiveChatMessage = useCallback(
+    (msg: { id: string; roomId: string; roomName: string; senderName: string; text: string }) => {
+      void browserPush.deliverNotification({
+        kind: 'chat',
+        title: `צ׳אט (${msg.roomName}) · ${msg.senderName}`,
+        body: msg.text,
+        tag: `chat-room-${msg.id}`,
+        chatRoomId: msg.roomId,
+        url: '/?openChat=1',
+      });
+    },
+    [browserPush.deliverNotification],
+  );
+
+  const {
+    streakDays,
+    karmaPoints,
+    claimedToday,
+    justCelebrated: justCelebratedStreak,
+    claimDailyStreak,
+    votesMap,
+    voteOnTarget,
+  } = useUserStreakAndKarma();
 
   const myOwnPostsCount = useMemo(
     () => (authUser ? allPosts.filter((p) => p.authorId === authUser.uid).length : 0),
@@ -2117,6 +2545,43 @@ export function App() {
   const effectiveUid = authUser?.uid || otpSession?.user.uid || null;
   const effectiveEmail = authUser?.email || otpSession?.user.email || null;
 
+  // Notify backend immediately when a phone scans a desktop QR link so desktop updates live
+  useEffect(() => {
+    if (!pendingQrApproval) return;
+    void fetch('/api/auth/qr/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: pendingQrApproval.sessionId,
+        code: pendingQrApproval.code,
+      }),
+    }).catch(() => {});
+  }, [pendingQrApproval]);
+
+  // Once the phone user is signed in, automatically pop open the 1-tap desktop approval sheet
+  useEffect(() => {
+    if (isEffectivelySignedIn && pendingQrApproval) {
+      setQrApproveModalOpen(true);
+    }
+  }, [isEffectivelySignedIn, pendingQrApproval]);
+
+  const handleCloseQrApproveModal = useCallback(() => {
+    setQrApproveModalOpen(false);
+    setPendingQrApproval(null);
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('qr_login') || url.searchParams.has('code')) {
+          url.searchParams.delete('qr_login');
+          url.searchParams.delete('code');
+          window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+        }
+      } catch {
+        // ignore URL mutation errors
+      }
+    }
+  }, []);
+
   const myOwnPostsList = useMemo(
     () => (effectiveUid ? allPosts.filter((p) => p.authorId === effectiveUid) : []),
     [allPosts, effectiveUid],
@@ -2130,9 +2595,9 @@ export function App() {
     [allPosts, likedPostIds],
   );
 
-  // ── Login v3 (Google 1-Tap SSO + Hardened Email OTP) ──────────────
-  const handleGoogleSignIn = useCallback(async () => {
-    if (signingIn) return;
+  // ── Login v3 (Google 1-Tap SSO + Redirect Fallback + Hardened Email OTP) ──
+  const handleGoogleSignIn = useCallback(async (): Promise<GoogleAuthAttemptResult> => {
+    if (signingIn) return { ok: false };
     setSigningIn(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
@@ -2141,41 +2606,65 @@ export function App() {
         void syncCrossSubdomainSsoSession(cred.user);
       }
       notify('התחברת בהצלחה עם Google לכל מתחמי chatfxp.com');
+      return { ok: true };
     } catch (err) {
-      const code = (err as { code?: string })?.code || 'unknown';
+      const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return;
+        return { ok: false, errorCode: code };
       }
-      console.warn('[auth] Google popup sign-in failed:', code, err);
-      if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/operation-not-supported-in-this-environment' ||
-        code === 'auth/web-storage-unsupported'
-      ) {
-        try {
-          notify(`הדפדפן חסם חלון קופץ (${code}) — מעביר להתחברות עם Google...`);
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch (redirectErr) {
-          const rCode = (redirectErr as { code?: string })?.code || code;
-          console.warn('[auth] Google redirect fallback failed:', rCode, redirectErr);
-          notify(`ההתחברות עם Google לא הושלמה (${rCode}). נסה שוב.`);
-          return;
-        }
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'chatfxp.com';
+        const msg = `הדומיין ${host} עדיין לא אושר ב-Firebase Authentication. הוסף אותו תחת Authorized Domains במסוף Firebase.`;
+        notify(msg);
+        return { ok: false, errorCode: code, unauthorizedHost: host, errorMessage: msg };
       }
-      const errorLabels: Record<string, string> = {
-        'auth/unauthorized-domain': 'הדומיין אינו מורשה ב-Firebase Authentication',
-        'auth/network-request-failed': 'שגיאת רשת מול שרתי Google',
-        'auth/account-exists-with-different-credential': 'האימייל כבר רשום עם שיטת התחברות אחרת',
-        'auth/operation-not-allowed': 'התחברות עם Google אינה מופעלת בפרויקט',
-        'auth/too-many-requests': 'יותר מדי ניסיונות התחברות — נסה שוב בעוד מספר דקות',
-      };
-      const label = errorLabels[code] || 'ההתחברות עם Google לא הושלמה';
-      notify(`${label} (${code}).`);
+      if (code === 'auth/popup-blocked') {
+        const msg = 'הדפדפן חסם את חלון הכניסה של Google. לחץ על כפתור ההמשך בחלון מלא.';
+        notify(msg);
+        return { ok: false, errorCode: code, popupBlocked: true, errorMessage: msg };
+      }
+      if (code === 'auth/operation-not-allowed') {
+        const msg = 'ספק הכניסה Google אינו מופעל בפרויקט Firebase.';
+        notify(msg);
+        return { ok: false, errorCode: code, errorMessage: msg };
+      }
+      const msg = 'ההתחברות עם Google לא הושלמה. נסה שוב.';
+      notify(msg);
+      return { ok: false, errorCode: code, errorMessage: msg };
     } finally {
       setSigningIn(false);
     }
   }, [signingIn, notify]);
+
+  const handleGoogleSignInRedirect = useCallback(async () => {
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch {
+      notify('לא ניתן היה להפנות לחלון Google כרגע.');
+    }
+  }, [notify]);
+
+  const handlePasswordReset = useCallback(
+    async (rawEmail: string): Promise<{ ok: boolean; message: string }> => {
+      try {
+        await sendPasswordResetEmail(auth, rawEmail.trim().toLowerCase());
+        return {
+          ok: true,
+          message: 'שלחנו קישור לאיפוס סיסמה לכתובת האימייל שלך. בדוק גם בתיקיית הספאם.',
+        };
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/user-not-found') {
+          return { ok: false, message: 'לא נמצא חשבון רשום עם כתובת האימייל הזו.' };
+        }
+        return {
+          ok: false,
+          message: 'לא ניתן לשלוח איפוס סיסמה כרגע. נסה להתחבר עם Google או קוד חד-פעמי.',
+        };
+      }
+    },
+    [],
+  );
 
   const handleEmailPasswordAuth = useCallback(
     async (payload: {
@@ -2404,6 +2893,7 @@ export function App() {
   const handleSelectHub = useCallback(
     (nextSubsite: SubsiteId) => {
       const hub = getPortalHubById(nextSubsite);
+      setActiveEntityView(null);
       setActiveSubsite(nextSubsite);
       setActiveRoomId(hub.defaultRoomId);
       setActiveInterestId(null);
@@ -2417,9 +2907,44 @@ export function App() {
     [customDomains, handleCloseDrawer],
   );
 
+  const handleOpenSpirituality = useCallback(
+    (
+      mod: SpiritualityModuleId,
+      opts?: { sign?: HoroscopeSignId; utilitySection?: DailyUtilitySectionId },
+    ) => {
+      setActiveEntityView(null);
+      setSpiritualityModule(mod);
+      if (opts?.sign) setSpiritualitySign(opts.sign);
+      if (opts?.utilitySection) setSpiritualityUtilitySection(opts.utilitySection);
+      setActiveTab('spirituality');
+      handleCloseDrawer();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [handleCloseDrawer],
+  );
+
+  const handleOpenTopicHub = useCallback(
+    (tag: string) => {
+      setActiveEntityView({ kind: 'topic', tag });
+      handleCloseDrawer();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [handleCloseDrawer],
+  );
+
+  const handleOpenCreatorHub = useCallback(
+    (authorId: string, authorName?: string) => {
+      setActiveEntityView({ kind: 'creator', authorId, authorName });
+      handleCloseDrawer();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [handleCloseDrawer],
+  );
+
   const handleSelectDrawerSubItem = useCallback(
     (action: HubSubItemAction) => {
       const hub = getPortalHubById(action.targetSubsite);
+      setActiveEntityView(null);
       setActiveSubsite(action.targetSubsite);
       setActiveRoomId(hub.defaultRoomId);
       setActiveInterestId(null);
@@ -3364,6 +3889,7 @@ export function App() {
         simTypingByRoom={simTypingByRoom}
         onSendSimMessage={handleSendSimMessage}
         onDeleteSimMessage={handleDeleteSimMessage}
+        onIncomingChatMessage={handleIncomingLiveChatMessage}
         onMentionProfile={(profile, msgText) => {
           void handleStartDirectChat(profile.uid, profile.displayName, msgText);
         }}
@@ -3420,6 +3946,10 @@ export function App() {
             setPersonalSpaceOpen(true);
           }}
           onOpenNewPost={() => {
+            if (traditionSettings.shabbatQuietMode) {
+              notify('מצב שבת שקט (קריאה בלבד) פעיל — ניתן לכבות אותו בראש הפיד כדי לפרסם');
+              return;
+            }
             setComposerPrefill(null);
             setComposerOpen(true);
           }}
@@ -3441,10 +3971,14 @@ export function App() {
           }}
           onOpenNotification={handleOpenNotification}
           onOpenPost={(post) => {
+            markPostSeen(post.id);
             handleSelectHub(post.subsite);
             setHighlightedArticleId(post.id);
           }}
-          onLikePost={handleLikePostById}
+          onLikePost={(postId) => {
+            markPostSeen(postId);
+            return handleLikePostById(postId);
+          }}
           onSharePost={handleSharePost}
           onStartDirectChat={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
           onOpenProfilePeek={setPeekProfile}
@@ -3473,6 +4007,65 @@ export function App() {
           realFriendsCount={liveFriendshipsCount}
           userLocale={userLocation.locale}
           userTimeZone={userLocation.timeZone}
+          claimedToday={claimedToday}
+          justCelebratedStreak={justCelebratedStreak}
+          onClaimDailyStreak={() => {
+            const ok = claimDailyStreak();
+            if (ok) {
+              notify('כל הכבוד! +15 נקודות קארמה נוספו לרצף היומי שלך 🔥');
+            }
+            return ok;
+          }}
+          onReportPost={openReportModalForPost}
+          onQuickPublishAnonymous={async ({ mood, title, body, city }) => {
+            if (!authUser) {
+              setLoginV3ModalOpen(true);
+              return;
+            }
+            const catMap = {
+              confession: 'וידויים וסודות',
+              dilemma: 'דילמות אישיות',
+              advice: 'התייעצות כללית',
+              secret_praise: 'פרגון ואהבה',
+            } as const;
+            await createPortalPost({
+              subsite: 'ask',
+              category: catMap[mood] || 'דילמות אישיות',
+              title,
+              body,
+              city,
+              price: 0,
+              imageUrl: '',
+              isAnonymous: true,
+              pollOptions: [],
+            });
+          }}
+          traditionLevel={traditionSettings.traditionLevel}
+          shabbatQuietMode={traditionSettings.shabbatQuietMode}
+          onToggleShabbatQuietMode={() => {
+            const next = {
+              ...traditionSettings,
+              shabbatQuietMode: !traditionSettings.shabbatQuietMode,
+            };
+            handleUpdateTraditionSettings(next);
+            notify(
+              next.shabbatQuietMode
+                ? 'מצב שבת שקט הופעל — פרסום והתראות הושהו זמנית'
+                : 'מצב שבת שקט כובה — חזרה לפעילות רגילה',
+            );
+          }}
+          onOpenSpirituality={() => handleOpenSpirituality('tradition')}
+          liveRefreshIntervalSec={liveRefreshPrefs.refreshIntervalSec}
+          liveRefreshPaused={liveRefreshPrefs.paused}
+          onChangeLiveRefreshInterval={(sec) =>
+            handleUpdateLiveRefreshPrefs({ ...liveRefreshPrefs, refreshIntervalSec: sec })
+          }
+          onToggleLiveRefreshPaused={() => {
+            const next = { ...liveRefreshPrefs, paused: !liveRefreshPrefs.paused };
+            handleUpdateLiveRefreshPrefs(next);
+            notify(next.paused ? 'רענון אוטומטי הושהה' : 'רענון אוטומטי חי הופעל');
+          }}
+          onNotify={notify}
           onOpenInviteFriends={
             authUser
               ? () => {
@@ -3544,27 +4137,16 @@ export function App() {
             nativeSlotCards={feedNativeCards}
             showNativeSlots={feedNativeCards.length > 0}
             canTrackNativeMetrics={privacyConsent.analyticsPersonalization}
-            onReportPost={(post) => {
-              void reportPortalFriction({
-                kind: 'flagged_post',
-                title: `דיווח על פוסט: ${post.title.slice(0, 60)}`,
-                details: `Post ID: ${post.id} (${post.subsite})`,
-                subsite: post.subsite,
-                reporterUid: authUser?.uid || 'guest',
-              });
-              notify('הדיווח נשלח לצוות הניהול');
-            }}
+            onReportPost={openReportModalForPost}
             communityMembers={communityMembers}
             onOpenProfilePeek={setPeekProfile}
-            blockedTags={blockedTags}
-            onToggleBlockPolitical={handleToggleBlockPolitical}
           />
         );
 
       case 'jobs':
         return (
           <JobsSubsite
-            posts={allPosts}
+            posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             currentUserUid={authUser?.uid || null}
             myProfile={currentUserProfile}
@@ -3576,13 +4158,14 @@ export function App() {
             onLikePost={handleLikePostById}
             onAddComment={handleAddComment}
             onStartDirectChat={(uid, name) => void handleStartDirectChat(uid, name)}
+            onReportPost={openReportModalForPost}
           />
         );
 
       case 'partners':
         return (
           <PartnersSubsite
-            posts={allPosts}
+            posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             currentUserUid={authUser?.uid || null}
             myProfile={currentUserProfile}
@@ -3600,7 +4183,7 @@ export function App() {
       case 'nightlife':
         return (
           <NightlifeSubsite
-            posts={allPosts}
+            posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             currentUserUid={authUser?.uid || null}
             searchQuery={searchQuery}
@@ -3617,7 +4200,7 @@ export function App() {
       case 'proud':
         return (
           <ProudSubsite
-            posts={allPosts}
+            posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             currentUserUid={authUser?.uid || null}
             myProfile={currentUserProfile}
@@ -3722,6 +4305,7 @@ export function App() {
             onNavigateSubsite={handleSelectHub}
             onRequireLogin={() => void handleGoogleSignIn()}
             requestedIntentFilter={requestedDatingIntent}
+            onReportProfile={openReportModalForProfile}
           />
         );
 
@@ -3787,7 +4371,7 @@ export function App() {
       case 'stage':
         return (
           <StageSubsite
-            posts={allPosts}
+            posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             likedIds={likedPostIds}
             favoriteIds={favoritePostIds}
@@ -3825,6 +4409,11 @@ export function App() {
             }}
             onMessageAuthor={(uid, displayName) => void handleStartDirectChat(uid, displayName)}
             onPlaySpotifySoundtrack={(url, title) => handlePlayMediaUrl(url, title)}
+            onSelectContextTag={(tag) => {
+              setSearchQuery(tag);
+              handleSelectHub('forum');
+            }}
+            onBlockTag={handleAddBlockedTag}
             onRequireLogin={() => void handleGoogleSignIn()}
             onNotify={notify}
           />
@@ -3833,7 +4422,7 @@ export function App() {
       case 'schoolsux':
         return (
           <SchoolSuxSubsite
-            posts={allPosts}
+            posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             likedIds={likedPostIds}
             favoriteIds={favoritePostIds}
@@ -3854,7 +4443,7 @@ export function App() {
       case 'hevre':
         return (
           <HevreSubsite
-            posts={allPosts}
+            posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             likedIds={likedPostIds}
             currentUid={authUser?.uid || null}
@@ -3878,7 +4467,7 @@ export function App() {
       case 'mekusharim':
         return (
           <MekusharimSubsite
-            posts={allPosts}
+            posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             likedIds={likedPostIds}
             currentUid={authUser?.uid || null}
@@ -3902,7 +4491,7 @@ export function App() {
       case 'sector51':
         return (
           <Sector51Subsite
-            posts={allPosts}
+            posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             likedIds={likedPostIds}
             currentUid={authUser?.uid || null}
@@ -3985,23 +4574,42 @@ export function App() {
   );
 
   const showUnifiedFeedSortBar = useMemo(() => {
-    if (activeTab !== 'home' || showHomeHubOverview) return false;
-    // Hide global dark trend/hashtag bar on verticals that already have their own filter/sort header
-    const verticalsWithOwnFilters: SubsiteId[] = [
-      'forum',
-      'marketplace',
-      'ask',
-      'tips',
-      'meme',
-      'stage',
-      'dating',
-      'shlish',
-      'babylee',
-      'sector51',
-      'news',
-    ];
-    return !verticalsWithOwnFilters.includes(activeSubsite);
+    if (activeTab !== 'home') return false;
+    if (showHomeHubOverview) return true;
+    // Show single compact horizontal sort + mute tags + hashtag strip on discussion/feed verticals (NEVER on Stage reader, Dating, Shlish, Babylee, or News)
+    const nonFeedVerticals: SubsiteId[] = ['dating', 'shlish', 'babylee', 'news', 'stage'];
+    return !nonFeedVerticals.includes(activeSubsite);
   }, [activeTab, showHomeHubOverview, activeSubsite]);
+
+  const feedSortTagContext = useMemo<'discovery' | 'reader' | 'forums' | 'groups' | 'search'>(() => {
+    if (searchQuery.trim()) return 'search';
+    if (!showHomeHubOverview && activeSubsite === 'stage') return 'reader';
+    if (!showHomeHubOverview && (activeSubsite === 'forum' || activeSubsite === 'ask')) return 'forums';
+    if (!showHomeHubOverview && (activeSubsite === 'hevre' || activeSubsite === 'partners')) return 'groups';
+    return 'discovery';
+  }, [searchQuery, showHomeHubOverview, activeSubsite]);
+
+  /**
+   * VIEWPORT BUDGET CONTRACT (Single-Source-of-Truth Invariants):
+   * - At most 1 date/weather/time widget mounted on screen (`[data-viewport-widget="single-date-weather-pill"]`)
+   * - At most 1 primary navigation header bar (`[data-viewport-widget="single-primary-header"]`, 48px height)
+   * - At most 1 news ticker bar mounted on screen (`[data-viewport-widget="single-news-ticker"]`)
+   */
+  useEffect(() => {
+    if (!isEffectivelySignedIn || typeof document === 'undefined') return;
+    const dateWeatherCount = document.querySelectorAll('[data-viewport-widget="single-date-weather-pill"]').length;
+    const primaryHeaderCount = document.querySelectorAll('[data-viewport-widget="single-primary-header"]').length;
+    const newsTickerCount = document.querySelectorAll('[data-viewport-widget="single-news-ticker"]').length;
+    if (import.meta.env.DEV) {
+      if (dateWeatherCount > 1 || primaryHeaderCount > 1 || newsTickerCount > 1) {
+        console.warn('[chatfxp viewport budget violation]', {
+          dateWeatherCount,
+          primaryHeaderCount,
+          newsTickerCount,
+        });
+      }
+    }
+  }, [isEffectivelySignedIn, activeTab, activeSubsite, showHomeHubOverview]);
 
   const handleStartTopicFromHeadline = useCallback(
     (headline: string, url: string) => {
@@ -4024,18 +4632,50 @@ export function App() {
     [activeSubsite],
   );
 
+  // ── CLOSED-DOOR GATE: Require Authenticated Account Before Entering Portal ──
+  if (!authReady) {
+    return (
+      <div
+        dir={portalI18n.dir}
+        className="min-h-dvh bg-[#062117] text-white flex flex-col items-center justify-center gap-3 p-6"
+      >
+        <ChatFxpMark className="w-14 h-14 animate-pulse" />
+        <p className="font-display text-sm font-semibold text-emerald-100/90">
+          טוען את החשבון שלך ב-chatfxp...
+        </p>
+      </div>
+    );
+  }
+
+  if (!isEffectivelySignedIn) {
+    return (
+      <JungleLoginGatePage
+        signingInGoogle={signingIn}
+        incomingQrPair={pendingQrApproval}
+        onSignInGoogle={handleGoogleSignIn}
+        onSignInGoogleRedirect={handleGoogleSignInRedirect}
+        onEmailPasswordAuth={handleEmailPasswordAuth}
+        onResetPassword={handlePasswordReset}
+        onOtpAuthenticated={handleOtpAuthenticated}
+      />
+    );
+  }
+
   return (
     <div
-      dir="rtl"
-      className={`relative min-h-dvh ${activeAmbiance.backdropClass} ${
+      dir={portalI18n.dir}
+      className={`relative min-h-dvh w-full max-w-full overflow-x-clip ${activeAmbiance.backdropClass} ${
         activeAmbiance.backdropImageUrl ? 'jungle-photo-active' : ''
       } text-slate-900 dark:text-slate-100 selection:bg-slate-900 selection:text-white dark:selection:bg-white dark:selection:text-slate-950 transition-colors duration-200`}
     >
       {/* ── LAYER -1 LUSH JUNGLE PHOTOGRAPHIC BACKDROP ── */}
       <JungleBackdropLayer ambiance={activeAmbiance} isDark={theme === 'dark'} />
 
-      {/* ── SLIM SINGLE-ROW TOP HEADER (48px · Brand+Search | Center Icon Tabs | Pulse+Actions+Profile) ── */}
-      <header className="sticky top-0 z-30 h-[48px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_1px_8px_rgba(7,19,16,0.05)]">
+      {/* ── SINGLE PRIMARY TOP HEADER (48px · Duplicate outer date/weather/shortcuts strip removed; max 1 nav bar + 1 date/weather pill) ── */}
+      <header
+        data-viewport-widget="single-primary-header"
+        className="sticky top-0 z-30 h-[48px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_1px_8px_rgba(7,19,16,0.05)]"
+      >
         <div className="h-full max-w-[1880px] mx-auto px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3">
           {/* Zone 1 (RTL Start / Right): Brand Mark + Rounded Search Pill + Mobile/Hub Drawer Button */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
@@ -4051,7 +4691,7 @@ export function App() {
               } ${
                 drawerOpen
                   ? 'theme-accent-btn'
-                  : 'bg-[#f2f4ef] dark:bg-[#122820] text-slate-700 dark:text-slate-200 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
+                  : 'bg-white/75 dark:bg-[#122820]/75 backdrop-blur-md border border-white/70 dark:border-emerald-200/20 shadow-xs text-slate-700 dark:text-slate-200 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
               }`}
             >
               <Menu className="w-4 h-4" />
@@ -4285,8 +4925,15 @@ export function App() {
                   id: 'sector51' as const,
                   labelHe: 'רדאר טיסות, חלל ו-EV',
                   icon: Radar,
-                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'sector51',
+                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'sector51' && !activeEntityView,
                   onClick: () => handleSelectHub('sector51'),
+                },
+                {
+                  id: 'spirituality_tools' as const,
+                  labelHe: 'רוחניות וכלים · הורוסקופ, סידור, תהילים, גימטריה ונתב״ג',
+                  icon: Sparkles,
+                  active: activeTab === 'spirituality' && !activeEntityView,
+                  onClick: () => handleOpenSpirituality(spiritualityModule),
                 },
               ] as const
             ).map((tab) => {
@@ -4389,7 +5036,6 @@ export function App() {
             <div className="hidden lg:flex items-center">
               <HeaderCompactPulseChip
                 city={detectedCity}
-                profileCity={currentUserProfile?.city}
                 countryLabel={userLocation.country}
                 userTimeZone={userLocation.timeZone}
                 userLocale={userLocation.locale}
@@ -4399,6 +5045,22 @@ export function App() {
                 travelZoneCoords={{ lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng }}
                 compactOnScroll={isPageScrolled}
                 gpsBusy={userLocation.gpsBusy}
+                traditionLevel={traditionSettings.traditionLevel}
+                prayerAlertsEnabled={traditionSettings.prayerAlertsEnabled}
+                onTogglePrayerAlerts={() => {
+                  const next = {
+                    ...traditionSettings,
+                    prayerAlertsEnabled: !traditionSettings.prayerAlertsEnabled,
+                  };
+                  handleUpdateTraditionSettings(next);
+                  notify(
+                    next.prayerAlertsEnabled
+                      ? 'התראות זמני תפילה הופעלו'
+                      : 'התראות זמני תפילה הושתקו',
+                  );
+                }}
+                onOpenSiddur={() => handleOpenSpirituality('tradition')}
+                onOpenZmanim={() => handleOpenSpirituality('tradition', { utilitySection: 'shabbat' })}
                 onSelectLocationPreset={(preset) => {
                   setManualUserLocation(preset);
                   setDetectedCity(preset.city);
@@ -4411,25 +5073,27 @@ export function App() {
               />
             </div>
 
-            <FriendsRequestsPopover
-              onOpenProfile={(prof) => setPeekProfile(prof)}
-              onOpenInviteModal={() => {
-                setOnboardingOpen(true);
-              }}
-            />
+            <div className="hidden md:block">
+              <FriendsRequestsPopover
+                onOpenProfile={(prof) => setPeekProfile(prof)}
+                onOpenInviteModal={() => {
+                  setOnboardingOpen(true);
+                }}
+              />
+            </div>
 
             {!searchOpen && (
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
                 aria-label="חיפוש"
-                className="md:hidden w-9 h-9 rounded-full bg-[#f2f4ef] dark:bg-[#122820] flex items-center justify-center text-slate-600 dark:text-slate-300"
+                className="md:hidden w-9 h-9 rounded-full bg-white/75 dark:bg-[#122820]/75 backdrop-blur-md border border-white/70 dark:border-emerald-200/20 flex items-center justify-center text-slate-600 dark:text-slate-300"
               >
                 <Search className="w-4 h-4" />
               </button>
             )}
 
-            {/* Quick Create (+) Circular Button */}
+            {/* Quick Create (+) Circular Button (Desktop only — mobile uses context-aware bottom nav '+') */}
             <button
               type="button"
               onClick={() => {
@@ -4438,13 +5102,13 @@ export function App() {
               }}
               title={!showHomeHubOverview && activeSubsite === 'stage' ? 'פרסם יצירה חדשה' : 'פרסום חדש'}
               aria-label="פרסום חדש"
-              className="hidden sm:inline-flex w-9 h-9 rounded-full bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100 items-center justify-center transition-colors shrink-0"
+              className="hidden md:inline-flex w-9 h-9 rounded-full bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100 items-center justify-center transition-colors shrink-0"
             >
               <Plus className="w-4 h-4" />
             </button>
 
-            {/* Quick Messenger Popover Circular Button */}
-            <div className="relative">
+            {/* Quick Messenger Popover Circular Button (Desktop only — mobile header strictly shows Brand, Search, Notifications, Drawer) */}
+            <div className="hidden md:block relative">
               <button
                 type="button"
                 onClick={() => {
@@ -4455,18 +5119,13 @@ export function App() {
                 title="מסנג׳ר ושיחות מהירות"
                 aria-label="מסנג׳ר ושיחות מהירות"
                 aria-expanded={messengerPopoverOpen}
-                className={`relative w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
+                className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
                   messengerPopoverOpen || desktopChatDocked || chatDrawerOpen
                     ? 'theme-accent-btn'
                     : 'bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100'
                 }`}
               >
                 <MessageCircle className="w-4 h-4" />
-                {chatCtx.totalUnread > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#0f5e43] text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center">
-                    {chatCtx.totalUnread > 9 ? '9+' : chatCtx.totalUnread}
-                  </span>
-                )}
               </button>
 
               {messengerPopoverOpen && (
@@ -4603,6 +5262,19 @@ export function App() {
                     )}
                   </div>
 
+                  <BrowserPushSettingsCard
+                    compact
+                    isSupported={browserPush.isSupported}
+                    permission={browserPush.permission}
+                    prefs={browserPush.prefs}
+                    isEffectivelyEnabled={browserPush.isEffectivelyEnabled}
+                    isBusy={browserPush.isBusy}
+                    onEnable={browserPush.enablePush}
+                    onDisable={browserPush.disablePush}
+                    onUpdatePrefs={browserPush.updatePrefs}
+                    onSendTest={(channel) => browserPush.sendTestPush(channel, activeSubsite)}
+                  />
+
                   <div className="max-h-72 overflow-y-auto divide-y divide-[#f2f4ef] dark:divide-[#162d25] p-1.5">
                     {notifications.length === 0 ? (
                       <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -4664,9 +5336,9 @@ export function App() {
               )}
             </div>
 
-            {/* Account Avatar + Name Pill Dropdown OR Login v3 Button */}
+            {/* Account Avatar + Name Pill Dropdown (Desktop only: mobile profile avatar lives exclusively in bottom nav 'אתה') */}
             {isEffectivelySignedIn && effectiveProfile ? (
-              <div className="relative">
+              <div className="hidden md:flex relative">
                 <button
                   type="button"
                   onClick={() => {
@@ -4756,6 +5428,44 @@ export function App() {
                         <span>הגדרות ופרטיות</span>
                       </button>
 
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setSafetyQueueOpen(true);
+                          if (isActualGlobalAdmin) void communitySafety.loadAdminReports();
+                        }}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <Shield className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
+                          <span>
+                            {isActualGlobalAdmin ? 'תור בדיקת דיווחים ובטיחות' : 'בטיחות ומשתמשים חסומים'}
+                          </span>
+                        </span>
+                        {isActualGlobalAdmin && communitySafety.pendingReportsCount > 0 ? (
+                          <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold">
+                            {communitySafety.pendingReportsCount}
+                          </span>
+                        ) : communitySafety.blockedUsers.length > 0 ? (
+                          <span className="font-mono text-[11px] text-slate-400">
+                            {communitySafety.blockedUsers.length}
+                          </span>
+                        ) : null}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setQrApproveModalOpen(true);
+                        }}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-[#0f5e43] dark:text-emerald-300 font-semibold hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <QrCode className="w-4 h-4 shrink-0" />
+                        <span>אשר כניסה למחשב (QR)</span>
+                      </button>
+
                       <div className="my-1 border-t border-[#e2e5dc] dark:border-[#1c352c]" />
 
                       {/* Atmosphere & Visual Settings (Lives ONLY here — Zero Duplication in Bottom Bar) */}
@@ -4824,18 +5534,6 @@ export function App() {
 
                       {authUser && canOpenGovernance && (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAccountMenuOpen(false);
-                              setGovernanceInitialTab('ai_planner');
-                              setGovernanceOpen(true);
-                            }}
-                            className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 font-semibold text-[#0f5e43] dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40"
-                          >
-                            <Crown className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
-                            <span>מתכנן AI ל-50 עורכים</span>
-                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -4912,25 +5610,11 @@ export function App() {
 
       {/* ── CONSISTENT CROSS-WIDE MAIN WORKSPACE (Slides smoothly when left desktop Messenger dock is open) ── */}
       <div
-        className={`max-w-[1880px] mx-auto min-h-[calc(100dvh-88px)] transition-[padding] duration-200 ${
+        className={`w-full max-w-[1880px] mx-auto min-h-[calc(100dvh-48px)] overflow-x-clip transition-[padding] duration-200 ${
           desktopChatDocked ? 'md:pl-[352px]' : ''
         }`}
       >
-        <main className="relative z-10 w-full px-3 sm:px-5 lg:px-6 pt-2.5 pb-32 md:pb-14">
-          {/* Mobile Unified Breaking News + Hot Events Bar (Portal Main Page only; desktop lives on Top of Bottom Bar) */}
-          {activeTab === 'home' && showHomeHubOverview && (
-            <div className="md:hidden mb-3">
-              <ContextRssAutoFlipBar
-                activeSubsite={activeSubsite}
-                hotEvents={pulseHotEvents}
-                compactOnScroll={isPageScrolled}
-                compact
-                onStartTopicFromHeadline={handleStartTopicFromHeadline}
-                onOpenNewsHub={() => handleSelectHub('news')}
-              />
-            </div>
-          )}
-
+        <main className="relative z-10 w-full max-w-full overflow-x-clip px-3 sm:px-5 lg:px-6 pt-2.5 pb-32 md:pb-14">
           {globalConfig.globalAnnouncementActive &&
             globalConfig.globalAnnouncementText.trim() && (
               <div className="mb-4 px-4 py-2.5 rounded-2xl theme-accent-btn text-xs font-medium">
@@ -4938,7 +5622,7 @@ export function App() {
               </div>
             )}
 
-          {/* ── CONTEXT-GATED FEED SORTING BAR (Only on Discussion/Feed Subsites — NEVER on Stage, Dating, Radar) ── */}
+          {/* ── CONTEXT-GATED FEED SORTING BAR (Discovery / Search / Forums / Groups — NEVER on Stage Reader, Dating, Shlish, Babylee, or News) ── */}
           {showUnifiedFeedSortBar && (
             <FeedSortAndInterestsBar
               sortMode={globalSortMode}
@@ -4951,10 +5635,79 @@ export function App() {
               onToggleBlockPolitical={handleToggleBlockPolitical}
               onAddBlockedTag={handleAddBlockedTag}
               onRemoveBlockedTag={handleRemoveBlockedTag}
+              tagContext={feedSortTagContext}
             />
           )}
 
-          {activeTab === 'video' ? (
+          {activeEntityView?.kind === 'topic' ? (
+            <ErrorBoundary compact fallbackTitle="שגיאה בטעינת מרכז הנושא">
+              <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען מרכז נושא...</div>}>
+                <TopicEntityHub
+                  activeTag={activeEntityView.tag}
+                  allPosts={allPosts}
+                  selectedCity={detectedCity}
+                  currentUserName={effectiveProfile?.displayName || 'את/ה'}
+                  onSelectTag={(tag) => setActiveEntityView({ kind: 'topic', tag })}
+                  onOpenPostSubsite={(sub) => handleSelectHub(sub)}
+                  onOpenCreator={(authorId, authorName) => handleOpenCreatorHub(authorId, authorName)}
+                  onBackHome={() => {
+                    setActiveEntityView(null);
+                    setActiveTab('home');
+                  }}
+                  onNotify={notify}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : activeEntityView?.kind === 'creator' ? (
+            <ErrorBoundary compact fallbackTitle="שגיאה בטעינת עמוד הכותב">
+              <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען פרופיל כותב...</div>}>
+                <CreatorProfileHub
+                  authorId={activeEntityView.authorId}
+                  authorNameFallback={activeEntityView.authorName}
+                  allPosts={allPosts}
+                  communityMembers={communityMembers}
+                  currentUserName={effectiveProfile?.displayName || 'את/ה'}
+                  selectedCity={detectedCity}
+                  onOpenPostSubsite={(sub) => handleSelectHub(sub)}
+                  onStartDirectChat={(uid, name) => void handleStartDirectChat(uid, name)}
+                  onOpenTopic={handleOpenTopicHub}
+                  onBackHome={() => {
+                    setActiveEntityView(null);
+                    setActiveTab('home');
+                  }}
+                  onNotify={notify}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : activeTab === 'spirituality' ? (
+            <ErrorBoundary compact fallbackTitle="שגיאה בטעינת מתחם רוחניות וכלים">
+              <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען מתחם רוחניות וכלים...</div>}>
+                <SpiritualityAndToolsHub
+                  initialModule={spiritualityModule}
+                  initialSign={spiritualitySign}
+                  initialUtilitySection={spiritualityUtilitySection}
+                  selectedCity={detectedCity}
+                  onChangeCity={(city) => {
+                    setDetectedCity(city);
+                    notify(`העיר עודכנה ל-${city}`);
+                  }}
+                  currentUserName={effectiveProfile?.displayName || 'את/ה'}
+                  onOpenParashaDiscussion={(parashaHe) => {
+                    handleSelectHub('news');
+                    notify(`נפתח מדור פרשת השבוע (${parashaHe})`);
+                  }}
+                  onOpenNews={() => handleSelectHub('news')}
+                  onBackHome={() => {
+                    setActiveTab('home');
+                    setShowHomeHubOverview(true);
+                  }}
+                  onNotify={notify}
+                  onSelectAuthor={(name) => handleOpenCreatorHub(`author-${name}`, name)}
+                  onActiveModuleChange={setSpiritualityModule}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : activeTab === 'video' ? (
             <ErrorBoundary compact fallbackTitle="שגיאה בטעינת מתחם הווידאו והרילס">
               <Suspense fallback={<div className="p-10 text-center text-xs text-slate-500">טוען מתחם וידאו...</div>}>
                 <ReelsAndVideoHub
@@ -5115,6 +5868,11 @@ export function App() {
                 setFeedAnimalSignal((n) => n + 1);
                 notify('זרקת פינוק טרופי לחיות ה-3D! 🥭');
               }}
+              traditionSettings={traditionSettings}
+              onChangeTraditionSettings={(next) => {
+                handleUpdateTraditionSettings(next);
+                notify(`מצב חוויה ומסורת עודכן: ${TRADITION_LEVEL_META[next.traditionLevel].labelHe}`);
+              }}
             />
           ) : (
             <Suspense
@@ -5127,6 +5885,8 @@ export function App() {
               {renderAdaptiveSubsiteFeed()}
             </Suspense>
           )}
+
+          {/* Legal, disclaimers, accessibility & copyright live strictly on the Login Screen footer (AuthFooterLegal) — logged-in portal shows ONLY the original fixed bottom bar */}
         </main>
       </div>
 
@@ -5188,14 +5948,14 @@ export function App() {
             <span className="text-[10.5px] leading-none whitespace-nowrap">דואר</span>
           </button>
 
-          {/* Adaptive Create Post (+) */}
+          {/* Context-Aware Create Post (+) for Active Community / Vertical */}
           <button
             type="button"
             onClick={() => {
               setComposerPrefill(null);
               setComposerOpen(true);
             }}
-            aria-label={`פרסום חדש ב${activeHub.labelHe}`}
+            aria-label={`פרסום חדש ב${showHomeHubOverview ? 'פורומים' : activeHub.labelHe}`}
             className="min-h-[50px] flex flex-col items-center justify-center"
           >
             <span className="w-12 h-11 rounded-2xl theme-accent-btn flex items-center justify-center shadow-md active:scale-95 transition-transform">
@@ -5203,41 +5963,43 @@ export function App() {
             </span>
           </button>
 
-          {/* Minimized Music Player Embedded Inside Its Own Bottom Button */}
+          {/* Compact Audio Player Button ('נגן' — zero text clipping, live audio pulse indicator) */}
           <button
             type="button"
             onClick={() => setDockOpenSignal((n) => n + 1)}
             aria-label={
-              (mediaPlayer.isPlaying || mediaPlayback.isPlaying)
-                ? `נגן מוזיקה פועל: ${mediaPlayer.isPlaying ? mediaPlayer.currentTrack.titleHe : mediaPlayback.titleHe}`
+              mediaPlayback.isPlaying && mediaPlayback.titleHe
+                ? `נגן פועל: ${mediaPlayback.titleHe}`
                 : 'פתח נגן מוזיקה וסטנדאפ'
             }
             aria-pressed={mediaPlayback.mode === 'expanded'}
             className={`min-h-[50px] py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors overflow-hidden ${
-              mediaPlayer.isPlaying || mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
+              mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
                 ? 'theme-accent-soft font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
-            {mediaPlayer.isPlaying || mediaPlayback.isPlaying ? (
-              <span className="audio-eq-bars" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-            ) : (
-              <Headphones className="w-[19px] h-[19px]" />
-            )}
-            <span className="text-[10.5px] leading-none max-w-[66px] truncate">
-              {mediaPlayer.isPlaying
-                ? mediaPlayer.currentTrack.titleHe
-                : mediaPlayback.isPlaying && mediaPlayback.titleHe
-                  ? mediaPlayback.titleHe
-                  : 'מוזיקה'}
+            <span className="relative inline-flex items-center justify-center h-[19px]">
+              {mediaPlayback.isPlaying ? (
+                <span className="audio-eq-bars" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              ) : (
+                <Headphones className="w-[19px] h-[19px]" />
+              )}
+              {mediaPlayback.isPlaying && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-1.5 w-2 h-2 rounded-full bg-emerald-500 animate-pulse ring-2 ring-white dark:ring-[#0a1915]"
+                />
+              )}
             </span>
+            <span className="text-[10.5px] leading-none whitespace-nowrap">נגן</span>
           </button>
 
-          {/* Shared You (Profile) */}
+          {/* Shared You (Profile — Exclusive Home of User Avatar on Mobile) */}
           <button
             type="button"
             onClick={() => {
@@ -5251,10 +6013,10 @@ export function App() {
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
-            {authUser && currentUserProfile ? (
+            {isEffectivelySignedIn && effectiveProfile ? (
               <UserAvatar
-                src={currentUserProfile.avatarUrl}
-                name={currentUserProfile.displayName}
+                src={effectiveProfile.avatarUrl}
+                name={effectiveProfile.displayName}
                 size="xs"
               />
             ) : (
@@ -5265,8 +6027,9 @@ export function App() {
         </div>
       </nav>
 
-      {/* ── SLIM SINGLE-ROW COMPACT DESKTOP BOTTOM BAR (38px Total: Ticker + Docked Mini-Player + Clean Utility Icons) ── */}
+      {/* ── SINGLE BOTTOM NEWS TICKER BAR (38px Total · Sole mounted ticker on screen) ── */}
       <nav
+        data-viewport-widget="single-news-ticker"
         aria-label="סרגל מבזקים וכלים מהירים"
         className={`hidden md:block fixed bottom-0 inset-x-0 z-30 h-[38px] ${
           milkGlassEnabled
@@ -5346,64 +6109,30 @@ export function App() {
               <span className="hidden xl:inline">צ׳אט</span>
             </button>
 
-            {/* Single Docked DJ Music Player (Play/Pause + Track/Queue Popover + Next) */}
-            <div
-              data-testid="bottom-dj-player"
-              className={`inline-flex items-center rounded-lg border transition-colors shrink-0 ${
-                mediaPlayer.isPlaying || mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
-                  ? 'bg-[#0f5e43]/12 dark:bg-emerald-500/20 border-[#0f5e43]/30 dark:border-emerald-400/30 text-[#0f5e43] dark:text-emerald-300'
-                  : 'bg-white/60 dark:bg-[#0d1e19]/80 border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200'
+            <button
+              type="button"
+              onClick={() => setDockOpenSignal((n) => n + 1)}
+              aria-pressed={mediaPlayback.mode === 'expanded'}
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
+                  ? 'portal-nav-tab-active font-bold'
+                  : 'text-slate-700 dark:text-slate-200'
               }`}
+              title="נגן מוזיקה"
             >
-              <button
-                type="button"
-                onClick={() => void mediaPlayer.togglePlay()}
-                aria-label={mediaPlayer.isPlaying ? 'השהה DJ' : 'נגן DJ חי'}
-                title={mediaPlayer.isPlaying ? 'השהה נגן DJ' : 'הפעל רדיו DJ חי'}
-                className="h-7 w-7 rounded-r-lg inline-flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-              >
-                {mediaPlayer.isPlaying ? (
-                  <Pause className="w-3.5 h-3.5 fill-current" />
-                ) : (
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDockOpenSignal((n) => n + 1)}
-                aria-pressed={mediaPlayback.mode === 'expanded'}
-                className="h-7 px-1.5 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                title="פתח תור תחנות, ווליום ונגן DJ"
-              >
-                {mediaPlayer.isPlaying || mediaPlayback.isPlaying ? (
-                  <span className="audio-eq-bars" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                ) : (
-                  <Headphones className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="hidden xl:inline max-w-[116px] truncate">
-                  {mediaPlayer.isPlaying
-                    ? mediaPlayer.currentTrack.titleHe
-                    : mediaPlayback.isPlaying && mediaPlayback.titleHe
-                      ? mediaPlayback.titleHe
-                      : 'DJ מוזיקה'}
+              {mediaPlayback.isPlaying ? (
+                <span className="audio-eq-bars" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
                 </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => mediaPlayer.next()}
-                aria-label="תחנה הבאה"
-                title="תחנה הבאה"
-                className="hidden lg:inline-flex h-7 w-6 rounded-l-lg items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-              >
-                <SkipBack className="w-3 h-3" />
-              </button>
-            </div>
+              ) : (
+                <Headphones className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="hidden xl:inline max-w-[110px] truncate">
+                {mediaPlayback.isPlaying && mediaPlayback.titleHe ? mediaPlayback.titleHe : 'מוזיקה'}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -5502,7 +6231,13 @@ export function App() {
         onSelectInterest={handleSelectInterest}
         onTogglePinInterest={handleTogglePinInterest}
         onSelectTravelZone={handleSelectTravelZone}
+        onOpenHoroscope={() => handleOpenSpirituality('horoscope')}
+        onOpenTradition={() => handleOpenSpirituality('tradition', { utilitySection: 'shabbat' })}
+        onOpenMysticTools={() => handleOpenSpirituality('mystic_tools')}
+        onOpenAirportLoad={() => handleOpenSpirituality('mystic_tools', { utilitySection: 'airport' })}
       />
+
+      {/* Full-width PortalMegaMenuDrawer overlay removed — unique links now live inside PortalHubsDrawer above */}
 
       {/* ── LOGIN v3 MODAL (Google 1-Tap SSO + Hardened 6-Digit Email OTP) ── */}
       {loginV3ModalOpen && (
@@ -5511,12 +6246,26 @@ export function App() {
             open={loginV3ModalOpen}
             signingInGoogle={signingIn}
             onClose={() => setLoginV3ModalOpen(false)}
-            onSignInGoogle={handleGoogleSignIn}
+            onSignInGoogle={async () => {
+              await handleGoogleSignIn();
+            }}
             onEmailPasswordAuth={handleEmailPasswordAuth}
             onOtpAuthenticated={handleOtpAuthenticated}
           />
         </Suspense>
       )}
+
+      {/* ── CROSS-DEVICE QR LOGIN APPROVAL MODAL (Phone -> Desktop 1-Tap) ── */}
+      <QrLoginApproveModal
+        open={qrApproveModalOpen}
+        initialPair={pendingQrApproval}
+        userDisplayName={effectiveProfile?.displayName || authUser?.displayName || 'חבר chatfxp'}
+        userEmail={effectiveEmail || ''}
+        userAvatarUrl={effectiveProfile?.avatarUrl || authUser?.photoURL || ''}
+        getAuthToken={async () => (authUser ? await authUser.getIdToken() : otpSession?.token || null)}
+        onClose={handleCloseQrApproveModal}
+        onApproved={() => notify('הכניסה למחשב אושרה בהצלחה!')}
+      />
 
       {/* ── MOBILE / TABLET SLIDE-OVER LIVE CHAT DRAWER ────────────── */}
       {chatDrawerOpen && (
@@ -5536,12 +6285,12 @@ export function App() {
         </div>
       )}
 
-      {/* ── ADAPTIVE CREATE POST MODAL (Matches Active Subdomain) ──── */}
+      {/* ── ADAPTIVE CREATE POST MODAL (Matches Active Community / Vertical) ──── */}
       <AdaptiveHubComposerModal
         open={composerOpen}
-        hub={activeHub}
-        currentUid={authUser?.uid || null}
-        currentProfile={currentUserProfile}
+        hub={showHomeHubOverview ? getPortalHubById('forum') : activeHub}
+        currentUid={effectiveUid}
+        currentProfile={effectiveProfile}
         detectedCity={detectedCity}
         personaAlias={personaAlias}
         onChangePersonaAlias={setPersonaAlias}
@@ -5997,56 +6746,6 @@ export function App() {
         </Suspense>
       )}
 
-      {/* ── STANDALONE 50-USER ADMIN AI TASK PLANNER MODAL (?admin_ai=1 or Governance) ── */}
-      {adminAiModalOpen && (import.meta.env.DEV || (authUser && canOpenGovernance)) && (
-        <div
-          dir="rtl"
-          role="dialog"
-          aria-modal="true"
-          aria-label="מתכנן משימות AI ל-50 עורכים"
-          onClick={() => setAdminAiModalOpen(false)}
-          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-5xl max-h-[90dvh] rounded-2xl bg-white/95 dark:bg-[#091814]/95 backdrop-blur-xl border border-white/50 dark:border-emerald-200/18 shadow-2xl flex flex-col overflow-hidden"
-          >
-            <div className="px-5 py-3 border-b border-[#e2e5dc] dark:border-[#1c352c] flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2">
-                <Crown className="w-4 h-4 text-[#c79236]" />
-                <h2 className="font-display text-sm font-extrabold text-slate-950 dark:text-white">
-                  מתכנן משימות AI ומחולל טיוטות · chatfxp.com (50 עורכים)
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAdminAiModalOpen(false)}
-                aria-label="סגור"
-                className="w-8 h-8 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-slate-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-              <Suspense
-                fallback={
-                  <div className="py-10 text-center text-xs text-slate-500">
-                    טוען מתכנן AI ולוח משימות...
-                  </div>
-                }
-              >
-                <AdminAiTaskPlannerPanel
-                  currentEmail={authUser?.email || 'founder@chatfxp.com'}
-                  currentDisplayName={
-                    currentUserProfile?.displayName || authUser?.displayName || 'מנהל מערכת'
-                  }
-                />
-              </Suspense>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── SELF-SERVE SUB-COMMUNITY ADMIN APPLICATION MODAL ───────── */}
       {applyModSubsite && authUser && (
         <Suspense fallback={null}>
@@ -6116,6 +6815,26 @@ export function App() {
         }}
         onReject={callState.rejectIncomingInvite}
         onCancelOutgoing={callState.cancelOutgoingInvite}
+      />
+
+      {/* ── COMMUNITY SAFETY: REPORT / BLOCK & ADMIN MODERATION QUEUE ── */}
+      <ReportAndBlockModal
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onSubmitReport={communitySafety.submitReport}
+        onBlockOnly={communitySafety.blockAuthor}
+      />
+
+      <SafetyAndModerationQueueModal
+        open={safetyQueueOpen}
+        onClose={() => setSafetyQueueOpen(false)}
+        isAdmin={isActualGlobalAdmin}
+        reports={communitySafety.adminReports}
+        loadingReports={communitySafety.loadingAdminReports}
+        blockedUsers={communitySafety.blockedUsers}
+        onRefreshReports={() => void communitySafety.loadAdminReports()}
+        onResolveReport={communitySafety.resolveAdminReport}
+        onUnblockUser={communitySafety.unblockAuthor}
       />
 
       {/* ── FLOATING TOAST ─────────────────────────────────────────── */}

@@ -103,6 +103,13 @@ interface RealTimeChatPanelProps {
   onDeleteSimMessage?: (roomId: string, msgId: string) => void;
   onMentionProfile?: (profile: PublicProfile, messageText: string) => void;
   onOpenProfilePeek?: (profile: PublicProfile) => void;
+  onIncomingChatMessage?: (msg: {
+    id: string;
+    roomId: string;
+    roomName: string;
+    senderName: string;
+    text: string;
+  }) => void;
 }
 
 const FRIENDS_STORAGE_KEY = 'chatfxp-friends-v1';
@@ -161,6 +168,7 @@ export function RealTimeChatPanel({
   onDeleteSimMessage,
   onMentionProfile,
   onOpenProfilePeek,
+  onIncomingChatMessage,
 }: RealTimeChatPanelProps) {
   const handlePeekMember = (uid?: string, name?: string, avatar?: string) => {
     if (!onOpenProfilePeek) return;
@@ -246,6 +254,10 @@ export function RealTimeChatPanel({
 
     const msgPath = `chatRooms/${activeRoom.id}/messages`;
     const q = query(collection(db, msgPath), orderBy('createdAt', 'desc'), limit(msgLimit));
+    let initialLoaded = false;
+    const seenMsgIds = new Set<string>();
+    const activeRoomIdCopy = activeRoom.id;
+    const activeRoomNameCopy = activeRoom.name;
 
     const unsub = onSnapshot(
       q,
@@ -256,6 +268,23 @@ export function RealTimeChatPanel({
             ...(d.data() as Omit<ChatMessage, 'id'>),
           }))
           .reverse();
+        if (!initialLoaded) {
+          for (const m of chronological) seenMsgIds.add(m.id);
+          initialLoaded = true;
+        } else {
+          for (const m of chronological) {
+            if (seenMsgIds.has(m.id)) continue;
+            seenMsgIds.add(m.id);
+            if (currentUid && m.senderId === currentUid) continue;
+            onIncomingChatMessage?.({
+              id: m.id,
+              roomId: activeRoomIdCopy,
+              roomName: activeRoomNameCopy,
+              senderName: m.senderName || 'חבר בצ׳אט',
+              text: m.text || 'הודעה חדשה בצ׳אט',
+            });
+          }
+        }
         setMessages(chronological);
       },
       (err) => {
@@ -268,7 +297,7 @@ export function RealTimeChatPanel({
     );
 
     return unsub;
-  }, [authReady, activeRoom?.id, activeRoom?.isPublic, currentUid, msgLimit]);
+  }, [authReady, activeRoom?.id, activeRoom?.name, activeRoom?.isPublic, currentUid, msgLimit, onIncomingChatMessage]);
 
   // Real-time Firestore room presence: subscribe to live users inside the active room
   useEffect(() => {

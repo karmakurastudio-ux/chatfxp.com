@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
+  BellOff,
+  BookOpen,
   Calendar,
   ChevronLeft,
   ChevronRight,
@@ -24,8 +27,11 @@ import { useDataFeedContext } from '../contexts/DataFeedContext';
 import { useLocationContext } from '../contexts/LocationContext';
 import { LOCATION_PRESETS, type LocationPreset } from '../services/locationService';
 import { formatMarketPrice } from '../services/marketsService';
+import { fetchShabbatAndZmanim, getDualDateInfo } from '../services/portalUtilitiesService';
+import { computeActivePrayerAlert } from '../services/traditionModeService';
 import { wmoCodeToHebrew } from '../services/weatherService';
 import type { IsraelPulseData, RssArticle, SubsiteId } from '../types/portal';
+import type { ShabbatZmanimInfo, TraditionLevel } from '../types/portalSuite';
 
 interface TopIsraelPulseBarProps {
   city: string;
@@ -39,13 +45,18 @@ interface TopIsraelPulseBarProps {
   travelZoneCoords?: { lat: number; lng: number };
   compactOnScroll?: boolean;
   gpsBusy?: boolean;
+  traditionLevel?: TraditionLevel;
+  prayerAlertsEnabled?: boolean;
+  onTogglePrayerAlerts?: () => void;
+  onOpenSiddur?: () => void;
+  onOpenZmanim?: () => void;
   onSelectLocationPreset?: (preset: LocationPreset) => void;
   onRequestBrowserGps?: () => void;
   onPulseEventsLoaded?: (events: IsraelPulseData['events']) => void;
   onOpenElaboration?: (tab: 'calendar' | 'weather' | 'markets' | 'radar' | 'broker') => void;
 }
 
-type PopoverMode = 'closed' | 'weather' | 'calendar';
+type PopoverMode = 'closed' | 'weather' | 'calendar' | 'prayer';
 
 function formatHebrewDayNumber(date: Date, timeZone: string): string {
   try {
@@ -101,6 +112,11 @@ export function HeaderCompactPulseChip({
   travelZoneTimeZone = 'Asia/Bangkok',
   compactOnScroll = false,
   gpsBusy: propGpsBusy = false,
+  traditionLevel = 'secular',
+  prayerAlertsEnabled = true,
+  onTogglePrayerAlerts,
+  onOpenSiddur,
+  onOpenZmanim,
   onSelectLocationPreset,
   onRequestBrowserGps,
   onPulseEventsLoaded,
@@ -119,7 +135,9 @@ export function HeaderCompactPulseChip({
 
   const [popoverMode, setPopoverMode] = useState<PopoverMode>('closed');
   const [pulse, setPulse] = useState<IsraelPulseData | null>(null);
+  const [shabbatInfo, setShabbatInfo] = useState<ShabbatZmanimInfo | null>(null);
   const [calMonthOffset, setCalMonthOffset] = useState(0);
+  const [dismissedPrayerId, setDismissedPrayerId] = useState<string | null>(null);
   const [tempDelta, setTempDelta] = useState<{ key: number; dir: 'up' | 'down' | null }>({
     key: 0,
     dir: null,
@@ -177,6 +195,34 @@ export function HeaderCompactPulseChip({
       active = false;
     };
   }, [effectiveCity, location.coords.lat, location.coords.lng, onPulseEventsLoaded]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchShabbatAndZmanim(effectiveCity).then((info) => {
+      if (active) setShabbatInfo(info);
+    });
+    return () => {
+      active = false;
+    };
+  }, [effectiveCity]);
+
+  const dualDateInfo = useMemo(
+    () => getDualDateInfo(new Date(clock.nowMs)),
+    // Recompute once per calendar day change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clock.shortDate],
+  );
+
+  const mergedDateZmanimTooltip = useMemo(() => {
+    const parts = [dualDateInfo.formattedStripHe];
+    if (shabbatInfo) {
+      parts.push(
+        `${shabbatInfo.parashaHe} · נרות ${shabbatInfo.candleLighting} · צאת שבת ${shabbatInfo.havdalah} · שקיעה ${shabbatInfo.zmanim.sunset}`,
+      );
+    }
+    parts.push('לחץ ללוח שנה עברי-לועזי וזמני היום');
+    return parts.join(' | ');
+  }, [dualDateInfo.formattedStripHe, shabbatInfo]);
 
   const tempRounded = weather ? Math.round(weather.tempC) : null;
 
@@ -253,15 +299,32 @@ export function HeaderCompactPulseChip({
 
   const holiday = pulse?.nextHoliday;
   const conditionText = weather?.conditionHe || (weather ? wmoCodeToHebrew(weather.weatherCode) : '');
+  const showPrayerChip = traditionLevel !== 'secular' && prayerAlertsEnabled;
+  const prayerAlert = useMemo(
+    () => (showPrayerChip ? computeActivePrayerAlert(effectiveCity, new Date(clock.nowMs)) : null),
+    [showPrayerChip, effectiveCity, clock.nowMs],
+  );
+  const isPrayerPulsing =
+    Boolean(prayerAlert?.isWindowActive) && dismissedPrayerId !== prayerAlert?.prayerId;
 
   return (
-    <div ref={containerRef} className="relative hidden lg:flex items-center shrink-0">
-      <div className="h-8 px-1.5 rounded-xl bg-[#f4f3ee]/80 dark:bg-[#10241e]/80 border border-[#e2e5dc]/80 dark:border-[#1c352c] inline-flex items-center gap-1 text-[11px] text-slate-700 dark:text-slate-200 whitespace-nowrap">
-        {/* Live Clock -> toggles Mini Calendar */}
+    <div
+      ref={containerRef}
+      data-viewport-widget="single-date-weather-pill"
+      className="relative hidden lg:flex items-center shrink-0"
+    >
+      <div
+        className={`h-8 px-1.5 rounded-xl bg-[#f4f3ee]/80 dark:bg-[#10241e]/80 border inline-flex items-center gap-1 text-[11px] text-slate-700 dark:text-slate-200 whitespace-nowrap transition-shadow ${
+          isPrayerPulsing
+            ? 'prayer-alert-luminous-pulse border-amber-400/90 dark:border-amber-400/80'
+            : 'border-[#e2e5dc]/80 dark:border-[#1c352c]'
+        }`}
+      >
+        {/* Live Clock -> toggles Mini Calendar + Hebrew Date + Shabbat/Zmanim */}
         <button
           type="button"
           onClick={() => setPopoverMode((m) => (m === 'calendar' ? 'closed' : 'calendar'))}
-          title={`שעון חי (${effectiveTz}) · לחץ ללוח שנה`}
+          title={mergedDateZmanimTooltip}
           className={`h-6 px-1.5 rounded-lg inline-flex items-center gap-1 font-mono font-semibold tabular-nums transition-colors ${
             popoverMode === 'calendar'
               ? 'bg-white dark:bg-[#19352b] text-[#0f5e43] dark:text-emerald-300 shadow-xs'
@@ -294,12 +357,32 @@ export function HeaderCompactPulseChip({
           {tempDelta.dir === 'down' && <ArrowDown className="w-2.5 h-2.5 text-sky-500" />}
         </button>
 
-        {/* Date Pill -> toggles Interactive Hebrew + Gregorian Mini-Calendar */}
-        {!compactOnScroll && (
+        {/* Live Prayer Countdown & Alert Button (Traditional / Observant Modes Only) */}
+        {prayerAlert && (
+          <button
+            type="button"
+            onClick={() => setPopoverMode((m) => (m === 'prayer' ? 'closed' : 'prayer'))}
+            title={`זמן ${prayerAlert.labelHe} (${prayerAlert.timeHHMM}) · לחץ לקטע סידור`}
+            className={`h-6 px-1.5 rounded-lg inline-flex items-center gap-1 font-bold transition-colors ${
+              isPrayerPulsing
+                ? 'bg-gradient-to-l from-amber-500/25 to-rose-500/20 text-rose-700 dark:text-amber-200'
+                : popoverMode === 'prayer'
+                  ? 'bg-white dark:bg-[#19352b] text-amber-800 dark:text-amber-300 shadow-xs'
+                  : 'hover:bg-white dark:hover:bg-[#19352b] text-amber-800 dark:text-amber-300'
+            }`}
+          >
+            <Bell className={`w-3 h-3 shrink-0 ${isPrayerPulsing ? 'text-rose-600 dark:text-amber-300' : ''}`} />
+            <span>{prayerAlert.labelHe}</span>
+            <span className="font-mono text-[10px] tabular-nums">{prayerAlert.countdownHe}</span>
+          </button>
+        )}
+
+        {/* Date Pill -> toggles Interactive Hebrew + Gregorian Mini-Calendar & Shabbat Zmanim */}
+        {!compactOnScroll && !prayerAlert && (
           <button
             type="button"
             onClick={() => setPopoverMode((m) => (m === 'calendar' ? 'closed' : 'calendar'))}
-            title="לחץ ללוח שנה אינטראקטיבי (עברי + לועזי)"
+            title={mergedDateZmanimTooltip}
             className={`hidden xl:inline-flex h-6 px-1.5 rounded-lg items-center gap-1 transition-colors ${
               popoverMode === 'calendar'
                 ? 'bg-white dark:bg-[#19352b] text-slate-900 dark:text-white shadow-xs'
@@ -312,6 +395,80 @@ export function HeaderCompactPulseChip({
           </button>
         )}
       </div>
+
+      {/* ── Compact Prayer Time & Siddur Snippet Popover ── */}
+      {popoverMode === 'prayer' && prayerAlert && (
+        <div
+          dir="rtl"
+          className="milk-glass-drawer absolute right-0 top-10 z-50 w-80 rounded-2xl border border-amber-300/60 dark:border-amber-400/25 p-3.5 space-y-2.5 text-xs shadow-2xl"
+        >
+          <div className="flex items-start justify-between gap-2 pb-2 border-b border-amber-500/20">
+            <div>
+              <div className="font-extrabold text-slate-950 dark:text-white flex items-center gap-1.5">
+                <Bell className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
+                <span>
+                  זמן {prayerAlert.labelHe} · {effectiveCity}
+                </span>
+              </div>
+              <div className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold mt-0.5">
+                {prayerAlert.isWindowActive ? 'חלון התפילה פתוח כעת' : `מתחיל בשעה ${prayerAlert.timeHHMM}`} ({prayerAlert.countdownHe})
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-200 font-mono font-bold">
+              {prayerAlert.timeHHMM}
+            </span>
+          </div>
+
+          <div className="rounded-xl bg-white/75 dark:bg-[#0d221c]/80 border border-amber-500/20 p-2.5 space-y-1">
+            <div className="text-[11px] font-extrabold text-[#0f5e43] dark:text-emerald-300">
+              {prayerAlert.snippetTitleHe}
+            </div>
+            <p className="text-xs leading-relaxed text-slate-800 dark:text-slate-100">
+              {prayerAlert.snippetTextHe}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setPopoverMode('closed');
+                onOpenSiddur?.();
+              }}
+              className="h-8 px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0b4a34] text-white text-[11px] font-extrabold inline-flex items-center gap-1"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>סידור ותהילים (פרק {prayerAlert.psalmChapter})</span>
+            </button>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDismissedPrayerId(prayerAlert.prayerId);
+                  setPopoverMode('closed');
+                }}
+                className="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 text-[11px] font-bold hover:bg-slate-200 dark:hover:bg-[#19352b]"
+              >
+                השתק להיום
+              </button>
+              {onTogglePrayerAlerts && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTogglePrayerAlerts();
+                    setPopoverMode('closed');
+                  }}
+                  title="כבה התראות תפילה"
+                  className="h-8 w-8 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 flex items-center justify-center"
+                >
+                  <BellOff className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Weather & 3-Day Forecast Popover ── */}
       {popoverMode === 'weather' && (
@@ -448,16 +605,48 @@ export function HeaderCompactPulseChip({
           className="milk-glass-drawer absolute right-0 top-10 z-50 w-80 rounded-2xl border border-white/60 dark:border-emerald-200/15 p-3.5 space-y-2.5 text-xs shadow-2xl"
         >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-emerald-950/10 dark:border-emerald-200/15">
-            <div>
-              <div className="font-bold text-slate-950 dark:text-white">{clock.dayLabel}, {clock.dateStr}</div>
+            <div className="min-w-0">
+              <div className="font-bold text-slate-950 dark:text-white truncate">
+                {dualDateInfo.formattedStripHe}
+              </div>
               <div className="text-[11px] text-[#0f5e43] dark:text-emerald-300 font-medium">
-                {clock.hebrewDateStr || pulse?.hebrewDateHe}
+                {effectiveCity} · {clock.hebrewDateStr || dualDateInfo.hebrewDateHe}
               </div>
             </div>
-            <div className="font-mono text-sm font-extrabold tabular-nums px-2 py-1 rounded-lg bg-[#0f5e43]/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300">
+            <div className="font-mono text-sm font-extrabold tabular-nums px-2 py-1 rounded-lg bg-[#0f5e43]/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 shrink-0">
               {clock.timeWithSeconds}
             </div>
           </div>
+
+          {/* Merged Shabbat & Daily Zmanim Summary (replaces removed duplicate top strip) */}
+          {shabbatInfo && (
+            <div className="rounded-xl bg-amber-50/75 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-700/35 px-2.5 py-2 space-y-1 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-amber-900 dark:text-amber-200">
+                  {shabbatInfo.parashaHe}
+                </span>
+                <span className="text-[10px] font-mono text-amber-700 dark:text-amber-300">
+                  שקיעה {shabbatInfo.zmanim.sunset}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-700 dark:text-slate-200">
+                <span>נרות: <strong className="font-mono">{shabbatInfo.candleLighting}</strong></span>
+                <span>צאת שבת: <strong className="font-mono">{shabbatInfo.havdalah}</strong></span>
+                {onOpenZmanim && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPopoverMode('closed');
+                      onOpenZmanim();
+                    }}
+                    className="font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline"
+                  >
+                    זמני היום ←
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-between">
             <button

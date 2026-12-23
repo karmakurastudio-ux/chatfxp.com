@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
+  Ban,
   BookOpen,
   Bookmark,
   Check,
   Edit3,
   Feather,
+  Flag,
+  Hash,
   Headphones,
   Heart,
   MessageCircle,
@@ -84,6 +87,8 @@ interface StageSubsiteProps {
   onShareToChat?: (text: string) => void;
   onMessageAuthor: (uid: string, displayName: string, avatarUrl: string) => void;
   onPlaySpotifySoundtrack: (url: string, title: string) => void;
+  onSelectContextTag?: (tag: string) => void;
+  onBlockTag?: (tag: string) => void;
   onRequireLogin: () => void;
   onNotify: (msg: string) => void;
 }
@@ -118,6 +123,33 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
+function deriveContextTagsForWork(post: PortalPost): string[] {
+  const tags: string[] = [];
+  const cleanCategory = (post.category || '').split('·')[0].trim();
+  if (cleanCategory && cleanCategory !== 'הכל') {
+    tags.push(cleanCategory);
+  }
+  const combined = `${post.title} ${post.body}`.toLowerCase();
+  const candidates: Array<{ pattern: RegExp; tag: string }> = [
+    { pattern: /שירה|פואמה|חרוז|שיר/, tag: 'שירה עברית' },
+    { pattern: /סיפור|נובלה|פרק|גיבור/, tag: 'סיפורת' },
+    { pattern: /מוזיקה|מנגינה|גיטרה|פסקול/, tag: 'מוזיקה' },
+    { pattern: /אהבה|לב|געגוע|פרידה/, tag: 'רגש ויחסים' },
+    { pattern: /תל אביב|ירושלים|חיפה|לילה|ים/, tag: 'ישראליות' },
+    { pattern: /צילום|איור|אמנות|ציור/, tag: 'אמנות חזותית' },
+  ];
+  for (const c of candidates) {
+    if (tags.length >= 3) break;
+    if (c.pattern.test(combined) && !tags.includes(c.tag)) {
+      tags.push(c.tag);
+    }
+  }
+  if (tags.length < 2 && !tags.includes('במה ויצירה')) {
+    tags.push('במה ויצירה');
+  }
+  return tags.slice(0, 3);
+}
+
 export function StageSubsite({
   posts,
   commentsByPost,
@@ -141,6 +173,8 @@ export function StageSubsite({
   onShareToChat,
   onMessageAuthor,
   onPlaySpotifySoundtrack,
+  onSelectContextTag,
+  onBlockTag,
   onRequireLogin,
   onNotify,
 }: StageSubsiteProps) {
@@ -158,9 +192,12 @@ export function StageSubsite({
   const [selectedAuthorId, setSelectedAuthorId] = useState<string>('seed-stage-noa');
   const [editingMySpace, setEditingMySpace] = useState(false);
 
-  // Reading Room preferences
+  // Reading Room preferences & contextual footer controls
   const [readingFontSize, setReadingFontSize] = useState<'base' | 'lg' | 'xl'>('lg');
   const [warmPaper, setWarmPaper] = useState(true);
+  const [typoReportOpen, setTypoReportOpen] = useState(false);
+  const [typoReportNote, setTypoReportNote] = useState('');
+  const [blockTagPickerOpen, setBlockTagPickerOpen] = useState(false);
 
   // Endorsements, 1-5 Ratings & Private Draft Drawer persisted locally
   const [workEndorsements, setWorkEndorsements] = useState<WorkEndorsementStore>(() =>
@@ -712,6 +749,111 @@ export function StageSubsite({
               {readingPost.body}
             </div>
             <InlineZeroApiMediaStrip text={readingPost.body} />
+
+            {/* Contextual Bottom-of-Article Tags (Strictly 2-3 Context-Matched Tags + Mute Tags + Report Typo) */}
+            {(() => {
+              const contextTags = deriveContextTagsForWork(readingPost);
+              return (
+                <div className="pt-4 border-t border-amber-200/40 dark:border-slate-800/80 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        תגיות היצירה:
+                      </span>
+                      {contextTags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => {
+                            if (onSelectContextTag) onSelectContextTag(tag);
+                            else onNotify(`מסנן לפי #${tag}`);
+                          }}
+                          className="h-7 px-2.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 text-[11px] font-semibold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1 transition-colors"
+                        >
+                          <Hash className="w-3 h-3 opacity-70" />
+                          <span>{tag}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {onBlockTag && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTypoReportOpen(false);
+                            setBlockTagPickerOpen((v) => !v);
+                          }}
+                          className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1 transition-colors"
+                        >
+                          <Ban className="w-3 h-3" />
+                          <span>חסום תגיות</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBlockTagPickerOpen(false);
+                          setTypoReportOpen((v) => !v);
+                        }}
+                        className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1 transition-colors"
+                      >
+                        <Flag className="w-3 h-3" />
+                        <span>מצאתם טעות לשון?</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {blockTagPickerOpen && onBlockTag && (
+                    <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="font-semibold text-slate-600 dark:text-slate-300">
+                        לחץ לחסימת תגית מהפיד:
+                      </span>
+                      {contextTags.map((tag) => (
+                        <button
+                          key={`mute-${tag}`}
+                          type="button"
+                          onClick={() => {
+                            onBlockTag(tag);
+                            setBlockTagPickerOpen(false);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 font-bold hover:bg-rose-100"
+                        >
+                          חסום #{tag}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {typoReportOpen && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!typoReportNote.trim()) return;
+                        setTypoReportNote('');
+                        setTypoReportOpen(false);
+                        onNotify('דיווח על טעות לשון נשלח לעורכי הבמה — תודה על תשומת הלב!');
+                      }}
+                      className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-2.5 flex items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={typoReportNote}
+                        onChange={(e) => setTypoReportNote(e.target.value)}
+                        placeholder="ציין את המילה או השורה שבה מצאת טעות לשון..."
+                        className="flex-1 h-8 px-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                      />
+                      <button
+                        type="submit"
+                        className="h-8 px-3 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold shrink-0"
+                      >
+                        שלח דיווח
+                      </button>
+                    </form>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Heartfelt Endorsements Bar */}
             <div className="pt-5 border-t border-amber-200/50 dark:border-slate-800 space-y-3">

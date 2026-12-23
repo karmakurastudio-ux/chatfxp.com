@@ -12,13 +12,17 @@
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    max-width: 100%;
     overflow-x: clip;
     overflow-y: auto;
   }
 
-  body {
+  body,
+  #root {
     margin: 0;
-    overflow: visible;
+    max-width: 100%;
+    overflow-x: clip;
+    touch-action: pan-x pan-y pinch-zoom;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -31,12 +35,20 @@
   }
 }
 
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
+.no-scrollbar,
+.scrollbar-none,
+.overflow-x-auto {
   -ms-overflow-style: none;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .safe-bottom-bar {
@@ -482,7 +494,7 @@ html {
 
 html::-webkit-scrollbar {
   width: 10px;
-  height: 10px;
+  height: 0px;
 }
 
 html::-webkit-scrollbar-track {
@@ -510,10 +522,10 @@ html::-webkit-scrollbar-thumb:active {
   background-clip: padding-box;
 }
 
-/* Inner scrollable panels adopt tactile hover-responsive scrollbars */
+/* Inner scrollable panels adopt tactile vertical-only scrollbars (never show horizontal scrollbar tracks) */
 *::-webkit-scrollbar {
   width: 7px;
-  height: 7px;
+  height: 0px;
 }
 
 *::-webkit-scrollbar-track {
@@ -1320,6 +1332,120 @@ html[data-milk-glass='on'] nav[aria-label='ניווט תחתון'] {
 /* Subtle glossy specular highlight across milk glass cards on hover */
 html[data-milk-glass='on'] :is(article, section):is(.rounded-2xl, .rounded-3xl):hover {
   transition: box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease;
+}
+
+/* ── PORTAL SUITE PER-FUNCTION SCROLLBARS (NEON BLUE CRYSTAL & COSMIC PURPLE) ── */
+html[data-hub-theme='utilities'] {
+  --sb-thumb: linear-gradient(180deg, #38bdf8 0%, #0284c7 55%, #22d3ee 100%);
+  --sb-thumb-hover: linear-gradient(180deg, #7dd3fc 0%, #0ea5e9 55%, #67e8f9 100%);
+  --sb-glow: 0 0 12px rgba(56, 189, 248, 0.55);
+  scrollbar-color: #0ea5e9 transparent;
+}
+html[data-hub-theme='topics'] {
+  --sb-thumb: linear-gradient(180deg, #22d3ee 0%, #2563eb 100%);
+  --sb-thumb-hover: linear-gradient(180deg, #67e8f9 0%, #3b82f6 100%);
+  --sb-glow: 0 0 12px rgba(34, 211, 238, 0.5);
+  scrollbar-color: #2563eb transparent;
+}
+html[data-hub-theme='horoscope'] {
+  --sb-thumb: linear-gradient(180deg, #a855f7 0%, #7c3aed 55%, #c084fc 100%);
+  --sb-thumb-hover: linear-gradient(180deg, #c084fc 0%, #9333ea 55%, #e879f9 100%);
+  --sb-glow: 0 0 14px rgba(168, 85, 247, 0.6);
+  scrollbar-color: #9333ea transparent;
+}
+
+html[data-hub-theme='utilities'] ::-webkit-scrollbar-thumb,
+html[data-hub-theme='topics'] ::-webkit-scrollbar-thumb,
+html[data-hub-theme='horoscope'] ::-webkit-scrollbar-thumb {
+  background: var(--sb-thumb);
+  box-shadow: var(--sb-glow);
+  border-radius: 9999px;
+}
+
+/* Luminous centered spotlight carousel tab */
+.spotlight-tab-active {
+  background: linear-gradient(135deg, rgba(15, 94, 67, 0.96), rgba(16, 128, 92, 0.92));
+  color: #ffffff;
+  box-shadow:
+    0 6px 20px -6px rgba(15, 94, 67, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.spotlight-tab-purple {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.96), rgba(168, 85, 247, 0.92));
+  color: #ffffff;
+  box-shadow:
+    0 6px 22px -6px rgba(147, 51, 234, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.spotlight-tab-crystal {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.96), rgba(14, 165, 233, 0.92));
+  color: #ffffff;
+  box-shadow:
+    0 6px 22px -6px rgba(14, 165, 233, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* ── ISRAELI ACCESSIBILITY ("נגיש בקליק") MODES ── */
+html.a11y-font-lg {
+  font-size: 112.5%;
+}
+html.a11y-font-xl {
+  font-size: 125%;
+}
+html.a11y-monochrome {
+  filter: grayscale(100%);
+}
+html.a11y-high-contrast {
+  filter: contrast(132%);
+}
+html.a11y-high-contrast.a11y-monochrome {
+  filter: grayscale(100%) contrast(135%);
+}
+html.a11y-highlight-links a,
+html.a11y-highlight-links button[role='link'] {
+  text-decoration: underline !important;
+  text-underline-offset: 3px !important;
+  outline: 1.5px solid #0284c7 !important;
+  outline-offset: 1px;
+}
+html.a11y-readable-font,
+html.a11y-readable-font * {
+  font-family: 'Assistant', 'Heebo', Arial, sans-serif !important;
+  letter-spacing: 0.015em;
+}
+html.a11y-pause-motion *,
+html.a11y-pause-motion *::before,
+html.a11y-pause-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ── LUMINOUS RED/AMBER PRAYER TIME PULSE (~2.5s CALM CYCLE, ACCESSIBILITY-CONTROLLABLE) ── */
+@keyframes prayerAlertLuminousPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(239, 68, 68, 0.42),
+      0 0 12px 1px rgba(245, 158, 11, 0.35);
+    border-color: rgba(239, 68, 68, 0.72);
+  }
+  50% {
+    box-shadow:
+      0 0 0 6px rgba(239, 68, 68, 0),
+      0 0 18px 3px rgba(239, 68, 68, 0.48);
+    border-color: rgba(245, 158, 11, 0.9);
+  }
+}
+
+.prayer-alert-luminous-pulse {
+  animation: prayerAlertLuminousPulse 2.5s ease-in-out infinite;
+}
+
+html.a11y-pause-prayer-pulse .prayer-alert-luminous-pulse,
+html.a11y-pause-motion .prayer-alert-luminous-pulse {
+  animation: none !important;
+  box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.55) !important;
 }
 
 

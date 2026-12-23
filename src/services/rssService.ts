@@ -33,6 +33,27 @@ const PUBLIC_RSS_SOURCES: ReadonlyArray<{
     topicId: 'music_celebs',
     topicLabelHe: 'תרבות ובידור',
   },
+  {
+    url: 'https://www.geektime.co.il/feed/',
+    sourceId: 'geektime',
+    sourceName: 'גיקטיים',
+    topicId: 'invest_tech',
+    topicLabelHe: 'הייטק וטכנולוגיה',
+  },
+  {
+    url: 'https://www.globes.co.il/webservice/rss/rssfeeder.asmx/FeederNode?iID=2',
+    sourceId: 'globes',
+    sourceName: 'גלובס',
+    topicId: 'economy',
+    topicLabelHe: 'כלכלה ושווקים',
+  },
+  {
+    url: 'https://timeout.co.il/feed/',
+    sourceId: 'timeout',
+    sourceName: 'Time Out תל אביב',
+    topicId: 'music_celebs',
+    topicLabelHe: 'תרבות וחיי לילה',
+  },
 ];
 
 export const FALLBACK_RSS_HEADLINES: readonly RssArticle[] = [

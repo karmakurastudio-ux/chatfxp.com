@@ -38,7 +38,15 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
-type RssSourceId = 'ynet' | 'calcalist' | 'walla' | 'google';
+type RssSourceId =
+  | 'ynet'
+  | 'calcalist'
+  | 'walla'
+  | 'google'
+  | 'geektime'
+  | 'kan'
+  | 'globes'
+  | 'timeout';
 type RssTopicId =
   | 'tabloids'
   | 'music_celebs'
@@ -46,6 +54,17 @@ type RssTopicId =
   | 'invest_tech'
   | 'unboxing_influencers'
   | 'parasha_barmitzvah';
+type RssVerticalSubsite =
+  | 'forum'
+  | 'proud'
+  | 'nightlife'
+  | 'partners'
+  | 'jobs'
+  | 'stage'
+  | 'ask'
+  | 'tips'
+  | 'meme'
+  | 'sector51';
 
 const TOPIC_LABELS_HE: Record<RssTopicId, string> = {
   tabloids: 'צהובונים ורכילות',
@@ -64,6 +83,7 @@ interface RssFeedConfig {
   url: string;
   siteUrl: string;
   categoryHe: string;
+  defaultSubsite?: RssVerticalSubsite;
 }
 
 interface RssArticle {
@@ -78,10 +98,18 @@ interface RssArticle {
   publishedAt: string;
   categoryHe: string;
   isLive?: boolean;
+  clusterSources?: string[];
+  sourceCount?: number;
+  detectedCity?: string;
+  targetSubsite?: RssVerticalSubsite;
+}
+
+function buildGoogleNewsHeRssUrl(queryHe: string): string {
+  return `https://news.google.com/rss/search?q=${encodeURIComponent(`${queryHe} when:2d`)}&hl=he&gl=IL&ceid=IL:he`;
 }
 
 const RSS_FEEDS: readonly RssFeedConfig[] = [
-  // 1. Tabloids & Gossip (צהובונים ורכילות)
+  // 1. Tabloids, Nightlife & Gossip (צהובונים, חיי לילה ורכילות)
   {
     feedKey: 'walla-celebs',
     id: 'walla',
@@ -90,17 +118,29 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     url: 'https://rss.walla.co.il/feed/22',
     siteUrl: 'https://celebs.walla.co.il',
     categoryHe: 'רכילות וביצה',
+    defaultSubsite: 'forum',
+  },
+  {
+    feedKey: 'timeout-tlv',
+    id: 'timeout',
+    topicId: 'tabloids',
+    nameHe: 'Time Out תל אביב',
+    url: 'https://timeout.co.il/feed/',
+    siteUrl: 'https://timeout.co.il',
+    categoryHe: 'תרבות וחיי לילה',
+    defaultSubsite: 'nightlife',
   },
   {
     feedKey: 'google-tabloids',
     id: 'google',
     topicId: 'tabloids',
     nameHe: 'Google News',
-    url: 'https://news.google.com/rss/search?q=%D7%A8%D7%9B%D7%99%D7%9C%D7%95%D7%AA+%D7%90%D7%95+%D7%A4%D7%A4%D7%A8%D7%A6%D7%99+%D7%90%D7%95+%D7%A1%D7%9C%D7%91%D7%A1&hl=he&gl=IL&ceid=IL:he',
+    url: buildGoogleNewsHeRssUrl('(רכילות OR פפרצי OR סלבס OR גאווה OR ליין מסיבות)'),
     siteUrl: 'https://news.google.com',
-    categoryHe: 'צהובונים',
+    categoryHe: 'צהובונים ותרבות',
+    defaultSubsite: 'nightlife',
   },
-  // 2. Music & Celebrities (מוזיקה וסלבס)
+  // 2. Music, Events & Celebrities (מוזיקה, הופעות וסלבס)
   {
     feedKey: 'ynet-culture',
     id: 'ynet',
@@ -109,6 +149,7 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     url: 'https://www.ynet.co.il/Integration/StoryRss538.xml',
     siteUrl: 'https://www.ynet.co.il/entertainment',
     categoryHe: 'מוזיקה ובידור',
+    defaultSubsite: 'stage',
   },
   {
     feedKey: 'walla-culture',
@@ -118,17 +159,29 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     url: 'https://rss.walla.co.il/feed/4',
     siteUrl: 'https://e.walla.co.il',
     categoryHe: 'מוזיקה וסלבס',
+    defaultSubsite: 'nightlife',
+  },
+  {
+    feedKey: 'kan-culture-news',
+    id: 'kan',
+    topicId: 'music_celebs',
+    nameHe: 'כאן 11',
+    url: 'https://www.kan.org.il/rss/news',
+    siteUrl: 'https://www.kan.org.il',
+    categoryHe: 'חדשות ותרבות',
+    defaultSubsite: 'forum',
   },
   {
     feedKey: 'google-music',
     id: 'google',
     topicId: 'music_celebs',
     nameHe: 'Google News',
-    url: 'https://news.google.com/rss/search?q=%D7%9E%D7%95%D7%96%D7%99%D7%A7%D7%94+%D7%99%D7%A9%D7%A8%D7%90%D7%9C%D7%99%D7%AA+%D7%90%D7%95+%D7%94%D7%95%D7%A4%D7%A2%D7%94+%D7%90%D7%95+%D7%90%D7%9C%D7%91%D7%95%D7%9D+%D7%97%D7%93%D7%A9&hl=he&gl=IL&ceid=IL:he',
+    url: buildGoogleNewsHeRssUrl('(מוזיקה ישראלית OR הופעה OR אלבום חדש OR פסטיבל OR תרבות גאה)'),
     siteUrl: 'https://news.google.com',
     categoryHe: 'מוזיקה והופעות',
+    defaultSubsite: 'nightlife',
   },
-  // 3. Economy News (כלכלה ושווקים)
+  // 3. Economy, Jobs & Markets (כלכלה, תעסוקה ושווקים)
   {
     feedKey: 'calcalist-economy',
     id: 'calcalist',
@@ -137,6 +190,17 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     url: 'https://www.calcalist.co.il/GeneralRSS/0,16335,L-8,00.xml',
     siteUrl: 'https://www.calcalist.co.il',
     categoryHe: 'כלכלה ושווקים',
+    defaultSubsite: 'jobs',
+  },
+  {
+    feedKey: 'globes-economy',
+    id: 'globes',
+    topicId: 'economy',
+    nameHe: 'גלובס',
+    url: 'https://www.globes.co.il/webservice/rss/rssfeeder.asmx/FeederNode?iID=2',
+    siteUrl: 'https://www.globes.co.il',
+    categoryHe: 'כלכלה ועסקים',
+    defaultSubsite: 'jobs',
   },
   {
     feedKey: 'ynet-economy',
@@ -146,6 +210,7 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     url: 'https://www.ynet.co.il/Integration/StoryRss6.xml',
     siteUrl: 'https://www.ynet.co.il/economy',
     categoryHe: 'צרכנות ונדל״ן',
+    defaultSubsite: 'ask',
   },
   {
     feedKey: 'walla-finance',
@@ -155,8 +220,39 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     url: 'https://rss.walla.co.il/feed/3',
     siteUrl: 'https://finance.walla.co.il',
     categoryHe: 'כסף ומשק',
+    defaultSubsite: 'jobs',
   },
-  // 4. Investments & Technology (השקעות וטכנולוגיה)
+  {
+    feedKey: 'google-jobs-travel',
+    id: 'google',
+    topicId: 'economy',
+    nameHe: 'Google News',
+    url: buildGoogleNewsHeRssUrl('(דרושים OR הייטק גיוס OR טיסות תאילנד OR צרכנות ישראל)'),
+    siteUrl: 'https://news.google.com',
+    categoryHe: 'תעסוקה וצרכנות',
+    defaultSubsite: 'jobs',
+  },
+  // 4. Investments & Technology (השקעות, AI וטכנולוגיה)
+  {
+    feedKey: 'geektime-tech',
+    id: 'geektime',
+    topicId: 'invest_tech',
+    nameHe: 'גיקטיים',
+    url: 'https://www.geektime.co.il/feed/',
+    siteUrl: 'https://www.geektime.co.il',
+    categoryHe: 'הייטק, סייבר ו-AI',
+    defaultSubsite: 'forum',
+  },
+  {
+    feedKey: 'globes-tech',
+    id: 'globes',
+    topicId: 'invest_tech',
+    nameHe: 'גלובס טק',
+    url: 'https://www.globes.co.il/webservice/rss/rssfeeder.asmx/FeederNode?iID=594',
+    siteUrl: 'https://www.globes.co.il/news/home.aspx?fid=594',
+    categoryHe: 'טכנולוגיה ושווקים',
+    defaultSubsite: 'forum',
+  },
   {
     feedKey: 'calcalist-tech',
     id: 'calcalist',
@@ -165,6 +261,7 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     url: 'https://www.calcalist.co.il/GeneralRSS/0,16335,L-3778,00.xml',
     siteUrl: 'https://www.calcalist.co.il/calcalistech',
     categoryHe: 'הייטק והשקעות',
+    defaultSubsite: 'forum',
   },
   {
     feedKey: 'ynet-digital',
@@ -174,17 +271,19 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     url: 'https://www.ynet.co.il/Integration/StoryRss544.xml',
     siteUrl: 'https://www.ynet.co.il/digital',
     categoryHe: 'טכנולוגיה ו-AI',
+    defaultSubsite: 'forum',
   },
   {
     feedKey: 'google-invest-tech',
     id: 'google',
     topicId: 'invest_tech',
     nameHe: 'Google News',
-    url: 'https://news.google.com/rss/search?q=%D7%94%D7%A9%D7%A7%D7%A2%D7%95%D7%AA+%D7%90%D7%95+%D7%91%D7%95%D7%A8%D7%A1%D7%94+%D7%90%D7%95+%D7%91%D7%99%D7%A0%D7%94+%D7%9E%D7%9C%D7%90%D7%9B%D7%95%D7%AA%D7%99%D7%AA+%D7%90%D7%95+%D7%A1%D7%98%D7%90%D7%A8%D7%98%D7%90%D7%A4&hl=he&gl=IL&ceid=IL:he',
+    url: buildGoogleNewsHeRssUrl('(השקעות OR בורסה OR בינה מלאכותית OR סטארטאפ OR רכב חשמלי)'),
     siteUrl: 'https://news.google.com',
     categoryHe: 'שוק ההון וטק',
+    defaultSubsite: 'sector51',
   },
-  // 5. Unboxing & Influencers (אנבוקסינג ומשפיענים)
+  // 5. Unboxing, Creators & Influencers (אנבוקסינג ומשפיענים)
   {
     feedKey: 'walla-tech',
     id: 'walla',
@@ -193,15 +292,17 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     url: 'https://rss.walla.co.il/feed/6',
     siteUrl: 'https://tech.walla.co.il',
     categoryHe: 'גאדג׳טים וסקירות',
+    defaultSubsite: 'forum',
   },
   {
     feedKey: 'google-unboxing',
     id: 'google',
     topicId: 'unboxing_influencers',
     nameHe: 'Google News',
-    url: 'https://news.google.com/rss/search?q=%D7%9E%D7%A9%D7%A4%D7%99%D7%A2%D7%A0%D7%99%D7%9D+%D7%90%D7%95+%D7%98%D7%99%D7%A7%D7%98%D7%95%D7%A7+%D7%90%D7%95+%D7%99%D7%95%D7%98%D7%99%D7%95%D7%91+%D7%90%D7%95+%D7%90%D7%A0%D7%91%D7%95%D7%A7%D7%A1%D7%99%D7%A0%D7%92&hl=he&gl=IL&ceid=IL:he',
+    url: buildGoogleNewsHeRssUrl('(משפיענים OR טיקטוק OR יוטיוב OR גיימינג OR אנבוקסינג)'),
     siteUrl: 'https://news.google.com',
     categoryHe: 'אנבוקסינג ורשת',
+    defaultSubsite: 'meme',
   },
   // 6. Parashat HaShavua & Bar Mitzvah (פרשת השבוע והכנה לבר מצווה)
   {
@@ -209,9 +310,10 @@ const RSS_FEEDS: readonly RssFeedConfig[] = [
     id: 'google',
     topicId: 'parasha_barmitzvah',
     nameHe: 'Google News',
-    url: 'https://news.google.com/rss/search?q=%D7%A4%D7%A8%D7%A9%D7%AA+%D7%94%D7%A9%D7%91%D7%95%D7%A2+%D7%90%D7%95+%D7%91%D7%A8+%D7%9E%D7%A6%D7%95%D7%95%D7%94&hl=he&gl=IL&ceid=IL:he',
+    url: buildGoogleNewsHeRssUrl('(פרשת השבוע OR בר מצווה OR זמני שבת)'),
     siteUrl: 'https://news.google.com',
     categoryHe: 'פרשת השבוע ומסורת',
+    defaultSubsite: 'tips',
   },
 ];
 
@@ -466,8 +568,57 @@ let rssCache: {
   items: RssArticle[];
   liveSources: string[];
   topicCounts: Record<RssTopicId, number>;
+  dedupedCount: number;
 } | null = null;
 const RSS_CACHE_TTL_MS = 5 * 60_000;
+
+// Conditional GET (ETag / Last-Modified) cache per RSS feed URL to save bandwidth
+const rssFeedHttpCache = new Map<
+  string,
+  { etag?: string; lastModified?: string; items: RssArticle[] }
+>();
+
+const ISRAEL_CITY_SIGNALS: ReadonlyArray<{ city: string; patterns: string[] }> = [
+  { city: 'תל אביב-יפו', patterns: ['תל אביב', 'ת״א', 'ת"א', 'יפו', 'פלורנטין', 'רוטשילד', 'נמל תל אביב'] },
+  { city: 'ירושלים', patterns: ['ירושלים', 'מחנה יהודה', 'כותל'] },
+  { city: 'חיפה', patterns: ['חיפה', 'כרמל', 'טכניון'] },
+  { city: 'באר שבע', patterns: ['באר שבע', 'ב״ש', 'הנגב'] },
+  { city: 'אילת', patterns: ['אילת', 'ים סוף'] },
+  { city: 'רמת גן', patterns: ['רמת גן', 'גבעתיים', 'הבורסה'] },
+  { city: 'הרצליה', patterns: ['הרצליה', 'רעננה', 'כפר סבא'] },
+  { city: 'ראשון לציון', patterns: ['ראשון לציון', 'ראשל״צ', 'חולון', 'בת ים'] },
+  { city: 'אשדוד', patterns: ['אשדוד', 'אשקלון'] },
+  { city: 'נתניה', patterns: ['נתניה', 'חדרה'] },
+];
+
+const HEBREW_DEDUPE_STOPWORDS = new Set([
+  'של',
+  'על',
+  'את',
+  'עם',
+  'או',
+  'גם',
+  'אבל',
+  'כי',
+  'זה',
+  'זו',
+  'הוא',
+  'היא',
+  'הם',
+  'אחרי',
+  'לפני',
+  'בגלל',
+  'עוד',
+  'כל',
+  'מה',
+  'איך',
+  'למה',
+  'היום',
+  'השבוע',
+  'בישראל',
+  'חדש',
+  'חדשה',
+]);
 
 function stripXml(input: string): string {
   return input
@@ -498,14 +649,124 @@ function extractXmlTag(block: string, tagName: string): string {
   return match ? stripXml(match[1]) : '';
 }
 
+function detectIsraeliCityFromText(text: string): string {
+  for (const entry of ISRAEL_CITY_SIGNALS) {
+    if (entry.patterns.some((p) => text.includes(p))) {
+      return entry.city;
+    }
+  }
+  return 'תל אביב-יפו';
+}
+
+function classifyVerticalSubsite(
+  title: string,
+  summary: string,
+  topicId: RssTopicId,
+  defaultSubsite?: RssVerticalSubsite,
+): RssVerticalSubsite {
+  const hay = `${title} ${summary}`.toLowerCase();
+  if (/גאווה|להט״ב|להט"ב|מצעד הגאווה|קווירי|טרנס/.test(hay)) return 'proud';
+  if (/מועדון|מסיב|ליין|דיג׳יי|דיג'יי|חיי לילה|בר |קוקטייל|פסטיבל|הופע/.test(hay)) return 'nightlife';
+  if (/תאילנד|טיסות|חופשה|נוודות|טיול|יעד|קופנגן|אירופה|מלון/.test(hay)) return 'partners';
+  if (/דרושים|משרות|גיוס עובדים|שכר|קריירה|הייטק|משכורת|פיטורים/.test(hay)) return 'jobs';
+  if (/רכב חשמלי|טעינה|טסלה|byd|ev\b|אופנוע|רכב/.test(hay)) return 'sector51';
+  if (/שיר חדש|אלבום|סינגל|ספרות|תיאטרון|קולנוע|סדרה/.test(hay)) return 'stage';
+  if (/טיקטוק|ויראלי|מימ|מצחיק|יוטיוב|משפיענ/.test(hay)) return 'meme';
+  if (defaultSubsite) return defaultSubsite;
+  if (topicId === 'invest_tech') return 'forum';
+  if (topicId === 'economy') return 'jobs';
+  if (topicId === 'music_celebs') return 'nightlife';
+  if (topicId === 'unboxing_influencers') return 'meme';
+  if (topicId === 'parasha_barmitzvah') return 'tips';
+  return 'forum';
+}
+
+function tokenizeHebrewHeadline(title: string): Set<string> {
+  // Strip trailing publisher suffix like " - כלכליסט" or " | גלובס"
+  const cleaned = title
+    .replace(/\s+[-–—|]\s+[^-–—|]{2,36}$/u, '')
+    .toLowerCase()
+    .replace(/[^\u0590-\u05FFa-z0-9\s]/gi, ' ');
+  const tokens = cleaned
+    .split(/\s+/)
+    .map((t) => t.replace(/^[ובהלכמש](?=[\u0590-\u05FF]{3,})/, ''))
+    .filter((t) => t.length >= 2 && !HEBREW_DEDUPE_STOPWORDS.has(t));
+  return new Set(tokens);
+}
+
+function headlineSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let overlap = 0;
+  for (const token of a) {
+    if (b.has(token)) overlap += 1;
+  }
+  const denom = Math.min(a.size, b.size);
+  return denom > 0 ? overlap / denom : 0;
+}
+
+function deduplicateAndClusterRssArticles(articles: RssArticle[]): {
+  deduped: RssArticle[];
+  removedCount: number;
+} {
+  const clusters: Array<{ article: RssArticle; tokens: Set<string>; sources: Set<string> }> = [];
+  let removedCount = 0;
+
+  for (const item of articles) {
+    const tokens = tokenizeHebrewHeadline(item.title);
+    let matchedCluster: (typeof clusters)[number] | null = null;
+    for (const c of clusters) {
+      if (headlineSimilarity(tokens, c.tokens) >= 0.55) {
+        matchedCluster = c;
+        break;
+      }
+    }
+    if (matchedCluster) {
+      removedCount += 1;
+      matchedCluster.sources.add(item.sourceName);
+      // Prefer direct publisher (non-google) link/summary when merging with Google News
+      if (matchedCluster.article.sourceId === 'google' && item.sourceId !== 'google') {
+        matchedCluster.article = {
+          ...item,
+          clusterSources: Array.from(matchedCluster.sources),
+          sourceCount: matchedCluster.sources.size,
+        };
+      } else {
+        matchedCluster.article.clusterSources = Array.from(matchedCluster.sources);
+        matchedCluster.article.sourceCount = matchedCluster.sources.size;
+      }
+    } else {
+      const sources = new Set<string>([item.sourceName]);
+      clusters.push({
+        article: {
+          ...item,
+          clusterSources: [item.sourceName],
+          sourceCount: 1,
+        },
+        tokens,
+        sources,
+      });
+    }
+  }
+
+  return {
+    deduped: clusters.map((c) => c.article),
+    removedCount,
+  };
+}
+
 function parseFeedXml(xml: string, feed: RssFeedConfig): RssArticle[] {
   const items: RssArticle[] = [];
   const blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
 
-  for (let i = 0; i < Math.min(blocks.length, 6); i++) {
+  for (let i = 0; i < Math.min(blocks.length, 7); i++) {
     const block = blocks[i];
-    const title = extractXmlTag(block, 'title');
-    if (!title) continue;
+    const rawTitle = extractXmlTag(block, 'title');
+    if (!rawTitle) continue;
+    const rawSourceTag = extractXmlTag(block, 'source');
+    const cleanTitle =
+      feed.id === 'google' && rawSourceTag
+        ? rawTitle.replace(new RegExp(`\\s*[-–—|]\\s*${rawSourceTag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '').trim() || rawTitle
+        : rawTitle;
     const rawLink = extractXmlTag(block, 'link');
     const description = extractXmlTag(block, 'description');
     const pubDate = extractXmlTag(block, 'pubDate');
@@ -514,18 +775,31 @@ function parseFeedXml(xml: string, feed: RssFeedConfig): RssArticle[] {
       ? new Date().toISOString()
       : parsedDate.toISOString();
 
+    const effectiveSourceName =
+      feed.id === 'google' && rawSourceTag ? `${rawSourceTag} · Google News` : feed.nameHe;
+    const summaryText = (description || `כתבה מתוך ${effectiveSourceName}`).slice(0, 260);
+    const detectedCity = detectIsraeliCityFromText(`${cleanTitle} ${summaryText}`);
+    const targetSubsite = classifyVerticalSubsite(
+      cleanTitle,
+      summaryText,
+      feed.topicId,
+      feed.defaultSubsite,
+    );
+
     items.push({
-      id: `${feed.feedKey}-${i}-${title.slice(0, 12)}`,
+      id: `${feed.feedKey}-${i}-${cleanTitle.slice(0, 14)}`,
       sourceId: feed.id,
-      sourceName: feed.nameHe,
+      sourceName: effectiveSourceName,
       topicId: feed.topicId,
       topicLabelHe: TOPIC_LABELS_HE[feed.topicId],
-      title: title.slice(0, 180),
-      summary: (description || `כתבה מתוך ${feed.nameHe}`).slice(0, 260),
+      title: cleanTitle.slice(0, 180),
+      summary: summaryText,
       link: isSafeHttpUrl(rawLink) ? rawLink : feed.siteUrl,
       publishedAt,
       categoryHe: feed.categoryHe,
       isLive: true,
+      detectedCity,
+      targetSubsite,
     });
   }
   return items;
@@ -535,51 +809,67 @@ async function fetchRssFeeds(): Promise<{
   items: RssArticle[];
   liveSources: string[];
   topicCounts: Record<RssTopicId, number>;
+  dedupedCount: number;
 }> {
   if (rssCache && Date.now() - rssCache.fetchedAt < RSS_CACHE_TTL_MS) {
     return {
       items: rssCache.items,
       liveSources: rssCache.liveSources,
       topicCounts: rssCache.topicCounts,
+      dedupedCount: rssCache.dedupedCount,
     };
   }
 
   const settled = await Promise.allSettled(
     RSS_FEEDS.map(async (feed) => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
+      const timer = setTimeout(() => controller.abort(), 4800);
       try {
+        const cachedHttp = rssFeedHttpCache.get(feed.url);
+        const headers: Record<string, string> = {
+          'User-Agent': 'chatfxp-reader/2.0 (+https://chatfxp.com)',
+          Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+        };
+        if (cachedHttp?.etag) headers['If-None-Match'] = cachedHttp.etag;
+        if (cachedHttp?.lastModified) headers['If-Modified-Since'] = cachedHttp.lastModified;
+
         const res = await fetch(feed.url, {
           signal: controller.signal,
-          headers: {
-            'User-Agent': 'chatfxp-reader/1.0',
-            Accept: 'application/rss+xml, application/xml, text/xml',
-          },
+          headers,
         });
+        if (res.status === 304 && cachedHttp) {
+          return { sourceId: feed.id, topicId: feed.topicId, items: cachedHttp.items };
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const text = await res.text();
-        return { sourceId: feed.id, topicId: feed.topicId, items: parseFeedXml(text, feed) };
+        const parsed = parseFeedXml(text, feed);
+        if (parsed.length > 0) {
+          rssFeedHttpCache.set(feed.url, {
+            etag: res.headers.get('etag') || undefined,
+            lastModified: res.headers.get('last-modified') || undefined,
+            items: parsed,
+          });
+        }
+        return { sourceId: feed.id, topicId: feed.topicId, items: parsed };
       } finally {
         clearTimeout(timer);
       }
     }),
   );
 
-  const collected: RssArticle[] = [];
+  const rawCollected: RssArticle[] = [];
   const liveSourceSet = new Set<string>();
-  const seenTitles = new Set<string>();
 
   for (const entry of settled) {
     if (entry.status === 'fulfilled' && entry.value.items.length > 0) {
       liveSourceSet.add(entry.value.sourceId);
-      for (const item of entry.value.items) {
-        const normKey = item.title.slice(0, 48).toLowerCase();
-        if (seenTitles.has(normKey)) continue;
-        seenTitles.add(normKey);
-        collected.push(item);
-      }
+      rawCollected.push(...entry.value.items);
     }
   }
+
+  // Deduplicate & cluster near-identical Hebrew headlines across publishers & Google News
+  const { deduped, removedCount } = deduplicateAndClusterRssArticles(rawCollected);
+  const collected: RssArticle[] = [...deduped];
 
   // Ensure every single one of the 6 topics has rich coverage (top up only if < 3 live articles)
   const curatedPool = getCuratedTopicArticles();
@@ -595,7 +885,16 @@ async function fetchRssFeeds(): Promise<{
   for (const topicId of allTopics) {
     const existingCount = collected.filter((a) => a.topicId === topicId).length;
     if (existingCount < 3) {
-      const topUps = curatedPool.filter((a) => a.topicId === topicId).slice(0, 3 - existingCount);
+      const topUps = curatedPool
+        .filter((a) => a.topicId === topicId)
+        .slice(0, 3 - existingCount)
+        .map((a) => ({
+          ...a,
+          detectedCity: detectIsraeliCityFromText(`${a.title} ${a.summary}`),
+          targetSubsite: classifyVerticalSubsite(a.title, a.summary, a.topicId),
+          clusterSources: [a.sourceName],
+          sourceCount: 1,
+        }));
       collected.push(...topUps);
     }
   }
@@ -614,7 +913,7 @@ async function fetchRssFeeds(): Promise<{
   };
 
   for (const item of collected) {
-    if (topicCounts[item.topicId] < 10) {
+    if (topicCounts[item.topicId] < 14) {
       perTopicCapped.push(item);
       topicCounts[item.topicId] += 1;
     }
@@ -625,12 +924,14 @@ async function fetchRssFeeds(): Promise<{
     items: perTopicCapped,
     liveSources: Array.from(liveSourceSet),
     topicCounts,
+    dedupedCount: removedCount,
   };
 
   return {
     items: rssCache.items,
     liveSources: rssCache.liveSources,
     topicCounts: rssCache.topicCounts,
+    dedupedCount: rssCache.dedupedCount,
   };
 }
 
@@ -2852,6 +3153,308 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.json({ ok: true });
   });
 
+  // ── Real Cross-Device QR Login (Phone Camera Scan + 1-Tap Approval -> Desktop Instant Login) ──
+  const QR_SESSION_TTL_MS = 5 * 60 * 1000;
+  const QR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  interface QrLoginRecord {
+    sessionId: string;
+    desktopSecretHash: string;
+    pairCode: string;
+    status: 'pending' | 'scanned' | 'approved' | 'cancelled';
+    createdAt: number;
+    expiresAt: number;
+    approvedSession?: {
+      token: string;
+      expiresAt: string;
+      user: {
+        uid: string;
+        email: string;
+        displayName: string;
+        authMethod: 'email_otp';
+      };
+    };
+  }
+
+  const qrLoginStore = new Map<string, QrLoginRecord>();
+  const qrCodeToSessionId = new Map<string, string>();
+  const qrRateBuckets = new Map<string, number[]>();
+
+  const hashQrSecret = (secret: string): string =>
+    crypto.createHmac('sha256', otpSecretKey).update(`qr-secret:${secret}`).digest('hex');
+
+  const generateServerPairCode = (): string => {
+    const pick = (len: number) => {
+      const bytes = crypto.randomBytes(len);
+      let out = '';
+      for (let i = 0; i < len; i += 1) {
+        out += QR_ALPHABET[bytes[i] % QR_ALPHABET.length];
+      }
+      return out;
+    };
+    return `FXP-${pick(3)}-${pick(4)}`;
+  };
+
+  const normalizePairCode = (raw: string): string =>
+    raw.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+
+  const pruneExpiredQrSessions = () => {
+    const now = Date.now();
+    for (const [sid, rec] of qrLoginStore.entries()) {
+      if (rec.expiresAt <= now) {
+        qrLoginStore.delete(sid);
+        qrCodeToSessionId.delete(rec.pairCode);
+      }
+    }
+  };
+
+  const timingSafeStringsEqual = (left: string, right: string): boolean => {
+    const a = Buffer.from(left, 'utf8');
+    const b = Buffer.from(right, 'utf8');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+
+  const checkQrRateLimit = (ip: string): boolean => {
+    const now = Date.now();
+    const recent = (qrRateBuckets.get(ip) || []).filter((ts) => now - ts < 15 * 60_000);
+    if (recent.length >= 25) {
+      qrRateBuckets.set(ip, recent);
+      return false;
+    }
+    recent.push(now);
+    qrRateBuckets.set(ip, recent);
+    return true;
+  };
+
+  app.post('/api/auth/qr/create', (req, res) => {
+    pruneExpiredQrSessions();
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : req.ip) || 'unknown';
+    if (!checkQrRateLimit(clientIp)) {
+      res.status(429).json({ ok: false, error: 'נוצרו יותר מדי קודי QR. נסה שוב בעוד מספר דקות.' });
+      return;
+    }
+
+    const sessionId = crypto.randomBytes(18).toString('base64url');
+    const desktopSecret = crypto.randomBytes(24).toString('base64url');
+    let pairCode = generateServerPairCode();
+    while (qrCodeToSessionId.has(pairCode)) {
+      pairCode = generateServerPairCode();
+    }
+
+    const now = Date.now();
+    const expiresAt = now + QR_SESSION_TTL_MS;
+    qrLoginStore.set(sessionId, {
+      sessionId,
+      desktopSecretHash: hashQrSecret(desktopSecret),
+      pairCode,
+      status: 'pending',
+      createdAt: now,
+      expiresAt,
+    });
+    qrCodeToSessionId.set(pairCode, sessionId);
+
+    const reqProto =
+      typeof req.headers['x-forwarded-proto'] === 'string'
+        ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+        : req.protocol || 'https';
+    const reqHost =
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : req.get('host') || 'chatfxp.com';
+    const baseOrigin = `${reqProto}://${reqHost}`.replace(/\/+$/, '');
+    const qrUrl = `${baseOrigin}/?qr_login=${encodeURIComponent(sessionId)}&code=${encodeURIComponent(pairCode)}`;
+
+    res.json({
+      ok: true,
+      sessionId,
+      desktopSecret,
+      pairCode,
+      expiresAt,
+      expiresInSec: Math.round(QR_SESSION_TTL_MS / 1000),
+      qrUrl,
+    });
+  });
+
+  app.post('/api/auth/qr/scan', (req, res) => {
+    pruneExpiredQrSessions();
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim().slice(0, 64) : '';
+    const pairCode = normalizePairCode(typeof req.body?.code === 'string' ? req.body.code : '');
+    const resolvedSid = sessionId || (pairCode ? qrCodeToSessionId.get(pairCode) || '' : '');
+    const rec = resolvedSid ? qrLoginStore.get(resolvedSid) : undefined;
+
+    if (!rec || rec.expiresAt <= Date.now()) {
+      res.status(404).json({ ok: false, error: 'קוד ה-QR פג תוקף. רענן את הקוד במחשב ונסה שוב.' });
+      return;
+    }
+    if (pairCode && !timingSafeStringsEqual(rec.pairCode, pairCode)) {
+      res.status(400).json({ ok: false, error: 'קוד ההתאמה אינו תואם.' });
+      return;
+    }
+    if (rec.status === 'pending') {
+      rec.status = 'scanned';
+      qrLoginStore.set(rec.sessionId, rec);
+    }
+    res.json({
+      ok: true,
+      sessionId: rec.sessionId,
+      pairCode: rec.pairCode,
+      status: rec.status,
+      expiresAt: rec.expiresAt,
+    });
+  });
+
+  app.get('/api/auth/qr/status', (req, res) => {
+    pruneExpiredQrSessions();
+    const sessionId =
+      typeof req.query.sessionId === 'string' ? req.query.sessionId.trim().slice(0, 64) : '';
+    const rawSecret =
+      typeof req.headers['x-qr-secret'] === 'string' ? req.headers['x-qr-secret'].trim().slice(0, 96) : '';
+
+    if (!sessionId || !rawSecret) {
+      res.status(400).json({ ok: false, status: 'invalid' });
+      return;
+    }
+    const rec = qrLoginStore.get(sessionId);
+    if (!rec || rec.expiresAt <= Date.now()) {
+      if (rec) {
+        qrLoginStore.delete(sessionId);
+        qrCodeToSessionId.delete(rec.pairCode);
+      }
+      res.json({ ok: true, status: 'expired' });
+      return;
+    }
+
+    const candidateHash = hashQrSecret(rawSecret);
+    if (!timingSafeStringsEqual(rec.desktopSecretHash, candidateHash)) {
+      res.status(403).json({ ok: false, status: 'forbidden' });
+      return;
+    }
+
+    if (rec.status === 'approved' && rec.approvedSession) {
+      const session = rec.approvedSession;
+      // Single-use consumption: erase immediately on handoff
+      qrLoginStore.delete(sessionId);
+      qrCodeToSessionId.delete(rec.pairCode);
+      res.json({
+        ok: true,
+        status: 'approved',
+        session,
+      });
+      return;
+    }
+
+    if (rec.status === 'cancelled') {
+      qrLoginStore.delete(sessionId);
+      qrCodeToSessionId.delete(rec.pairCode);
+      res.json({ ok: true, status: 'cancelled' });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      status: rec.status,
+      expiresAt: rec.expiresAt,
+    });
+  });
+
+  app.post('/api/auth/qr/approve', async (req, res) => {
+    pruneExpiredQrSessions();
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({ ok: false, error: 'יש להתחבר בטלפון לפני אישור הכניסה למחשב.' });
+      return;
+    }
+
+    // Verify either a Firebase RS256 ID token (Google/Email) OR a signed v3 session token
+    let verifiedUid = '';
+    let verifiedEmail = '';
+    let verifiedName = '';
+
+    const v3Actor = verifyV3Token(token);
+    if (v3Actor) {
+      verifiedUid = v3Actor.uid;
+      verifiedEmail = v3Actor.email;
+      verifiedName = v3Actor.displayName;
+    } else {
+      const fbActor = await verifyFirebaseIdToken(token);
+      if (fbActor) {
+        verifiedUid = fbActor.uid;
+        verifiedEmail = fbActor.email;
+        verifiedName =
+          (typeof req.body?.displayName === 'string' ? req.body.displayName.trim().slice(0, 40) : '') ||
+          fbActor.email.split('@')[0] ||
+          'חבר chatfxp';
+      }
+    }
+
+    if (!verifiedUid || !verifiedEmail) {
+      res.status(401).json({ ok: false, error: 'אימות החשבון בטלפון פג תוקף. התחבר מחדש ונסה שוב.' });
+      return;
+    }
+
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim().slice(0, 64) : '';
+    const pairCode = normalizePairCode(typeof req.body?.code === 'string' ? req.body.code : '');
+    const resolvedSid = sessionId || (pairCode ? qrCodeToSessionId.get(pairCode) || '' : '');
+    const rec = resolvedSid ? qrLoginStore.get(resolvedSid) : undefined;
+
+    if (!rec || rec.expiresAt <= Date.now()) {
+      res.status(404).json({ ok: false, error: 'קוד ה-QR פג תוקף או כבר נוצל. רענן במחשב ונסה שוב.' });
+      return;
+    }
+    if (rec.status === 'approved' || rec.status === 'cancelled') {
+      res.status(409).json({ ok: false, error: 'קוד זה כבר נוצל או בוטל.' });
+      return;
+    }
+    if (!pairCode || !timingSafeStringsEqual(rec.pairCode, pairCode)) {
+      res.status(400).json({ ok: false, error: 'קוד ההתאמה אינו תואם את הקוד המוצג במחשב.' });
+      return;
+    }
+
+    const exp = Date.now() + V3_TOKEN_TTL_MS;
+    const payload: V3TokenPayload = {
+      uid: verifiedUid,
+      email: verifiedEmail,
+      displayName: verifiedName.slice(0, 40) || 'חבר chatfxp',
+      authMethod: 'email_otp',
+      jti: crypto.randomBytes(16).toString('hex'),
+      exp,
+    };
+    const desktopToken = signV3Token(payload);
+
+    rec.status = 'approved';
+    rec.approvedSession = {
+      token: desktopToken,
+      expiresAt: new Date(exp).toISOString(),
+      user: {
+        uid: payload.uid,
+        email: payload.email,
+        displayName: payload.displayName,
+        authMethod: 'email_otp',
+      },
+    };
+    qrLoginStore.set(rec.sessionId, rec);
+
+    res.json({
+      ok: true,
+      messageHe: 'הכניסה למחשב אושרה בהצלחה! הדפדפן במחשב נכנס כעת אוטומטית.',
+    });
+  });
+
+  app.post('/api/auth/qr/cancel', (req, res) => {
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim().slice(0, 64) : '';
+    const pairCode = normalizePairCode(typeof req.body?.code === 'string' ? req.body.code : '');
+    const resolvedSid = sessionId || (pairCode ? qrCodeToSessionId.get(pairCode) || '' : '');
+    const rec = resolvedSid ? qrLoginStore.get(resolvedSid) : undefined;
+    if (rec && rec.status !== 'approved') {
+      rec.status = 'cancelled';
+      qrLoginStore.set(rec.sessionId, rec);
+    }
+    res.json({ ok: true });
+  });
+
   app.post('/api/auth/sso-sync', guards.requireAuth, (req: AuthenticatedRequest, res) => {
     const reqHost = (
       typeof req.headers['x-forwarded-host'] === 'string'
@@ -3035,7 +3638,17 @@ export async function createApp(options: CreateAppOptions = {}) {
     try {
       const requestedSource = typeof req.query.source === 'string' ? req.query.source : 'all';
       const requestedTopic = typeof req.query.topic === 'string' ? req.query.topic : 'all';
-      const validSources = new Set(['all', 'ynet', 'calcalist', 'walla', 'google']);
+      const validSources = new Set([
+        'all',
+        'ynet',
+        'calcalist',
+        'walla',
+        'google',
+        'geektime',
+        'kan',
+        'globes',
+        'timeout',
+      ]);
       const validTopics = new Set([
         'all',
         'tabloids',
@@ -3048,7 +3661,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       const source = validSources.has(requestedSource) ? requestedSource : 'all';
       const topic = validTopics.has(requestedTopic) ? requestedTopic : 'all';
 
-      const [{ items, liveSources, topicCounts }, parasha] = await Promise.all([
+      const [{ items, liveSources, topicCounts, dedupedCount }, parasha] = await Promise.all([
         fetchRssFeeds(),
         getWeeklyParashaInfo(),
       ]);
@@ -3065,6 +3678,7 @@ export async function createApp(options: CreateAppOptions = {}) {
         topic,
         liveSources,
         topicCounts,
+        dedupedCount,
         parasha,
         updatedAt: new Date().toISOString(),
         items: filtered,
@@ -5837,6 +6451,824 @@ export async function createApp(options: CreateAppOptions = {}) {
     } finally {
       clearTimeout(timer);
     }
+  });
+
+  // Live 50-User AI Worker Persona Feed Table & Cloudflare Cron Mirror (Free-Tier Safe)
+  interface ServerAiFeedPost {
+    id: string;
+    subsite: 'forum' | 'proud' | 'nightlife' | 'partners' | 'jobs' | 'stage' | 'ask' | 'tips' | 'meme' | 'sector51';
+    category: string;
+    title: string;
+    body: string;
+    authorId: string;
+    authorName: string;
+    authorAvatar: string;
+    author_type: 'ai_worker';
+    source: 'ai_worker_cron' | 'rss_localized';
+    city: string;
+    tags: string[];
+    price: number;
+    imageUrl: string;
+    isAnonymous: boolean;
+    pollOptions: string[];
+    likesCount: number;
+    commentsCount: number;
+    isPublic: true;
+    createdAt: string;
+  }
+
+  const ALLOWED_AI_SUBSITES = new Set<ServerAiFeedPost['subsite']>([
+    'forum',
+    'proud',
+    'nightlife',
+    'partners',
+    'jobs',
+    'stage',
+    'ask',
+    'tips',
+    'meme',
+    'sector51',
+  ]);
+
+  const AI_PERSONA_CRON_CATALOG: ReadonlyArray<{
+    authorId: string;
+    authorName: string;
+    subsite: ServerAiFeedPost['subsite'];
+    category: string;
+    city: string;
+    tags: string[];
+    title: string;
+    body: string;
+    source: 'ai_worker_cron' | 'rss_localized';
+  }> = [
+    {
+      authorId: 'sim-u01',
+      authorName: 'תמר גולן',
+      subsite: 'proud',
+      category: 'אירועי גאווה ומסיבות',
+      city: 'תל אביב-יפו',
+      tags: ['גאווה', 'תל אביב', 'הופעות הקיץ'],
+      title: 'ערב מוזיקה חיה ומפגש קהילת הגאווה בגן מאיר — מי בא/ה?',
+      body: 'מתארגנת קבוצה חמה ונעימה של חברי chatfxp לשבת אחה״צ עם קפה קר והיכרות רגועה. כתבו בתגובות אם תרצו להצטרף!',
+      source: 'ai_worker_cron',
+    },
+    {
+      authorId: 'sim-u02',
+      authorName: 'עידו ברק',
+      subsite: 'forum',
+      category: 'טכנולוגיה וגיימינג',
+      city: 'רמת גן',
+      tags: ['NVDA ו-AI', 'GTA 6', 'טכנולוגיה'],
+      title: 'השוואת מחירי כרטיסי מסך ו-AI מקומי בישראל — מה הכי משתלם עכשיו?',
+      body: 'בדקתי מחירים ב-KSP ובאייבורי מול הזמנה מחו״ל. למי שמריץ מודלים מקומיים ומשחק ב-1440p — איזה סטאפ הכי מומלץ?',
+      source: 'ai_worker_cron',
+    },
+    {
+      authorId: 'sim-u03',
+      authorName: 'נועה לוי',
+      subsite: 'partners',
+      category: 'תאילנד והמזרח',
+      city: 'חיפה',
+      tags: ['טיסות לתאילנד', 'נוודות דיגיטלית', 'קופנגן'],
+      title: 'שותפים ל-3 שבועות בתאילנד (בנגקוק + קופנגן) — יוצאים בחודש הבא',
+      body: 'משלבת עבודה מרחוק בבקרים, חופים ושווקי אוכל בערבים. מי שכבר שם או סוגר כרטיס השבוע — בואו נתחבר!',
+      source: 'ai_worker_cron',
+    },
+    {
+      authorId: 'sim-u04',
+      authorName: 'אורי מזרחי',
+      subsite: 'nightlife',
+      category: 'ישראל · תל אביב והמרכז',
+      city: 'תל אביב-יפו',
+      tags: ['הופעות הקיץ', 'חיי לילה', 'אפרו-האוס'],
+      title: 'ליין שקיעה וסט אפרו-האוס על הגג בחמישי — רשמים מהשבוע שעבר',
+      body: 'סאונד מדויק, בלי דוחק בכניסה ואווירה מדהימה. אם בא לכם להצטרף לשולחן של הקהילה ב-22:00 תשאירו תגובה.',
+      source: 'ai_worker_cron',
+    },
+    {
+      authorId: 'sim-u05',
+      authorName: 'שירה כהן',
+      subsite: 'jobs',
+      category: 'משרה · חיילים וצעירים 18-21',
+      city: 'ירושלים',
+      tags: ['דרושים', 'ירושלים', 'הייטק'],
+      title: '[מגייס] נציגי קהילה ותמיכה דיגיטלית בהיברידי — שכר שקוף מההתחלה',
+      body: '3–4 משמרות גמישות בשבוע, מתאים מאוד לסטודנטים ומשוחררים טריים. הכשרה מלאה ובונוסים שקופים.',
+      source: 'ai_worker_cron',
+    },
+    {
+      authorId: 'sim-u06',
+      authorName: 'דניאל אשכנזי',
+      subsite: 'sector51',
+      category: 'רכב חשמלי EV וטעינה',
+      city: 'הרצליה',
+      tags: ['רכב חשמלי EV', 'חדשות אחרונות', 'אילת'],
+      title: 'עדכון שטח: עמדות הטעינה המהירות הכי אמינות בדרך לאילת',
+      body: 'נסיעה חלקה מהרצליה לאילת עם עצירה אחת של 18 דקות בערבה. ריכזתי כאן את העמדות שעבדו ב-150kW מלא.',
+      source: 'rss_localized',
+    },
+    {
+      authorId: 'sim-u07',
+      authorName: 'מאיה פרץ',
+      subsite: 'proud',
+      category: 'ייעוץ ותמיכה אנונימית',
+      city: 'חיפה',
+      tags: ['גאווה', 'תמיכה', 'חיפה'],
+      title: 'פינת פרגון פתוחה: ספרו על רגע טוב אחד שקרה לכם השבוע',
+      body: 'לפעמים מספיק משפט אחד מחזק כדי לשנות למישהו את כל היום. מוזמנים לשתף שיר, הצלחה קטנה או תודה.',
+      source: 'ai_worker_cron',
+    },
+    {
+      authorId: 'sim-u08',
+      authorName: 'יונתן שגב',
+      subsite: 'ask',
+      category: 'שאלות ודילמות',
+      city: 'באר שבע',
+      tags: ['חדשות אחרונות', 'סטודנטים', 'באר שבע'],
+      title: 'דירת שותפים מול יחידת דיור לבד בשנה ב׳ — מה באמת עדיף?',
+      body: 'ההפרש יוצא כ-1,600 ₪ בחודש, אבל תקופת המבחנים מתקרבת. מהניסיון שלכם — מה היה השדרוג הכי משמעותי?',
+      source: 'rss_localized',
+    },
+  ];
+
+  const aiWorkerFeedTable: ServerAiFeedPost[] = AI_PERSONA_CRON_CATALOG.map((tpl, idx) => ({
+    id: `ai-worker-init-${idx + 1}`,
+    subsite: tpl.subsite,
+    category: tpl.category,
+    title: tpl.title,
+    body: tpl.body,
+    authorId: tpl.authorId,
+    authorName: tpl.authorName,
+    authorAvatar: '',
+    author_type: 'ai_worker',
+    source: tpl.source,
+    city: tpl.city,
+    tags: tpl.tags,
+    price: 0,
+    imageUrl: '',
+    isAnonymous: false,
+    pollOptions: [],
+    likesCount: 11 + ((idx * 7) % 29),
+    commentsCount: 2 + (idx % 5),
+    isPublic: true,
+    createdAt: new Date(Date.now() - (idx + 1) * 16 * 60_000).toISOString(),
+  }));
+
+  const hasValidHebrew = (text: string) => /[\u0590-\u05FF]{2,}/.test(text);
+
+  const verifyCronSecret = (req: express.Request): boolean => {
+    const secret = process.env.CLOUDFLARE_WORKER_SECRET?.trim();
+    if (!secret) return true;
+    const auth = req.header('authorization') || '';
+    return auth === `Bearer ${secret}`;
+  };
+
+  const RSS_DISCUSSION_PERSONAS: ReadonlyArray<{ authorId: string; authorName: string }> = [
+    { authorId: 'sim-u01', authorName: 'תמר גולן' },
+    { authorId: 'sim-u02', authorName: 'עידו ברק' },
+    { authorId: 'sim-u03', authorName: 'נועה לוי' },
+    { authorId: 'sim-u04', authorName: 'אורי מזרחי' },
+    { authorId: 'sim-u05', authorName: 'שירה כהן' },
+    { authorId: 'sim-u06', authorName: 'דניאל אשכנזי' },
+    { authorId: 'sim-u07', authorName: 'מאיה פרץ' },
+    { authorId: 'sim-u08', authorName: 'יונתן שגב' },
+  ];
+
+  const RSS_VERTICAL_CATEGORY_HE: Record<ServerAiFeedPost['subsite'], string> = {
+    forum: 'חדשות ודיונים חמים',
+    proud: 'אירועי גאווה וקהילה',
+    nightlife: 'חיי לילה והופעות',
+    partners: 'טיולים ושותפים',
+    jobs: 'תעסוקה והייטק',
+    stage: 'תרבות, מוזיקה ובמה',
+    ask: 'שאלות מהשטח',
+    tips: 'טיפים ומסורת',
+    meme: 'רשת וטרנדים',
+    sector51: 'רכב, טק ואנרגיה',
+  };
+
+  function convertRssArticleToVerticalPost(article: RssArticle, idx: number): ServerAiFeedPost {
+    const subsite: ServerAiFeedPost['subsite'] =
+      article.targetSubsite && ALLOWED_AI_SUBSITES.has(article.targetSubsite)
+        ? article.targetSubsite
+        : 'forum';
+    const persona = RSS_DISCUSSION_PERSONAS[idx % RSS_DISCUSSION_PERSONAS.length];
+    const city = article.detectedCity || detectIsraeliCityFromText(`${article.title} ${article.summary}`);
+    const multiSourceNote =
+      article.sourceCount && article.sourceCount > 1 && article.clusterSources?.length
+        ? ` (סוקר ב-${article.sourceCount} מקורות: ${article.clusterSources.slice(0, 3).join(', ')})`
+        : '';
+    const promptLine = `מה דעתכם בקהילה? ${article.summary} · מקור: ${article.sourceName}${multiSourceNote} — ${article.link}`;
+
+    return {
+      id: `rss-spark-${article.sourceId}-${idx}-${Buffer.from(article.title.slice(0, 20)).toString('base64url').slice(0, 10)}`,
+      subsite,
+      category: RSS_VERTICAL_CATEGORY_HE[subsite] || article.categoryHe,
+      title: `דיון חי: ${article.title}`.slice(0, 140),
+      body: promptLine.slice(0, 1600),
+      authorId: persona.authorId,
+      authorName: persona.authorName,
+      authorAvatar: '',
+      author_type: 'ai_worker',
+      source: 'rss_localized',
+      city,
+      tags: Array.from(
+        new Set([
+          article.categoryHe,
+          city,
+          article.sourceName.split(' · ')[0],
+          'חדשות אחרונות',
+        ]),
+      ).slice(0, 5),
+      price: 0,
+      imageUrl: '',
+      isAnonymous: false,
+      pollOptions: [],
+      likesCount: 6 + ((idx * 5) % 19),
+      commentsCount: 1 + (idx % 4),
+      isPublic: true,
+      createdAt: article.publishedAt || new Date().toISOString(),
+    };
+  }
+
+  async function buildLocalizedRssDiscussionPosts(
+    subsiteFilter?: string,
+    maxCount = 12,
+  ): Promise<{ posts: ServerAiFeedPost[]; liveSources: string[]; dedupedCount: number }> {
+    try {
+      const { items, liveSources, dedupedCount } = await fetchRssFeeds();
+      const mapped = items
+        .filter((a) => hasValidHebrew(a.title))
+        .map((a, idx) => convertRssArticleToVerticalPost(a, idx));
+      const filtered = subsiteFilter
+        ? mapped.filter((p) => p.subsite === subsiteFilter)
+        : mapped;
+      return {
+        posts: filtered.slice(0, maxCount),
+        liveSources,
+        dedupedCount,
+      };
+    } catch {
+      return { posts: [], liveSources: [], dedupedCount: 0 };
+    }
+  }
+
+  app.get('/api/rss/vertical-sparks', async (req, res) => {
+    const subsiteParam = typeof req.query.subsite === 'string' ? req.query.subsite.trim().toLowerCase() : '';
+    const limitParam = Math.min(30, Math.max(1, Number(req.query.limit) || 12));
+    const { posts, liveSources, dedupedCount } = await buildLocalizedRssDiscussionPosts(
+      subsiteParam || undefined,
+      limitParam,
+    );
+    res.setHeader('Cache-Control', 'public, max-age=120');
+    res.json({
+      ok: true,
+      count: posts.length,
+      liveSources,
+      dedupedCount,
+      posts,
+    });
+  });
+
+  app.get('/api/feed/ai-workers', async (req, res) => {
+    const subsiteParam = typeof req.query.subsite === 'string' ? req.query.subsite.trim().toLowerCase() : '';
+    const limitParam = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
+    const { posts: rssSparks, liveSources, dedupedCount } = await buildLocalizedRssDiscussionPosts(
+      subsiteParam || undefined,
+      10,
+    );
+
+    const personaFiltered = subsiteParam
+      ? aiWorkerFeedTable.filter((p) => p.subsite === subsiteParam)
+      : aiWorkerFeedTable;
+
+    // Interleave persona discussions + localized multi-publisher RSS discussion sparks
+    const merged: ServerAiFeedPost[] = [];
+    const seenIds = new Set<string>();
+    const maxLen = Math.max(personaFiltered.length, rssSparks.length);
+    for (let i = 0; i < maxLen && merged.length < limitParam; i++) {
+      const pItem = personaFiltered[i];
+      if (pItem && !seenIds.has(pItem.id)) {
+        seenIds.add(pItem.id);
+        merged.push(pItem);
+      }
+      const rItem = rssSparks[i];
+      if (rItem && !seenIds.has(rItem.id) && merged.length < limitParam) {
+        seenIds.add(rItem.id);
+        merged.push(rItem);
+      }
+    }
+
+    res.setHeader('Cache-Control', 'public, max-age=30');
+    res.json({
+      ok: true,
+      count: merged.length,
+      rssLiveSources: liveSources,
+      rssDedupedCount: dedupedCount,
+      posts: merged,
+    });
+  });
+
+  app.post('/api/cron/persona-feed', async (req, res) => {
+    if (!verifyCronSecret(req)) {
+      res.status(401).json({ ok: false, error: 'Unauthorized cron token' });
+      return;
+    }
+    const body = (req.body || {}) as { count?: number; subsite?: string; includeRss?: boolean };
+    const count = Math.min(3, Math.max(1, Number(body.count) || 1));
+    const requestedSubsite =
+      typeof body.subsite === 'string' && ALLOWED_AI_SUBSITES.has(body.subsite as ServerAiFeedPost['subsite'])
+        ? (body.subsite as ServerAiFeedPost['subsite'])
+        : null;
+
+    const now = Date.now();
+    const writtenPosts: ServerAiFeedPost[] = [];
+
+    // Optionally seed 1 fresh localized multi-publisher RSS discussion spark directly into the feed table
+    if (body.includeRss !== false) {
+      const { posts: rssSparks } = await buildLocalizedRssDiscussionPosts(
+        requestedSubsite || undefined,
+        4,
+      );
+      const freshRss = rssSparks.find((sp) => !aiWorkerFeedTable.some((existing) => existing.title === sp.title));
+      if (freshRss) {
+        const stamped: ServerAiFeedPost = {
+          ...freshRss,
+          id: `ai-rss-cron-${now.toString(36)}`,
+          createdAt: new Date(now).toISOString(),
+        };
+        aiWorkerFeedTable.unshift(stamped);
+        writtenPosts.push(stamped);
+      }
+    }
+
+    const pool = requestedSubsite
+      ? AI_PERSONA_CRON_CATALOG.filter((item) => item.subsite === requestedSubsite)
+      : AI_PERSONA_CRON_CATALOG;
+    const effectivePool = pool.length > 0 ? pool : AI_PERSONA_CRON_CATALOG;
+
+    for (let i = writtenPosts.length; i < count; i++) {
+      const idx = (Math.floor(now / 1000) + aiWorkerFeedTable.length + i) % effectivePool.length;
+      const tpl = effectivePool[idx];
+      if (!hasValidHebrew(tpl.title) || !hasValidHebrew(tpl.body) || !hasValidHebrew(tpl.city)) {
+        continue;
+      }
+      const nextPost: ServerAiFeedPost = {
+        id: `ai-cron-${now.toString(36)}-${i}`,
+        subsite: tpl.subsite,
+        category: tpl.category,
+        title: tpl.title,
+        body: tpl.body,
+        authorId: tpl.authorId,
+        authorName: tpl.authorName,
+        authorAvatar: '',
+        author_type: 'ai_worker',
+        source: 'ai_worker_cron',
+        city: tpl.city,
+        tags: tpl.tags,
+        price: 0,
+        imageUrl: '',
+        isAnonymous: false,
+        pollOptions: [],
+        likesCount: 2 + (i % 4),
+        commentsCount: 0,
+        isPublic: true,
+        createdAt: new Date(now - i * 1000).toISOString(),
+      };
+      aiWorkerFeedTable.unshift(nextPost);
+      writtenPosts.push(nextPost);
+    }
+
+    if (aiWorkerFeedTable.length > 60) {
+      aiWorkerFeedTable.length = 60;
+    }
+
+    res.json({
+      ok: true,
+      written: writtenPosts.length,
+      totalInFeed: aiWorkerFeedTable.length,
+      posts: writtenPosts,
+      freeTierBudget: { cronSchedule: '0 */2 * * *', maxPostsPerRun: 3 },
+    });
+  });
+
+  app.post('/api/feed/ai-workers/ingest', (req, res) => {
+    if (!verifyCronSecret(req)) {
+      res.status(401).json({ ok: false, error: 'Unauthorized worker ingest token' });
+      return;
+    }
+    const incoming = Array.isArray((req.body as { posts?: unknown[] })?.posts)
+      ? ((req.body as { posts: unknown[] }).posts).slice(0, 5)
+      : [];
+    let accepted = 0;
+    for (const raw of incoming) {
+      if (!raw || typeof raw !== 'object') continue;
+      const r = raw as Record<string, unknown>;
+      const subsite = String(r.subsite || '') as ServerAiFeedPost['subsite'];
+      const title = String(r.title || '').trim().slice(0, 140);
+      const body = String(r.body || '').trim().slice(0, 2000);
+      const city = String(r.city || '').trim().slice(0, 60);
+      const category = String(r.category || 'כללי').trim().slice(0, 48);
+      if (!ALLOWED_AI_SUBSITES.has(subsite) || !hasValidHebrew(title) || !hasValidHebrew(body) || !hasValidHebrew(city)) {
+        continue;
+      }
+      const post: ServerAiFeedPost = {
+        id: String(r.id || `cf-ingest-${Date.now().toString(36)}-${accepted}`).slice(0, 80),
+        subsite,
+        category,
+        title,
+        body,
+        authorId: String(r.authorId || 'sim-u01').slice(0, 64),
+        authorName: String(r.authorName || 'חבר קהילה').slice(0, 60),
+        authorAvatar: String(r.authorAvatar || '').slice(0, 300),
+        author_type: 'ai_worker',
+        source: r.source === 'rss_localized' ? 'rss_localized' : 'ai_worker_cron',
+        city,
+        tags: Array.isArray(r.tags) ? r.tags.map((t) => String(t).slice(0, 32)).slice(0, 6) : [],
+        price: 0,
+        imageUrl: '',
+        isAnonymous: false,
+        pollOptions: [],
+        likesCount: Math.max(0, Number(r.likesCount) || 1),
+        commentsCount: Math.max(0, Number(r.commentsCount) || 0),
+        isPublic: true,
+        createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
+      };
+      if (!aiWorkerFeedTable.some((existing) => existing.id === post.id)) {
+        aiWorkerFeedTable.unshift(post);
+        accepted += 1;
+      }
+    }
+    if (aiWorkerFeedTable.length > 60) {
+      aiWorkerFeedTable.length = 60;
+    }
+    res.json({ ok: true, accepted, totalInFeed: aiWorkerFeedTable.length });
+  });
+
+  // ================= BROWSER PUSH NOTIFICATIONS SUBSCRIPTION & PREFERENCES API =================
+  interface PushSubscriptionRecord {
+    clientId: string;
+    uid: string | null;
+    endpoint: string | null;
+    keys?: { p256dh: string; auth: string };
+    prefs: {
+      forumUpdates: boolean;
+      chatMessages: boolean;
+      directReplies: boolean;
+    };
+    updatedAt: string;
+  }
+
+  const pushSubscriptions = new Map<string, PushSubscriptionRecord>();
+  const ALLOWED_PUSH_HOST_PATTERNS: readonly RegExp[] = [
+    /^fcm\.googleapis\.com$/i,
+    /^android\.googleapis\.com$/i,
+    /^updates\.push\.services\.mozilla\.com$/i,
+    /^web\.push\.apple\.com$/i,
+    /^[a-z0-9-]+\.notify\.windows\.com$/i,
+    /^[a-z0-9-]+\.push\.apple\.com$/i,
+  ];
+
+  function isValidWebPushEndpoint(raw: unknown): raw is string {
+    if (typeof raw !== 'string' || raw.length < 16 || raw.length > 1024) return false;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'https:') return false;
+      const host = parsed.hostname.toLowerCase();
+      if (net.isIP(host) || host === 'localhost' || host.endsWith('.local')) return false;
+      return ALLOWED_PUSH_HOST_PATTERNS.some((re) => re.test(host));
+    } catch {
+      return false;
+    }
+  }
+
+  app.get('/api/push/config', (_req, res) => {
+    const vapidPublicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      vapidConfigured: Boolean(vapidPublicKey),
+      vapidPublicKey,
+      supportedModes: vapidPublicKey
+        ? ['web-push', 'service-worker', 'browser-notification']
+        : ['service-worker', 'browser-notification'],
+      activeSubscribers: pushSubscriptions.size,
+    });
+  });
+
+  app.post('/api/push/subscribe', async (req, res) => {
+    const body = (req.body || {}) as {
+      clientId?: string;
+      subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } } | null;
+      prefs?: { forumUpdates?: boolean; chatMessages?: boolean; directReplies?: boolean };
+    };
+    const clientId =
+      typeof body.clientId === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(body.clientId)
+        ? body.clientId
+        : null;
+    if (!clientId) {
+      res.status(400).json({ ok: false, error: 'מזהה לקוח לא תקין.' });
+      return;
+    }
+
+    let verifiedUid: string | null = null;
+    const token = extractBearerToken(req);
+    if (token) {
+      try {
+        const verified = await verifyFirebaseIdToken(token);
+        verifiedUid = verified?.uid || null;
+      } catch {
+        verifiedUid = null;
+      }
+    }
+
+    let endpoint: string | null = null;
+    let keys: { p256dh: string; auth: string } | undefined;
+    if (body.subscription && typeof body.subscription === 'object') {
+      if (!isValidWebPushEndpoint(body.subscription.endpoint)) {
+        res.status(400).json({ ok: false, error: 'כתובת Push endpoint אינה מאושרת.' });
+        return;
+      }
+      endpoint = body.subscription.endpoint;
+      const p256dh = String(body.subscription.keys?.p256dh || '').trim().slice(0, 200);
+      const auth = String(body.subscription.keys?.auth || '').trim().slice(0, 120);
+      if (p256dh && auth) {
+        keys = { p256dh, auth };
+      }
+    }
+
+    const record: PushSubscriptionRecord = {
+      clientId,
+      uid: verifiedUid,
+      endpoint,
+      keys,
+      prefs: {
+        forumUpdates: body.prefs?.forumUpdates !== false,
+        chatMessages: body.prefs?.chatMessages !== false,
+        directReplies: body.prefs?.directReplies !== false,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    pushSubscriptions.set(clientId, record);
+    if (pushSubscriptions.size > 2000) {
+      const oldestKey = pushSubscriptions.keys().next().value;
+      if (oldestKey) pushSubscriptions.delete(oldestKey);
+    }
+
+    res.json({
+      ok: true,
+      subscribed: true,
+      hasWebPushEndpoint: Boolean(endpoint),
+      prefs: record.prefs,
+      updatedAt: record.updatedAt,
+    });
+  });
+
+  app.delete('/api/push/subscribe', (req, res) => {
+    const clientId =
+      typeof req.query.clientId === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(req.query.clientId)
+        ? req.query.clientId
+        : typeof (req.body as { clientId?: string })?.clientId === 'string' &&
+            /^[a-zA-Z0-9_-]{8,80}$/.test((req.body as { clientId?: string }).clientId || '')
+          ? (req.body as { clientId: string }).clientId
+          : null;
+    if (!clientId) {
+      res.status(400).json({ ok: false, error: 'מזהה לקוח חסר.' });
+      return;
+    }
+    const removed = pushSubscriptions.delete(clientId);
+    res.json({ ok: true, removed });
+  });
+
+  app.post('/api/push/test', (req, res) => {
+    const body = (req.body || {}) as { channel?: 'forum' | 'chat'; subsite?: string };
+    const channel = body.channel === 'chat' ? 'chat' : 'forum';
+    const payload =
+      channel === 'chat'
+        ? {
+            title: 'הודעת צ׳אט חדשה ב-chatfxp',
+            body: 'התראות הדחיפה לצ׳אט פעילות! הודעות חדשות יקפצו מיד גם כשהלשונית ברקע.',
+            tag: 'chatfxp-push-test-chat',
+            url: '/?openChat=1',
+            kind: 'chat',
+          }
+        : {
+            title: 'עדכון פורום חי ב-chatfxp',
+            body: 'התראות הדחיפה לפורום פעילות! תקבלו עדכון מיידי על פוסטים ותגובות חדשות.',
+            tag: 'chatfxp-push-test-forum',
+            url: `/?subsite=${encodeURIComponent(typeof body.subsite === 'string' ? body.subsite.slice(0, 24) : 'forum')}`,
+            kind: 'forum',
+          };
+    res.json({ ok: true, payload });
+  });
+
+  // ================= COMMUNITY SAFETY, REPORTS & ADMIN MODERATION REVIEW QUEUE =================
+  type ModerationReason =
+    | 'spam'
+    | 'harassment'
+    | 'hate_or_abuse'
+    | 'scam_or_impersonation'
+    | 'suspicious_link'
+    | 'other';
+
+  interface ServerModerationReport {
+    id: string;
+    targetType: 'post' | 'user' | 'comment';
+    targetId: string;
+    targetTitle: string;
+    targetAuthorId: string;
+    targetAuthorName: string;
+    subsite: string;
+    reason: ModerationReason;
+    details: string;
+    reporterUid: string | null;
+    reporterName: string;
+    status: 'pending' | 'removed' | 'dismissed' | 'author_blocked';
+    createdAt: string;
+    resolvedAt?: string;
+    resolvedBy?: string;
+  }
+
+  const ALLOWED_MODERATION_REASONS = new Set<ModerationReason>([
+    'spam',
+    'harassment',
+    'hate_or_abuse',
+    'scam_or_impersonation',
+    'suspicious_link',
+    'other',
+  ]);
+
+  const ADMIN_MODERATION_EMAILS = new Set<string>([
+    'karmakurastudio@gmail.com',
+    ...(process.env.ADMIN_EMAILS || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+  ]);
+
+  const moderationReports: ServerModerationReport[] = [];
+  const moderationRemovedPostIds = new Set<string>();
+  const moderationSuspendedAuthorIds = new Set<string>();
+  const reportRateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+  async function verifyAdminModerationCaller(
+    req: express.Request,
+  ): Promise<{ uid: string; email: string } | null> {
+    const token = extractBearerToken(req);
+    if (!token) return null;
+    try {
+      const verified = await verifyFirebaseIdToken(token);
+      const email = (verified?.email || '').trim().toLowerCase();
+      if (!verified?.uid || !email || !ADMIN_MODERATION_EMAILS.has(email)) {
+        return null;
+      }
+      return { uid: verified.uid, email };
+    } catch {
+      return null;
+    }
+  }
+
+  app.get('/api/moderation/enforcements', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=15');
+    res.json({
+      ok: true,
+      removedPostIds: Array.from(moderationRemovedPostIds),
+      suspendedAuthorIds: Array.from(moderationSuspendedAuthorIds),
+    });
+  });
+
+  app.post('/api/moderation/reports', async (req, res) => {
+    const ipKey = (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+    const now = Date.now();
+    const bucket = reportRateLimitMap.get(ipKey);
+    if (bucket && bucket.resetAt > now) {
+      if (bucket.count >= 15) {
+        res.status(429).json({ ok: false, error: 'נשלחו יותר מדי דיווחים בזמן קצר. נסה שוב בעוד מספר דקות.' });
+        return;
+      }
+      bucket.count += 1;
+    } else {
+      reportRateLimitMap.set(ipKey, { count: 1, resetAt: now + 10 * 60_000 });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const targetType =
+      body.targetType === 'user' || body.targetType === 'comment' ? body.targetType : 'post';
+    const targetId = String(body.targetId || '').trim().slice(0, 120);
+    const targetTitle = String(body.targetTitle || '').trim().slice(0, 180);
+    const targetAuthorId = String(body.targetAuthorId || '').trim().slice(0, 120);
+    const targetAuthorName = String(body.targetAuthorName || 'משתמש').trim().slice(0, 80);
+    const subsite = String(body.subsite || 'forum').trim().slice(0, 32);
+    const reason = ALLOWED_MODERATION_REASONS.has(body.reason as ModerationReason)
+      ? (body.reason as ModerationReason)
+      : 'other';
+    const details = String(body.details || '').trim().slice(0, 600);
+    const reporterName = String(body.reporterName || 'חבר קהילה').trim().slice(0, 80);
+
+    if (!targetId || !targetTitle) {
+      res.status(400).json({ ok: false, error: 'חסרים פרטי תוכן לדיווח.' });
+      return;
+    }
+
+    let reporterUid: string | null = null;
+    const token = extractBearerToken(req);
+    if (token) {
+      try {
+        const verified = await verifyFirebaseIdToken(token);
+        reporterUid = verified?.uid || null;
+      } catch {
+        reporterUid = null;
+      }
+    }
+
+    const report: ServerModerationReport = {
+      id: `rep-${now.toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
+      targetType,
+      targetId,
+      targetTitle,
+      targetAuthorId,
+      targetAuthorName,
+      subsite,
+      reason,
+      details,
+      reporterUid,
+      reporterName,
+      status: 'pending',
+      createdAt: new Date(now).toISOString(),
+    };
+
+    moderationReports.unshift(report);
+    if (moderationReports.length > 300) {
+      moderationReports.length = 300;
+    }
+
+    res.status(201).json({
+      ok: true,
+      reportId: report.id,
+      status: report.status,
+    });
+  });
+
+  app.get('/api/moderation/reports', async (req, res) => {
+    const admin = await verifyAdminModerationCaller(req);
+    if (!admin) {
+      res.status(403).json({ ok: false, error: 'גישת מנהל מאומתת נדרשת לצפייה בתור הדיווחים.' });
+      return;
+    }
+    const sorted = [...moderationReports].sort((a, b) => {
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      pendingCount: sorted.filter((r) => r.status === 'pending').length,
+      total: sorted.length,
+      removedPostIds: Array.from(moderationRemovedPostIds),
+      suspendedAuthorIds: Array.from(moderationSuspendedAuthorIds),
+      reports: sorted,
+    });
+  });
+
+  app.patch('/api/moderation/reports/:id', async (req, res) => {
+    const admin = await verifyAdminModerationCaller(req);
+    if (!admin) {
+      res.status(403).json({ ok: false, error: 'גישת מנהל מאומתת נדרשת לביצוע פעולת ניהול.' });
+      return;
+    }
+    const reportId = String(req.params.id || '').trim();
+    const report = moderationReports.find((r) => r.id === reportId);
+    if (!report) {
+      res.status(404).json({ ok: false, error: 'הדיווח לא נמצא.' });
+      return;
+    }
+    const action = (req.body as { action?: string })?.action;
+    if (action !== 'remove_post' && action !== 'dismiss' && action !== 'suspend_author') {
+      res.status(400).json({ ok: false, error: 'פעולת ניהול לא תקינה.' });
+      return;
+    }
+
+    if (action === 'remove_post') {
+      report.status = 'removed';
+      if (report.targetId) moderationRemovedPostIds.add(report.targetId);
+    } else if (action === 'suspend_author') {
+      report.status = 'author_blocked';
+      if (report.targetId) moderationRemovedPostIds.add(report.targetId);
+      if (report.targetAuthorId) moderationSuspendedAuthorIds.add(report.targetAuthorId);
+    } else {
+      report.status = 'dismissed';
+    }
+    report.resolvedAt = new Date().toISOString();
+    report.resolvedBy = admin.email;
+
+    res.json({
+      ok: true,
+      report,
+      removedPostIds: Array.from(moderationRemovedPostIds),
+      suspendedAuthorIds: Array.from(moderationSuspendedAuthorIds),
+    });
   });
 
   // Autonomous Google Search Data Broker (Live News, Trends, Forecast, Markets & Dating Builder)

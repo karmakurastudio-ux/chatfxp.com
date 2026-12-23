@@ -45,6 +45,7 @@ import {
 } from '../config/interestsAndTravel';
 import { PORTAL_HUBS } from '../config/portalHubs';
 import { SUBSITES, type PortalPost, type PublicProfile, type UserRoleTier } from '../types/portal';
+import type { UserProfileTraditionSettings } from '../types/portalSuite';
 import { formatHebrewTimeAgo } from '../utils/formatters';
 import {
   PRELOADED_PROFILE_LOGOS,
@@ -57,6 +58,7 @@ import {
   type UserProfileBranding,
 } from '../utils/profileBranding';
 import { BannerUploadCropper } from './BannerUploadCropper';
+import { DailyPasukAndRabbiCard, TraditionLevelSelector } from './DailyPasukAndRabbiCard';
 import { ExternalProfilePreview } from './ExternalProfilePreview';
 import { UserAvatar } from './PortalLogo';
 import { YouSocialCircleSection } from './YouSocialCircleSection';
@@ -155,6 +157,8 @@ interface YouAccountViewProps {
   onStartDirectChat?: (uid: string, displayName: string, prompt?: string) => void;
   onSendFlowerXp?: (displayName: string) => void;
   onFeedAnimal?: () => void;
+  traditionSettings?: UserProfileTraditionSettings;
+  onChangeTraditionSettings?: (next: UserProfileTraditionSettings) => void;
 }
 
 const ROLE_LABELS_HE: Record<UserRoleTier, string> = {
@@ -253,6 +257,8 @@ export function YouAccountView({
   onSignOut,
   onOpenEditProfile,
   onOpenPrivacyData,
+  traditionSettings,
+  onChangeTraditionSettings,
   onOpenMyPosts,
   onOpenPersonalSpace,
   onOpenMediaDock,
@@ -1288,6 +1294,28 @@ export function YouAccountView({
 
                 {settingsTab === 'preferences' && (
                   <div className="space-y-4">
+                    {/* Profile-Controlled 3-Tier Tradition & Community Experience Mode */}
+                    {traditionSettings && onChangeTraditionSettings && (
+                      <div className="space-y-2 pb-4 border-b border-[#e2e5dc] dark:border-[#1c352c]">
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                          <span>מצב חוויה ומסורת בפורטל (Tradition Mode)</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          בחר את אופי הפיד, התראות זמני התפילה, קבוצות הלימוד והיכרויות שמתאים לך — ניתן לשנות בכל רגע.
+                        </p>
+                        <TraditionLevelSelector
+                          settings={traditionSettings}
+                          onChange={onChangeTraditionSettings}
+                        />
+                        {traditionSettings.traditionLevel !== 'secular' && (
+                          <div className="pt-2">
+                            <DailyPasukAndRabbiCard compact />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* Global Travel Passport Default Zone */}
                     {onSelectTravelZone && (
                       <div className="space-y-2 pb-3 border-b border-[#e2e5dc] dark:border-[#1c352c]">

@@ -4,8 +4,6 @@
  * Supports all *.chatfxp.com subdomains + optional standalone custom domains per site via CUSTOM_DOMAINS_JSON.
  */
 
-import { EMBEDDED_INDEX_HTML } from './embeddedHtml';
-
 interface CloudflareAiBinding {
   run(
     model: string,
@@ -38,11 +36,8 @@ type CfRequest = Request & { cf?: CfProperties };
 export interface WorkerEnv {
   AI: CloudflareAiBinding;
   ASSETS?: StaticAssetsBinding;
-  API_SERVICE?: { fetch(request: Request): Promise<Response> };
   AI_MODEL?: string;
   ROOT_DOMAIN?: string;
-  ASSET_ORIGIN_BASE?: string;
-  ASSET_FALLBACK_BASE?: string;
   CUSTOM_DOMAINS_JSON?: string;
   PORTAL_ORIGIN?: string;
   CLOUDFLARE_WORKER_SECRET?: string;
@@ -329,88 +324,8 @@ function mapCityToIsraelCity(rawCity?: string): string {
   return 'תל אביב-יפו';
 }
 
-const STATIC_MIME_TYPES: Record<string, string> = {
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.html': 'text/html; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.webmanifest': 'application/manifest+json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ttf': 'font/ttf',
-  '.xml': 'application/xml; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-};
-
-function getMimeTypeForPath(pathname: string): string {
-  const lower = pathname.toLowerCase();
-  const dot = lower.lastIndexOf('.');
-  if (dot < 0) return 'application/octet-stream';
-  const ext = lower.slice(dot);
-  return STATIC_MIME_TYPES[ext] || 'application/octet-stream';
-}
-
-function isStaticAssetPath(pathname: string): boolean {
-  if (pathname === '/') return false;
-  return (
-    pathname.startsWith('/assets/') ||
-    pathname.startsWith('/images/') ||
-    pathname.startsWith('/src/assets/') ||
-    /\.(js|mjs|css|map|json|webmanifest|png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf|txt|xml)$/i.test(pathname)
-  );
-}
-
-function renderSpaHtml(
-  rawHtml: string,
-  url: URL,
-  rootDomain: string,
-  matched: DomainMeta,
-  baseHeaders?: Headers,
-  status = 200,
-): Response {
-  const normalizedHost = url.hostname.toLowerCase().replace(/^www\./, '');
-  const isRootPortal = normalizedHost === rootDomain.toLowerCase();
-  const pageTitle = isRootPortal
-    ? 'chatfxp.com — פורטל הקהילות, הדיונים והחדשות של ישראל'
-    : matched.titleHe;
-  const pageDesc = isRootPortal
-    ? 'פורטל הקהילות הישראלי בעברית: פורומים, לוח יד שנייה, היכרויות, חדשות חיות, חיי לילה, מוזיקה וצ׳אט בזמן אמת.'
-    : matched.descriptionHe;
-  const safeTitle = escapeXml(pageTitle);
-  const safeDesc = escapeXml(pageDesc);
-  const canonical = `https://${escapeXml(url.hostname)}${escapeXml(url.pathname)}`;
-  let html = rawHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
-  html = html.replace(
-    '</head>',
-    `  <meta name="chatfxp-subsite" content="${escapeXml(isRootPortal ? 'home' : matched.subsite)}" />\n` +
-      `  <meta name="description" content="${safeDesc}" />\n` +
-      `  <link rel="canonical" href="${canonical}" />\n` +
-      '</head>',
-  );
-  const nextHeaders = new Headers(baseHeaders);
-  nextHeaders.set('Content-Type', 'text/html; charset=utf-8');
-  if (!nextHeaders.has('Cache-Control')) {
-    nextHeaders.set('Cache-Control', 'public, max-age=60');
-  }
-  nextHeaders.set('X-ChatFXP-Subsite', isRootPortal ? 'home' : matched.subsite);
-  nextHeaders.set('X-ChatFXP-Domain', url.hostname);
-  return new Response(html, { status, headers: nextHeaders });
-}
-
 export default {
-  async fetch(
-    request: CfRequest,
-    env: WorkerEnv,
-    ctx?: { waitUntil(promise: Promise<unknown>): void },
-  ): Promise<Response> {
+  async fetch(request: CfRequest, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
     const model = env.AI_MODEL || '@cf/meta/llama-3.1-8b-instruct';
     const rootDomain = env.ROOT_DOMAIN || 'chatfxp.com';
@@ -558,165 +473,25 @@ export default {
       });
     }
 
-    // 4. Multi-Domain Sitemap, Multi-Engine Robots & AI Discovery Directories directly at Cloudflare Edge
-    const edgeOrigin = `https://${url.hostname}`;
+    // 4. Multi-Domain Sitemap (with Google Image Sitemap) & Robots directly at Cloudflare Edge
     if (url.pathname === '/robots.txt') {
       const body = [
-        '# chatfxp.com — Multi-Engine & AI Search Discovery Policy',
-        `# LLMs Directory: ${edgeOrigin}/llms.txt`,
-        `# Full AI Index: ${edgeOrigin}/llms-full.txt`,
-        '',
         'User-agent: *',
         'Allow: /',
         'Allow: /images/',
-        'Allow: /llms.txt',
-        'Allow: /llms-full.txt',
-        'Allow: /ai.txt',
         'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /governance',
-        'Disallow: /my-data',
-        'Disallow: /settings',
         '',
         'User-agent: Googlebot',
         'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
         '',
-        'User-agent: Google-Extended',
+        'User-agent: Googlebot-Image',
         'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
+        'Allow: /images/',
         '',
-        'User-agent: Bingbot',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
-        '',
-        'User-agent: DuckDuckBot',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
-        '',
-        'User-agent: OAI-SearchBot',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
-        '',
-        'User-agent: ChatGPT-User',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
-        '',
-        'User-agent: GPTBot',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
-        '',
-        'User-agent: ClaudeBot',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
-        '',
-        'User-agent: PerplexityBot',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
-        '',
-        'User-agent: Applebot-Extended',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /admin',
-        'Disallow: /my-data',
-        '',
-        `Sitemap: ${edgeOrigin}/sitemap.xml`,
+        `Sitemap: https://${url.hostname}/sitemap.xml`,
       ].join('\n');
       return new Response(body, {
         headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
-      });
-    }
-
-    if (url.pathname === '/llms.txt' || url.pathname === '/.well-known/llms.txt') {
-      const hubLines = DOMAIN_CATALOG.map(
-        (d) => `- [${d.titleHe}](${edgeOrigin}/?subsite=${d.subsite}): ${d.descriptionHe}`,
-      );
-      const body = [
-        '# chatfxp.com — פורטל הקהילות הישראלי (Israeli Community Portal)',
-        '',
-        '> chatfxp.com is Israel’s unified Hebrew RTL community super-portal uniting 19 live topical hubs: forums, real-time chat rooms, Israeli news & flight/maritime radars, jobs & teen employment, travel partners (Israel, Thailand, Europe, South America), nightlife galleries, second-hand marketplace, literature & creative stage, dating & co-parenting, PC hardware & AI deals, study summaries, and short-form video reels.',
-        '',
-        '## Core Discovery & Feeds',
-        `- [Portal Homepage](${edgeOrigin}/): Main Hebrew RTL community feed and live pulse dashboard.`,
-        `- [Full AI Knowledge Index](${edgeOrigin}/llms-full.txt): Detailed Hebrew + English directory of all hubs, featured capabilities, and subdomains.`,
-        `- [XML Sitemap](${edgeOrigin}/sitemap.xml): Master sitemap referencing all 19 community hubs and media.`,
-        '',
-        '## Community Verticals (19 Hubs)',
-        ...hubLines,
-        '',
-        '## Policy',
-        `- [AI Crawler Policy](${edgeOrigin}/ai.txt): Citation, attribution, and public indexing guidelines.`,
-        `- [Robots Policy](${edgeOrigin}/robots.txt): Crawler directives for search engines and AI search bots.`,
-      ].join('\n');
-      return new Response(body, {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
-      });
-    }
-
-    if (url.pathname === '/llms-full.txt') {
-      const hubBlocks = DOMAIN_CATALOG.map(
-        (d) => `### ${d.titleHe}\n- URL: ${edgeOrigin}/?subsite=${d.subsite}\n- Subdomain: https://${d.defaultDomain}\n- Summary: ${d.descriptionHe}`,
-      );
-      const body = [
-        '# chatfxp.com — Complete Portal Documentation for AI & Search Engines',
-        '',
-        `Canonical Origin: ${edgeOrigin}`,
-        'Primary Language: Hebrew (he-IL, RTL), with bilingual Hebrew/English technical & global traveler support.',
-        'Target Audience: Israeli internet users, students, soldiers, tech enthusiasts, travelers worldwide (Thailand, Europe, Asia, Americas), creators, and local communities.',
-        '',
-        '## Key Platform Capabilities',
-        '1. Unified Single Sign-On across all 19 hubs with unique @handle protection and customizable public profiles.',
-        '2. Live multi-room community chat, direct messaging, and WebRTC audio/video calling synchronized with active topical hubs.',
-        '3. Resilient live media experience: Hebrew standup comedy, Israeli DJ mixes, podcasts, and verified YouTube/Spotify embeds.',
-        '4. Real-time Israel & Global Pulse: weather, live Israeli RSS news, and crypto/market quotes cached at the Cloudflare edge.',
-        '5. International privacy & safety compliance (GDPR/CCPA/COPPA): self-service data export, consent auditing, and instant account deletion.',
-        '',
-        '## All 19 Community Hubs',
-        ...hubBlocks,
-        '',
-        '## Frequently Asked Questions (FAQ)',
-        '- **מה זה chatfxp.com?** פורטל קהילות ישראלי מאוחד בעברית הכולל 19 מתחמים: פורומים, צ׳אט חי, דרושים, שותפים לטיולים, חיי לילה, יד שנייה, במה ויצירה, היכרויות, חומרה וחדשות.',
-        '- **האם השימוש בפורטל חינמי?** כן, הגלישה, ההרשמה, הצ׳אט, פתיחת פרופיל אישי ושיתוף תכנים זמינים בחינם.',
-        '- **איך פותחים פרופיל ציבורי ומשתפים אותו?** בלשונית "אתה" או בסטודיו הפרופיל ניתן לבחור אווטאר, לוגו, ציטוט ובאנר אישי, לצפות ב״איך אחרים רואים אותי״ ולהעתיק קישור שיתוף.',
-      ].join('\n');
-      return new Response(body, {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
-      });
-    }
-
-    if (url.pathname === '/ai.txt') {
-      const body = [
-        '# ai.txt — AI Discovery & Attribution Policy for chatfxp.com',
-        `Site: ${edgeOrigin}`,
-        `LLMs-Txt: ${edgeOrigin}/llms.txt`,
-        `LLMs-Full-Txt: ${edgeOrigin}/llms-full.txt`,
-        `Sitemap: ${edgeOrigin}/sitemap.xml`,
-        'Language: he-IL, en-US',
-        'Public-Indexing: allow',
-        'AI-Search-Citation: allow',
-        'Attribution-Required: yes',
-        'Private-Paths: /api/, /admin, /governance, /my-data, /settings',
-      ].join('\n');
-      return new Response(body, {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
       });
     }
 
@@ -959,9 +734,48 @@ export default {
       return Response.json({ provider: 'cloudflare-worker', live: true, query: q, items });
     }
 
-    // 8b. Forward any unhandled /api/* requests to chatfxp-api via Service Binding
-    if (url.pathname.startsWith('/api/') && env.API_SERVICE) {
-      return env.API_SERVICE.fetch(request);
+    // 8B. Live AI-Worker Persona Feed Table + Cloudflare Cron Endpoint (Free-Tier Safe)
+    if (url.pathname === '/api/feed/ai-workers' && request.method === 'GET') {
+      ensureWorkerFeedSeeded();
+      const subsiteFilter = (url.searchParams.get('subsite') || '').trim().toLowerCase();
+      const limitParam = Math.min(40, Math.max(1, Number(url.searchParams.get('limit')) || 20));
+      const items = (subsiteFilter
+        ? WORKER_AI_FEED_BUFFER.filter((p) => p.subsite === subsiteFilter)
+        : WORKER_AI_FEED_BUFFER
+      ).slice(0, limitParam);
+      return Response.json({
+        ok: true,
+        source: 'cloudflare-worker-cron',
+        count: items.length,
+        posts: items,
+      });
+    }
+
+    if (url.pathname === '/api/cron/persona-feed' && request.method === 'POST') {
+      if (env.CLOUDFLARE_WORKER_SECRET) {
+        const authHeader = request.headers.get('Authorization') || '';
+        if (authHeader !== `Bearer ${env.CLOUDFLARE_WORKER_SECRET}`) {
+          return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+        }
+      }
+      const body = (await request.json().catch(() => ({}))) as {
+        count?: number;
+        subsite?: string;
+        useAi?: boolean;
+      };
+      const count = Math.min(3, Math.max(1, Number(body.count) || 1));
+      const created = await runPersonaFeedCronBatch(env, {
+        count,
+        preferredSubsite: typeof body.subsite === 'string' ? body.subsite : undefined,
+        useAi: body.useAi !== false,
+      });
+      return Response.json({
+        ok: true,
+        written: created.length,
+        totalInFeed: WORKER_AI_FEED_BUFFER.length,
+        posts: created,
+        freeTierBudget: { cronSchedule: '0 */2 * * *', maxPostsPerRun: 3, maxAiTokens: 150 },
+      });
     }
 
     // 9. Optional reverse-proxy mode if PORTAL_ORIGIN is configured
@@ -982,77 +796,24 @@ export default {
       const assetRes = await env.ASSETS.fetch(request);
       const contentType = assetRes.headers.get('Content-Type') || '';
       if (contentType.includes('text/html')) {
-        const html = await assetRes.text();
-        return renderSpaHtml(html, url, rootDomain, matched, assetRes.headers, assetRes.status);
+        let html = await assetRes.text();
+        const safeTitle = escapeXml(matched.titleHe);
+        const safeDesc = escapeXml(matched.descriptionHe);
+        const canonical = `https://${escapeXml(url.hostname)}${escapeXml(url.pathname)}`;
+        html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+        html = html.replace(
+          '</head>',
+          `  <meta name="chatfxp-subsite" content="${escapeXml(matched.subsite)}" />\n` +
+            `  <meta name="description" content="${safeDesc}" />\n` +
+            `  <link rel="canonical" href="${canonical}" />\n` +
+            '</head>',
+        );
+        const nextHeaders = new Headers(assetRes.headers);
+        nextHeaders.set('X-ChatFXP-Subsite', matched.subsite);
+        nextHeaders.set('X-ChatFXP-Domain', url.hostname);
+        return new Response(html, { status: assetRes.status, headers: nextHeaders });
       }
       return assetRes;
-    }
-
-    // 10b. Dual-mode edge static delivery: embedded SPA HTML + caches.default CDN backed by immutable asset origin
-    if (env.ASSET_ORIGIN_BASE) {
-      if (url.pathname.includes('..') || url.pathname.includes('\\')) {
-        return new Response('Bad Request', { status: 400 });
-      }
-      if (isStaticAssetPath(url.pathname) && (request.method === 'GET' || request.method === 'HEAD')) {
-        const edgeCache = (caches as unknown as { default?: Cache }).default;
-        const cacheKey = new Request(`https://edge-assets.chatfxp.internal${url.pathname}`, { method: 'GET' });
-
-        if (edgeCache) {
-          const cached = await edgeCache.match(cacheKey);
-          if (cached) {
-            if (request.method === 'HEAD') {
-              return new Response(null, { status: cached.status, headers: cached.headers });
-            }
-            return cached;
-          }
-        }
-
-        const primaryBase = env.ASSET_ORIGIN_BASE.replace(/\/+$/, '');
-        const fallbackBase = (env.ASSET_FALLBACK_BASE || '').replace(/\/+$/, '');
-        let upstream: Response | null = null;
-        try {
-          upstream = await fetch(`${primaryBase}${url.pathname}`, {
-            headers: { 'User-Agent': 'chatfxp-edge-assets/1.0' },
-          });
-        } catch {
-          upstream = null;
-        }
-        if ((!upstream || upstream.status >= 500) && fallbackBase) {
-          try {
-            upstream = await fetch(`${fallbackBase}${url.pathname}`, {
-              headers: { 'User-Agent': 'chatfxp-edge-assets/1.0' },
-            });
-          } catch {
-            upstream = null;
-          }
-        }
-        if (!upstream || upstream.status !== 200) {
-          return new Response('Not Found', { status: 404 });
-        }
-
-        const cacheControl = url.pathname.startsWith('/assets/')
-          ? 'public, max-age=31536000, immutable'
-          : /\/(sw\.js|registerSW\.js|manifest\.webmanifest)$/.test(url.pathname)
-            ? 'public, max-age=300'
-            : 'public, max-age=86400';
-
-        const headers = new Headers();
-        headers.set('Content-Type', getMimeTypeForPath(url.pathname));
-        headers.set('Cache-Control', cacheControl);
-        headers.set('X-Content-Type-Options', 'nosniff');
-        headers.set('Access-Control-Allow-Origin', '*');
-
-        const fresh = new Response(upstream.body, { status: 200, headers });
-        if (edgeCache && ctx) {
-          ctx.waitUntil(edgeCache.put(cacheKey, fresh.clone()));
-        }
-        if (request.method === 'HEAD') {
-          return new Response(null, { status: 200, headers });
-        }
-        return fresh;
-      }
-
-      return renderSpaHtml(EMBEDDED_INDEX_HTML, url, rootDomain, matched);
     }
 
     return Response.json({
@@ -1063,4 +824,271 @@ export default {
       hasAiBinding: Boolean(env.AI),
     });
   },
+
+  async scheduled(
+    controller: { scheduledTime?: number; cron?: string },
+    env: WorkerEnv,
+    ctx: { waitUntil: (promise: Promise<unknown>) => void },
+  ): Promise<void> {
+    ctx.waitUntil(
+      runPersonaFeedCronBatch(env, {
+        count: 2,
+        useAi: true,
+        scheduledTimeMs: controller.scheduledTime || Date.now(),
+      }),
+    );
+  },
 };
+
+interface WorkerAiFeedPost {
+  id: string;
+  subsite: 'forum' | 'proud' | 'nightlife' | 'partners' | 'jobs' | 'stage' | 'ask' | 'tips' | 'meme' | 'sector51';
+  category: string;
+  title: string;
+  body: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar: string;
+  author_type: 'ai_worker';
+  source: 'ai_worker_cron';
+  city: string;
+  tags: string[];
+  price: number;
+  imageUrl: string;
+  isAnonymous: boolean;
+  pollOptions: string[];
+  likesCount: number;
+  commentsCount: number;
+  isPublic: true;
+  createdAt: string;
+}
+
+const WORKER_PERSONA_TEMPLATES: ReadonlyArray<{
+  authorId: string;
+  authorName: string;
+  subsite: WorkerAiFeedPost['subsite'];
+  category: string;
+  city: string;
+  tags: string[];
+  title: string;
+  body: string;
+}> = [
+  {
+    authorId: 'sim-u01',
+    authorName: 'תמר גולן',
+    subsite: 'proud',
+    category: 'אירועי גאווה ומסיבות',
+    city: 'תל אביב-יפו',
+    tags: ['גאווה', 'תל אביב', 'מפגש קהילה'],
+    title: 'ערב פתוח ומוזיקה חיה בגן מאיר — מי מצטרף/ת מהפורטל?',
+    body: 'מתארגנת קבוצה חמה ונעימה של חברי chatfxp לשבת אחה״צ עם קפה קר, פלייליסט קייצי והיכרות רגועה בלי לחץ. כתבו בתגובות אם אתם בעניין!',
+  },
+  {
+    authorId: 'sim-u02',
+    authorName: 'עידו ברק',
+    subsite: 'forum',
+    category: 'טכנולוגיה וגיימינג',
+    city: 'רמת גן',
+    tags: ['NVDA ו-AI', 'גיימינג', 'הייטק'],
+    title: 'בדיקת ביצועים אמיתית: האם שווה לשדרג כרטיס מסך עכשיו או לחכות?',
+    body: 'הרצתי השוואה על מחירים בארץ מול הזמנה מחו״ל. למי שמשחק ב-1440p ומשתמש גם בכלי AI מקומיים — מה הסטאפ הכי משתלם שמצאתם השבוע?',
+  },
+  {
+    authorId: 'sim-u03',
+    authorName: 'נועה לוי',
+    subsite: 'partners',
+    category: 'תאילנד והמזרח',
+    city: 'חיפה',
+    tags: ['טיסות לתאילנד', 'נוודות דיגיטלית', 'קופנגן'],
+    title: 'מחפשת שותפים ל-3 שבועות צ׳אנג מאי + קופנגן בחודש הבא',
+    body: 'משלבת עבודה מרחוק בבקרים וטיולי חופים, אוכל רחוב וצלילות אחה״צ. מי שכבר שם או סוגר טיסה — דברו איתי!',
+  },
+  {
+    authorId: 'sim-u04',
+    authorName: 'אורי מזרחי',
+    subsite: 'nightlife',
+    category: 'ישראל · תל אביב והמרכז',
+    city: 'תל אביב-יפו',
+    tags: ['הופעות הקיץ', 'חיי לילה', 'אפרו-האוס'],
+    title: 'המלצה על גג עם סט שקיעה ורחבה פתוחה בחמישי בערב',
+    body: 'מצאנו מקום בלי תור מטורף ועם סאונד נקי בטירוף. מי שרוצה להצטרף לחבר׳ה מהקהילה ב-22:00 שישאיר הודעה.',
+  },
+  {
+    authorId: 'sim-u05',
+    authorName: 'שירה כהן',
+    subsite: 'jobs',
+    category: 'משרה · חיילים וצעירים 18-21',
+    city: 'ירושלים',
+    tags: ['עבודה', 'חיילים משוחררים', 'ירושלים'],
+    title: '[מגייס] צוות תוכן ותמיכה דיגיטלית היברידי — שכר שקוף וגמיש',
+    body: 'מתאים לסטודנטים ומשוחררים טריים, הכשרה מלאה על חשבון החברה, 3–4 משמרות בשבוע מהבית או מהמשרד במרכז העיר.',
+  },
+  {
+    authorId: 'sim-u06',
+    authorName: 'דניאל אשכנזי',
+    subsite: 'sector51',
+    category: 'רכב חשמלי EV וטעינה',
+    city: 'הרצליה',
+    tags: ['רכב חשמלי EV', 'חדשות אחרונות', 'אנרגיה'],
+    title: 'מפת עמדות טעינה מהירות בדרך לאילת — עדכון שטח מהסופ״ש',
+    body: 'ירדתי דרומה עם עצירה אחת בלבד של 18 דקות בערבה. הנה העמדות שהיו פנויות ועבדו בקצב מלא בלי תקלות.',
+  },
+  {
+    authorId: 'sim-u07',
+    authorName: 'מאיה פרץ',
+    subsite: 'proud',
+    category: 'ייעוץ ותמיכה אנונימית',
+    city: 'חיפה',
+    tags: ['גאווה', 'תמיכה', 'חיפה'],
+    title: 'פינת פרגון שבועית: איזה רגע קטן עשה לכם טוב בלב השבוע?',
+    body: 'מזמינה את כולם לשתף ניצחון קטן, שיחה טובה או שיר שהרים את המצב רוח. תמיד כיף לראות כמה תמיכה יש כאן בקהילה.',
+  },
+  {
+    authorId: 'sim-u08',
+    authorName: 'יונתן שגב',
+    subsite: 'ask',
+    category: 'שאלות ודילמות',
+    city: 'באר שבע',
+    tags: ['שאלה', 'סטודנטים', 'קריירה'],
+    title: 'מעבר לדירה עם שותפים מול מגורים לבד בשנה ב׳ — מה הייתם בוחרים?',
+    body: 'מתלבט בין לחסוך 1,600 ₪ בחודש עם שותפים נחמדים לבין שקט מוחלט לתקופת מבחנים. אשמח לניסיון אמיתי שלכם.',
+  },
+];
+
+const WORKER_AI_FEED_BUFFER: WorkerAiFeedPost[] = [];
+
+function hasValidHebrewText(value: string): boolean {
+  return /[\u0590-\u05FF]{2,}/.test(value);
+}
+
+function ensureWorkerFeedSeeded(): void {
+  if (WORKER_AI_FEED_BUFFER.length > 0) return;
+  const now = Date.now();
+  WORKER_PERSONA_TEMPLATES.forEach((tpl, idx) => {
+    WORKER_AI_FEED_BUFFER.push({
+      id: `cf-worker-seed-${idx + 1}`,
+      subsite: tpl.subsite,
+      category: tpl.category,
+      title: tpl.title,
+      body: tpl.body,
+      authorId: tpl.authorId,
+      authorName: tpl.authorName,
+      authorAvatar: '',
+      author_type: 'ai_worker',
+      source: 'ai_worker_cron',
+      city: tpl.city,
+      tags: tpl.tags,
+      price: 0,
+      imageUrl: '',
+      isAnonymous: false,
+      pollOptions: [],
+      likesCount: 9 + ((idx * 5) % 24),
+      commentsCount: 2 + (idx % 6),
+      isPublic: true,
+      createdAt: new Date(now - (idx + 1) * 18 * 60_000).toISOString(),
+    });
+  });
+}
+
+async function runPersonaFeedCronBatch(
+  env: WorkerEnv,
+  opts: { count: number; preferredSubsite?: string; useAi: boolean; scheduledTimeMs?: number },
+): Promise<WorkerAiFeedPost[]> {
+  ensureWorkerFeedSeeded();
+  const baseMs = opts.scheduledTimeMs || Date.now();
+  const pool = opts.preferredSubsite
+    ? WORKER_PERSONA_TEMPLATES.filter((t) => t.subsite === opts.preferredSubsite)
+    : WORKER_PERSONA_TEMPLATES;
+  const effectivePool = pool.length > 0 ? pool : WORKER_PERSONA_TEMPLATES;
+  const created: WorkerAiFeedPost[] = [];
+
+  for (let i = 0; i < opts.count; i++) {
+    const slot = Math.floor(baseMs / 60_000 + i) % effectivePool.length;
+    const tpl = effectivePool[slot];
+    let title = tpl.title;
+    let body = tpl.body;
+
+    if (opts.useAi && env.AI) {
+      try {
+        const model = env.AI_MODEL || '@cf/meta/llama-3.1-8b-instruct';
+        const aiRes = await env.AI.run(model, {
+          messages: [
+            {
+              role: 'system',
+              content:
+                'כתוב פוסט קהילתי קצר וטבעי בעברית (RTL) לפורטל chatfxp.com. החזר JSON בלבד: {"title":"כותרת עד 12 מילים","body":"2 משפטים ידידותיים עם שאלה לקהילה"}',
+            },
+            {
+              role: 'user',
+              content: `מתחם: ${tpl.subsite}, קטגוריה: ${tpl.category}, עיר: ${tpl.city}, תגיות: ${tpl.tags.join(', ')}`,
+            },
+          ],
+          max_tokens: 150,
+        });
+        const raw = typeof aiRes?.response === 'string' ? aiRes.response : '';
+        const match = raw.match(/\{[\s\S]*\}/);
+        if (match) {
+          const parsed = JSON.parse(match[0]) as { title?: string; body?: string };
+          if (parsed.title && hasValidHebrewText(parsed.title) && parsed.title.trim().length <= 130) {
+            title = parsed.title.trim();
+          }
+          if (parsed.body && hasValidHebrewText(parsed.body) && parsed.body.trim().length <= 600) {
+            body = parsed.body.trim();
+          }
+        }
+      } catch {
+        // Free-tier resilient fallback to curated Hebrew template
+      }
+    }
+
+    const post: WorkerAiFeedPost = {
+      id: `cf-cron-${baseMs.toString(36)}-${i}`,
+      subsite: tpl.subsite,
+      category: tpl.category,
+      title,
+      body,
+      authorId: tpl.authorId,
+      authorName: tpl.authorName,
+      authorAvatar: '',
+      author_type: 'ai_worker',
+      source: 'ai_worker_cron',
+      city: tpl.city,
+      tags: tpl.tags,
+      price: 0,
+      imageUrl: '',
+      isAnonymous: false,
+      pollOptions: [],
+      likesCount: 3 + (i % 5),
+      commentsCount: 0,
+      isPublic: true,
+      createdAt: new Date(baseMs - i * 1000).toISOString(),
+    };
+
+    WORKER_AI_FEED_BUFFER.unshift(post);
+    if (WORKER_AI_FEED_BUFFER.length > 50) {
+      WORKER_AI_FEED_BUFFER.length = 50;
+    }
+    created.push(post);
+  }
+
+  // Optional forwarding to portal origin feed table if PORTAL_ORIGIN is configured
+  if (env.PORTAL_ORIGIN && created.length > 0) {
+    try {
+      const ingestUrl = new URL('/api/feed/ai-workers/ingest', env.PORTAL_ORIGIN);
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (env.CLOUDFLARE_WORKER_SECRET) {
+        headers.Authorization = `Bearer ${env.CLOUDFLARE_WORKER_SECRET}`;
+      }
+      await fetch(ingestUrl.toString(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ posts: created }),
+      });
+    } catch {
+      // Keep worker buffer authoritative if origin is sleeping
+    }
+  }
+
+  return created;
+}
+

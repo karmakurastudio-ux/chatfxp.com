@@ -1,6 +1,6 @@
 import type { SubsiteId } from '../types/portal';
 
-export type UnifiedFeedSortMode = 'best' | 'hot' | 'trending' | 'new' | 'top' | 'rising';
+export type UnifiedFeedSortMode = 'best' | 'hot' | 'trending' | 'new' | 'top' | 'rising' | 'friends';
 
 export interface UnifiedSortSpec {
   id: UnifiedFeedSortMode;
@@ -10,11 +10,12 @@ export interface UnifiedSortSpec {
 }
 
 export const UNIFIED_SORT_MODES: readonly UnifiedSortSpec[] = [
-  { id: 'best', labelHe: 'הכי טוב (מומלץ)', shortHe: 'מומלץ', descHe: 'איזון חכם בין איכות, קארמה ועדכניות' },
-  { id: 'hot', labelHe: 'חם עכשיו', shortHe: 'חם', descHe: 'הדיונים הכי פעילים ברגע זה' },
-  { id: 'trending', labelHe: 'טרנדינג', shortHe: 'טרנדינג', descHe: 'נושאים שמתפוצצים בקצב מהיר' },
+  { id: 'best', labelHe: 'הכי טוב (מומלץ)', shortHe: 'מומלץ', descHe: 'איזון חכם בין חברים, איכות ועדכניות' },
   { id: 'new', labelHe: 'חדש / טרי', shortHe: 'טרי', descHe: 'הפרסומים האחרונים בסדר כרונולוגי' },
   { id: 'top', labelHe: 'הכי מובילים', shortHe: 'מובילים', descHe: 'הציון והתמיכה הגבוהים ביותר' },
+  { id: 'friends', labelHe: 'חברים בלבד', shortHe: 'חברים בלבד', descHe: 'פוסטים של חברים מחוברים ואמיתיים בלבד' },
+  { id: 'hot', labelHe: 'חם עכשיו', shortHe: 'חם', descHe: 'הדיונים הכי פעילים ברגע זה' },
+  { id: 'trending', labelHe: 'טרנדינג', shortHe: 'טרנדינג', descHe: 'נושאים שמתפוצצים בקצב מהיר' },
   { id: 'rising', labelHe: 'עולה במהירות', shortHe: 'עולה', descHe: 'פוסטים טריים שתופסים תאוצה עכשיו' },
 ] as const;
 

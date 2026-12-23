@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Bell, CheckCheck, MessageCircle, X } from 'lucide-react';
 import { SUBSITES } from '../types/portal';
 import type { PortalNotification } from '../hooks/useFollowNotifications';
@@ -10,6 +11,7 @@ interface NotificationsPopoverProps {
   onClose: () => void;
   onSelectNotification: (notif: PortalNotification) => void;
   onMarkAllRead: () => void;
+  pushControls?: ReactNode;
 }
 
 function formatShortAge(ms: number): string {
@@ -30,6 +32,7 @@ export function NotificationsPopover({
   onClose,
   onSelectNotification,
   onMarkAllRead,
+  pushControls,
 }: NotificationsPopoverProps) {
   if (!open) return null;
 
@@ -77,6 +80,8 @@ export function NotificationsPopover({
             </button>
           </div>
         </div>
+
+        {pushControls}
 
         <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
           {notifications.length === 0 ? (
