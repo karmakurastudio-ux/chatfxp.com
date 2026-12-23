@@ -1,15 +1,15 @@
 /**
  * Cloudflare Vite Plugin v2 configuration for chatfxp.com.
  *
- * Maps the apex domain, www, and all 14 portal subsites to this single
- * Cloudflare Edge Worker with automatic DNS + SSL provisioning, native
- * Workers AI binding (zero API keys), and static SPA assets.
+ * Maps the apex domain, www, and all 19 portal subsites to this single
+ * Cloudflare Edge Router Worker with Service Bindings to chatfxp-api,
+ * chatfxp-seo, chatfxp-ingest, and chatfxp-content.
  */
 export default {
   worker: {
     name: 'chatfxp-portal',
     entrypoint: './worker/index.ts',
-    compatibilityDate: '2026-03-01',
+    compatibilityDate: '2026-12-22',
     workersDev: true,
     domains: [
       'chatfxp.com',
@@ -36,12 +36,31 @@ export default {
     ],
     assets: {
       notFoundHandling: 'single-page-application',
-      runWorkerFirst: ['/api/*', '/sitemap.xml', '/robots.txt', '/rss.xml', '/'],
+      runWorkerFirst: [
+        '/api/*',
+        '/sitemap.xml',
+        '/sitemap-forums.xml',
+        '/sitemap-articles.xml',
+        '/sitemap-media.xml',
+        '/robots.txt',
+        '/llms.txt',
+        '/.well-known/llms.txt',
+        '/llms-full.txt',
+        '/ai.txt',
+        '/rss.xml',
+        '/',
+        '/explore',
+        '/explore/*',
+      ],
     },
     env: {
       ASSETS: { type: 'assets' },
       AI: { type: 'ai' },
-      AI_MODEL: { type: 'text', value: '@cf/meta/llama-3.1-8b-instruct' },
+      API_SERVICE: { type: 'service', service: 'chatfxp-api' },
+      SEO_SERVICE: { type: 'service', service: 'chatfxp-seo' },
+      INGEST_SERVICE: { type: 'service', service: 'chatfxp-ingest' },
+      CONTENT_SERVICE: { type: 'service', service: 'chatfxp-content' },
+      AI_MODEL: { type: 'text', value: '@cf/meta/llama-3.1-8b-instruct-fp8-fast' },
       ROOT_DOMAIN: { type: 'text', value: 'chatfxp.com' },
     },
   },

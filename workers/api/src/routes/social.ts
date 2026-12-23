@@ -761,5 +761,97 @@ export async function handleSocialAndAuthRoutes(
     return jsonResponse(request, env, { ok: true, event: created }, { status: 201 });
   }
 
+  // ── 9. Auth v3 / OTP / QR / SSO compatibility routes (clean JSON, zero HTML fallback) ──
+  if (path === '/api/auth/config' && method === 'GET') {
+    return jsonResponse(request, env, {
+      ok: true,
+      provider: 'google',
+      googleSsoEnabled: true,
+      otpEnabled: false,
+      qrLoginEnabled: true,
+      cookieDomain: '.chatfxp.com',
+      freeTier: true,
+    });
+  }
+
+  if (path === '/api/auth/otp/request' && method === 'POST') {
+    return errorResponse(
+      request,
+      env,
+      'כניסת OTP במייל אינה פעילה ללא מפתח RESEND_API_KEY — מומלץ להתחבר עם Google.',
+      503,
+      { fallback: true, useGoogleSso: true },
+    );
+  }
+
+  if (path === '/api/auth/otp/verify' && method === 'POST') {
+    return errorResponse(request, env, 'קוד OTP אינו זמין כרגע. נא להתחבר עם Google.', 503, {
+      fallback: true,
+      useGoogleSso: true,
+    });
+  }
+
+  if (path === '/api/auth/v3/session' && method === 'GET') {
+    const user = await getSessionUser(request, env);
+    return jsonResponse(request, env, { ok: true, authenticated: Boolean(user), user });
+  }
+
+  if ((path === '/api/auth/v3/logout' || path === '/api/auth/sso-logout') && method === 'POST') {
+    return jsonResponse(
+      request,
+      env,
+      { ok: true, loggedOut: true },
+      { headers: { 'Set-Cookie': buildClearSessionCookie(isProd) } },
+    );
+  }
+
+  if (path === '/api/auth/sso-sync' && method === 'POST') {
+    const user = await getSessionUser(request, env);
+    return jsonResponse(request, env, { ok: true, synced: Boolean(user), user });
+  }
+
+  if (path === '/api/auth/qr/create' && method === 'POST') {
+    const sessionId = `qr-${crypto.randomUUID().slice(0, 12)}`;
+    const record = { sessionId, status: 'pending', createdAt: new Date().toISOString() };
+    await env.FEED_CACHE.put(`qr:${sessionId}`, JSON.stringify(record), { expirationTtl: 300 });
+    return jsonResponse(request, env, { ok: true, ...record, expiresInSec: 300 });
+  }
+
+  if (path === '/api/auth/qr/scan' && method === 'POST') {
+    const body = await readJsonBody<{ sessionId?: string }>(request);
+    const sessionId = (body?.sessionId || '').trim();
+    const raw = sessionId ? await env.FEED_CACHE.get(`qr:${sessionId}`) : null;
+    if (!raw) return errorResponse(request, env, 'קוד QR לא נמצא או פג תוקפו.', 404);
+    const next = { ...(JSON.parse(raw) as Record<string, unknown>), status: 'scanned' };
+    await env.FEED_CACHE.put(`qr:${sessionId}`, JSON.stringify(next), { expirationTtl: 300 });
+    return jsonResponse(request, env, { ok: true, ...next });
+  }
+
+  if (path === '/api/auth/qr/status' && method === 'GET') {
+    const sessionId = (url.searchParams.get('sessionId') || '').trim();
+    const raw = sessionId ? await env.FEED_CACHE.get(`qr:${sessionId}`) : null;
+    if (!raw) return errorResponse(request, env, 'קוד QR לא נמצא או פג תוקפו.', 404);
+    return jsonResponse(request, env, { ok: true, ...(JSON.parse(raw) as Record<string, unknown>) });
+  }
+
+  if (path === '/api/auth/qr/approve' && method === 'POST') {
+    const user = await getSessionUser(request, env);
+    if (!user) return errorResponse(request, env, 'נדרשת התחברות לאישור QR.', 401);
+    const body = await readJsonBody<{ sessionId?: string }>(request);
+    const sessionId = (body?.sessionId || '').trim();
+    const raw = sessionId ? await env.FEED_CACHE.get(`qr:${sessionId}`) : null;
+    if (!raw) return errorResponse(request, env, 'קוד QR לא נמצא או פג תוקפו.', 404);
+    const next = { ...(JSON.parse(raw) as Record<string, unknown>), status: 'approved', userId: user.id };
+    await env.FEED_CACHE.put(`qr:${sessionId}`, JSON.stringify(next), { expirationTtl: 120 });
+    return jsonResponse(request, env, { ok: true, status: 'approved' });
+  }
+
+  if (path === '/api/auth/qr/cancel' && method === 'POST') {
+    const body = await readJsonBody<{ sessionId?: string }>(request);
+    const sessionId = (body?.sessionId || '').trim();
+    if (sessionId) await env.FEED_CACHE.delete(`qr:${sessionId}`);
+    return jsonResponse(request, env, { ok: true, cancelled: true });
+  }
+
   return null;
 }

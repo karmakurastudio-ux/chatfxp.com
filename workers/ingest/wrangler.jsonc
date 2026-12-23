@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "chatfxp-ingest",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-23",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.05 }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "chatfxp_portal_db",
+      "database_id": "b2aa0599-32c0-40d3-b121-b0b1f2c1d642"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "FEED_CACHE",
+      "id": "ee3bfb99e95a429eb1e3678e10873a20"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/20 * * * *",
+      "*/30 * * * *"
+    ]
+  },
+  "vars": {
+    "ENV": "production"
+  }
+}

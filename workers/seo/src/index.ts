@@ -1,0 +1,320 @@
+interface DomainMeta {
+  subsite: string;
+  defaultDomain: string;
+  titleHe: string;
+  descriptionHe: string;
+  imagePath: string;
+  imageCaption: string;
+}
+
+const DOMAIN_CATALOG: readonly DomainMeta[] = [
+  { subsite: 'portal', defaultDomain: 'chatfxp.com', titleHe: 'chatfxp.com — פורטל הקהילות הישראלי', descriptionHe: 'פורטל קהילות ישראלי בעברית: פורומים, לוח יד שנייה, היכרויות, טיפים, חדשות RSS, חיי לילה, חומרה ומימים עם צ׳אט חי.', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'chatfxp.com — פורטל הקהילות הישראלי' },
+  { subsite: 'forum', defaultDomain: 'forum.chatfxp.com', titleHe: 'פורומים, דיונים וקהילות — forum.chatfxp.com', descriptionHe: 'תיכון ובגרויות, צבא ומלש"בים, ויכוחים, מוטוריקה, טכנולוגיה ודיבורים ב-chatfxp.com', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'דיונים חמים בפורומים של chatfxp.com' },
+  { subsite: 'jobs', defaultDomain: 'jobs.chatfxp.com', titleHe: 'דרושים, עבודה לנוער, חיילים ו-Wanted — jobs.chatfxp.com', descriptionHe: 'לוח דרושים קהילתי לנוער 14-18, חיילים 18-21, הייטק ומודעות Wanted אישיות', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'לוח דרושים קהילתי' },
+  { subsite: 'partners', defaultDomain: 'partners.chatfxp.com', titleHe: 'שותפים לטיולים בארץ ובחו"ל — partners.chatfxp.com', descriptionHe: 'מציאת שותפים לתאילנד, דרום אמריקה, אירופה, אילת וטיולים בארץ', imagePath: '/images/partners_thailand_beach.jpg', imageCaption: 'שותפים לטיולים בארץ ובחו״ל' },
+  { subsite: 'nightlife', defaultDomain: 'nightlife.chatfxp.com', titleHe: 'חיי לילה וגלריות מועדונים — nightlife.chatfxp.com', descriptionHe: 'גלריות צלמים ממועדונים ומסיבות בישראל ובתאילנד', imagePath: '/images/nightlife_tlv_club.jpg', imageCaption: 'חיי לילה ומועדונים' },
+  { subsite: 'proud', defaultDomain: 'proud.chatfxp.com', titleHe: 'גאווה · קהילת הלהט"ב ונוער גאה — proud.chatfxp.com', descriptionHe: 'מרחב בטוח, צבעוני ותומך לקהילת הלהט"ב בישראל', imagePath: '/images/proud_telaviv_pride.jpg', imageCaption: 'קהילת הגאווה בישראל' },
+  { subsite: 'girls', defaultDomain: 'girls.chatfxp.com', titleHe: 'בנות בלבד · קהילה סגורה לנשים ונערות — girls.chatfxp.com', descriptionHe: 'מרחב פרטי ומאומת לנשים ונערות בלבד', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'בנות בלבד' },
+  { subsite: 'marketplace', defaultDomain: 'marketplace.chatfxp.com', titleHe: 'לוח יד שנייה ודילים לפי GPS — marketplace.chatfxp.com', descriptionHe: 'נדל"ן, רכב, אלקטרוניקה ומוצרי יד שנייה בקרבתך', imagePath: '/images/market_apartment_tlv.jpg', imageCaption: 'לוח יד שנייה ודילים' },
+  { subsite: 'dating', defaultDomain: 'dating.chatfxp.com', titleHe: 'היכרויות וחברים קרובים — dating.chatfxp.com', descriptionHe: 'התאמה לפי קרבת GPS, תחומי עניין וצ׳אט ישיר בזמן אמת', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'היכרויות וחברים' },
+  { subsite: 'shlish', defaultDomain: 'shlish.chatfxp.com', titleHe: 'שליש · היכרויות למגזר הדתי והמסורתי — shlish.chatfxp.com', descriptionHe: 'היכרויות רציניות למגזר הדתי-לאומי, התורני והמסורתי', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'שליש היכרויות' },
+  { subsite: 'babylee', defaultDomain: 'babylee.chatfxp.com', titleHe: 'בייבילי · הורות משותפת ושותפות למשפחה — babylee.chatfxp.com', descriptionHe: 'מציאת שותפים ושותפות להורות משותפת בישראל', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'בייבילי הורות משותפת' },
+  { subsite: 'tips', defaultDomain: 'tips.chatfxp.com', titleHe: 'טיפים ופרחים — tips.chatfxp.com', descriptionHe: 'שאלות קצרות, עצות חכמות ודירוג תורמים עם פרחי קהילה', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'טיפים ופרחים' },
+  { subsite: 'ask', defaultDomain: 'ask.chatfxp.com', titleHe: 'שאל את הקהילה · ייעוץ אנונימי וסקרים — ask.chatfxp.com', descriptionHe: 'דילמות אמיתיות, התייעצות אנונימית וסקרי הצבעה קהילתיים', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'שאל את הקהילה' },
+  { subsite: 'news', defaultDomain: 'news.chatfxp.com', titleHe: 'חדשות RSS, פרשת השבוע וכלי אבטחה — news.chatfxp.com', descriptionHe: 'צהובונים, מוזיקה, כלכלה, טק, פרשת השבוע וסורק אבטחה', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'חדשות RSS ומבזקים' },
+  { subsite: 'meme', defaultDomain: 'meme.chatfxp.com', titleHe: 'מימים והומור בעברית — meme.chatfxp.com', descriptionHe: 'הפיד הכי מצחיק ברשת עם הצבעות ויוצר מימים', imagePath: '/images/meme_cat_coder.jpg', imageCaption: 'מימים והומור ישראלי' },
+  { subsite: 'stage', defaultDomain: 'stage.chatfxp.com', titleHe: 'במה · שירה, ספרות, מילים לשירים ובמה אישית — stage.chatfxp.com', descriptionHe: 'במה ליצירות מקוריות, משוב עמיתים, המלצות מהלב ועמוד יוצר אישי עם פסקול', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'הבמה האישית' },
+  { subsite: 'schoolsux', defaultDomain: 'schoolsux.chatfxp.com', titleHe: 'סקולסאקס · סיכומים לבגרות, יומני קריאה ועבודות תלמידים — schoolsux.chatfxp.com', descriptionHe: 'מאגר סיכומים לבגרויות, יומני קריאה, כרטיסיות שינון ושיתוף עבודות עצמיות של תלמידים', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'סקולסאקס סיכומים לבגרות' },
+  { subsite: 'hevre', defaultDomain: 'hevre.chatfxp.com', titleHe: 'חבר׳ה · חברים מהתיכון, מהאוניברסיטה וממחזורי הצבא — hevre.chatfxp.com', descriptionHe: 'מצאו ושמרו חברים מהתיכון, מהמכללה, מהאוניברסיטה ומיחידת השירות לפי מחזור וכיתה', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'חבר׳ה ומחזורי צבא' },
+  { subsite: 'mekusharim', defaultDomain: 'mekusharim.chatfxp.com', titleHe: 'מקושרים · קהל מעריצים, יח״צ, דילים לאוכל ומוצרים — mekusharim.chatfxp.com', descriptionHe: 'פלטפורמת קידום למקדמים, מסעדות, מותגים ועמודי מעריצים בהשראת mekusharim.co.il', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'מקושרים' },
+  { subsite: 'sector51', defaultDomain: 'sector51.chatfxp.com', titleHe: 'סקטור 51 · חומרה, KSP & Ivory, מחשבי AI לוקאליים ושוק מחירי GPU — sector51.chatfxp.com', descriptionHe: 'המלצות מפרטים למחשבי AI לוקאליים, אוזניות, סאונד, כרטיסי מסך והשוואת מוצרים חדשים ב-KSP ו-Ivory', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'סקטור 51 חומרה ו-AI' },
+];
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function resolveDomainMeta(hostname: string): DomainMeta {
+  const host = hostname.trim().toLowerCase().replace(/^www\./, '');
+  if (host === 'chatfxp.com' || host === 'localhost' || host.endsWith('.workers.dev')) {
+    return DOMAIN_CATALOG[0];
+  }
+  const exact = DOMAIN_CATALOG.find((d) => d.defaultDomain === host);
+  if (exact) return exact;
+  const firstLabel = host.split('.')[0];
+  const prefix = DOMAIN_CATALOG.find((d) => d.subsite === firstLabel);
+  return prefix || DOMAIN_CATALOG[0];
+}
+
+function buildRobotsTxt(hostname: string): string {
+  const host = hostname || 'chatfxp.com';
+  return [
+    'User-agent: *',
+    'Allow: /',
+    'Allow: /images/',
+    'Disallow: /api/',
+    '',
+    'User-agent: Googlebot',
+    'Allow: /',
+    '',
+    'User-agent: Googlebot-Image',
+    'Allow: /',
+    'Allow: /images/',
+    '',
+    'User-agent: Bingbot',
+    'Allow: /',
+    '',
+    'User-agent: GPTBot',
+    'Allow: /',
+    '',
+    'User-agent: OAI-SearchBot',
+    'Allow: /',
+    '',
+    'User-agent: ClaudeBot',
+    'Allow: /',
+    '',
+    'User-agent: PerplexityBot',
+    'Allow: /',
+    '',
+    `Sitemap: https://${host}/sitemap.xml`,
+    `Sitemap: https://${host}/sitemap-forums.xml`,
+    `Sitemap: https://${host}/sitemap-articles.xml`,
+    `Sitemap: https://${host}/sitemap-media.xml`,
+    `# LLMs Directory: https://${host}/llms.txt`,
+    '',
+  ].join('\n');
+}
+
+function buildMainSitemap(rootDomain: string): string {
+  const nowIso = new Date().toISOString().split('T')[0];
+  const baseImg = `https://${rootDomain}`;
+  const urls = DOMAIN_CATALOG.map((d) => {
+    const loc = `https://${d.defaultDomain}/`;
+    const prio = d.subsite === 'portal' ? '1.0' : '0.9';
+    return `  <url><loc>${escapeXml(loc)}</loc><lastmod>${nowIso}</lastmod><changefreq>hourly</changefreq><priority>${prio}</priority><image:image><image:loc>${escapeXml(baseImg + d.imagePath)}</image:loc><image:title>${escapeXml(d.titleHe)}</image:title><image:caption>${escapeXml(d.imageCaption)}</image:caption></image:image></url>`;
+  });
+  urls.push(`  <url><loc>${escapeXml(`https://${rootDomain}/explore`)}</loc><lastmod>${nowIso}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`);
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+    ...urls,
+    '</urlset>',
+  ].join('\n');
+}
+
+function buildSubSitemap(kind: 'forums' | 'articles' | 'media', rootDomain: string): string {
+  const nowIso = new Date().toISOString().split('T')[0];
+  const map: Record<typeof kind, string[]> = {
+    forums: ['forum', 'ask', 'tips', 'jobs', 'hevre', 'schoolsux', 'proud', 'girls'],
+    articles: ['news', 'sector51', 'stage', 'partners', 'mekusharim'],
+    media: ['nightlife', 'meme', 'marketplace', 'dating', 'shlish', 'babylee'],
+  };
+  const selected = DOMAIN_CATALOG.filter((d) => map[kind].includes(d.subsite));
+  const urls = selected.map((d) => {
+    const loc = `https://${d.defaultDomain}/`;
+    const img = `https://${rootDomain}${d.imagePath}`;
+    return `  <url><loc>${escapeXml(loc)}</loc><lastmod>${nowIso}</lastmod><changefreq>hourly</changefreq><priority>0.85</priority><image:image><image:loc>${escapeXml(img)}</image:loc><image:title>${escapeXml(d.titleHe)}</image:title></image:image></url>`;
+  });
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+    ...urls,
+    '</urlset>',
+  ].join('\n');
+}
+
+function buildLlmsTxt(rootDomain: string): string {
+  const lines = [
+    '# chatfxp.com — פורטל הקהילות הישראלי',
+    '',
+    '> Hebrew (RTL) Israeli multi-vertical community portal uniting forums, classifieds, dating, travel partners, nightlife galleries, news RSS, AI/hardware radar, creative writing, and live community chat.',
+    '',
+    '## Core Subsites',
+    ...DOMAIN_CATALOG.map((d) => `- [${d.titleHe}](https://${d.defaultDomain}/): ${d.descriptionHe}`),
+    '',
+    '## Machine-Readable Endpoints',
+    `- [Full Directory](https://${rootDomain}/llms-full.txt)`,
+    `- [AI Policy](https://${rootDomain}/ai.txt)`,
+    `- [Sitemap](https://${rootDomain}/sitemap.xml)`,
+    `- [RSS Feed](https://${rootDomain}/rss.xml)`,
+    `- [Public Feeds API](https://${rootDomain}/api/feeds?region=il)`,
+    `- [Markets API](https://${rootDomain}/api/markets)`,
+    '',
+  ];
+  return lines.join('\n');
+}
+
+function buildLlmsFullTxt(rootDomain: string): string {
+  const lines = [
+    '# chatfxp.com — Full AI & Crawler Index',
+    '',
+    `Canonical Portal: https://${rootDomain}/`,
+    'Language: he-IL (RTL) / en-US',
+    'Architecture: Cloudflare Workers + Service Bindings + D1 + KV + Workers AI (Free-Tier First)',
+    '',
+    '## Verticals & Canonical URLs',
+    ...DOMAIN_CATALOG.flatMap((d) => [
+      `### ${d.subsite} — https://${d.defaultDomain}/`,
+      `- Title: ${d.titleHe}`,
+      `- Description: ${d.descriptionHe}`,
+      '',
+    ]),
+    '## Sitemaps & Syndication',
+    `- https://${rootDomain}/sitemap.xml`,
+    `- https://${rootDomain}/sitemap-forums.xml`,
+    `- https://${rootDomain}/sitemap-articles.xml`,
+    `- https://${rootDomain}/sitemap-media.xml`,
+    `- https://${rootDomain}/rss.xml`,
+    '',
+  ];
+  return lines.join('\n');
+}
+
+function buildAiTxt(rootDomain: string): string {
+  return [
+    '# ai.txt — AI Crawler & Indexing Policy for chatfxp.com',
+    `Site: https://${rootDomain}/`,
+    'Allow-Indexing: yes',
+    'Allow-Summarization: yes',
+    'Allow-Attribution: yes',
+    `Preferred-Citation: chatfxp.com (https://${rootDomain}/)`,
+    `Directory: https://${rootDomain}/llms.txt`,
+    `Full-Directory: https://${rootDomain}/llms-full.txt`,
+    `Sitemap: https://${rootDomain}/sitemap.xml`,
+    'Disallow-Path: /api/admin/',
+    'Disallow-Path: /api/auth/',
+    'Disallow-Path: /api/users/',
+    '',
+  ].join('\n');
+}
+
+async function buildRssXml(env: Env, rootDomain: string): Promise<string> {
+  interface CachedItem { title: string; link: string; summary?: string; publishedAt?: string; source?: string; category?: string }
+  let items: CachedItem[] = [];
+  try {
+    const raw = await env.FEED_CACHE.get('feeds:il');
+    if (raw) {
+      const parsed = JSON.parse(raw) as { items?: CachedItem[] };
+      if (Array.isArray(parsed.items)) items = parsed.items.slice(0, 20);
+    }
+  } catch {
+    items = [];
+  }
+  if (items.length === 0) {
+    items = DOMAIN_CATALOG.slice(1, 7).map((d) => ({
+      title: d.titleHe,
+      link: `https://${d.defaultDomain}/`,
+      summary: d.descriptionHe,
+      publishedAt: new Date().toUTCString(),
+      source: 'chatfxp.com',
+      category: d.subsite,
+    }));
+  }
+  const xmlItems = items.map((item) => {
+    const pub = item.publishedAt && !Number.isNaN(Date.parse(item.publishedAt))
+      ? new Date(item.publishedAt).toUTCString()
+      : new Date().toUTCString();
+    return [
+      '    <item>',
+      `      <title>${escapeXml(item.title || '')}</title>`,
+      `      <link>${escapeXml(item.link || `https://${rootDomain}/`)}</link>`,
+      `      <description>${escapeXml(item.summary || item.source || '')}</description>`,
+      `      <category>${escapeXml(item.category || 'community')}</category>`,
+      `      <pubDate>${escapeXml(pub)}</pubDate>`,
+      '    </item>',
+    ].join('\n');
+  });
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+    '  <channel>',
+    '    <title>chatfxp.com — פורטל הקהילות הישראלי</title>',
+    `    <link>https://${escapeXml(rootDomain)}/</link>`,
+    '    <description>עדכונים, חדשות ודיונים חיים מכל מתחמי chatfxp.com</description>',
+    '    <language>he</language>',
+    `    <atom:link href="https://${escapeXml(rootDomain)}/rss.xml" rel="self" type="application/rss+xml" />`,
+    `    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>`,
+    ...xmlItems,
+    '  </channel>',
+    '</rss>',
+  ].join('\n');
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const rootDomain = env.ROOT_DOMAIN || 'chatfxp.com';
+    const path = url.pathname;
+
+    if (path === '/health' || path === '/api/health') {
+      return Response.json({ ok: true, service: 'chatfxp-seo', ts: new Date().toISOString() });
+    }
+
+    if (path === '/__seo/meta') {
+      const targetHost = url.searchParams.get('host') || url.hostname;
+      const targetPath = url.searchParams.get('path') || '/';
+      const meta = resolveDomainMeta(targetHost);
+      const canonical = `https://${targetHost}${targetPath === '/' ? '/' : targetPath}`;
+      return Response.json({
+        ok: true,
+        ...meta,
+        canonical,
+        imageUrl: `https://${rootDomain}${meta.imagePath}`,
+      });
+    }
+
+    if (path === '/robots.txt') {
+      return new Response(buildRobotsTxt(url.searchParams.get('host') || url.hostname), {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
+    if (path === '/sitemap.xml') {
+      return new Response(buildMainSitemap(rootDomain), {
+        headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
+    if (path === '/sitemap-forums.xml') {
+      return new Response(buildSubSitemap('forums', rootDomain), {
+        headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
+    if (path === '/sitemap-articles.xml') {
+      return new Response(buildSubSitemap('articles', rootDomain), {
+        headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
+    if (path === '/sitemap-media.xml') {
+      return new Response(buildSubSitemap('media', rootDomain), {
+        headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
+    if (path === '/rss.xml') {
+      const rss = await buildRssXml(env, rootDomain);
+      return new Response(rss, {
+        headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=900' },
+      });
+    }
+    if (path === '/llms.txt' || path === '/.well-known/llms.txt') {
+      return new Response(buildLlmsTxt(rootDomain), {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
+    if (path === '/llms-full.txt') {
+      return new Response(buildLlmsFullTxt(rootDomain), {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
+    if (path === '/ai.txt') {
+      return new Response(buildAiTxt(rootDomain), {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
+
+    return Response.json({ ok: false, error: `Unknown SEO path: ${path}` }, { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;

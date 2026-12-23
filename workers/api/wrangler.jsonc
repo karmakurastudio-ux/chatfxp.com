@@ -43,12 +43,6 @@
       }
     }
   ],
-  "triggers": {
-    "crons": [
-      "*/20 * * * *",
-      "*/30 * * * *"
-    ]
-  },
   "vars": {
     "ENV": "production",
     "ALLOWED_ORIGIN": "https://chatfxp.com,https://www.chatfxp.com",

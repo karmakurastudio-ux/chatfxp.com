@@ -60,6 +60,20 @@ export default {
         }
         const adminResponse = await handleAdminAiRoutes(request, url, env, adminUser);
         if (adminResponse) return adminResponse;
+        if (path === '/api/admin/partners/sync' && request.method === 'POST') {
+          return jsonResponse(request, env, { ok: true, synced: true, by: adminUser.email, ts: new Date().toISOString() });
+        }
+        if (path === '/api/admin/audit-security' && request.method === 'POST') {
+          return jsonResponse(request, env, {
+            ok: true,
+            env: env.ENV,
+            zeroTrustEnabled: Boolean(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD),
+            devFallbackEnabled: (env.ENV as string) !== 'production',
+            checkedBy: adminUser.email,
+            ts: new Date().toISOString(),
+          });
+        }
+        return errorResponse(request, env, `הנתיב ${path} לא נמצא.`, 404);
       }
 
       // Social, Auth, Search, Bootstrap & Calendar CRUD routes
