@@ -95,6 +95,21 @@ import {
 import { STAGE_SEED_POSTS } from './data/stageSeed';
 import { GIRLS_SEED_POSTS, NEW_SUBSITES_SEED_POSTS } from './data/newSubsitesSeed';
 import { NEW_THREE_SUBSITES_POSTS } from './data/hevreMekusharimSectorSeed';
+import {
+  INSTANT_DISCOVERY_FEED_POSTS,
+  SYSTEM_DISCOVERY_PROFILES,
+  findDiscoverySystemProfile,
+  isDiscoverySystemProfileUid,
+  sortPostsByPreferredTopics,
+} from './data/discoveryShowcaseSeed';
+import {
+  consumePendingRegistrationDraft,
+  deleteUserProfileAccount,
+  fetchUserProfileRecord,
+  upsertUserProfileRecord,
+  type PortalUserProfileDraft,
+  type PortalUserRecord,
+} from './services/userProfileService';
 import { loadCustomDomainMap } from './config/domains';
 import {
   PORTAL_HUBS,
@@ -737,7 +752,8 @@ export function App() {
   const [peekProfile, setPeekProfile] = useState<PublicProfile | null>(null);
   const [liveFriendshipsCount, setLiveFriendshipsCount] = useState<number>(0);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
-  const [onboardingStep, setOnboardingStep] = useState<1 | 2>(1);
+  const [onboardingStep, setOnboardingStep] = useState<1 | 2 | 3>(1);
+  const [userProfileRecord, setUserProfileRecord] = useState<PortalUserRecord | null>(null);
   const [acceptedInviteName, setAcceptedInviteName] = useState<string | null>(null);
   const [feedAnimalSignal, setFeedAnimalSignal] = useState(0);
   const [profileInitialTab, setProfileInitialTab] = useState<ProfileMainTab>('overview');
@@ -2003,6 +2019,11 @@ export function App() {
             source: 'sim_planner' as const,
           }))
         : []),
+      ...INSTANT_DISCOVERY_FEED_POSTS.map((p) => ({
+        ...p,
+        author_type: 'ai_worker' as const,
+        source: p.source || ('rss_localized' as const),
+      })),
       ...[
         ...INITIAL_COMMUNITY_POSTS,
         ...NEW_SUBSITES_SEED_POSTS,
@@ -2210,13 +2231,20 @@ export function App() {
     otherUserPosts.sort(comparePosts);
     aiWorkerPosts.sort(comparePosts);
 
-    // New user with 0 friends (or no user posts): seamlessly surface rich 50-user AI persona + RSS localized feed
+    // New user with 0 friends (or no user posts): seamlessly surface rich discovery + AI persona + RSS localized feed personalized by preferred topics
+    const preferredTopics = userProfileRecord?.preferred_topics || [];
     const userQueue = [...unseenFriendPosts, ...otherUserPosts];
     if (userQueue.length === 0) {
-      return aiWorkerPosts;
+      return preferredTopics.length > 0
+        ? sortPostsByPreferredTopics(aiWorkerPosts, preferredTopics)
+        : aiWorkerPosts;
     }
 
     // Prioritize unseen friend posts at top (up to 2), then interleave 2 user posts : 1 AI worker post
+    const orderedAiPosts =
+      preferredTopics.length > 0
+        ? sortPostsByPreferredTopics(aiWorkerPosts, preferredTopics)
+        : aiWorkerPosts;
     const interleaved: PortalPost[] = [];
     let uIdx = 0;
     let aiIdx = 0;
@@ -2225,12 +2253,12 @@ export function App() {
       interleaved.push(userQueue[uIdx++]);
     }
 
-    while (uIdx < userQueue.length || aiIdx < aiWorkerPosts.length) {
+    while (uIdx < userQueue.length || aiIdx < orderedAiPosts.length) {
       for (let k = 0; k < 2 && uIdx < userQueue.length; k++) {
         interleaved.push(userQueue[uIdx++]);
       }
-      if (aiIdx < aiWorkerPosts.length) {
-        interleaved.push(aiWorkerPosts[aiIdx++]);
+      if (aiIdx < orderedAiPosts.length) {
+        interleaved.push(orderedAiPosts[aiIdx++]);
       }
     }
 
@@ -2243,6 +2271,7 @@ export function App() {
     friendUids,
     seenPostIds,
     authUser?.uid,
+    userProfileRecord?.preferred_topics,
     communitySafety.removedPostIds,
     communitySafety.blockedAuthorIds,
     communitySafety.suspendedAuthorIds,
@@ -2286,6 +2315,9 @@ export function App() {
   const communityMembers = useMemo(() => {
     const byId = new Map<string, PublicProfile>();
     for (const m of liveProfiles) byId.set(m.uid, m);
+    for (const m of SYSTEM_DISCOVERY_PROFILES) {
+      if (!byId.has(m.uid)) byId.set(m.uid, m);
+    }
     if (simState.enabled) {
       const activeSimSet = new Set(simState.activeProfileIds);
       for (const m of SYSTEM_SIMULATED_PROFILES_50) {
@@ -2601,6 +2633,69 @@ export function App() {
   const effectiveUid = authUser?.uid || otpSession?.user.uid || null;
   const effectiveEmail = authUser?.email || otpSession?.user.email || null;
 
+  // Hydrate extended user profile record (Cloudflare /api/users/me + local preview fallback)
+  // and open fluid 3-step onboarding overlay automatically once for brand-new accounts.
+  useEffect(() => {
+    if (!isEffectivelySignedIn || !effectiveUid) {
+      setUserProfileRecord(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const bearerToken = otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
+      const baseRecord = await fetchUserProfileRecord(effectiveUid, bearerToken);
+      const pendingDraft = consumePendingRegistrationDraft();
+      let finalRecord = baseRecord;
+      if (pendingDraft || !baseRecord) {
+        finalRecord = await upsertUserProfileRecord(
+          {
+            id: effectiveUid,
+            full_name:
+              pendingDraft?.full_name ||
+              baseRecord?.full_name ||
+              currentUserProfile?.displayName ||
+              authUser?.displayName ||
+              otpSession?.user.displayName ||
+              '',
+            email: pendingDraft?.email || baseRecord?.email || effectiveEmail || '',
+            dob: pendingDraft?.dob || baseRecord?.dob || '',
+            username:
+              pendingDraft?.username ||
+              baseRecord?.username ||
+              currentUserProfile?.handle?.replace(/^@/, '') ||
+              '',
+            alt_nickname: pendingDraft?.alt_nickname ?? baseRecord?.alt_nickname ?? '',
+            use_alt_nickname_default:
+              pendingDraft?.use_alt_nickname_default ?? baseRecord?.use_alt_nickname_default ?? false,
+            auth_provider: authUser ? 'google' : 'email_otp',
+          },
+          bearerToken,
+        );
+      }
+      if (cancelled || !finalRecord) return;
+      setUserProfileRecord(finalRecord);
+      if (finalRecord.alt_nickname) {
+        setPersonaAlias({
+          enabled: Boolean(finalRecord.use_alt_nickname_default),
+          aliasName: finalRecord.alt_nickname.slice(0, 32),
+        });
+      }
+      let localSeen = false;
+      try {
+        localSeen = window.localStorage.getItem(`chatfxp-onboarding-v1-${effectiveUid}`) === '1';
+      } catch {
+        localSeen = false;
+      }
+      if (!finalRecord.onboarding_completed && !localSeen) {
+        setOnboardingStep(1);
+        setOnboardingOpen(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isEffectivelySignedIn, effectiveUid, effectiveEmail, authUser, otpSession, currentUserProfile?.displayName]);
+
   // Notify backend immediately when a phone scans a desktop QR link so desktop updates live
   useEffect(() => {
     if (!pendingQrApproval) return;
@@ -2729,6 +2824,7 @@ export function App() {
       password: string;
       displayName?: string;
       ageAttestation?: '13_17' | '18_plus';
+      profileDraft?: PortalUserProfileDraft;
     }): Promise<{ ok: boolean; error?: string; verificationPending?: boolean }> => {
       try {
         if (payload.mode === 'signup') {
@@ -2742,6 +2838,22 @@ export function App() {
           const cred = await createUserWithEmailAndPassword(auth, payload.email, payload.password);
           if (payload.displayName) {
             await updateProfile(cred.user, { displayName: payload.displayName });
+          }
+          if (payload.profileDraft) {
+            const idToken = await cred.user.getIdToken().catch(() => null);
+            await upsertUserProfileRecord(
+              {
+                id: cred.user.uid,
+                full_name: payload.profileDraft.full_name,
+                email: payload.profileDraft.email || payload.email,
+                dob: payload.profileDraft.dob,
+                username: payload.profileDraft.username,
+                alt_nickname: payload.profileDraft.alt_nickname,
+                use_alt_nickname_default: payload.profileDraft.use_alt_nickname_default,
+                auth_provider: 'email_otp',
+              },
+              idToken,
+            ).catch(() => {});
           }
           if (!cred.user.emailVerified) {
             await sendEmailVerification(cred.user).catch(() => {});
@@ -3629,9 +3741,9 @@ export function App() {
 
   const handleStartDirectChat = useCallback(
     async (targetUid: string, targetName: string, prompt?: string) => {
-      // Instant in-house DM thread for any of the 50 active simulated profiles (even as guest!)
-      if (isSimulatedProfileUid(targetUid)) {
-        const simProfile = findSimulatedProfile(targetUid);
+      // Instant open DM thread for any simulated OR discovery system community profile (zero friend-request barrier!)
+      if (isSimulatedProfileUid(targetUid) || isDiscoverySystemProfileUid(targetUid)) {
+        const simProfile = findSimulatedProfile(targetUid) || findDiscoverySystemProfile(targetUid);
         const roomId = getSimDmRoomId(targetUid);
         if (simProfile) {
           setSimDmRooms((prev) => {
@@ -5999,6 +6111,46 @@ export function App() {
                 handleUpdateTraditionSettings(next);
                 notify(`מצב חוויה ומסורת עודכן: ${TRADITION_LEVEL_META[next.traditionLevel].labelHe}`);
               }}
+              userProfileRecord={userProfileRecord}
+              onUpdateUserProfileRecord={async (patch) => {
+                if (!effectiveUid) return;
+                const bearerToken =
+                  otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
+                const updated = await upsertUserProfileRecord(
+                  { id: effectiveUid, ...patch },
+                  bearerToken,
+                );
+                setUserProfileRecord(updated);
+                if (typeof patch.alt_nickname === 'string' || typeof patch.use_alt_nickname_default === 'boolean') {
+                  setPersonaAlias((prev) => ({
+                    enabled:
+                      typeof patch.use_alt_nickname_default === 'boolean'
+                        ? patch.use_alt_nickname_default
+                        : prev.enabled,
+                    aliasName:
+                      typeof patch.alt_nickname === 'string' && patch.alt_nickname.trim()
+                        ? patch.alt_nickname.trim().slice(0, 32)
+                        : prev.aliasName,
+                  }));
+                }
+                notify('הגדרות החשבון והכינוי נשמרו בהצלחה');
+              }}
+              onReplayOnboardingTour={() => {
+                setOnboardingStep(1);
+                setOnboardingOpen(true);
+              }}
+              onDeleteAccount={async () => {
+                if (!effectiveUid) return;
+                const bearerToken =
+                  otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
+                await deleteUserProfileAccount(effectiveUid, bearerToken);
+                if (authUser) {
+                  await deleteDoc(doc(db, 'publicProfiles', authUser.uid)).catch(() => {});
+                }
+                setUserProfileRecord(null);
+                notify('הפרופיל והחשבון שלך נמחקו בהצלחה. מתנתק...');
+                await handleSignOut();
+              }}
             />
           ) : (
             <Suspense
@@ -7024,30 +7176,74 @@ export function App() {
         </div>
       )}
 
-      {authUser && onboardingOpen && (
+      {isEffectivelySignedIn && effectiveUid && onboardingOpen && (
         <Suspense fallback={null}>
           <FirstLoginOnboardingModal
             open={onboardingOpen}
             initialStep={onboardingStep}
-            currentUid={authUser.uid}
-            profile={currentUserProfile}
+            currentUid={effectiveUid}
+            userEmail={effectiveEmail}
+            userProfileRecord={userProfileRecord}
+            profile={effectiveProfile}
             realFriendsCount={liveFriendshipsCount}
             acceptedInviteName={acceptedInviteName}
-            onSaveProfile={async ({ displayName, city, topics, avatarUrl }) => {
+            onSaveProfile={async ({
+              displayName,
+              fullName,
+              email,
+              dob,
+              username,
+              altNickname,
+              useAltNicknameDefault,
+              city,
+              topics,
+              preferredTopics,
+              avatarUrl,
+              onboardingCompleted,
+            }) => {
               try {
-                const payload: Record<string, unknown> = {
-                  displayName,
-                  city,
-                  topics,
-                  updatedAt: serverTimestamp(),
-                };
-                if (avatarUrl && avatarUrl.length <= VALIDATION_LIMITS.avatarUrlMax) {
-                  payload.avatarUrl = avatarUrl;
+                const bearerToken =
+                  otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
+                const updatedRec = await upsertUserProfileRecord(
+                  {
+                    id: effectiveUid,
+                    full_name: fullName || displayName,
+                    email: email || effectiveEmail || '',
+                    dob,
+                    username: username || displayName,
+                    alt_nickname: altNickname,
+                    use_alt_nickname_default: useAltNicknameDefault,
+                    preferred_topics: preferredTopics,
+                    onboarding_completed: onboardingCompleted ?? userProfileRecord?.onboarding_completed ?? false,
+                  },
+                  bearerToken,
+                );
+                setUserProfileRecord(updatedRec);
+                if (altNickname.trim()) {
+                  setPersonaAlias({
+                    enabled: useAltNicknameDefault,
+                    aliasName: altNickname.trim().slice(0, 32),
+                  });
                 }
-                await updateDoc(doc(db, 'publicProfiles', authUser.uid), payload);
+                if (authUser) {
+                  const payload: Record<string, unknown> = {
+                    displayName,
+                    fullName,
+                    dob,
+                    username,
+                    altNickname,
+                    useAltNicknameDefault,
+                    city,
+                    topics,
+                    updatedAt: serverTimestamp(),
+                  };
+                  if (avatarUrl && avatarUrl.length <= VALIDATION_LIMITS.avatarUrlMax) {
+                    payload.avatarUrl = avatarUrl;
+                  }
+                  await updateDoc(doc(db, 'publicProfiles', authUser.uid), payload).catch(() => {});
+                }
                 setDetectedCity(city);
                 setManualUserLocation(city);
-                notify('הפרופיל שלך עודכן בהצלחה!');
                 return true;
               } catch (err) {
                 console.error('Onboarding profile update failed:', err);
@@ -7055,16 +7251,36 @@ export function App() {
                 return false;
               }
             }}
-            onComplete={() => {
+            onComplete={(preferredTopics) => {
               try {
-                window.localStorage.setItem(`chatfxp-onboarding-v1-${authUser.uid}`, '1');
+                window.localStorage.setItem(`chatfxp-onboarding-v1-${effectiveUid}`, '1');
+              } catch {
+                // ignore
+              }
+              void (async () => {
+                const bearerToken =
+                  otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
+                const updatedRec = await upsertUserProfileRecord(
+                  {
+                    id: effectiveUid,
+                    preferred_topics: preferredTopics,
+                    onboarding_completed: true,
+                  },
+                  bearerToken,
+                );
+                setUserProfileRecord(updatedRec);
+              })();
+              setOnboardingOpen(false);
+              notify('ברוך הבא ל-chatfxp! הפיד שלך מותאם אישית 🎉');
+            }}
+            onClose={() => {
+              try {
+                window.localStorage.setItem(`chatfxp-onboarding-v1-${effectiveUid}`, '1');
               } catch {
                 // ignore
               }
               setOnboardingOpen(false);
-              notify('ברוך הבא ל-chatfxp!');
             }}
-            onClose={() => setOnboardingOpen(false)}
           />
         </Suspense>
       )}

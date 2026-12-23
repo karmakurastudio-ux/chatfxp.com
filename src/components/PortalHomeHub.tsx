@@ -1692,6 +1692,10 @@ export function PortalHomeHub({
                   detectedCity={detectedCity}
                   refreshIntervalSec={liveRefreshIntervalSec}
                   liveRefreshPaused={liveRefreshPaused}
+                  realFriendsCount={realFriendsCount}
+                  communityMembers={communityMembers}
+                  onStartDirectChat={onStartDirectChat}
+                  onOpenProfilePeek={onOpenProfilePeek}
                   onChangeRefreshInterval={(sec) => onChangeLiveRefreshInterval?.(sec)}
                   onTogglePauseRefresh={() => onToggleLiveRefreshPaused?.()}
                   onSelectSubsite={onSelectSubsite}

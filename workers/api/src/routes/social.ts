@@ -205,6 +205,130 @@ export async function handleSocialAndAuthRoutes(
     );
   }
 
+  // ── 2b. Authenticated User Profile CRUD (Cloudflare D1 users table) ────────
+  if (path === '/api/users/me' && method === 'GET') {
+    const user = await getSessionUser(request, env);
+    if (!user) {
+      return errorResponse(request, env, 'נדרשת התחברות לצפייה בפרופיל.', 401);
+    }
+    return jsonResponse(request, env, {
+      ok: true,
+      user: {
+        id: user.id,
+        full_name: user.full_name || user.displayName,
+        email: user.email,
+        dob: user.dob || '',
+        username: user.username || user.displayName,
+        alt_nickname: user.alt_nickname || '',
+        use_alt_nickname_default: Boolean(user.use_alt_nickname_default),
+        auth_provider: user.auth_provider || 'email_otp',
+        avatar_url: user.avatarUrl || '',
+        created_at: user.created_at || new Date().toISOString(),
+        updated_at: user.updated_at || new Date().toISOString(),
+        is_active: user.is_active !== false,
+      },
+    });
+  }
+
+  if (path === '/api/users/me' && method === 'PUT') {
+    const user = await getSessionUser(request, env);
+    if (!user) {
+      return errorResponse(request, env, 'נדרשת התחברות לעדכון הפרופיל.', 401);
+    }
+    const body = await readJsonBody<{
+      full_name?: string;
+      dob?: string;
+      username?: string;
+      alt_nickname?: string;
+      use_alt_nickname_default?: boolean;
+      auth_provider?: 'google' | 'email_otp';
+      avatar_url?: string;
+    }>(request);
+
+    const fullName = (body?.full_name ?? user.full_name ?? user.displayName).trim().slice(0, 80);
+    const username = (body?.username ?? user.username ?? user.displayName).trim().slice(0, 40);
+    const rawDob = (body?.dob ?? user.dob ?? '').trim();
+    const dob = /^\d{4}-\d{2}-\d{2}$/.test(rawDob) ? rawDob : user.dob || '';
+    const altNickname = (body?.alt_nickname ?? user.alt_nickname ?? '').trim().slice(0, 40);
+    const useAltDefault =
+      typeof body?.use_alt_nickname_default === 'boolean'
+        ? body.use_alt_nickname_default
+        : Boolean(user.use_alt_nickname_default);
+    const authProvider: 'google' | 'email_otp' =
+      body?.auth_provider === 'google' || user.auth_provider === 'google' ? 'google' : 'email_otp';
+    const avatarUrl = (body?.avatar_url ?? user.avatarUrl ?? '').trim().slice(0, 500);
+
+    await env.DB.prepare(
+      `UPDATE users
+       SET full_name = ?,
+           display_name = ?,
+           username = ?,
+           dob = ?,
+           alt_nickname = ?,
+           use_alt_nickname_default = ?,
+           auth_provider = ?,
+           avatar_url = ?,
+           updated_at = datetime('now')
+       WHERE id = ?`,
+    )
+      .bind(
+        fullName,
+        username || fullName || user.displayName,
+        username,
+        dob,
+        altNickname,
+        useAltDefault ? 1 : 0,
+        authProvider,
+        avatarUrl,
+        user.id,
+      )
+      .run();
+
+    return jsonResponse(request, env, {
+      ok: true,
+      user: {
+        id: user.id,
+        full_name: fullName,
+        email: user.email,
+        dob,
+        username,
+        alt_nickname: altNickname,
+        use_alt_nickname_default: useAltDefault,
+        auth_provider: authProvider,
+        avatar_url: avatarUrl,
+        created_at: user.created_at || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        is_active: true,
+      },
+    });
+  }
+
+  if (path === '/api/users/me' && method === 'DELETE') {
+    const user = await getSessionUser(request, env);
+    if (!user) {
+      return errorResponse(request, env, 'נדרשת התחברות למחיקת החשבון.', 401);
+    }
+    await env.DB.prepare(
+      `UPDATE users
+       SET is_active = 0,
+           full_name = '',
+           alt_nickname = '',
+           bio = '',
+           avatar_url = '',
+           updated_at = datetime('now')
+       WHERE id = ?`,
+    )
+      .bind(user.id)
+      .run();
+
+    return jsonResponse(
+      request,
+      env,
+      { ok: true, deleted: true },
+      { headers: { 'Set-Cookie': buildClearSessionCookie(isProd) } },
+    );
+  }
+
   // ── 3. Posts (list, create, delete) ────────────────────────────────────────
   if (path === '/api/posts' && method === 'GET') {
     const vertical = url.searchParams.get('vertical')?.trim();

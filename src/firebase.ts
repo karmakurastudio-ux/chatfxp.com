@@ -42,17 +42,7 @@ export function detectSafeLocaleAndCountry(): { locale: string; countryCode: str
   return { locale, countryCode };
 }
 
-const envAuthDomain =
-  typeof import.meta !== 'undefined' && import.meta.env?.VITE_AUTH_DOMAIN
-    ? String(import.meta.env.VITE_AUTH_DOMAIN).trim()
-    : '';
-
-const effectiveFirebaseConfig = {
-  ...firebaseConfig,
-  ...(envAuthDomain ? { authDomain: envAuthDomain } : {}),
-};
-
-const app = initializeApp(effectiveFirebaseConfig);
+const app = initializeApp(firebaseConfig);
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
@@ -89,11 +79,10 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export function getAuthRuntimeConfig() {
   const liveDomain =
-    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_URL
-      ? String(import.meta.env.VITE_APP_URL).trim()
-      : '') ||
-    (typeof window !== 'undefined' ? window.location.origin : 'https://chatfxp.com');
-  const authDomain = effectiveFirebaseConfig.authDomain;
+    typeof window !== 'undefined' && window.location.origin.startsWith('http')
+      ? window.location.origin
+      : 'https://chatfxp.com';
+  const authDomain = firebaseConfig.authDomain;
   const callbackUrl = `https://${authDomain}/__/auth/handler`;
   return {
     provider: 'google' as const,

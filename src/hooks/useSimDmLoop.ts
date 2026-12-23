@@ -15,6 +15,11 @@ import {
   type LocalSimMessage,
   type LocalSimRoomMeta,
 } from '../utils/simSocialEngine';
+import {
+  buildDiscoverySystemReply,
+  findDiscoverySystemProfile,
+  isDiscoverySystemProfileUid,
+} from '../data/discoveryShowcaseSeed';
 
 /**
  * Extracted hook managing the in-house 50-profile simulated DM threads,
@@ -110,7 +115,12 @@ export function useSimDmLoop(params: {
       }));
       const delayMs = matchContext ? 950 : 1200 + Math.floor(Math.random() * 1100);
       replyTimersRef.current[roomId] = window.setTimeout(() => {
-        const replyText = generateContextualHebrewReply(targetProfile, triggerText, matchContext);
+        const discProfile = isDiscoverySystemProfileUid(targetProfile.uid)
+          ? findDiscoverySystemProfile(targetProfile.uid)
+          : undefined;
+        const replyText = discProfile
+          ? buildDiscoverySystemReply(discProfile, triggerText)
+          : generateContextualHebrewReply(targetProfile, triggerText, matchContext);
         appendSimMessage(
           roomId,
           targetProfile,
@@ -139,7 +149,9 @@ export function useSimDmLoop(params: {
   const handleSendSimMessage = useCallback(
     (roomId: string, text: string) => {
       const targetUid = getSimTargetUidFromRoomId(roomId);
-      const targetProfile = targetUid ? findSimulatedProfile(targetUid) : undefined;
+      const targetProfile = targetUid
+        ? findSimulatedProfile(targetUid) || findDiscoverySystemProfile(targetUid)
+        : undefined;
       if (!targetProfile) return;
 
       appendSimMessage(roomId, targetProfile, {

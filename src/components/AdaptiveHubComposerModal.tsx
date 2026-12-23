@@ -33,11 +33,12 @@ import type { PortalHubSpec } from '../config/portalHubs';
 import type { PersonaAliasState } from './UniversalSectionEngine';
 import type { SpeechLang } from '../utils/webSpeech';
 import { parseZeroApiMediaUrl } from '../utils/zeroApiMedia';
+import { resolveLocalImageSrc } from '../utils/richContent';
 import {
-  compressImageFileToDataUrl,
-  resolveLocalImageSrc,
-  saveLocalPhoto,
-} from '../utils/richContent';
+  extractFirstHttpUrl,
+  uploadPhotoToR2,
+} from '../services/mediaAndLinkService';
+import { RichLinkPreviewCard } from './RichLinkPreviewCard';
 import { VoiceMicButton } from './SpeechControls';
 
 export interface AdaptiveComposerPayload {
@@ -171,6 +172,9 @@ export function AdaptiveHubComposerModal({
 
   const HubIcon = hub.icon;
   const parsedMedia = mediaUrl.trim() ? parseZeroApiMediaUrl(mediaUrl.trim()) : null;
+  const detectedLinkUrl = !parsedMedia
+    ? extractFirstHttpUrl(mediaUrl.trim() || body)
+    : null;
   const previewPhotoSrc = resolveLocalImageSrc(photoToken);
   const activePersonas = systemPersonas.filter((p) => p.isActive);
 
@@ -180,11 +184,12 @@ export function AdaptiveHubComposerModal({
     setUploadingPhoto(true);
     setErrorMsg('');
     try {
-      const dataUrl = await compressImageFileToDataUrl(file);
-      const token = saveLocalPhoto(dataUrl);
-      setPhotoToken(token);
-    } catch {
-      setErrorMsg('לא ניתן לעבד את התמונה — נסה תמונה אחרת.');
+      const uploaded = await uploadPhotoToR2(file);
+      setPhotoToken(uploaded.url);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'לא ניתן לעבד את התמונה — נסה תמונה אחרת.',
+      );
     } finally {
       setUploadingPhoto(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -299,8 +304,7 @@ export function AdaptiveHubComposerModal({
         priceIls: cfg.showPriceField ? parsedPrice : 0,
         imageUrl: photoToken,
         isAnonymous:
-          (cfg.showAnonymousToggle && isAnonymous) ||
-          (cfg.supportsPersonaAlias && personaAlias.enabled),
+          (cfg.showAnonymousToggle && isAnonymous) || Boolean(personaAlias.enabled),
         pollOptions: cleanPolls.length >= 2 ? cleanPolls : [],
         mediaUrl: cleanMedia || undefined,
         postedAsPersonaId:
@@ -476,31 +480,51 @@ export function AdaptiveHubComposerModal({
 
         {/* Adaptive Form */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-3">
-          {/* 18+ Persona Alias Toggle for Dating / Nightlife */}
-          {cfg.supportsPersonaAlias && (
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+          {/* Universal Identity Switcher: Main Username vs Anonymous Alt-Nickname */}
+          {!isDatingMode && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#f4f8f5] dark:bg-[#0e241d] border border-[#dce7df] dark:border-[#1d3b30]">
               <div className="flex items-center gap-2 min-w-0 text-xs">
-                <VenetianMask className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                <VenetianMask className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
                 <span className="text-slate-700 dark:text-slate-200 truncate">
-                  כינוי בדוי ({personaAlias.aliasName || 'אורח לילה'})
+                  {personaAlias.enabled
+                    ? `מפרסם בכינוי האנונימי: ${personaAlias.aliasName || 'צל_לילי_42'}`
+                    : `מפרסם בשם המשתמש: ${currentProfile?.displayName || 'הפרופיל הראשי'}`}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onChangePersonaAlias({
-                    enabled: !personaAlias.enabled,
-                    aliasName: personaAlias.aliasName || 'אורח לילה',
-                  })
-                }
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
-                  personaAlias.enabled
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
-                    : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {personaAlias.enabled ? 'מופעל' : 'כבוי'}
-              </button>
+              <div className="inline-flex items-center gap-1 bg-white dark:bg-[#081712] p-0.5 rounded-lg border border-[#d6e4db] dark:border-[#1e3d32]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangePersonaAlias({
+                      enabled: false,
+                      aliasName: personaAlias.aliasName || 'צל_לילי_42',
+                    })
+                  }
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-bold transition-colors ${
+                    !personaAlias.enabled
+                      ? 'bg-[#0f5e43] text-white'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  שם ראשי
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangePersonaAlias({
+                      enabled: true,
+                      aliasName: personaAlias.aliasName || 'צל_לילי_42',
+                    })
+                  }
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-bold transition-colors ${
+                    personaAlias.enabled
+                      ? 'bg-[#0f5e43] text-white'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  כינוי אנונימי
+                </button>
+              </div>
             </div>
           )}
 
@@ -860,7 +884,7 @@ export function AdaptiveHubComposerModal({
                 )}
               </div>
 
-              {parsedMedia && (
+              {parsedMedia ? (
                 <div className="flex items-center gap-3 p-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
                   {parsedMedia.thumbnailUrl ? (
                     <img
@@ -883,7 +907,13 @@ export function AdaptiveHubComposerModal({
                     </div>
                   </div>
                 </div>
-              )}
+              ) : detectedLinkUrl ? (
+                <RichLinkPreviewCard
+                  url={detectedLinkUrl}
+                  compact
+                  onDismiss={mediaUrl ? () => setMediaUrl('') : undefined}
+                />
+              ) : null}
             </div>
           )}
 

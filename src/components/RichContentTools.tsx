@@ -44,6 +44,8 @@ import {
   type ZeroApiMediaRef,
 } from '../utils/zeroApiMedia';
 import { ResilientMedia } from './PortalLogo';
+import { extractFirstHttpUrl } from '../services/mediaAndLinkService';
+import { RichLinkPreviewCard } from './RichLinkPreviewCard';
 
 interface RemoteGifItem {
   id: string;
@@ -1207,6 +1209,14 @@ export function RichContentRenderer({
           ))}
         </div>
       )}
+
+      {/* Auto-Detected Rich OpenGraph Link Preview Card for Shared External URLs */}
+      {parsed.spotifyRefs.length === 0 &&
+        parsed.youtubeMediaRefs.length === 0 &&
+        (() => {
+          const sharedUrl = extractFirstHttpUrl(parsed.cleanText);
+          return sharedUrl ? <RichLinkPreviewCard url={sharedUrl} compact={compact} /> : null;
+        })()}
 
       {/* Reference Photo Lightbox */}
       {lightboxSrc && (

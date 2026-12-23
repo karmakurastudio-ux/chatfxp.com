@@ -170,10 +170,8 @@ export function HeaderCompactPulseChip({
     };
   }, [popoverMode]);
 
-  // Supplementary holidays/events from /api/israel-pulse only when legacy Express server is used
+  // Supplementary holidays/events from relative /api/israel-pulse endpoint
   useEffect(() => {
-    const apiBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').trim();
-    if (apiBase) return;
     let active = true;
     const qs = new URLSearchParams();
     qs.set('city', effectiveCity);

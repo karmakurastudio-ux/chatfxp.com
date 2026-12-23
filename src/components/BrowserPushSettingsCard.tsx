@@ -29,7 +29,7 @@ export function BrowserPushSettingsCard({
   if (!isSupported) {
     return (
       <div className="px-3 py-2.5 bg-slate-50 dark:bg-[#0a1915] border-b border-[#ecefe8] dark:border-[#1c352c] text-[11px] text-slate-500 dark:text-slate-400">
-        הדפדפן הנוכחי אינו תומך בהתראות דחיפה (Push).
+        התראות באפליקציה פעילות; הדפדפן הנוכחי אינו תומך בהתראות שולחן עבודה.
       </div>
     );
   }
@@ -59,14 +59,14 @@ export function BrowserPushSettingsCard({
           </span>
           <div className="min-w-0">
             <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-tight truncate">
-              התראות דחיפה בדפדפן (Push)
+              התראות באפליקציה ובדפדפן
             </div>
             <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
               {permission === 'denied'
-                ? 'חסום בהגדרות הדפדפן — אפשר התראות בשורת הכתובת'
+                ? 'התראות שולחן עבודה חסומות — התראות פנימיות בפורטל ממשיכות לפעול'
                 : isEffectivelyEnabled
                   ? 'פעיל לעדכוני פורום והודעות צ׳אט'
-                  : 'קבל קפיצה מיידית על פוסטים וצ׳אט חדש'}
+                  : 'הפעל התראות שולחן עבודה מקומיות על פוסטים וצ׳אט'}
             </div>
           </div>
         </div>

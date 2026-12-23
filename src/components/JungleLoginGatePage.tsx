@@ -23,6 +23,11 @@ import { AuthFooterLegal } from './auth/AuthFooterLegal';
 import type { LoginV3OtpSession } from './LoginV3Modal';
 import type { PendingQrApproval } from './QrLoginApproveModal';
 import { ChatFxpMark } from './PortalLogo';
+import {
+  calculateAgeFromDob,
+  savePendingRegistrationDraft,
+  type PortalUserProfileDraft,
+} from '../services/userProfileService';
 
 export interface GoogleAuthAttemptResult {
   ok: boolean;
@@ -43,6 +48,7 @@ interface JungleLoginGatePageProps {
     password: string;
     displayName?: string;
     ageAttestation?: '13_17' | '18_plus';
+    profileDraft?: PortalUserProfileDraft;
   }) => Promise<{ ok: boolean; error?: string; verificationPending?: boolean }>;
   onResetPassword: (email: string) => Promise<{ ok: boolean; message: string }>;
   onOtpAuthenticated: (session: LoginV3OtpSession) => void;
@@ -217,8 +223,11 @@ export function JungleLoginGatePage({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [fullName, setFullName] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [ageAttestation, setAgeAttestation] = useState<'13_17' | '18_plus'>('18_plus');
+  const [dob, setDob] = useState('');
+  const [altNickname, setAltNickname] = useState('');
+  const [useAltNicknameDefault, setUseAltNicknameDefault] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -421,9 +430,49 @@ export function JungleLoginGatePage({
       setErrorMsg(t.errShortPassword);
       return;
     }
-    if (mode === 'signup' && !acceptedTerms) {
-      setErrorMsg(t.errAcceptTerms);
-      return;
+
+    let derivedAgeGroup: '13_17' | '18_plus' | undefined;
+    let profileDraft: PortalUserProfileDraft | undefined;
+
+    if (mode === 'signup') {
+      const cleanFullName = fullName.trim().slice(0, 80);
+      const cleanUsername = displayName.trim().slice(0, 40);
+      if (cleanFullName.length < 2) {
+        setErrorMsg(isHe ? 'נא להזין שם מלא (לפחות 2 תווים).' : 'Please enter your full name.');
+        return;
+      }
+      if (cleanUsername.length < 2) {
+        setErrorMsg(isHe ? 'נא לבחור שם משתמש לתצוגה (לפחות 2 תווים).' : 'Please choose a display username.');
+        return;
+      }
+      if (!dob) {
+        setErrorMsg(isHe ? 'נא לבחור תאריך לידה.' : 'Please select your date of birth.');
+        return;
+      }
+      const computedAge = calculateAgeFromDob(dob);
+      if (computedAge === null || computedAge < 13) {
+        setErrorMsg(
+          isHe
+            ? 'ההרשמה ל-chatfxp.com מיועדת לגילאי 13 ומעלה בלבד.'
+            : 'You must be at least 13 years old to join chatfxp.com.',
+        );
+        return;
+      }
+      if (!acceptedTerms) {
+        setErrorMsg(t.errAcceptTerms);
+        return;
+      }
+      derivedAgeGroup = computedAge >= 18 ? '18_plus' : '13_17';
+      profileDraft = {
+        full_name: cleanFullName,
+        email: cleanEmail,
+        dob,
+        username: cleanUsername,
+        alt_nickname: altNickname.trim().slice(0, 40),
+        use_alt_nickname_default: useAltNicknameDefault,
+        auth_provider: 'email_otp',
+      };
+      savePendingRegistrationDraft(profileDraft);
     }
 
     setSubmitting(true);
@@ -433,8 +482,9 @@ export function JungleLoginGatePage({
       mode: mode === 'signup' ? 'signup' : 'signin',
       email: cleanEmail,
       password,
-      displayName: displayName.trim().slice(0, 40),
-      ageAttestation: mode === 'signup' ? ageAttestation : undefined,
+      displayName: (displayName.trim() || fullName.trim()).slice(0, 40),
+      ageAttestation: derivedAgeGroup,
+      profileDraft,
     });
     setSubmitting(false);
 
@@ -773,16 +823,16 @@ export function JungleLoginGatePage({
           </div>
         </section>
 
-        {/* RIGHT AUTH PANEL — Clean White Facebook-Style Login Surface in Green Jungle Accent */}
+        {/* RIGHT AUTH PANEL — Clean White RTL Login & Registration Surface */}
         <section
           dir={dir}
           aria-label={t.signInTitle}
-          className="bg-white border-t lg:border-t-0 lg:border-l border-[#e3ebe5] flex flex-col justify-center items-center px-6 sm:px-10 py-10 sm:py-12"
+          className="bg-white border-t lg:border-t-0 lg:border-l border-[#e3ebe5] flex flex-col justify-center items-center px-5 sm:px-9 py-8 sm:py-10"
         >
-          <div className="w-full max-w-[376px] space-y-5">
+          <div className="w-full max-w-[408px] space-y-4">
             {/* Brand Emblem & Heading */}
-            <div className="flex flex-col items-center text-center space-y-2.5">
-              <ChatFxpMark className="w-14 h-14 shadow-xs" />
+            <div className="flex flex-col items-center text-center space-y-2">
+              <ChatFxpMark className="w-12 h-12 shadow-xs" />
               <h1 className="font-display text-xl sm:text-[22px] font-extrabold text-[#082419] tracking-tight">
                 {mode === 'signin'
                   ? t.signInTitle
@@ -790,6 +840,48 @@ export function JungleLoginGatePage({
                     ? t.signUpTitle
                     : t.otpTitle}
               </h1>
+              <p className="text-xs text-slate-500">
+                {mode === 'signup'
+                  ? isHe
+                    ? 'צור חשבון אישי ב-chatfxp.com כולל בחירת כינוי אנונימי לדיונים רגישים'
+                    : 'Create your chatfxp.com profile with optional anonymous posting alias'
+                  : isHe
+                    ? 'חיבור מהיר ומאובטח עם Google או אימייל וקוד חד-פעמי'
+                    : 'Fast, secure sign-in with Google or Email OTP'}
+              </p>
+            </div>
+
+            {/* Clean Segmented Auth Mode Switcher */}
+            <div
+              role="tablist"
+              aria-label="אופן התחברות"
+              className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#f3f7f4] border border-[#dce8e0]"
+            >
+              {(
+                [
+                  { id: 'signin', label: isHe ? 'התחברות' : 'Sign In' },
+                  { id: 'signup', label: isHe ? 'הרשמה' : 'Sign Up' },
+                  { id: 'otp', label: isHe ? 'קוד לאימייל' : 'Email OTP' },
+                ] as const
+              ).map((tab) => {
+                const active = mode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => switchMode(tab.id)}
+                    className={`h-9 rounded-xl text-xs font-bold transition-all ${
+                      active
+                        ? 'bg-white text-[#0f5e43] shadow-xs border border-[#d6e4db]'
+                        : 'text-slate-600 hover:text-[#082419]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Incoming QR Scan Banner (shown when a logged-out phone scans desktop QR) */}
@@ -819,7 +911,7 @@ export function JungleLoginGatePage({
                 type="button"
                 disabled={signingInGoogle}
                 onClick={() => void handleGoogleClick()}
-                className="w-full h-12 px-5 rounded-full bg-white hover:bg-[#f2f8f4] active:scale-[0.99] border border-[#c7d8cd] hover:border-[#0f5e43] text-[#0b251b] text-sm font-bold inline-flex items-center justify-center gap-3 shadow-2xs transition-all disabled:opacity-60 whitespace-nowrap"
+                className="w-full h-11 px-5 rounded-full bg-white hover:bg-[#f2f8f4] active:scale-[0.99] border border-[#c7d8cd] hover:border-[#0f5e43] text-[#0b251b] text-sm font-bold inline-flex items-center justify-center gap-3 shadow-2xs transition-all disabled:opacity-60 whitespace-nowrap"
               >
                 {signingInGoogle ? (
                   <Loader2 className="w-5 h-5 animate-spin text-[#0f5e43]" />
@@ -889,88 +981,154 @@ export function JungleLoginGatePage({
             {mode !== 'otp' ? (
               <form onSubmit={handleEmailSubmit} className="space-y-3">
                 {mode === 'signup' && (
-                  <input
-                    type="text"
-                    required
-                    maxLength={40}
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder={t.displayNamePlaceholder}
-                    className="w-full h-12 px-4 rounded-xl bg-white border border-[#cddad2] hover:border-[#9eb9a9] focus:border-[#0f5e43] focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/15 text-sm text-slate-900 placeholder:text-slate-400 transition-colors"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <label htmlFor="reg-full-name" className="block text-[11px] font-bold text-slate-700">
+                        שם מלא <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="reg-full-name"
+                        type="text"
+                        required
+                        maxLength={80}
+                        autoComplete="name"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="ישראל ישראלי"
+                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#cddad2] hover:border-[#9eb9a9] focus:border-[#0f5e43] focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/15 text-sm text-slate-900 placeholder:text-slate-400 transition-colors"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="reg-username" className="block text-[11px] font-bold text-slate-700">
+                        שם משתמש לתצוגה <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="reg-username"
+                        type="text"
+                        required
+                        maxLength={40}
+                        autoComplete="username"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="לדוגמה: דני_תל_אביב"
+                        className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#cddad2] hover:border-[#9eb9a9] focus:border-[#0f5e43] focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/15 text-sm text-slate-900 placeholder:text-slate-400 transition-colors"
+                      />
+                    </div>
+                  </div>
                 )}
 
-                <input
-                  type="email"
-                  required
-                  autoComplete="email"
-                  dir="ltr"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={t.emailPlaceholder}
-                  className="w-full h-12 px-4 rounded-xl bg-white border border-[#cddad2] hover:border-[#9eb9a9] focus:border-[#0f5e43] focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/15 text-sm text-slate-900 placeholder:text-slate-400 text-left transition-colors"
-                />
-
-                <div className="relative">
+                <div className="space-y-1">
+                  {mode === 'signup' && (
+                    <label htmlFor="auth-email" className="block text-[11px] font-bold text-slate-700">
+                      כתובת אימייל <span className="text-rose-600">*</span>
+                    </label>
+                  )}
                   <input
-                    type={showPassword ? 'text' : 'password'}
+                    id="auth-email"
+                    type="email"
                     required
-                    minLength={6}
-                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    autoComplete="email"
                     dir="ltr"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={t.passwordPlaceholder}
-                    className="w-full h-12 pl-4 pr-11 rounded-xl bg-white border border-[#cddad2] hover:border-[#9eb9a9] focus:border-[#0f5e43] focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/15 text-sm text-slate-900 placeholder:text-slate-400 text-left transition-colors"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={t.emailPlaceholder}
+                    className="w-full h-11 px-4 rounded-xl bg-white border border-[#cddad2] hover:border-[#9eb9a9] focus:border-[#0f5e43] focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/15 text-sm text-slate-900 placeholder:text-slate-400 text-left transition-colors"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? t.hidePassword : t.showPassword}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 inline-flex items-center justify-center"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
                 </div>
 
                 {mode === 'signup' && (
-                  <div className="rounded-xl bg-[#f6faf7] border border-[#dce8e0] p-3 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-slate-700">{t.ageGroup}</span>
-                      <div className="inline-flex items-center gap-1 bg-white p-0.5 rounded-lg border border-[#d6e4db]">
-                        <button
-                          type="button"
-                          onClick={() => setAgeAttestation('18_plus')}
-                          className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
-                            ageAttestation === '18_plus'
-                              ? 'bg-[#0f5e43] text-white'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          18+
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAgeAttestation('13_17')}
-                          className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
-                            ageAttestation === '13_17'
-                              ? 'bg-[#0f5e43] text-white'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          13–17
-                        </button>
-                      </div>
+                  <div className="space-y-1">
+                    <label htmlFor="reg-dob" className="block text-[11px] font-bold text-slate-700">
+                      תאריך לידה <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="reg-dob"
+                      type="date"
+                      required
+                      dir="ltr"
+                      min="1920-01-01"
+                      max={new Date().toISOString().slice(0, 10)}
+                      value={dob}
+                      onChange={(e) => setDob(e.target.value)}
+                      className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#cddad2] hover:border-[#9eb9a9] focus:border-[#0f5e43] focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/15 text-sm text-slate-900 text-left transition-colors"
+                    />
+                    <p className="text-[11px] text-slate-500">
+                      משמש להתאמת תוכן לפי גיל וברכות יום הולדת אישיות (לא מוצג בפומבי).
+                    </p>
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  {mode === 'signup' && (
+                    <label htmlFor="auth-password" className="block text-[11px] font-bold text-slate-700">
+                      סיסמה <span className="text-rose-600">*</span>
+                    </label>
+                  )}
+                  <div className="relative">
+                    <input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                      dir="ltr"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={t.passwordPlaceholder}
+                      className="w-full h-11 pl-4 pr-11 rounded-xl bg-white border border-[#cddad2] hover:border-[#9eb9a9] focus:border-[#0f5e43] focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/15 text-sm text-slate-900 placeholder:text-slate-400 text-left transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? t.hidePassword : t.showPassword}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 inline-flex items-center justify-center"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {mode === 'signup' && (
+                  <div className="rounded-xl bg-[#f6faf7] border border-[#dce8e0] p-3.5 space-y-2.5">
+                    <div className="space-y-1">
+                      <label htmlFor="reg-alt-nick" className="block text-[11px] font-bold text-slate-700">
+                        כינוי אנונימי / פסאודו-ניק (אופציונלי)
+                      </label>
+                      <input
+                        id="reg-alt-nick"
+                        type="text"
+                        maxLength={40}
+                        value={altNickname}
+                        onChange={(e) => setAltNickname(e.target.value)}
+                        placeholder="כינוי אנונימי לפרסום בדיונים רגישים (למשל: צל_לילי_42)"
+                        className="w-full h-10 px-3 rounded-xl bg-white border border-[#cddad2] focus:border-[#0f5e43] focus:outline-none text-xs text-slate-900 placeholder:text-slate-400"
+                      />
+                      <p className="text-[11px] text-slate-500 leading-snug">
+                        מאפשר לפרסם ולשאול שאלות בדיונים רגישים מבלי לחשוף את הפרופיל הראשי שלך.
+                      </p>
                     </div>
-                    <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer leading-snug">
+
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={acceptedTerms}
-                        onChange={(e) => setAcceptedTerms(e.target.checked)}
-                        className="mt-0.5 rounded border-slate-300 text-[#0f5e43] focus:ring-[#0f5e43]"
+                        checked={useAltNicknameDefault}
+                        onChange={(e) => setUseAltNicknameDefault(e.target.checked)}
+                        className="rounded border-slate-300 text-[#0f5e43] focus:ring-[#0f5e43]"
                       />
-                      <span>{t.termsCheckbox}</span>
+                      <span>השתמש בכינוי האנונימי כברירת מחדל</span>
                     </label>
+
+                    <div className="border-t border-[#e2ece5] pt-2">
+                      <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer leading-snug">
+                        <input
+                          type="checkbox"
+                          checked={acceptedTerms}
+                          onChange={(e) => setAcceptedTerms(e.target.checked)}
+                          className="mt-0.5 rounded border-slate-300 text-[#0f5e43] focus:ring-[#0f5e43]"
+                        />
+                        <span>{t.termsCheckbox}</span>
+                      </label>
+                    </div>
                   </div>
                 )}
 
@@ -1003,11 +1161,11 @@ export function JungleLoginGatePage({
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-[#ebf1ed]">
+                <div className="pt-2.5 border-t border-[#ebf1ed]">
                   <button
                     type="button"
                     onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
-                    className="w-full h-11 rounded-full bg-white hover:bg-[#f1f8f4] border border-[#0f5e43] text-[#0f5e43] text-sm font-bold transition-colors whitespace-nowrap"
+                    className="w-full h-10 rounded-full bg-white hover:bg-[#f1f8f4] border border-[#0f5e43] text-[#0f5e43] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap"
                   >
                     {mode === 'signin' ? t.createAccountBtn : t.alreadyHaveAccountBtn}
                   </button>

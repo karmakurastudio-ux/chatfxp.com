@@ -345,7 +345,7 @@ export function AdminAiTaskPlannerPanel({
 
         {!apiReady ? (
           <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/70 dark:border-amber-700/60 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
-            הגדר <code className="font-mono">VITE_API_BASE_URL</code> (למשל <code className="font-mono">http://127.0.0.1:8787</code>) כדי לחבר את לוח 50 העורכים ו-Cloudflare Workers AI.
+            ממתין לחיבור שרת Cloudflare Workers (<code className="font-mono">/api/admin/ai/*</code>) — פועל כרגע במצב תצוגה מקדימה מקומי.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">

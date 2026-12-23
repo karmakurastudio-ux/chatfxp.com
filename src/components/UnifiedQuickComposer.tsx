@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link2, Send, Sparkles, VenetianMask, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ImagePlus, Link2, Send, Sparkles, VenetianMask, X } from 'lucide-react';
 import {
   ISRAEL_CITIES,
   VALIDATION_LIMITS,
@@ -10,6 +10,9 @@ import type { UniversalSectionSpec } from '../config/sectionRegistry';
 import type { PersonaAliasState } from './UniversalSectionEngine';
 import type { SpeechLang } from '../utils/webSpeech';
 import { parseZeroApiMediaUrl } from '../utils/zeroApiMedia';
+import { resolveLocalImageSrc } from '../utils/richContent';
+import { extractFirstHttpUrl, uploadPhotoToR2 } from '../services/mediaAndLinkService';
+import { RichLinkPreviewCard } from './RichLinkPreviewCard';
 import { VoiceMicButton } from './SpeechControls';
 
 export interface UnifiedComposerSubmission {
@@ -20,6 +23,7 @@ export interface UnifiedComposerSubmission {
   city?: string;
   priceIls?: number;
   mediaUrl?: string;
+  imageUrl?: string;
   personaOverride?: {
     displayName: string;
     handle: string;
@@ -65,6 +69,8 @@ export function UnifiedQuickComposer({
   const [body, setBody] = useState('');
   const [category, setCategory] = useState<string>(section.composer.categories[0] || 'כללי');
   const [mediaUrl, setMediaUrl] = useState('');
+  const [photoToken, setPhotoToken] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [city, setCity] = useState(detectedCity || 'תל אביב-יפו');
   const [priceStr, setPriceStr] = useState('');
   const [speechLang, setSpeechLang] = useState<SpeechLang>('he-IL');
@@ -72,6 +78,7 @@ export function UnifiedQuickComposer({
   const [selectedEditorialId, setSelectedEditorialId] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setCategory(section.composer.categories[0] || 'כללי');
@@ -84,7 +91,25 @@ export function UnifiedQuickComposer({
   if (!open) return null;
 
   const parsedMedia = mediaUrl.trim() ? parseZeroApiMediaUrl(mediaUrl.trim()) : null;
+  const detectedLinkUrl = !parsedMedia ? extractFirstHttpUrl(mediaUrl.trim() || body) : null;
+  const previewPhotoSrc = resolveLocalImageSrc(photoToken);
   const activePersonas = systemPersonas.filter((p) => p.isActive);
+
+  const handlePhotoPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    setUploadingPhoto(true);
+    setErrorMsg('');
+    try {
+      const uploaded = await uploadPhotoToR2(file);
+      setPhotoToken(uploaded.url);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'העלאת התמונה נכשלה.');
+    } finally {
+      setUploadingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,13 +146,13 @@ export function UnifiedQuickComposer({
             badgeLabel: chosen.badgeLabel,
           };
         }
-      } else if (section.composer.supportsPersonaAlias && personaAlias.enabled) {
-        const aliasName = (personaAlias.aliasName || 'אורח לילה').trim().slice(0, 28);
+      } else if (personaAlias.enabled) {
+        const aliasName = (personaAlias.aliasName || 'צל_לילי_42').trim().slice(0, 28);
         personaOverride = {
           displayName: aliasName,
           handle: `@${aliasName.replace(/\s+/g, '_').toLowerCase().slice(0, 18) || 'alias'}`,
           avatarUrl: `https://api.dicebear.com/9.x/glass/svg?seed=${encodeURIComponent(aliasName)}`,
-          badgeLabel: 'כינוי בדוי',
+          badgeLabel: 'כינוי אנונימי',
         };
       }
 
@@ -144,12 +169,14 @@ export function UnifiedQuickComposer({
             ? parsedPrice
             : undefined,
         mediaUrl: cleanMedia || undefined,
+        imageUrl: photoToken || undefined,
         personaOverride,
       });
 
       setTitle('');
       setBody('');
       setMediaUrl('');
+      setPhotoToken('');
       setPriceStr('');
       setInterimText('');
       onClose();
@@ -198,33 +225,33 @@ export function UnifiedQuickComposer({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-3">
-          {/* 18+ Persona Alias Toggle inside Dating / Nightlife */}
-          {section.composer.supportsPersonaAlias && (
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-              <div className="flex items-center gap-2 min-w-0 text-xs">
-                <VenetianMask className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
-                <span className="text-slate-700 dark:text-slate-200 truncate">
-                  פרסם תחת כינוי בדוי ({personaAlias.aliasName || 'אורח לילה'})
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onChangePersonaAlias({
-                    enabled: !personaAlias.enabled,
-                    aliasName: personaAlias.aliasName || 'אורח לילה',
-                  })
-                }
-                className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold transition-colors ${
-                  personaAlias.enabled
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                    : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {personaAlias.enabled ? 'מופעל' : 'כבוי'}
-              </button>
+          {/* Universal Main Username vs Anonymous Alt-Nickname Switcher */}
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#f4f8f5] dark:bg-slate-900 border border-[#dce7df] dark:border-slate-800">
+            <div className="flex items-center gap-2 min-w-0 text-xs">
+              <VenetianMask className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+              <span className="text-slate-700 dark:text-slate-200 truncate">
+                {personaAlias.enabled
+                  ? `כינוי אנונימי (${personaAlias.aliasName || 'צל_לילי_42'})`
+                  : 'פרסום בשם המשתמש הראשי'}
+              </span>
             </div>
-          )}
+            <button
+              type="button"
+              onClick={() =>
+                onChangePersonaAlias({
+                  enabled: !personaAlias.enabled,
+                  aliasName: personaAlias.aliasName || 'צל_לילי_42',
+                })
+              }
+              className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors ${
+                personaAlias.enabled
+                  ? 'bg-[#0f5e43] text-white'
+                  : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {personaAlias.enabled ? 'אנונימי פעיל' : 'החלף לאנונימי'}
+            </button>
+          </div>
 
           {/* Founder / System Editorial Alter-User Picker */}
           {canUseEditorialPersonas && activePersonas.length > 0 && (
@@ -326,28 +353,71 @@ export function UnifiedQuickComposer({
             </div>
           </div>
 
-          {/* Optional Spotify / YouTube Zero-API Link Field */}
-          {section.composer.showMediaUrlField && (
-            <div className="space-y-1">
-              <div className="relative flex items-center">
+          {/* Photo Upload (/api/upload + local preview) & Shared URL OpenGraph Link Preview */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handlePhotoPicked(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={uploadingPhoto}
+                onClick={() => fileInputRef.current?.click()}
+                className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#0f5e43] inline-flex items-center gap-1.5"
+              >
+                <ImagePlus className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
+                <span>{uploadingPhoto ? 'מעלה תמונה...' : 'צרף תמונה'}</span>
+              </button>
+
+              <div className="relative flex-1 min-w-[180px] flex items-center">
                 <Link2 className="w-4 h-4 text-slate-400 absolute right-3 pointer-events-none" />
                 <input
                   type="url"
                   dir="ltr"
                   value={mediaUrl}
                   onChange={(e) => setMediaUrl(e.target.value)}
-                  placeholder={section.composer.mediaPlaceholderHe}
-                  className="w-full h-10 pr-9 pl-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-900 dark:text-slate-100"
+                  placeholder={section.composer.mediaPlaceholderHe || 'הדבק קישור לתצוגה מקדימה (URL / YouTube / Spotify)...'}
+                  className="w-full h-9 pr-9 pl-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-900 dark:text-slate-100"
                 />
               </div>
-              {parsedMedia && (
-                <p className="text-[11px] text-slate-600 dark:text-slate-300 px-1">
-                  זוהה אוטומטית: {parsedMedia.provider === 'spotify' ? 'Spotify' : 'YouTube'} ·{' '}
-                  {parsedMedia.titleHe}
-                </p>
-              )}
             </div>
-          )}
+
+            {previewPhotoSrc && (
+              <div className="relative inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
+                <img
+                  src={previewPhotoSrc}
+                  alt="תמונה מצורפת לפוסט"
+                  referrerPolicy="no-referrer"
+                  className="h-28 w-auto object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPhotoToken('')}
+                  aria-label="הסר תמונה"
+                  className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-slate-950/80 text-white flex items-center justify-center"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {parsedMedia ? (
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 px-1">
+                זוהה אוטומטית: {parsedMedia.provider === 'spotify' ? 'Spotify' : 'YouTube'} ·{' '}
+                {parsedMedia.titleHe}
+              </p>
+            ) : detectedLinkUrl ? (
+              <RichLinkPreviewCard
+                url={detectedLinkUrl}
+                compact
+                onDismiss={mediaUrl ? () => setMediaUrl('') : undefined}
+              />
+            ) : null}
+          </div>
 
           {errorMsg && (
             <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{errorMsg}</p>

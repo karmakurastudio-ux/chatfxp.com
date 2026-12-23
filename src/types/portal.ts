@@ -690,6 +690,13 @@ export interface PublicProfile {
   education?: string;
   zodiac?: string;
   activityStatusHe?: string;
+  fullName?: string;
+  dob?: string;
+  username?: string;
+  altNickname?: string;
+  useAltNicknameDefault?: boolean;
+  authProvider?: 'google' | 'email_otp';
+  isActive?: boolean;
 }
 
 export interface CommunityActivityItem {

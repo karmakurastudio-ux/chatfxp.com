@@ -9,13 +9,22 @@ declare global {
 export interface AuthUser {
   id: string;
   email: string;
+  full_name?: string;
   displayName: string;
+  username?: string;
+  dob?: string;
+  alt_nickname?: string;
+  use_alt_nickname_default?: boolean;
+  auth_provider?: 'google' | 'email_otp';
   role: 'user' | 'editor' | 'admin';
   city: string;
   country: string;
   avatarUrl: string;
   bio: string;
   interests: string[];
+  created_at?: string;
+  updated_at?: string;
+  is_active?: boolean;
   authMethod: 'session' | 'access_jwt' | 'dev_fallback';
 }
 

@@ -14,7 +14,13 @@ interface SessionPayload {
 interface UserDbRow {
   id: string;
   email: string;
+  full_name?: string;
   display_name: string;
+  username?: string;
+  dob?: string;
+  alt_nickname?: string;
+  use_alt_nickname_default?: number;
+  auth_provider?: 'google' | 'email_otp';
   role: 'user' | 'editor' | 'admin';
   city: string;
   country: string;
@@ -22,6 +28,9 @@ interface UserDbRow {
   bio: string;
   interests_json: string;
   password_hash: string;
+  created_at?: string;
+  updated_at?: string;
+  is_active?: number;
 }
 
 function getSessionSecret(env: Env): string {
@@ -194,13 +203,22 @@ function rowToAuthUser(row: UserDbRow, authMethod: AuthUser['authMethod']): Auth
   return {
     id: row.id,
     email: row.email,
+    full_name: row.full_name || row.display_name || '',
     displayName: row.display_name,
+    username: row.username || '',
+    dob: row.dob || '',
+    alt_nickname: row.alt_nickname || '',
+    use_alt_nickname_default: Boolean(row.use_alt_nickname_default),
+    auth_provider: row.auth_provider === 'google' ? 'google' : 'email_otp',
     role: row.role,
     city: row.city,
     country: row.country,
     avatarUrl: row.avatar_url,
     bio: row.bio,
     interests,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    is_active: row.is_active !== 0,
     authMethod,
   };
 }
@@ -291,7 +309,10 @@ export async function getSessionUser(request: Request, env: Env): Promise<AuthUs
     const payload = await verifySessionToken(token, env);
     if (payload) {
       const row = await env.DB.prepare(
-        'SELECT id, email, display_name, role, city, country, avatar_url, bio, interests_json, password_hash FROM users WHERE id = ? LIMIT 1',
+        `SELECT id, email, full_name, display_name, username, dob, alt_nickname,
+                use_alt_nickname_default, auth_provider, role, city, country,
+                avatar_url, bio, interests_json, password_hash, created_at, updated_at, is_active
+         FROM users WHERE id = ? AND is_active != 0 LIMIT 1`,
       )
         .bind(payload.sub)
         .first<UserDbRow>();

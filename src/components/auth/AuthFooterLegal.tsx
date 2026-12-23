@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, ExternalLink, ShieldAlert, Trash2, X } from 'lucide-react';
+import { ExternalLink, ShieldAlert, X } from 'lucide-react';
 import {
   PORTAL_LANGUAGES,
   type AuthTranslationDict,
@@ -14,7 +14,6 @@ export type AuthLegalTopic =
   | 'dmca'
   | 'accessibility'
   | 'sitemap'
-  | 'delete_account'
   | null;
 
 const FIREBASE_AUTH_DOMAINS_URL =
@@ -25,8 +24,8 @@ interface AuthFooterLegalProps {
   dir: 'rtl' | 'ltr';
   t: AuthTranslationDict;
   onChangeLang: (lang: PortalLanguageId) => void;
-  onSelectMode: (mode: 'signin' | 'signup' | 'otp') => void;
-  onGoogleLogin: () => void;
+  onSelectMode?: (mode: 'signin' | 'signup' | 'otp') => void;
+  onGoogleLogin?: () => void;
 }
 
 export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
@@ -34,23 +33,11 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
   dir,
   t,
   onChangeLang,
-  onSelectMode,
-  onGoogleLogin,
 }) => {
   const [legalTopic, setLegalTopic] = useState<AuthLegalTopic>(null);
-  const [deleteEmail, setDeleteEmail] = useState('');
-  const [deleteSubmitted, setDeleteSubmitted] = useState(false);
 
   const openLegal = (topic: AuthLegalTopic) => {
-    setDeleteSubmitted(false);
     setLegalTopic(topic);
-  };
-
-  const handleDeleteRequest = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!deleteEmail.trim() || !deleteEmail.includes('@')) return;
-    setDeleteSubmitted(true);
-    setDeleteEmail('');
   };
 
   const modalTitle =
@@ -68,9 +55,7 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
                 ? 'הסדרי נגישות (תקן ישראלי 5568 / WCAG 2.1 AA)'
                 : legalTopic === 'sitemap'
                   ? 'מפת האתר (HTML) · chatfxp.com'
-                  : legalTopic === 'delete_account'
-                    ? t.legalDeleteTitle
-                    : '';
+                  : '';
 
   return (
     <>
@@ -102,49 +87,28 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
 
           <div className="border-t border-[#edf2ee]" />
 
-          {/* Portal Auth & Legal Navigation Links (Zero Dead Links) */}
+          {/* Clean Public Legal & Info Footer Links Only */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-            <button type="button" onClick={() => onSelectMode('signup')} className="hover:underline hover:text-[#0f5e43]">
-              {t.footerSignUp}
-            </button>
-            <button type="button" onClick={() => onSelectMode('signin')} className="hover:underline hover:text-[#0f5e43]">
-              {t.footerSignIn}
-            </button>
-            <button type="button" onClick={() => onSelectMode('otp')} className="hover:underline hover:text-[#0f5e43]">
-              {t.footerOtp}
-            </button>
-            <button type="button" onClick={onGoogleLogin} className="hover:underline hover:text-[#0f5e43]">
-              {t.footerGoogle}
-            </button>
-            <span className="text-slate-300" aria-hidden="true">·</span>
             <button type="button" onClick={() => openLegal('terms')} className="hover:underline hover:text-[#0f5e43]">
               {t.footerTerms}
             </button>
             <button type="button" onClick={() => openLegal('privacy')} className="hover:underline hover:text-[#0f5e43]">
               {t.footerPrivacy}
             </button>
-            <button type="button" onClick={() => openLegal('help')} className="hover:underline hover:text-[#0f5e43]">
-              {t.footerHelpDomain}
-            </button>
-            <button type="button" onClick={() => openLegal('cookies')} className="hover:underline hover:text-[#0f5e43]">
-              {t.footerCookies}
+            <button type="button" onClick={() => openLegal('accessibility')} className="hover:underline hover:text-[#0f5e43]">
+              הסדרי נגישות
             </button>
             <button type="button" onClick={() => openLegal('dmca')} className="hover:underline hover:text-[#0f5e43]">
               {t.footerDmca}
             </button>
-            <button type="button" onClick={() => openLegal('accessibility')} className="hover:underline hover:text-[#0f5e43]">
-              הסדרי נגישות
+            <button type="button" onClick={() => openLegal('cookies')} className="hover:underline hover:text-[#0f5e43]">
+              {t.footerCookies}
             </button>
             <button type="button" onClick={() => openLegal('sitemap')} className="hover:underline hover:text-[#0f5e43]">
               מפת האתר (HTML)
             </button>
-            <button
-              type="button"
-              onClick={() => openLegal('delete_account')}
-              className="hover:underline text-rose-700 font-semibold inline-flex items-center gap-1"
-            >
-              <Trash2 className="w-3 h-3" />
-              <span>{t.footerDeleteAccount}</span>
+            <button type="button" onClick={() => openLegal('help')} className="hover:underline hover:text-[#0f5e43]">
+              {t.footerHelpDomain}
             </button>
           </div>
 
@@ -155,7 +119,7 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
         </div>
       </footer>
 
-      {/* Dedicated Legal / Help / Cookie / DMCA / Profile Deletion Drawer Modal */}
+      {/* Dedicated Legal / Help / Cookie / DMCA Drawer Modal */}
       {legalTopic && (
         <div
           dir={dir}
@@ -193,17 +157,12 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
               )}
 
               {legalTopic === 'privacy' && (
-                <>
+                <div className="space-y-2.5">
                   <p>{t.legalPrivacyBody}</p>
-                  <button
-                    type="button"
-                    onClick={() => openLegal('delete_account')}
-                    className="text-xs font-bold text-rose-700 hover:underline inline-flex items-center gap-1"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{t.footerDeleteAccount}</span>
-                  </button>
-                </>
+                  <p className="text-xs text-slate-500 rounded-xl bg-slate-50 border border-slate-200 p-3">
+                    ניהול נתונים, ייצוא מידע ומחיקת חשבון זמינים באופן מאובטח לאחר התחברות תחת הגדרות משתמש → חשבון ואבטחה.
+                  </p>
+                </div>
               )}
 
               {legalTopic === 'help' && (
@@ -253,36 +212,6 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
                     <span>• רדאר טיסות, חלל ו-EV</span>
                     <span>• שאלות, ייעוץ וסיכומים</span>
                   </div>
-                </div>
-              )}
-
-              {legalTopic === 'delete_account' && (
-                <div className="space-y-3">
-                  <p>{t.legalDeleteBody}</p>
-                  {deleteSubmitted ? (
-                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#0f5e43] shrink-0" />
-                      <span>{t.legalDeleteSubmitted}</span>
-                    </div>
-                  ) : (
-                    <form onSubmit={handleDeleteRequest} className="space-y-2.5">
-                      <input
-                        type="email"
-                        required
-                        dir="ltr"
-                        value={deleteEmail}
-                        onChange={(e) => setDeleteEmail(e.target.value)}
-                        placeholder={t.legalDeleteEmailPlaceholder}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs text-left focus:outline-none focus:border-[#0f5e43]"
-                      />
-                      <button
-                        type="submit"
-                        className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
-                      >
-                        {t.legalDeleteSubmit}
-                      </button>
-                    </form>
-                  )}
                 </div>
               )}
 

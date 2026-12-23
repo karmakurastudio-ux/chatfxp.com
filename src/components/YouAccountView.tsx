@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   Ban,
   Bookmark,
@@ -30,12 +31,15 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  Trash2,
   Trees,
   User as UserIcon,
   Volume2,
   VolumeX,
   Wand2,
+  X,
 } from 'lucide-react';
+import type { PortalUserRecord } from '../services/userProfileService';
 import { AMBIANCE_THEMES, type AmbianceThemeId } from '../config/ambianceThemes';
 import {
   GLOBAL_TRAVEL_ZONES,
@@ -159,6 +163,10 @@ interface YouAccountViewProps {
   onFeedAnimal?: () => void;
   traditionSettings?: UserProfileTraditionSettings;
   onChangeTraditionSettings?: (next: UserProfileTraditionSettings) => void;
+  userProfileRecord?: PortalUserRecord | null;
+  onUpdateUserProfileRecord?: (patch: Partial<PortalUserRecord>) => Promise<void> | void;
+  onDeleteAccount?: () => Promise<void> | void;
+  onReplayOnboardingTour?: () => void;
 }
 
 const ROLE_LABELS_HE: Record<UserRoleTier, string> = {
@@ -270,12 +278,21 @@ export function YouAccountView({
   onStartDirectChat,
   onSendFlowerXp,
   onFeedAnimal,
+  userProfileRecord,
+  onUpdateUserProfileRecord,
+  onDeleteAccount,
+  onReplayOnboardingTour,
 }: YouAccountViewProps) {
   const [activeTab, setActiveTab] = useState<ProfileMainTab>(initialSection);
   const [settingsTab, setSettingsTab] = useState<ProfileSettingsSection>(initialSettingsSection);
   const [prefs, setPrefs] = useState<ProfilePrefsState>(loadProfilePrefs);
   const [branding, setBranding] = useState<UserProfileBranding>(() => loadProfileBranding(profile?.uid));
   const [setupSavedNotice, setSetupSavedNotice] = useState<string>('');
+  const [altNicknameDraft, setAltNicknameDraft] = useState<string>(userProfileRecord?.alt_nickname || '');
+  const [accountSavedMsg, setAccountSavedMsg] = useState<string>('');
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [liveStatus, setLiveStatus] = useState<string>(() => {
     try {
       return window.localStorage.getItem(STATUS_STORAGE_KEY) || LIVE_STATUS_OPTIONS[0];
@@ -283,6 +300,10 @@ export function YouAccountView({
       return LIVE_STATUS_OPTIONS[0];
     }
   });
+
+  useEffect(() => {
+    setAltNicknameDraft(userProfileRecord?.alt_nickname || '');
+  }, [userProfileRecord?.alt_nickname]);
 
   useEffect(() => {
     setBranding(loadProfileBranding(profile?.uid));
@@ -1004,9 +1025,9 @@ export function YouAccountView({
 
               <div className="p-5 space-y-5">
                 {settingsTab === 'account' && (
-                  <div className="space-y-4">
+                  <div className="space-y-5">
                     <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                      פרטי התחברות (Login v3)
+                      פרטי חשבון ואבטחה
                     </div>
                     <div className="divide-y divide-[#e2e5dc] dark:divide-[#1c352c]">
                       <div className="py-3 flex items-center justify-between gap-3">
@@ -1015,7 +1036,7 @@ export function YouAccountView({
                             אימייל מחובר
                           </div>
                           <div dir="ltr" className="text-xs text-slate-500 dark:text-slate-400 font-mono text-right">
-                            {userEmail || 'אורח (לא מחובר)'}
+                            {userProfileRecord?.email || userEmail || 'אורח (לא מחובר)'}
                           </div>
                         </div>
                         <span className="text-xs font-bold px-2.5 py-1 rounded-lg theme-accent-soft inline-flex items-center gap-1">
@@ -1023,6 +1044,86 @@ export function YouAccountView({
                           <span>{isSignedIn ? authMethodLabel : 'לא מחובר'}</span>
                         </span>
                       </div>
+
+                      {isSignedIn && (
+                        <>
+                          <div className="py-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                            <div className="rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] border border-[#e2e5dc] dark:border-[#1c352c] p-3">
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">שם מלא</div>
+                              <div className="font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                                {userProfileRecord?.full_name || profile?.displayName || 'לא הוגדר'}
+                              </div>
+                            </div>
+                            <div className="rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] border border-[#e2e5dc] dark:border-[#1c352c] p-3">
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">שם משתמש</div>
+                              <div className="font-bold text-slate-900 dark:text-white mt-0.5 truncate" dir="ltr">
+                                @{userProfileRecord?.username || profile?.handle || 'member'}
+                              </div>
+                            </div>
+                            <div className="rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] border border-[#e2e5dc] dark:border-[#1c352c] p-3">
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">תאריך לידה</div>
+                              <div className="font-bold text-slate-900 dark:text-white mt-0.5" dir="ltr">
+                                {userProfileRecord?.dob || 'לא הוגדר'}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="py-3.5 space-y-2.5">
+                            <div className="flex items-center justify-between gap-3">
+                              <div>
+                                <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                                  כינוי אנונימי לפרסום בדיונים רגישים
+                                </div>
+                                <div className="text-xs text-slate-500 dark:text-slate-400">
+                                  פרסם בדיונים רגישים מבלי לחשוף את הפרופיל הראשי שלך
+                                </div>
+                              </div>
+                              <ToggleSwitch
+                                checked={Boolean(userProfileRecord?.use_alt_nickname_default)}
+                                onChange={(next) => {
+                                  void onUpdateUserProfileRecord?.({ use_alt_nickname_default: next });
+                                  setAccountSavedMsg(
+                                    next
+                                      ? 'מצב פרסום אנונימי הוגדר כברירת מחדל.'
+                                      : 'מצב פרסום רגיל הוגדר כברירת מחדל.',
+                                  );
+                                  window.setTimeout(() => setAccountSavedMsg(''), 2500);
+                                }}
+                                label="השתמש בכינוי האנונימי כברירת מחדל"
+                              />
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                maxLength={40}
+                                value={altNicknameDraft}
+                                onChange={(e) => setAltNicknameDraft(e.target.value)}
+                                placeholder="כינוי אנונימי לפרסום בדיונים רגישים (למשל: צל_לילי_42)"
+                                className="flex-1 h-10 px-3 rounded-xl bg-[#f8f7f2] dark:bg-[#071310] border border-[#e2e5dc] dark:border-[#1c352c] text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void onUpdateUserProfileRecord?.({
+                                    alt_nickname: altNicknameDraft.trim().slice(0, 40),
+                                  });
+                                  setAccountSavedMsg('הכינוי האנונימי נשמר בחשבון.');
+                                  window.setTimeout(() => setAccountSavedMsg(''), 2500);
+                                }}
+                                className="h-10 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-bold shrink-0"
+                              >
+                                שמור כינוי
+                              </button>
+                            </div>
+                            {accountSavedMsg && (
+                              <div className="text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400">
+                                {accountSavedMsg}
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
 
                       <div className="py-3 flex items-center justify-between gap-3">
                         <div>
@@ -1038,22 +1139,60 @@ export function YouAccountView({
                     </div>
 
                     {isSignedIn ? (
-                      <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={onOpenPrivacyData}
-                          className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline"
-                        >
-                          ניהול נתונים ומחיקת חשבון
-                        </button>
-                        <button
-                          type="button"
-                          onClick={onSignOut}
-                          className="min-h-[40px] px-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold inline-flex items-center gap-1.5"
-                        >
-                          <LogOut className="w-3.5 h-3.5" />
-                          <span>התנתק מהחשבון</span>
-                        </button>
+                      <div className="space-y-4 pt-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-3">
+                            {onReplayOnboardingTour && (
+                              <button
+                                type="button"
+                                onClick={onReplayOnboardingTour}
+                                className="min-h-[36px] px-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-emerald-100/80 transition-colors"
+                              >
+                                <Sparkles className="w-3.5 h-3.5" />
+                                <span>הפעל סיור היכרות</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={onOpenPrivacyData}
+                              className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline"
+                            >
+                              ייצוא נתונים ומרכז הפרטיות
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={onSignOut}
+                            className="min-h-[40px] px-4 rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-800 dark:text-slate-100 border border-[#dce3db] dark:border-[#244439] text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <LogOut className="w-3.5 h-3.5" />
+                            <span>התנתק מהחשבון</span>
+                          </button>
+                        </div>
+
+                        {/* Authenticated-Only Account & Profile Deletion Danger Zone */}
+                        <div className="rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-rose-50/70 dark:bg-rose-950/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="text-xs font-extrabold text-rose-800 dark:text-rose-300 inline-flex items-center gap-1.5">
+                              <AlertTriangle className="w-4 h-4 shrink-0" />
+                              <span>מחיקת פרופיל וחשבון</span>
+                            </div>
+                            <p className="text-[11px] text-rose-700/90 dark:text-rose-300/80 leading-relaxed">
+                              פעולה זו תמחק לצמיתות את הפרופיל, ההעדפות והחיבור שלך מ-chatfxp.com ואינה ניתנת לביטול.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteConfirmText('');
+                              setDeleteModalOpen(true);
+                            }}
+                            className="min-h-[38px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>מחיקת פרופיל</span>
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <button
@@ -1064,6 +1203,93 @@ export function YouAccountView({
                         <LogIn className="w-4 h-4" />
                         <span>התחבר עם Google או קוד לאימייל</span>
                       </button>
+                    )}
+
+                    {/* Account Deletion Confirmation Modal */}
+                    {deleteModalOpen && isSignedIn && (
+                      <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="אישור מחיקת פרופיל וחשבון"
+                        onClick={() => !deletingAccount && setDeleteModalOpen(false)}
+                        className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+                      >
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0d1e19] border border-rose-200 dark:border-rose-900 shadow-2xl overflow-hidden"
+                        >
+                          <div className="px-5 py-4 bg-rose-600 text-white flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 font-bold text-sm">
+                              <AlertTriangle className="w-4 h-4" />
+                              <span>אישור מחיקת פרופיל וחשבון</span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={deletingAccount}
+                              onClick={() => setDeleteModalOpen(false)}
+                              aria-label="סגור"
+                              className="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 inline-flex items-center justify-center"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <div className="p-5 space-y-4 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+                            <p className="leading-relaxed">
+                              האם אתה בטוח שברצונך למחוק את החשבון{' '}
+                              <strong dir="ltr" className="font-mono">
+                                {userProfileRecord?.email || userEmail || ''}
+                              </strong>
+                              ? כל פרטי הפרופיל, הכינוי האנונימי והנתונים השמורים יוסרו לצמיתות.
+                            </p>
+
+                            <div className="space-y-1.5">
+                              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                                לאישור סופי הקלד את המילה <span className="text-rose-600">מחק</span>:
+                              </label>
+                              <input
+                                type="text"
+                                value={deleteConfirmText}
+                                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                                placeholder="מחק"
+                                className="w-full h-10 px-3 rounded-xl bg-[#f8f7f2] dark:bg-[#071310] border border-rose-300 dark:border-rose-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-rose-600"
+                              />
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={deletingAccount}
+                                onClick={() => setDeleteModalOpen(false)}
+                                className="h-9 px-4 rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 text-xs font-bold"
+                              >
+                                ביטול
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingAccount || deleteConfirmText.trim() !== 'מחק'}
+                                onClick={async () => {
+                                  setDeletingAccount(true);
+                                  try {
+                                    if (onDeleteAccount) {
+                                      await onDeleteAccount();
+                                    } else {
+                                      onOpenPrivacyData();
+                                    }
+                                    setDeleteModalOpen(false);
+                                  } finally {
+                                    setDeletingAccount(false);
+                                  }
+                                }}
+                                className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{deletingAccount ? 'מוחק חשבון...' : 'מחק חשבון לצמיתות'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
                 )}

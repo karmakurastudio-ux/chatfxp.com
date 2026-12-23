@@ -4,7 +4,13 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
+  full_name TEXT NOT NULL DEFAULT '',
   display_name TEXT NOT NULL,
+  username TEXT NOT NULL DEFAULT '',
+  dob TEXT NOT NULL DEFAULT '',
+  alt_nickname TEXT NOT NULL DEFAULT '',
+  use_alt_nickname_default INTEGER NOT NULL DEFAULT 0,
+  auth_provider TEXT NOT NULL DEFAULT 'email_otp' CHECK (auth_provider IN ('google', 'email_otp')),
   role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'editor', 'admin')),
   city TEXT NOT NULL DEFAULT 'תל אביב-יפו',
   country TEXT NOT NULL DEFAULT 'IL',
@@ -12,12 +18,16 @@ CREATE TABLE IF NOT EXISTS users (
   bio TEXT NOT NULL DEFAULT '',
   interests_json TEXT NOT NULL DEFAULT '[]',
   password_hash TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  is_active INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 CREATE INDEX IF NOT EXISTS idx_users_city ON users(city);
+CREATE INDEX IF NOT EXISTS idx_users_is_active ON users(is_active);
 CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS posts (

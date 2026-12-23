@@ -3615,6 +3615,82 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   });
 
+  // ── Authenticated User Profile CRUD (AI Studio preview mirror of Cloudflare D1 users table) ──
+  const userProfileStore = new Map<
+    string,
+    {
+      id: string;
+      full_name: string;
+      email: string;
+      dob: string;
+      username: string;
+      alt_nickname: string;
+      use_alt_nickname_default: boolean;
+      auth_provider: 'google' | 'email_otp';
+      avatar_url: string;
+      created_at: string;
+      updated_at: string;
+      is_active: boolean;
+    }
+  >();
+
+  app.get('/api/users/me', guards.requireAuth, (req: AuthenticatedRequest, res) => {
+    if (!req.actor) {
+      res.status(401).json({ ok: false, error: 'נדרשת התחברות.' });
+      return;
+    }
+    const existing = userProfileStore.get(req.actor.uid) || null;
+    res.json({
+      ok: true,
+      user: existing,
+    });
+  });
+
+  app.put('/api/users/me', guards.requireAuth, (req: AuthenticatedRequest, res) => {
+    if (!req.actor) {
+      res.status(401).json({ ok: false, error: 'נדרשת התחברות.' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const existing = userProfileStore.get(req.actor.uid);
+    const now = new Date().toISOString();
+    const rawDob = String(body.dob ?? existing?.dob ?? '').trim();
+    const dob = /^\d{4}-\d{2}-\d{2}$/.test(rawDob) ? rawDob : existing?.dob || '';
+    const record = {
+      id: req.actor.uid,
+      full_name: String(body.full_name ?? existing?.full_name ?? '').trim().slice(0, 80),
+      email: String(req.actor.email || body.email || existing?.email || '')
+        .trim()
+        .toLowerCase()
+        .slice(0, 160),
+      dob,
+      username: String(body.username ?? existing?.username ?? '').trim().slice(0, 40),
+      alt_nickname: String(body.alt_nickname ?? existing?.alt_nickname ?? '').trim().slice(0, 40),
+      use_alt_nickname_default:
+        typeof body.use_alt_nickname_default === 'boolean'
+          ? body.use_alt_nickname_default
+          : Boolean(existing?.use_alt_nickname_default),
+      auth_provider: (body.auth_provider === 'google' || existing?.auth_provider === 'google'
+        ? 'google'
+        : 'email_otp') as 'google' | 'email_otp',
+      avatar_url: String(body.avatar_url ?? existing?.avatar_url ?? '').trim().slice(0, 500),
+      created_at: existing?.created_at || now,
+      updated_at: now,
+      is_active: true,
+    };
+    userProfileStore.set(req.actor.uid, record);
+    res.json({ ok: true, user: record });
+  });
+
+  app.delete('/api/users/me', guards.requireAuth, (req: AuthenticatedRequest, res) => {
+    if (!req.actor) {
+      res.status(401).json({ ok: false, error: 'נדרשת התחברות.' });
+      return;
+    }
+    userProfileStore.delete(req.actor.uid);
+    res.json({ ok: true, deleted: true });
+  });
+
   app.post('/api/admin/audit-security', guards.requireFounder, async (req: AuthenticatedRequest, res) => {
     try {
       const token = extractBearerToken(req) || undefined;
@@ -6943,15 +7019,11 @@ export async function createApp(options: CreateAppOptions = {}) {
   }
 
   app.get('/api/push/config', (_req, res) => {
-    const vapidPublicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
-      vapidConfigured: Boolean(vapidPublicKey),
-      vapidPublicKey,
-      supportedModes: vapidPublicKey
-        ? ['web-push', 'service-worker', 'browser-notification']
-        : ['service-worker', 'browser-notification'],
+      vapidConfigured: false,
+      supportedModes: ['in-app', 'browser-notification'],
       activeSubscribers: pushSubscriptions.size,
     });
   });

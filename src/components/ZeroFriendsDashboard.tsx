@@ -14,7 +14,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import type { SubsiteId } from '../types/portal';
+import type { PublicProfile, SubsiteId } from '../types/portal';
 import {
   DISCOVERY_OPEN_GROUPS,
   DISCOVERY_PUBLIC_REELS,
@@ -25,11 +25,16 @@ import {
   type ForexSnapshot,
   type LiveRssHeadline,
 } from '../services/liveSources';
+import { SYSTEM_DISCOVERY_PROFILES } from '../data/discoveryShowcaseSeed';
 
 interface ZeroFriendsDashboardProps {
   detectedCity: string;
   refreshIntervalSec: number;
   liveRefreshPaused: boolean;
+  realFriendsCount?: number;
+  communityMembers?: PublicProfile[];
+  onStartDirectChat?: (uid: string, displayName: string, prompt?: string) => void;
+  onOpenProfilePeek?: (profile: PublicProfile) => void;
   onChangeRefreshInterval: (sec: number) => void;
   onTogglePauseRefresh: () => void;
   onSelectSubsite: (subsite: SubsiteId) => void;
@@ -42,6 +47,10 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
   detectedCity,
   refreshIntervalSec,
   liveRefreshPaused,
+  realFriendsCount = 0,
+  communityMembers = [],
+  onStartDirectChat,
+  onOpenProfilePeek,
   onChangeRefreshInterval,
   onTogglePauseRefresh,
   onSelectSubsite,
@@ -56,7 +65,10 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
     new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
   );
   const [refreshing, setRefreshing] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => realFriendsCount === 0);
+
+  const spotlightMembers =
+    communityMembers.length > 0 ? communityMembers.slice(0, 6) : [...SYSTEM_DISCOVERY_PROFILES];
 
   const runLiveRefresh = useCallback(async (manual = false) => {
     setRefreshing(true);
@@ -264,6 +276,71 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Open Community Members — Instant Profile View & Direct Chat (Zero Friend-Request Gate) */}
+      {spotlightMembers.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+              <span>חברי קהילה פתוחים לצ׳אט ישיר עכשיו (ללא המתנה לאישור חברות)</span>
+            </h3>
+          </div>
+          <div className="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-1">
+            {spotlightMembers.map((member) => (
+              <div
+                key={member.uid}
+                className="w-48 shrink-0 rounded-xl bg-[#f8f9f6] dark:bg-[#10241d] border border-[#e3e7de] dark:border-[#1c372d] p-2.5 flex flex-col justify-between gap-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpenProfilePeek?.(member)}
+                  className="flex items-center gap-2 text-right min-w-0 group"
+                >
+                  <img
+                    src={member.avatarUrl}
+                    alt={member.displayName}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="w-9 h-9 rounded-full object-cover shrink-0 border border-emerald-500/30 bg-white"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11.5px] font-extrabold text-slate-900 dark:text-white truncate group-hover:text-[#0f5e43] dark:group-hover:text-emerald-300">
+                      {member.displayName}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {member.activityStatusHe || member.occupation || member.city}
+                    </div>
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onStartDirectChat?.(
+                        member.uid,
+                        member.displayName,
+                        `היי ${member.displayName.split(' ')[0]}! ראיתי את הפרופיל שלך ב-chatfxp`,
+                      )
+                    }
+                    className="flex-1 h-7 px-2 rounded-lg bg-[#0f5e43] hover:bg-[#0b4a34] text-white text-[10.5px] font-bold transition-colors"
+                  >
+                    שלח הודעה
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenProfilePeek?.(member)}
+                    className="h-7 px-2 rounded-lg bg-white dark:bg-[#0b1914] border border-slate-200 dark:border-emerald-900/60 text-[10.5px] font-bold text-slate-700 dark:text-slate-200 hover:border-[#0f5e43]"
+                  >
+                    פרופיל
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

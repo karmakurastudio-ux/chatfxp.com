@@ -72,17 +72,6 @@ function loadSavedPrefs(): BrowserPushPreferences {
   }
 }
 
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; i += 1) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
-
 async function getPushServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
   try {
@@ -107,7 +96,7 @@ export function useBrowserPushNotifications(params?: {
   const [prefs, setPrefs] = useState<BrowserPushPreferences>(() => loadSavedPrefs());
   const [isBusy, setIsBusy] = useState(false);
   const [swReady, setSwReady] = useState(false);
-  const [vapidActive, setVapidActive] = useState(false);
+  const vapidActive = false;
 
   const clientIdRef = useRef<string>(getOrCreatePushClientId());
   const recentTagsRef = useRef<Map<string, number>>(new Map());
@@ -149,32 +138,9 @@ export function useBrowserPushNotifications(params?: {
   }, []);
 
   const syncSubscriptionWithServer = useCallback(
-    async (nextPrefs: BrowserPushPreferences, reg: ServiceWorkerRegistration | null) => {
+    async (nextPrefs: BrowserPushPreferences, _reg: ServiceWorkerRegistration | null) => {
+      // In-app notifications only — no external VAPID Web Push keys required
       try {
-        const cfgRes = await fetch('/api/push/config');
-        const cfg = cfgRes.ok
-          ? ((await cfgRes.json()) as { ok?: boolean; vapidPublicKey?: string })
-          : null;
-
-        let pushSubJson: { endpoint?: string; keys?: { p256dh?: string; auth?: string } } | null = null;
-        const vapidKey = cfg?.vapidPublicKey?.trim() || '';
-        if (vapidKey && reg && 'pushManager' in reg) {
-          setVapidActive(true);
-          try {
-            let sub = await reg.pushManager.getSubscription();
-            if (!sub) {
-              const appKey = urlBase64ToUint8Array(vapidKey);
-              sub = await reg.pushManager.subscribe({
-                userVisibleOnly: true,
-                applicationServerKey: appKey as BufferSource,
-              });
-            }
-            pushSubJson = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-          } catch {
-            // Fall back cleanly to Service Worker local showNotification delivery
-          }
-        }
-
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         try {
           const idToken = await auth.currentUser?.getIdToken();
@@ -188,7 +154,7 @@ export function useBrowserPushNotifications(params?: {
           headers,
           body: JSON.stringify({
             clientId: clientIdRef.current,
-            subscription: pushSubJson,
+            subscription: null,
             prefs: {
               forumUpdates: nextPrefs.forumUpdates,
               chatMessages: nextPrefs.chatMessages,
@@ -197,7 +163,7 @@ export function useBrowserPushNotifications(params?: {
           }),
         });
       } catch {
-        // Non-blocking sync
+        // Non-blocking sync with safe local fallback
       }
     },
     [],

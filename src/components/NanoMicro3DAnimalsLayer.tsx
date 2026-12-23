@@ -583,55 +583,19 @@ function buildNanoAnimalMesh(kind: AnimalKind): {
 }
 
 function scanSafePerchTargets(width: number, height: number): PerchTarget[] {
-  const targets: PerchTarget[] = [];
-
-  targets.push(
-    { x: Math.max(36, width - 52), y: height - 56, minX: width - 190, maxX: width - 28, label: 'סרגל תחתון' },
-    { x: 52, y: height - 56, minX: 28, maxX: Math.min(220, width * 0.35), label: 'סרגל תחתון' },
-    { x: Math.max(36, width - 44), y: 66, minX: width - 150, maxX: width - 26, label: 'סרגל עליון' },
-    { x: 44, y: 66, minX: 26, maxX: Math.min(160, width * 0.3), label: 'סרגל עליון' },
-  );
-
-  const selectors = 'header, nav, aside, article, section > div.rounded-2xl, .rounded-2xl.border';
-  const nodes = document.querySelectorAll<HTMLElement>(selectors);
-  const sideZone = width >= 1120 ? 310 : width >= 768 ? 160 : 88;
-
-  for (let i = 0; i < nodes.length && targets.length < 28; i++) {
-    const el = nodes[i];
-    const rect = el.getBoundingClientRect();
-    if (rect.width < 90 || rect.height < 28) continue;
-    if (rect.top < 54 || rect.top > height - 42) continue;
-
-    if (rect.left >= 14 && rect.left <= sideZone) {
-      const minX = Math.max(24, rect.left + 14);
-      const maxX = Math.min(rect.right - 14, rect.left + Math.min(115, rect.width * 0.45));
-      if (maxX > minX + 12) {
-        targets.push({
-          x: minX + (maxX - minX) * 0.35,
-          y: rect.top,
-          minX,
-          maxX,
-          label: el.tagName.toLowerCase(),
-        });
-      }
-    }
-
-    if (rect.right <= width - 14 && rect.right >= width - sideZone) {
-      const maxX = Math.min(width - 24, rect.right - 14);
-      const minX = Math.max(rect.left + 14, rect.right - Math.min(115, rect.width * 0.45));
-      if (maxX > minX + 12) {
-        targets.push({
-          x: minX + (maxX - minX) * 0.65,
-          y: rect.top,
-          minX,
-          maxX,
-          label: el.tagName.toLowerCase(),
-        });
-      }
-    }
-  }
-
-  return targets;
+  const bottomRimY = Math.max(120, height - (width < 768 ? 68 : 42));
+  // Strictly top-bar sky (for hummingbird) and bottom-bar rim (for ground critters).
+  // Never scan middle reading cards so content remains 100% unobstructed.
+  return [
+    // Top bar sky targets (y: 26..44px) — hummingbird only
+    { x: Math.max(64, width * 0.2), y: 30, minX: 36, maxX: Math.max(180, width * 0.45), label: 'top_sky' },
+    { x: Math.max(120, width * 0.52), y: 36, minX: Math.max(90, width * 0.3), maxX: Math.max(240, width * 0.72), label: 'top_sky' },
+    { x: Math.max(160, width * 0.82), y: 28, minX: Math.max(140, width * 0.58), maxX: Math.max(180, width - 36), label: 'top_sky' },
+    // Bottom bar rim targets — ground critters only
+    { x: Math.max(48, width * 0.14), y: bottomRimY, minX: 28, maxX: Math.max(120, width * 0.32), label: 'bottom_rim' },
+    { x: Math.max(120, width * 0.48), y: bottomRimY, minX: Math.max(80, width * 0.34), maxX: Math.max(180, width * 0.66), label: 'bottom_rim' },
+    { x: Math.max(160, width * 0.84), y: bottomRimY, minX: Math.max(140, width * 0.68), maxX: Math.max(180, width - 28), label: 'bottom_rim' },
+  ];
 }
 
 function isInteractiveDomTarget(target: EventTarget | null): boolean {
@@ -835,10 +799,12 @@ export function NanoMicro3DAnimalsLayer({
       built.root.scale.setScalar(width < 640 ? 0.88 : 1.05);
       scene.add(built.root);
 
+      const zoneLabel = spec.kind === 'hummingbird' ? 'top_sky' : 'bottom_rim';
+      const zonePerches = perches.filter((p) => p.label === zoneLabel);
       const initialPerch =
-        perches.find((p) =>
+        zonePerches.find((p) =>
           spec.sideBias === 'right' ? p.x > width * 0.5 : p.x <= width * 0.5,
-        ) || perches[idx % perches.length];
+        ) || zonePerches[idx % Math.max(1, zonePerches.length)] || perches[0];
 
       const startX = initialPerch.x + (idx % 2 === 0 ? 10 : -10);
       const startY = initialPerch.y;
@@ -959,17 +925,19 @@ export function NanoMicro3DAnimalsLayer({
     };
 
     const pickNextPerch = (animal: RiggedAnimal): PerchTarget => {
-      if (perches.length === 0) {
-        return { x: width - 48, y: height - 56, minX: width - 140, maxX: width - 26, label: 'edge' };
+      const zoneLabel = animal.spec.kind === 'hummingbird' ? 'top_sky' : 'bottom_rim';
+      const zonePool = perches.filter((p) => p.label === zoneLabel);
+      if (zonePool.length === 0) {
+        return {
+          x: width - 48,
+          y: zoneLabel === 'top_sky' ? 32 : Math.max(120, height - 42),
+          minX: 28,
+          maxX: width - 28,
+          label: zoneLabel,
+        };
       }
-      const preferred = perches.filter((p) => {
-        const dist = Math.hypot(p.x - animal.x, p.y - animal.y);
-        if (dist < 40) return false;
-        if (animal.spec.sideBias === 'right' && Math.random() < 0.72) return p.x > width * 0.5;
-        if (animal.spec.sideBias === 'left' && Math.random() < 0.72) return p.x <= width * 0.5;
-        return true;
-      });
-      const pool = preferred.length > 0 ? preferred : perches;
+      const preferred = zonePool.filter((p) => Math.abs(p.x - animal.x) > 48);
+      const pool = preferred.length > 0 ? preferred : zonePool;
       return pool[Math.floor(Math.random() * pool.length)];
     };
 
@@ -1128,17 +1096,15 @@ export function NanoMicro3DAnimalsLayer({
         } else if (a.phase === 'jumping') {
           const t = Math.min(1, a.phaseTimer / a.phaseDuration);
           const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-          const arcHeight = Math.min(
-            145,
-            55 + Math.hypot(a.targetX - a.startX, a.targetY - a.startY) * 0.22,
-          );
+          // Keep top-bar bird strictly inside header sky & ground critters low along bottom rim
+          const arcHeight = a.spec.kind === 'hummingbird' ? 8 : 22;
           const parabola = 4 * t * (1 - t);
 
           a.x = a.startX + (a.targetX - a.startX) * ease;
           a.y = a.startY + (a.targetY - a.startY) * ease - arcHeight * parabola;
-          arcZ = 42 * parabola;
-          pitchZ = (0.5 - t) * 0.65;
-          squashY = 1 + parabola * 0.14;
+          arcZ = (a.spec.kind === 'hummingbird' ? 12 : 18) * parabola;
+          pitchZ = (0.5 - t) * 0.35;
+          squashY = 1 + parabola * 0.1;
 
           if (t >= 1) {
             a.x = a.targetX;

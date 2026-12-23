@@ -1,7 +1,7 @@
 /**
- * Centralized API client for the Cloudflare Free-Tier Worker (`workers/api/`).
- * Uses `import.meta.env.VITE_API_BASE_URL` (public URL only; never contains secrets).
- * Gracefully degrades to read-only local fallback datasets if unset or unreachable.
+ * Centralized API client for the in-house Cloudflare Workers + D1 backend.
+ * Always calls relative `/api/...` routes on the active origin (`window.location.origin`).
+ * Gracefully degrades to safe local/mock fallbacks when the live Cloudflare Worker is not connected.
  */
 
 export interface ApiFeedItem {
@@ -70,12 +70,14 @@ export interface ApiContentTask {
 const SESSION_TOKEN_KEY = 'chatfxp-api-session-token';
 
 export function getApiBaseUrl(): string {
-  const raw = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
-  return raw.trim().replace(/\/+$/, '');
+  if (typeof window !== 'undefined' && window.location.origin.startsWith('http')) {
+    return window.location.origin.replace(/\/+$/, '');
+  }
+  return '';
 }
 
 export function isApiConfigured(): boolean {
-  return getApiBaseUrl().length > 0;
+  return true;
 }
 
 export function getStoredApiToken(): string {
@@ -114,19 +116,35 @@ export function buildApiHeaders(extra: Record<string, string> = {}, includeDevAd
   return headers;
 }
 
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const incomingHeaders =
+    init.headers instanceof Headers
+      ? Object.fromEntries(init.headers.entries())
+      : Array.isArray(init.headers)
+        ? Object.fromEntries(init.headers)
+        : (init.headers as Record<string, string> | undefined) || {};
+  const extraHeaders: Record<string, string> = { ...incomingHeaders };
+  if (init.body && typeof init.body === 'string' && !extraHeaders['Content-Type']) {
+    extraHeaders['Content-Type'] = 'application/json';
+  }
+  return fetch(normalizedPath, {
+    ...init,
+    credentials: 'include',
+    headers: buildApiHeaders(extraHeaders),
+  });
+}
+
 async function fetchJsonWithTimeout<T>(
   path: string,
   init: RequestInit = {},
   timeoutMs = 5500,
 ): Promise<{ ok: boolean; status: number; data: T | null; headers: Headers }> {
-  const base = getApiBaseUrl();
-  if (!base) {
-    return { ok: false, status: 0, data: null, headers: new Headers() };
-  }
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(`${base}${path}`, {
+    const res = await fetch(normalizedPath, {
       ...init,
       credentials: 'include',
       signal: init.signal || controller.signal,
@@ -411,18 +429,8 @@ export async function streamAdminDraftWithAi(
     onDone?: () => void;
   },
 ): Promise<{ ok: boolean; status: number; error?: string; fallbackHintHe?: string; quota?: ApiQuotaSnapshot }> {
-  const base = getApiBaseUrl();
-  if (!base) {
-    return {
-      ok: false,
-      status: 0,
-      error: 'כתובת ה-API (`VITE_API_BASE_URL`) אינה מוגדרת.',
-      fallbackHintHe: 'הגדר VITE_API_BASE_URL בקובץ .env כדי להפעיל את מחולל הטיוטות ב-Cloudflare Workers AI.',
-    };
-  }
-
   try {
-    const res = await fetch(`${base}/api/admin/ai/generate`, {
+    const res = await fetch('/api/admin/ai/generate', {
       method: 'POST',
       credentials: 'include',
       headers: buildApiHeaders({ 'Content-Type': 'application/json' }, callbacks.devEmail),
