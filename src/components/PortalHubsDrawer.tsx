@@ -31,7 +31,9 @@ import {
   type PortalInterestSpec,
 } from '../config/interestsAndTravel';
 import type { SubsiteId } from '../types/portal';
+import type { TraditionLevel } from '../types/portalSuite';
 import type { DatingConnectionIntent } from './DatingSubsite';
+import { RightDrawerConsolidatedTools } from './drawer/RightDrawerConsolidatedTools';
 
 export interface HubSubItemAction {
   id: string;
@@ -209,6 +211,8 @@ interface PortalHubsDrawerProps {
   onOpenTradition?: () => void;
   onOpenMysticTools?: () => void;
   onOpenAirportLoad?: () => void;
+  traditionLevel?: TraditionLevel;
+  activeSpiritualityModule?: 'horoscope' | 'tradition' | 'mystic_tools' | null;
 }
 
 /**
@@ -241,6 +245,8 @@ export function PortalHubsDrawer({
   onOpenTradition,
   onOpenMysticTools,
   onOpenAirportLoad,
+  traditionLevel = 'secular',
+  activeSpiritualityModule = null,
 }: PortalHubsDrawerProps) {
   const initialExpanded =
     HUB_CASCADE_GROUPS.find(
@@ -248,8 +254,13 @@ export function PortalHubsDrawer({
     )?.id || 'cascade-forum';
 
   const [expandedGroupId, setExpandedGroupId] = useState<string | null>(initialExpanded);
+  const [selectedSubItemId, setSelectedSubItemId] = useState<string | null>(null);
   const [interestsExpanded, setInterestsExpanded] = useState(false);
-  const [toolsExpanded, setToolsExpanded] = useState(false);
+
+  const activeItemGlow =
+    'bg-gradient-to-l from-emerald-500/20 via-emerald-500/10 to-transparent dark:from-emerald-400/22 dark:via-emerald-500/10 border-r-[3px] border-[#0f5e43] dark:border-emerald-400 text-[#0b4a34] dark:text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.22)] font-extrabold';
+  const hoverItemGlow =
+    'border-r-[3px] border-transparent hover:bg-emerald-500/10 dark:hover:bg-emerald-400/12 hover:text-[#0f5e43] dark:hover:text-emerald-200 hover:shadow-[0_0_12px_rgba(16,185,129,0.16)] transition-all duration-150';
 
   if (!open) return null;
 
@@ -310,26 +321,33 @@ export function PortalHubsDrawer({
           </div>
         </div>
 
-        {/* Scrollable Cascading Hubs Body */}
-        <div className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-2">
+        {/* Scrollable Cascading Hubs Body (overflow-x-hidden + touch-friendly vertical scroll) */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar px-2.5 py-2.5 space-y-2">
           {/* Portal Main Page */}
           <button
             type="button"
             onClick={() => {
+              setSelectedSubItemId(null);
               onSelectHomeOverview();
               onClose();
             }}
-            className={`portal-nav-tab w-full flex items-center justify-between gap-2.5 min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-right ${
-              isHomeHubOpen
-                ? 'portal-nav-tab-active font-bold'
-                : 'text-slate-700 dark:text-slate-200'
+            aria-current={isHomeHubOpen && !activeSpiritualityModule ? 'page' : undefined}
+            className={`w-full flex items-center justify-between gap-2.5 min-h-[40px] px-3 py-1.5 rounded-xl text-xs text-right ${
+              isHomeHubOpen && !activeSpiritualityModule
+                ? activeItemGlow
+                : `text-slate-700 dark:text-slate-200 font-semibold ${hoverItemGlow}`
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <LayoutGrid className="w-4 h-4 shrink-0 text-[#0f5e43] dark:text-emerald-400" />
               <span className="truncate">דף הבית · באנרים ורצונות</span>
             </div>
-            {isHomeHubOpen && <ChevronLeft className="w-3.5 h-3.5 opacity-80 shrink-0" />}
+            {isHomeHubOpen && !activeSpiritualityModule && (
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)]" />
+                <ChevronLeft className="w-3.5 h-3.5 opacity-80" />
+              </span>
+            )}
           </button>
 
           {/* Cascading Hub Accordion List (Hover OR Click Unfolds Nested Sub-Categories) */}
@@ -339,6 +357,7 @@ export function PortalHubsDrawer({
               const isExpanded = expandedGroupId === group.id;
               const isGroupActive =
                 !isHomeHubOpen &&
+                !activeSpiritualityModule &&
                 (activeSubsite === group.hubId ||
                   group.subItems.some((s) => s.targetSubsite === activeSubsite));
 
@@ -346,28 +365,40 @@ export function PortalHubsDrawer({
                 <div
                   key={group.id}
                   onMouseEnter={() => setExpandedGroupId(group.id)}
-                  className={`rounded-xl border transition-colors ${
-                    isExpanded
-                      ? 'bg-white/75 dark:bg-[#0f261f]/75 border-white/80 dark:border-emerald-200/18 shadow-2xs'
-                      : 'border-transparent'
+                  className={`rounded-xl border transition-all duration-150 ${
+                    isGroupActive
+                      ? 'bg-emerald-500/[0.07] dark:bg-emerald-400/[0.08] border-emerald-500/35 dark:border-emerald-400/30 shadow-[0_0_16px_rgba(16,185,129,0.14)]'
+                      : isExpanded
+                        ? 'bg-white/80 dark:bg-[#0f261f]/80 border-emerald-500/20 dark:border-emerald-300/20 shadow-2xs'
+                        : 'border-transparent hover:border-emerald-500/15'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 px-1.5 py-0.5">
                     <button
                       type="button"
                       onClick={() => {
+                        setSelectedSubItemId(null);
                         onSelectHub(group.hubId);
                         onClose();
                       }}
-                      className={`portal-nav-tab flex-1 min-w-0 min-h-[38px] px-2 py-1 rounded-xl flex items-center gap-2.5 text-right ${
+                      aria-current={isGroupActive ? 'page' : undefined}
+                      className={`flex-1 min-w-0 min-h-[38px] px-2.5 py-1 rounded-xl flex items-center gap-2.5 text-right ${
                         isGroupActive
-                          ? 'portal-nav-tab-active font-bold'
-                          : 'text-slate-900 dark:text-slate-50 font-semibold'
+                          ? activeItemGlow
+                          : `text-slate-900 dark:text-slate-50 font-semibold ${hoverItemGlow}`
                       }`}
                     >
                       <GroupIcon className="w-4 h-4 shrink-0 text-[#0f5e43] dark:text-emerald-300" />
                       <div className="min-w-0 flex-1">
-                        <div className="text-[13px] leading-tight truncate">{group.labelHe}</div>
+                        <div className="text-[13px] leading-tight truncate flex items-center gap-1.5">
+                          <span className="truncate">{group.labelHe}</span>
+                          {isGroupActive && (
+                            <span
+                              aria-hidden="true"
+                              className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)] shrink-0"
+                            />
+                          )}
+                        </div>
                         <div className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate">
                           {group.subtitleHe}
                         </div>
@@ -379,7 +410,7 @@ export function PortalHubsDrawer({
                       onClick={() => setExpandedGroupId(isExpanded ? null : group.id)}
                       aria-expanded={isExpanded}
                       aria-label={`הצג תת-קטגוריות ב${group.labelHe}`}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-300 hover:bg-white/60 dark:hover:bg-[#132922]/80 shrink-0 transition-colors"
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-300 hover:bg-emerald-500/10 dark:hover:bg-emerald-400/15 shrink-0 transition-colors"
                     >
                       <ChevronDown
                         className={`w-3.5 h-3.5 transition-transform duration-150 ${
@@ -392,24 +423,41 @@ export function PortalHubsDrawer({
                   {/* Unfolded Cascading Sub-List */}
                   {isExpanded && (
                     <div className="px-2 pb-2 pt-1 mr-4 border-r border-emerald-950/15 dark:border-emerald-200/20 space-y-0.5">
-                      {group.subItems.map((sub) => (
-                        <button
-                          key={sub.id}
-                          type="button"
-                          onClick={() => {
-                            if (onSelectSubItem) {
-                              onSelectSubItem(sub);
-                            } else {
-                              onSelectHub(sub.targetSubsite);
-                            }
-                            onClose();
-                          }}
-                          className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
-                        >
-                          <span className="truncate">{sub.labelHe}</span>
-                          <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
-                        </button>
-                      ))}
+                      {group.subItems.map((sub) => {
+                        const isSubActive =
+                          !isHomeHubOpen &&
+                          !activeSpiritualityModule &&
+                          (selectedSubItemId === sub.id ||
+                            (selectedSubItemId === null &&
+                              sub.targetSubsite === activeSubsite &&
+                              !sub.searchQuery &&
+                              !sub.stageCategory &&
+                              !sub.datingIntent));
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedSubItemId(sub.id);
+                              if (onSelectSubItem) {
+                                onSelectSubItem(sub);
+                              } else {
+                                onSelectHub(sub.targetSubsite);
+                              }
+                              onClose();
+                            }}
+                            aria-current={isSubActive ? 'page' : undefined}
+                            className={`w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs flex items-center justify-between gap-2 ${
+                              isSubActive
+                                ? activeItemGlow
+                                : `font-medium text-slate-800 dark:text-slate-100 ${hoverItemGlow}`
+                            }`}
+                          >
+                            <span className="truncate">{sub.labelHe}</span>
+                            <ChevronLeft className={`w-3 h-3 shrink-0 ${isSubActive ? 'opacity-100 text-[#0f5e43] dark:text-emerald-300' : 'opacity-60'}`} />
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -417,105 +465,19 @@ export function PortalHubsDrawer({
             })}
           </div>
 
-          {/* Collapsible Spirituality, Zmanim & Utilities (Migrated unique links into existing right-hand drawer) */}
-          {(onOpenHoroscope || onOpenTradition || onOpenMysticTools || onOpenAirportLoad) && (
-            <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/12">
-              <button
-                type="button"
-                onClick={() => setToolsExpanded((v) => !v)}
-                aria-expanded={toolsExpanded}
-                className="w-full px-2 py-1.5 rounded-xl flex items-center justify-between text-[11.5px] font-bold text-slate-800 dark:text-slate-100 hover:bg-white/65 dark:hover:bg-[#132922]"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                  <span>רוחניות, זמנים וכלים שימושיים</span>
-                </span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform ${toolsExpanded ? 'rotate-180' : ''}`}
-                />
-              </button>
-              {toolsExpanded && (
-                <div className="mt-1 px-1 mr-3 border-r border-emerald-950/15 dark:border-emerald-200/20 space-y-0.5">
-                  {onOpenHoroscope && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onOpenHoroscope();
-                        onClose();
-                      }}
-                      className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
-                    >
-                      <span className="truncate">הורוסקופ יומי ושנתי</span>
-                      <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
-                    </button>
-                  )}
-                  {onOpenMysticTools && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onOpenMysticTools();
-                        onClose();
-                      }}
-                      className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
-                    >
-                      <span className="truncate">טארוט יומי ומחשבון גימטריה</span>
-                      <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
-                    </button>
-                  )}
-                  {onOpenTradition && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onOpenTradition();
-                          onClose();
-                        }}
-                        className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
-                      >
-                        <span className="truncate">סידור, תהילים, עומר ומצפן</span>
-                        <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onOpenTradition();
-                          onClose();
-                        }}
-                        className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
-                      >
-                        <span className="truncate">זמני כניסת שבת וזמני היום</span>
-                        <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
-                      </button>
-                    </>
-                  )}
-                  {onOpenAirportLoad && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onOpenAirportLoad();
-                        onClose();
-                      }}
-                      className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
-                    >
-                      <span className="truncate">מד עומס בנתב״ג</span>
-                      <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectHub('shlish');
-                      onClose();
-                    }}
-                    className="portal-nav-tab w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2"
-                  >
-                    <span className="truncate">שליש · היכרויות למגזר הדתי</span>
-                    <ChevronLeft className="w-3 h-3 opacity-60 shrink-0" />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+          {/* Collapsible Spirituality, Zmanim & Utilities (Migrated unique links, respecting user.traditionLevel) */}
+          <RightDrawerConsolidatedTools
+            variant="drawer"
+            traditionLevel={traditionLevel}
+            activeSubsite={isHomeHubOpen ? undefined : activeSubsite}
+            activeSpiritualityModule={activeSpiritualityModule}
+            onSelectSubsite={onSelectHub}
+            onOpenHoroscope={onOpenHoroscope}
+            onOpenTradition={onOpenTradition}
+            onOpenMysticTools={onOpenMysticTools}
+            onOpenAirportLoad={onOpenAirportLoad}
+            onAfterNavigate={onClose}
+          />
 
           {/* Extra Communities Compact Row */}
           {extraHubs.length > 0 && (
@@ -537,10 +499,10 @@ export function PortalHubsDrawer({
                         onSelectHub(hub.id);
                         onClose();
                       }}
-                      className={`portal-nav-tab min-h-[34px] px-2.5 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 truncate ${
+                      className={`min-h-[34px] px-2.5 rounded-xl text-[11px] flex items-center gap-1.5 truncate transition-all duration-150 ${
                         active
-                          ? 'portal-nav-tab-active font-bold'
-                          : 'bg-white/70 dark:bg-[#0f261f]/70 border border-white/60 dark:border-emerald-200/12 text-slate-800 dark:text-slate-100'
+                          ? 'bg-emerald-500/18 dark:bg-emerald-400/20 border border-emerald-500/50 text-[#0b4a34] dark:text-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.24)] font-extrabold'
+                          : 'bg-white/70 dark:bg-[#0f261f]/70 border border-white/60 dark:border-emerald-200/12 text-slate-800 dark:text-slate-100 font-semibold hover:bg-emerald-500/10 hover:border-emerald-500/35 hover:shadow-[0_0_10px_rgba(16,185,129,0.16)]'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0 text-[#0f5e43] dark:text-emerald-300" />
@@ -570,10 +532,10 @@ export function PortalHubsDrawer({
                         onSelectTravelZone(zone.id);
                         onClose();
                       }}
-                      className={`portal-nav-tab min-h-[32px] px-2.5 rounded-xl text-[11px] font-semibold text-right truncate ${
+                      className={`min-h-[32px] px-2.5 rounded-xl text-[11px] text-right truncate transition-all duration-150 ${
                         active
-                          ? 'portal-nav-tab-active font-bold'
-                          : 'bg-white/70 dark:bg-[#0f261f]/70 border border-white/60 dark:border-emerald-200/12 text-slate-800 dark:text-slate-100'
+                          ? 'bg-emerald-500/18 dark:bg-emerald-400/20 border border-emerald-500/50 text-[#0b4a34] dark:text-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.22)] font-extrabold'
+                          : 'bg-white/70 dark:bg-[#0f261f]/70 border border-white/60 dark:border-emerald-200/12 text-slate-800 dark:text-slate-100 font-semibold hover:bg-emerald-500/10 hover:border-emerald-500/35 hover:shadow-[0_0_10px_rgba(16,185,129,0.16)]'
                       }`}
                     >
                       {zone.shortHe}

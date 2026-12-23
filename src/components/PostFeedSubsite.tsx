@@ -561,6 +561,17 @@ export function PostFeedSubsite({
   const [commentAnon, setCommentAnon] = useState(false);
   const [commentTool, setCommentTool] = useState<'none' | 'emoji' | 'gif' | 'mention'>('none');
   const [submittingComment, setSubmittingComment] = useState(false);
+  const commentInputRef = useRef<HTMLInputElement | null>(null);
+  const [localCommentsByPost, setLocalCommentsByPost] = useState<Record<string, PostComment[]>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.localStorage.getItem('chatfxp-thread-local-comments-v1');
+      const parsed = raw ? (JSON.parse(raw) as Record<string, PostComment[]>) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
 
   // Composer form state
   const [draftTitle, setDraftTitle] = useState('');
@@ -705,7 +716,7 @@ export function PostFeedSubsite({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [expandedPostId]);
 
-  // Subscribe to comments when a post is expanded (live Firestore OR seed + orchestrated comments)
+  // Subscribe to comments when a post is expanded (live Firestore OR seed + orchestrated + optimistic local comments)
   useEffect(() => {
     if (!expandedPostId) {
       setComments((prev) => (prev.length === 0 ? prev : []));
@@ -716,11 +727,30 @@ export function PostFeedSubsite({
       setComments((prev) => (prev.length === 0 ? prev : []));
       return;
     }
+    const localSaved = localCommentsByPost[activePost.id] || [];
+    const mergeUnique = (baseList: PostComment[], extras: PostComment[]): PostComment[] => {
+      const out = [...baseList];
+      for (const item of extras) {
+        const dup = out.some(
+          (existing) =>
+            existing.id === item.id ||
+            (existing.authorId === item.authorId && existing.body.trim() === item.body.trim()),
+        );
+        if (!dup) out.push(item);
+      }
+      return out;
+    };
+
     if (activePost.isDemo) {
       const base = SEED_POST_COMMENTS[activePost.id] || [];
       const liveOrch = orchestratedComments[activePost.id] || [];
-      setComments([...base, ...liveOrch]);
+      setComments(mergeUnique([...base, ...liveOrch], localSaved));
       return;
+    }
+
+    // Immediately show any optimistic local replies while Firestore snapshot loads
+    if (localSaved.length > 0) {
+      setComments(localSaved);
     }
 
     const path = `posts/${expandedPostId}/comments`;
@@ -728,19 +758,19 @@ export function PostFeedSubsite({
     const unsub = onSnapshot(
       q,
       (snap) => {
-        setComments(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<PostComment, 'id'>),
-          })),
-        );
+        const liveList = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<PostComment, 'id'>),
+        }));
+        setComments(mergeUnique(liveList, localSaved));
       },
       (err) => {
         handleFirestoreError(err, OperationType.LIST, path);
+        setComments(localSaved);
       },
     );
     return unsub;
-  }, [expandedPostId, posts, orchestratedComments]);
+  }, [expandedPostId, posts, orchestratedComments, localCommentsByPost]);
 
   // Predictive text suggestions based on title/body
   const activePrediction = useMemo(() => {
@@ -1084,18 +1114,41 @@ export function PostFeedSubsite({
     });
   };
 
-  const handleSendComment = async (post: PortalPost) => {
-    if (!currentUid) {
-      onRequireLogin();
-      return;
-    }
-    const clean = commentInput.trim();
+  const appendOptimisticLocalComment = (post: PortalPost, cleanBody: string, isAnon: boolean) => {
+    const optimistic: PostComment = {
+      id: `local-reply-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      postId: post.id,
+      authorId: currentUid || 'local-member',
+      authorName: isAnon ? 'מגיב אנונימי' : 'את/ה',
+      authorAvatar: '',
+      body: cleanBody,
+      isAnonymous: isAnon,
+      createdAt: new Date().toISOString(),
+    };
+    setLocalCommentsByPost((prev) => {
+      const nextList = [...(prev[post.id] || []), optimistic].slice(-40);
+      const nextMap = { ...prev, [post.id]: nextList };
+      try {
+        window.localStorage.setItem('chatfxp-thread-local-comments-v1', JSON.stringify(nextMap));
+      } catch {
+        // ignore storage quota errors
+      }
+      return nextMap;
+    });
+    setComments((prev) => [...prev, optimistic]);
+  };
+
+  const handleSendComment = async (post: PortalPost, overrideBody?: string) => {
+    const clean = (overrideBody ?? commentInput).trim();
     if (!clean) return;
     setSubmittingComment(true);
+    appendOptimisticLocalComment(post, clean, commentAnon);
+    if (!overrideBody) setCommentInput('');
+    setCommentTool('none');
     try {
       await onAddComment(post, clean, commentAnon);
-      setCommentInput('');
-      setCommentTool('none');
+    } catch {
+      // Optimistic local comment remains visible even offline or in demo mode
     } finally {
       setSubmittingComment(false);
     }
@@ -1120,9 +1173,9 @@ export function PostFeedSubsite({
       <div className="bg-white/88 dark:bg-[#0d1e19]/88 backdrop-blur-md border border-white/55 dark:border-[#1c352c] rounded-2xl p-3 space-y-2 shadow-xs">
         {/* ROW 1: Title on Right · Split-Button CTA + Compact Hub Pill on Left */}
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <h2 className="text-base sm:text-lg font-display font-extrabold text-slate-900 dark:text-white truncate">
+          <h1 className="text-base sm:text-lg font-display font-extrabold text-slate-900 dark:text-white truncate">
             {config.titleHe}
-          </h2>
+          </h1>
 
           <div className="flex items-center gap-1.5 shrink-0">
             {subsite === 'forum' && onNavigateSubsite && (
@@ -2136,7 +2189,8 @@ export function PostFeedSubsite({
             const resolvedImg = resolveLocalImageSrc(post.imageUrl);
             const parsedRich = parseRichMediaContent(post.body || '');
             const extraOrchCount = post.isDemo ? (orchestratedComments[post.id]?.length || 0) : 0;
-            const totalCommentsCount = post.commentsCount + extraOrchCount;
+            const localReplyCount = localCommentsByPost[post.id]?.length || 0;
+            const totalCommentsCount = post.commentsCount + extraOrchCount + localReplyCount;
 
             const openReading = () => {
               if (!isExpanded) {
@@ -2717,9 +2771,19 @@ export function PostFeedSubsite({
 
                     <button
                       type="button"
-                      onClick={openReading}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const willOpen = !isExpanded;
+                        openReading();
+                        if (willOpen) {
+                          window.setTimeout(() => {
+                            commentInputRef.current?.focus();
+                          }, 80);
+                        }
+                      }}
                       title={isExpanded ? 'סגור דף פוסט' : `פתח קריאה ותגובות (${totalCommentsCount})`}
                       aria-label={`${totalCommentsCount} תגובות`}
+                      aria-expanded={isExpanded}
                       className={`inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl text-[13px] font-bold transition-colors ${
                         isExpanded
                           ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
@@ -3124,19 +3188,11 @@ export function PostFeedSubsite({
                       <p className="text-[11px] text-amber-700 dark:text-amber-300 pt-1 border-t border-slate-200/70 dark:border-slate-800">
                         כותב הפוסט נעל תגובות חדשות באשכול זה.
                       </p>
-                    ) : post.isDemo ? (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/70 dark:border-slate-800">
-                        רוצה לפתוח דיון המשך חי ב-Firestore? בחר תבנית מהירה או לחץ על "{ctaLabel}" למעלה.
-                      </p>
                     ) : (
                       <div className="space-y-2 pt-1">
                         <LazyGifQuickBar
                           onQuickSendGif={(token) => {
-                            if (!currentUid) {
-                              onRequireLogin();
-                              return;
-                            }
-                            void onAddComment(post, token, commentAnon);
+                            void handleSendComment(post, token);
                           }}
                           onOpenFullPicker={() =>
                             setCommentTool(commentTool === 'gif' ? 'none' : 'gif')
@@ -3219,6 +3275,7 @@ export function PostFeedSubsite({
                             <Film className="w-4 h-4" />
                           </button>
                           <input
+                            ref={commentInputRef}
                             type="text"
                             maxLength={VALIDATION_LIMITS.commentMax}
                             value={commentInput}

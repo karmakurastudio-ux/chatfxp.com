@@ -44,6 +44,7 @@ export interface ResilientYouTubeEmbedProps {
   iframeRef?: RefObject<HTMLIFrameElement | null>;
   showControlsStrip?: boolean;
   onResolvedVideo?: (videoId: string, title?: string) => void;
+  onPlayerStateChange?: (ytPlayerState: number) => void;
 }
 
 function isValidYtId(id?: string): id is string {
@@ -54,8 +55,7 @@ function isValidYtId(id?: string): id is string {
  * Unbreakable YouTube Embed Component.
  * - Always resolves to a verified embeddable live stream or recent channel video via /api/youtube/safe-resolve.
  * - Uses privacy-enhanced youtube-nocookie.com embeds.
- * - Automatically heals 403/404/unavailable videos without breaking the player UI.
- * - Provides 1-click "switch backup stream" and external YouTube link if user's browser blocks embeds.
+ * - Keeps iframe stably mounted across Play/Pause toggles and bridges YouTube IFrame API onStateChange events.
  */
 export function ResilientYouTubeEmbed({
   videoId,
@@ -72,6 +72,7 @@ export function ResilientYouTubeEmbed({
   iframeRef,
   showControlsStrip = false,
   onResolvedVideo,
+  onPlayerStateChange,
 }: ResilientYouTubeEmbedProps) {
   const categoryPool = CLIENT_VERIFIED_FALLBACKS[category] || CLIENT_VERIFIED_FALLBACKS.default;
   const initialId = isValidYtId(videoId) ? videoId : categoryPool[0];
@@ -82,11 +83,18 @@ export function ResilientYouTubeEmbed({
   const [alternateIds, setAlternateIds] = useState<string[]>([...categoryPool]);
   const [fallbackIdx, setFallbackIdx] = useState<number>(0);
 
+  // Capture initial autoplay/muted per resolvedId so toggling play/pause uses postMessage instead of reloading iframe
+  const [initialAutoplayOnMount, setInitialAutoplayOnMount] = useState<boolean>(autoplay);
+  const [initialMutedOnMount, setInitialMutedOnMount] = useState<boolean>(muted);
+
   useEffect(() => {
     setResolvedId(isValidYtId(videoId) ? videoId : categoryPool[0]);
     setResolvedTitle(title);
     setStatusLabel('');
     setFallbackIdx(0);
+    setInitialAutoplayOnMount(autoplay);
+    setInitialMutedOnMount(muted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId, channelId, channelKey, category, title, categoryPool]);
 
   useEffect(() => {
@@ -123,14 +131,56 @@ export function ResilientYouTubeEmbed({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId, channelId, channelKey, category]);
 
+  // Listen for YouTube IFrame API state changes (1=playing, 2=paused, 0=ended)
+  useEffect(() => {
+    if (!enableJsApi || !onPlayerStateChange || typeof window === 'undefined') return;
+    const onMessage = (event: MessageEvent) => {
+      if (
+        typeof event.origin === 'string' &&
+        !event.origin.includes('youtube.com') &&
+        !event.origin.includes('youtube-nocookie.com')
+      ) {
+        return;
+      }
+      if (iframeRef?.current && event.source && event.source !== iframeRef.current.contentWindow) {
+        return;
+      }
+      let data: unknown = event.data;
+      if (typeof data === 'string') {
+        try {
+          data = JSON.parse(data);
+        } catch {
+          return;
+        }
+      }
+      if (!data || typeof data !== 'object') return;
+      const payload = data as {
+        event?: string;
+        info?: number | { playerState?: number };
+      };
+      if (payload.event === 'onStateChange' && typeof payload.info === 'number') {
+        onPlayerStateChange(payload.info);
+      } else if (
+        payload.event === 'infoDelivery' &&
+        payload.info &&
+        typeof payload.info === 'object' &&
+        typeof payload.info.playerState === 'number'
+      ) {
+        onPlayerStateChange(payload.info.playerState);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [enableJsApi, onPlayerStateChange, iframeRef]);
+
   const embedSrc = useMemo(() => {
     const qs = new URLSearchParams({
       rel: '0',
       modestbranding: '1',
       playsinline: '1',
     });
-    if (autoplay) qs.set('autoplay', '1');
-    if (muted) qs.set('mute', '1');
+    if (initialAutoplayOnMount) qs.set('autoplay', '1');
+    if (initialMutedOnMount) qs.set('mute', '1');
     if (enableJsApi) {
       qs.set('enablejsapi', '1');
       if (typeof window !== 'undefined' && window.location?.origin) {
@@ -139,7 +189,23 @@ export function ResilientYouTubeEmbed({
     }
     const suffix = extraParams ? `&${extraParams.replace(/^&/, '')}` : '';
     return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(resolvedId)}?${qs.toString()}${suffix}`;
-  }, [resolvedId, autoplay, muted, enableJsApi, extraParams]);
+  }, [resolvedId, initialAutoplayOnMount, initialMutedOnMount, enableJsApi, extraParams]);
+
+  const handleIframeLoad = () => {
+    if (!enableJsApi || !iframeRef?.current?.contentWindow) return;
+    try {
+      iframeRef.current.contentWindow.postMessage(
+        JSON.stringify({ event: 'listening', id: resolvedId }),
+        '*',
+      );
+      iframeRef.current.contentWindow.postMessage(
+        JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }),
+        '*',
+      );
+    } catch {
+      // ignore cross-origin restriction
+    }
+  };
 
   const handleCycleBackup = () => {
     const pool = alternateIds.length > 0 ? alternateIds : [...categoryPool];
@@ -155,8 +221,9 @@ export function ResilientYouTubeEmbed({
     <div className={`relative bg-black overflow-hidden ${className}`}>
       <iframe
         ref={iframeRef}
-        key={embedSrc}
+        key={resolvedId}
         src={embedSrc}
+        onLoad={handleIframeLoad}
         title={resolvedTitle}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
         allowFullScreen

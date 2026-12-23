@@ -1124,10 +1124,19 @@ export function JungleLoginGatePage({
               </form>
             )}
 
-            {/* Quiet Bottom Brand Signature */}
-            <div className="pt-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-[#0f5e43]/80">
-              <Leaf className="w-3.5 h-3.5" />
-              <span>chatfxp · {t.brandSignature}</span>
+            {/* Quiet Bottom Brand Signature + Public /explore Directory Link */}
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold text-[#0f5e43]/80">
+              <span className="inline-flex items-center gap-1.5">
+                <Leaf className="w-3.5 h-3.5" />
+                <span>chatfxp · {t.brandSignature}</span>
+              </span>
+              <span aria-hidden="true" className="text-slate-300">|</span>
+              <a
+                href="/explore"
+                className="text-[#0f5e43] hover:text-[#09402d] underline underline-offset-2 transition-colors"
+              >
+                {isHe ? 'מדריך הפורטל ותצוגה מקדימה (/explore)' : 'Explore Portal & Tech Showcase (/explore)'}
+              </a>
             </div>
           </div>
         </section>

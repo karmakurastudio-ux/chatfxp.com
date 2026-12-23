@@ -48,7 +48,7 @@ interface TopIsraelPulseBarProps {
   traditionLevel?: TraditionLevel;
   prayerAlertsEnabled?: boolean;
   onTogglePrayerAlerts?: () => void;
-  onOpenSiddur?: () => void;
+  onOpenSiddur?: (prayerContext?: 'shacharit' | 'mincha' | 'arvit') => void;
   onOpenZmanim?: () => void;
   onSelectLocationPreset?: (preset: LocationPreset) => void;
   onRequestBrowserGps?: () => void;
@@ -316,7 +316,7 @@ export function HeaderCompactPulseChip({
       <div
         className={`h-8 px-1.5 rounded-xl bg-[#f4f3ee]/80 dark:bg-[#10241e]/80 border inline-flex items-center gap-1 text-[11px] text-slate-700 dark:text-slate-200 whitespace-nowrap transition-shadow ${
           isPrayerPulsing
-            ? 'prayer-alert-luminous-pulse border-amber-400/90 dark:border-amber-400/80'
+            ? 'prayer-alert-luminous-pulse border-rose-500/90 dark:border-rose-400/85 ring-1 ring-rose-500/35'
             : 'border-[#e2e5dc]/80 dark:border-[#1c352c]'
         }`}
       >
@@ -361,17 +361,38 @@ export function HeaderCompactPulseChip({
         {prayerAlert && (
           <button
             type="button"
-            onClick={() => setPopoverMode((m) => (m === 'prayer' ? 'closed' : 'prayer'))}
-            title={`זמן ${prayerAlert.labelHe} (${prayerAlert.timeHHMM}) · לחץ לקטע סידור`}
+            onClick={() => {
+              if (isPrayerPulsing) {
+                setPopoverMode('closed');
+                const mappedContext =
+                  prayerAlert.prayerId === 'maariv'
+                    ? 'arvit'
+                    : prayerAlert.prayerId === 'shacharit' || prayerAlert.prayerId === 'mincha'
+                      ? prayerAlert.prayerId
+                      : undefined;
+                if (prayerAlert.prayerId === 'shabbat_candles') {
+                  onOpenZmanim?.();
+                } else {
+                  onOpenSiddur?.(mappedContext);
+                }
+              } else {
+                setPopoverMode((m) => (m === 'prayer' ? 'closed' : 'prayer'));
+              }
+            }}
+            title={
+              isPrayerPulsing
+                ? `זמן ${prayerAlert.labelHe} כעת — לחץ לקפיצה ישירה לתפילת ${prayerAlert.labelHe}`
+                : `זמן ${prayerAlert.labelHe} (${prayerAlert.timeHHMM}) · לחץ לקטע סידור`
+            }
             className={`h-6 px-1.5 rounded-lg inline-flex items-center gap-1 font-bold transition-colors ${
               isPrayerPulsing
-                ? 'bg-gradient-to-l from-amber-500/25 to-rose-500/20 text-rose-700 dark:text-amber-200'
+                ? 'bg-rose-500/20 text-rose-700 dark:text-rose-200 hover:bg-rose-500/30'
                 : popoverMode === 'prayer'
                   ? 'bg-white dark:bg-[#19352b] text-amber-800 dark:text-amber-300 shadow-xs'
                   : 'hover:bg-white dark:hover:bg-[#19352b] text-amber-800 dark:text-amber-300'
             }`}
           >
-            <Bell className={`w-3 h-3 shrink-0 ${isPrayerPulsing ? 'text-rose-600 dark:text-amber-300' : ''}`} />
+            <Bell className={`w-3 h-3 shrink-0 ${isPrayerPulsing ? 'text-rose-600 dark:text-rose-300' : ''}`} />
             <span>{prayerAlert.labelHe}</span>
             <span className="font-mono text-[10px] tabular-nums">{prayerAlert.countdownHe}</span>
           </button>
@@ -433,12 +454,22 @@ export function HeaderCompactPulseChip({
               type="button"
               onClick={() => {
                 setPopoverMode('closed');
-                onOpenSiddur?.();
+                const mappedContext =
+                  prayerAlert.prayerId === 'maariv'
+                    ? 'arvit'
+                    : prayerAlert.prayerId === 'shacharit' || prayerAlert.prayerId === 'mincha'
+                      ? prayerAlert.prayerId
+                      : undefined;
+                if (prayerAlert.prayerId === 'shabbat_candles') {
+                  onOpenZmanim?.();
+                } else {
+                  onOpenSiddur?.(mappedContext);
+                }
               }}
               className="h-8 px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0b4a34] text-white text-[11px] font-extrabold inline-flex items-center gap-1"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>סידור ותהילים (פרק {prayerAlert.psalmChapter})</span>
+              <span>קפוץ לתפילת {prayerAlert.labelHe} בסידור</span>
             </button>
 
             <div className="flex items-center gap-1">

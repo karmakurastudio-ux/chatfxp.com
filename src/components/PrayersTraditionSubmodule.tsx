@@ -5,11 +5,8 @@ import {
   BookOpen,
   Check,
   CheckSquare,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Compass,
-  Copy,
   Flame,
   MapPin,
   MessageSquare,
@@ -17,14 +14,13 @@ import {
   ScrollText,
   Search,
   Shuffle,
+  Sparkles,
   Square,
-  Sun,
   Trash2,
-  Type,
 } from 'lucide-react';
 import { ISRAEL_CITIES } from '../types/portal';
 import type { ShabbatZmanimInfo } from '../types/portalSuite';
-import { BLESSINGS_DIRECTORY, fetchShabbatAndZmanim } from '../services/portalUtilitiesService';
+import { fetchShabbatAndZmanim } from '../services/portalUtilitiesService';
 import {
   addMinutesToHHMM,
   ALL_150_PSALMS,
@@ -36,17 +32,24 @@ import {
   getOmerDayInfo,
   HEBREW_MONTHS_LIST,
   numberToHebrewLetters,
-  SIDDUR_PRAYERS,
   type HebrewReminderEntry,
-  type SiddurNusach,
-  type SiddurOccasion,
 } from '../services/spiritualityService';
+import {
+  HAETZ_OR_HAADAMAH_ITEMS,
+  PRAYER_CATEGORY_TABS,
+  PRAYER_NUSACH_LIST,
+  PRAYERS_LIBRARY,
+  resolvePrayerIdForAlert,
+  type LivePrayerAlertKey,
+  type PrayerCategoryTabId,
+  type PrayerNusach,
+} from '../data/prayers';
+import { GuidedPrayerReader } from './GuidedPrayerReader';
 
 type TraditionTabId =
-  | 'zmanim'
   | 'siddur'
+  | 'zmanim'
   | 'psalms'
-  | 'blessings'
   | 'omer'
   | 'compass'
   | 'reminders';
@@ -59,6 +62,9 @@ interface PrayersTraditionSubmoduleProps {
   onChangeCity: (city: string) => void;
   onOpenParashaDiscussion: (parashaNameHe: string) => void;
   onNotify: (msg: string) => void;
+  initialPrayerContext?: LivePrayerAlertKey | null;
+  prayerContextNonce?: number;
+  initialSubTab?: TraditionTabId;
 }
 
 export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps> = ({
@@ -66,17 +72,30 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
   onChangeCity,
   onOpenParashaDiscussion,
   onNotify,
+  initialPrayerContext = null,
+  prayerContextNonce = 0,
+  initialSubTab = 'siddur',
 }) => {
-  const [tab, setTab] = useState<TraditionTabId>('zmanim');
+  const [tab, setTab] = useState<TraditionTabId>(
+    initialPrayerContext ? 'siddur' : initialSubTab,
+  );
 
   // Zmanim & live countdown
   const [shabbatInfo, setShabbatInfo] = useState<ShabbatZmanimInfo | null>(null);
   const [tickNow, setTickNow] = useState(() => new Date());
 
-  // Siddur state
-  const [nusach, setNusach] = useState<SiddurNusach>('עדות המזרח');
-  const [occasion, setOccasion] = useState<SiddurOccasion>('חול');
-  const [siddurFontPx, setSiddurFontPx] = useState<number>(17);
+  // Enriched Siddur & Blessings Reader state
+  const [prayerCategory, setPrayerCategory] = useState<PrayerCategoryTabId>('daily');
+  const [nusach, setNusach] = useState<PrayerNusach>('עדות המזרח');
+  const [siddurFontPx, setSiddurFontPx] = useState<number>(22);
+  const [selectedPrayerId, setSelectedPrayerId] = useState<string>('modeh-ani');
+  const [prayerSearchQuery, setPrayerSearchQuery] = useState('');
+  const [foodHelperQuery, setFoodHelperQuery] = useState('');
+  const [autoAdvance, setAutoAdvance] = useState<boolean>(false);
+  const [autoStartNonce, setAutoStartNonce] = useState<number>(0);
+  const [activeAlertContext, setActiveAlertContext] = useState<LivePrayerAlertKey | null>(
+    initialPrayerContext,
+  );
 
   // Psalms state
   const [psalmFilterMode, setPsalmFilterMode] = useState<'week' | 'month' | 'all'>('week');
@@ -84,10 +103,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
   const [psalmMonthDay, setPsalmMonthDay] = useState<number>(1);
   const [psalmQuery, setPsalmQuery] = useState('');
   const [selectedPsalmChapter, setSelectedPsalmChapter] = useState<number>(121);
-
-  // Blessings accordion state
-  const [blessingQuery, setBlessingQuery] = useState('');
-  const [openBlessingId, setOpenBlessingId] = useState<string>(BLESSINGS_DIRECTORY[0].id);
+  const [psalmAutoStartNonce, setPsalmAutoStartNonce] = useState<number>(0);
 
   // Omer tracker state
   const [selectedOmerDay, setSelectedOmerDay] = useState<number>(18);
@@ -128,6 +144,23 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
   const [remKind, setRemKind] = useState<HebrewReminderEntry['kind']>('יום הולדת עברי');
   const [remDay, setRemDay] = useState<number>(15);
   const [remMonth, setRemMonth] = useState<string>('ניסן');
+
+  // Smart Context Hook: Jump directly to matching prayer when red top time/weather pill is clicked
+  useEffect(() => {
+    if (!initialPrayerContext) return;
+    const resolved = resolvePrayerIdForAlert(initialPrayerContext);
+    setTab('siddur');
+    setPrayerCategory('daily');
+    setSelectedPrayerId(resolved.primaryPrayerId);
+    setActiveAlertContext(initialPrayerContext);
+    setPrayerSearchQuery('');
+  }, [initialPrayerContext, prayerContextNonce]);
+
+  useEffect(() => {
+    if (!initialPrayerContext && initialSubTab) {
+      setTab(initialSubTab);
+    }
+  }, [initialSubTab, initialPrayerContext]);
 
   useEffect(() => {
     let active = true;
@@ -182,9 +215,53 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
   );
   const fastAlert = useMemo(() => getFastDayAlert(), []);
 
-  const filteredSiddur = useMemo(
-    () => SIDDUR_PRAYERS.filter((p) => p.occasion === occasion),
-    [occasion],
+  // Filtered prayers in current tab (or across all tabs when searching)
+  const filteredPrayers = useMemo(() => {
+    const q = prayerSearchQuery.trim();
+    if (q) {
+      return PRAYERS_LIBRARY.filter(
+        (p) =>
+          p.titleHe.includes(q) ||
+          p.subtitleHe.includes(q) ||
+          p.whenToSayHe.includes(q) ||
+          p.nusachText[nusach].includes(q),
+      );
+    }
+    return PRAYERS_LIBRARY.filter((p) => p.category === prayerCategory);
+  }, [prayerCategory, prayerSearchQuery, nusach]);
+
+  const activePrayer = useMemo(() => {
+    return (
+      filteredPrayers.find((p) => p.id === selectedPrayerId) ||
+      PRAYERS_LIBRARY.find((p) => p.id === selectedPrayerId) ||
+      filteredPrayers[0] ||
+      PRAYERS_LIBRARY[0]
+    );
+  }, [filteredPrayers, selectedPrayerId]);
+
+  const activePrayerIndex = useMemo(
+    () => filteredPrayers.findIndex((p) => p.id === activePrayer.id),
+    [filteredPrayers, activePrayer.id],
+  );
+  const nextPrayer =
+    activePrayerIndex >= 0 && activePrayerIndex < filteredPrayers.length - 1
+      ? filteredPrayers[activePrayerIndex + 1]
+      : null;
+
+  const foodLookupMatches = useMemo(() => {
+    const q = foodHelperQuery.trim();
+    if (!q) return HAETZ_OR_HAADAMAH_ITEMS.slice(0, 6);
+    return HAETZ_OR_HAADAMAH_ITEMS.filter(
+      (item) =>
+        item.foodHe.includes(q) ||
+        item.blessingNameHe.includes(q) ||
+        item.keywords.some((kw) => kw.includes(q) || q.includes(kw)),
+    );
+  }, [foodHelperQuery]);
+
+  const alertQuickStrip = useMemo(
+    () => (activeAlertContext ? resolvePrayerIdForAlert(activeAlertContext) : null),
+    [activeAlertContext],
   );
 
   const filteredPsalms = useMemo(() => {
@@ -209,13 +286,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
     [selectedPsalmChapter],
   );
 
-  const filteredBlessings = useMemo(() => {
-    const q = blessingQuery.trim();
-    if (!q) return BLESSINGS_DIRECTORY;
-    return BLESSINGS_DIRECTORY.filter(
-      (b) => b.titleHe.includes(q) || b.textHe.includes(q) || b.categoryHe.includes(q),
-    );
-  }, [blessingQuery]);
+  const nextPsalmChapter = selectedPsalmChapter < 150 ? selectedPsalmChapter + 1 : null;
 
   const omerInfo = useMemo(() => getOmerDayInfo(selectedOmerDay), [selectedOmerDay]);
 
@@ -300,19 +371,18 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
   };
 
   const SUB_NAV: { id: TraditionTabId; labelHe: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'siddur', labelHe: 'סידור וברכות', icon: BookOpen },
     { id: 'zmanim', labelHe: 'זמני היום ופרשה', icon: Clock },
-    { id: 'siddur', labelHe: 'סידור תפילה', icon: BookOpen },
     { id: 'psalms', labelHe: 'תהילים (150)', icon: ScrollText },
-    { id: 'blessings', labelHe: 'ברכות ותפילות', icon: Sun },
     { id: 'omer', labelHe: 'ספירת העומר', icon: Flame },
     { id: 'compass', labelHe: 'מצפן לירושלים', icon: Compass },
     { id: 'reminders', labelHe: 'תזכורות עבריות', icon: Bell },
   ];
 
   return (
-    <div dir="rtl" className="space-y-4">
-      {/* Sub-Navigation Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+    <div dir="rtl" className="w-full max-w-full overflow-x-hidden space-y-4">
+      {/* Sub-Navigation Bar (Wrapping cleanly with zero horizontal scrollbar) */}
+      <nav aria-label="מדורי תפילה ומסורת" className="flex flex-wrap items-center gap-1.5 pb-1">
         {SUB_NAV.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -332,9 +402,282 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
             </button>
           );
         })}
-      </div>
+      </nav>
 
-      {/* 1. ZMANIM + LIVE COUNTDOWN + FAST DAY ALERT + WEEKLY PARASHA */}
+      {/* 1. ENRICHED SIDDUR, BLESSINGS & GUIDED AUTO-PLAY READER */}
+      {tab === 'siddur' && (
+        <section className="space-y-4 overflow-x-hidden">
+          {/* Smart Context Ribbon when jumped from pulsing red Shacharit/Mincha/Arvit alert */}
+          {alertQuickStrip && (
+            <div className="rounded-2xl bg-rose-500/10 dark:bg-rose-500/15 border border-rose-400/45 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-rose-900 dark:text-rose-100">
+                <Bell className="w-4 h-4 text-rose-600 dark:text-rose-300 shrink-0" />
+                <span>
+                  זמן תפילת {alertQuickStrip.labelHe} כעת · קפיצה מהירה לתפילות הזמן:
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {alertQuickStrip.quickIds.map((pid) => {
+                  const p = PRAYERS_LIBRARY.find((entry) => entry.id === pid);
+                  if (!p) return null;
+                  const active = activePrayer.id === pid;
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => {
+                        setPrayerCategory('daily');
+                        setSelectedPrayerId(pid);
+                        setPrayerSearchQuery('');
+                      }}
+                      className={`h-8 px-2.5 rounded-xl text-[11.5px] font-bold transition-colors ${
+                        active
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-white/90 dark:bg-[#10242c] text-slate-800 dark:text-slate-100 border border-rose-300/60 dark:border-rose-700/50 hover:border-rose-500'
+                      }`}
+                    >
+                      {p.titleHe}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Header Controls: 4 Filterable Tabs + Nusach Switcher + Font Size + Search */}
+          <div className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white">
+                  סידור, ברכות וקריאה מודרכת בקול רגוע
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  ניקוד מלא, גופן תנ״כי, החלפת נוסח, הדגשת מילה-אחר-מילה ומעבר אוטומטי
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Nusach Switcher */}
+                <div
+                  role="group"
+                  aria-label="בחירת נוסח תפילה"
+                  className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-[#0f242c]"
+                >
+                  {PRAYER_NUSACH_LIST.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setNusach(n)}
+                      className={`h-8 px-2.5 rounded-lg text-[11.5px] font-bold whitespace-nowrap transition-colors ${
+                        nusach === n
+                          ? 'bg-sky-600 text-white shadow-xs'
+                          : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Font Size Controls */}
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="הקטן גופן"
+                    onClick={() => setSiddurFontPx((s) => Math.max(18, s - 2))}
+                    className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#0f242c] border border-slate-200/80 dark:border-sky-900/50 text-xs font-extrabold inline-flex items-center justify-center"
+                  >
+                    א-
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="הגדל גופן"
+                    onClick={() => setSiddurFontPx((s) => Math.min(34, s + 2))}
+                    className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#0f242c] border border-slate-200/80 dark:border-sky-900/50 text-xs font-extrabold inline-flex items-center justify-center"
+                  >
+                    א+
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 4 Clean Filterable Prayer & Blessing Tabs + Search */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-200/70 dark:border-sky-900/40">
+              <div role="tablist" aria-label="קטגוריות תפילה וברכות" className="flex flex-wrap items-center gap-1.5">
+                {PRAYER_CATEGORY_TABS.map((cat) => {
+                  const active = prayerCategory === cat.id && !prayerSearchQuery.trim();
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setPrayerCategory(cat.id);
+                        setPrayerSearchQuery('');
+                        const firstInCat = PRAYERS_LIBRARY.find((p) => p.category === cat.id);
+                        if (firstInCat) setSelectedPrayerId(firstInCat.id);
+                      }}
+                      className={`h-9 px-3 rounded-xl text-xs font-extrabold whitespace-nowrap transition-colors ${
+                        active
+                          ? 'bg-[#0f5e43] text-white shadow-xs'
+                          : 'bg-slate-100/90 dark:bg-[#0f242c] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-[#15313c]'
+                      }`}
+                    >
+                      {cat.labelHe}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={prayerSearchQuery}
+                  onChange={(e) => setPrayerSearchQuery(e.target.value)}
+                  placeholder="חיפוש תפילה, ברכה או מילה..."
+                  className="w-full h-9 pr-8 pl-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f242c] border border-slate-200 dark:border-sky-900/60 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
+            </div>
+
+            {/* Quick Helper inside ברכות הנהנין: "העץ או האדמה?" */}
+            {prayerCategory === 'food' && !prayerSearchQuery.trim() && (
+              <div className="rounded-2xl bg-emerald-50/75 dark:bg-[#0d241f]/90 border border-emerald-200/80 dark:border-emerald-800/45 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0f5e43] dark:text-emerald-300">
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>עוזר מהיר: העץ או האדמה? (חיפוש ברכה לפי מאכל)</span>
+                  </div>
+                  <div className="relative w-full sm:w-60">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="search"
+                      value={foodHelperQuery}
+                      onChange={(e) => setFoodHelperQuery(e.target.value)}
+                      placeholder="הקלידו מאכל: בננה, תות, אבוקדו, בוטנים..."
+                      className="w-full h-8 pr-8 pl-2.5 rounded-lg bg-white dark:bg-[#091a16] border border-emerald-200 dark:border-emerald-800/60 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {foodLookupMatches.slice(0, 6).map((item) => (
+                    <button
+                      key={item.foodHe}
+                      type="button"
+                      onClick={() => setSelectedPrayerId(item.blessingId)}
+                      className="text-right p-2.5 rounded-xl bg-white/95 dark:bg-[#091c18] border border-emerald-200/70 dark:border-emerald-900/50 hover:border-[#0f5e43] transition-colors space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-extrabold text-slate-950 dark:text-white truncate">
+                          {item.foodHe}
+                        </span>
+                        <span className="font-bold text-[#0f5e43] dark:text-emerald-300 whitespace-nowrap shrink-0">
+                          {item.blessingNameHe}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                        {item.reasonHe}
+                      </p>
+                    </button>
+                  ))}
+                  {foodLookupMatches.length === 0 && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 col-span-full">
+                      לא נמצא מאכל תואם — במקרה של ספק בין העץ לאדמה מברכים &quot;בורא פרי האדמה&quot;, ובספק כללי &quot;שהכל&quot;.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Prayer Selector Grid (Clean Wrapping Buttons — Zero Horizontal Scrollbar) */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+              {filteredPrayers.map((prayer) => {
+                const selected = activePrayer.id === prayer.id;
+                return (
+                  <button
+                    key={prayer.id}
+                    type="button"
+                    onClick={() => setSelectedPrayerId(prayer.id)}
+                    className={`p-2.5 rounded-2xl text-right border transition-all ${
+                      selected
+                        ? 'bg-[#0f5e43]/10 dark:bg-emerald-500/15 border-[#0f5e43] dark:border-emerald-400 shadow-xs'
+                        : 'bg-slate-50/85 dark:bg-[#0e222a] border-slate-200/75 dark:border-sky-900/40 hover:border-sky-500'
+                    }`}
+                  >
+                    <div className="text-xs sm:text-[13px] font-extrabold text-slate-950 dark:text-white truncate">
+                      {prayer.titleHe}
+                    </div>
+                    <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {prayer.subtitleHe}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Active Guided Auto-Play Prayer Reader */}
+          <GuidedPrayerReader
+            readerId={`${activePrayer.id}-${nusach}`}
+            titleHe={`${activePrayer.titleHe} · נוסח ${nusach}`}
+            subtitleHe={activePrayer.subtitleHe}
+            whenToSayHe={activePrayer.whenToSayHe}
+            noteHe={activePrayer.noteHe}
+            womenNoteHe={activePrayer.womenNoteHe}
+            text={activePrayer.nusachText[nusach]}
+            fontSizePx={siddurFontPx}
+            autoAdvance={autoAdvance}
+            onToggleAutoAdvance={() => setAutoAdvance((v) => !v)}
+            hasNextItem={Boolean(nextPrayer)}
+            nextItemTitleHe={nextPrayer?.titleHe}
+            autoStartNonce={autoStartNonce}
+            onAutoAdvanceNext={() => {
+              if (!nextPrayer) return;
+              setSelectedPrayerId(nextPrayer.id);
+              setAutoStartNonce((n) => n + 1);
+              onNotify(`עובר אוטומטית אל: ${nextPrayer.titleHe}`);
+            }}
+            onCopyText={() => {
+              if (navigator.clipboard) {
+                void navigator.clipboard.writeText(activePrayer.nusachText[nusach]).catch(() => {});
+              }
+              onNotify(`נוסח "${activePrayer.titleHe}" הועתק`);
+            }}
+            onNotify={onNotify}
+          />
+
+          {/* Quick Jump Links for Tehillim & Omer when viewing Special Prayers */}
+          {(activePrayer.id === 'tehillim-selected' || activePrayer.id === 'sefirat-haomer') && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {activePrayer.id === 'tehillim-selected' && (
+                <button
+                  type="button"
+                  onClick={() => setTab('psalms')}
+                  className="h-9 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <ScrollText className="w-3.5 h-3.5" />
+                  <span>פתח את כל 150 פרקי תהילים</span>
+                </button>
+              )}
+              {activePrayer.id === 'sefirat-haomer' && (
+                <button
+                  type="button"
+                  onClick={() => setTab('omer')}
+                  className="h-9 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>פתח לוח 49 ימי ספירת העומר</span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 2. ZMANIM + LIVE COUNTDOWN + FAST DAY ALERT + WEEKLY PARASHA */}
       {tab === 'zmanim' && (
         <div className="space-y-4">
           {/* Automatic Fast-Day Alert Banner */}
@@ -358,9 +701,9 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
           <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-xs font-bold text-sky-700 dark:text-sky-300">
+                <h2 className="text-xs font-bold text-sky-700 dark:text-sky-300">
                   ספירה לאחור לזמן ההלכתי הבא · {shabbatInfo?.city || selectedCity}
-                </div>
+                </h2>
                 <div className="mt-1 flex items-baseline gap-3 flex-wrap">
                   <span className="text-lg font-extrabold text-slate-950 dark:text-white">
                     {nextZman.nextLabelHe} ({nextZman.nextTimeHHMM})
@@ -390,19 +733,19 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20">
                 <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">הדלקת נרות שבת</div>
-                <div className="font-mono text-2xl font-extrabold text-slate-950 dark:text-white mt-0.5">
+                <div className="font-mono text-2xl font-extrabold text-slate-950 dark:text-white mt-0.5 tabular-nums">
                   {shabbatInfo?.candleLighting || '16:33'}
                 </div>
               </div>
               <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
                 <div className="text-[11px] font-bold text-indigo-800 dark:text-indigo-300">צאת השבת (רגיל)</div>
-                <div className="font-mono text-2xl font-extrabold text-slate-950 dark:text-white mt-0.5">
+                <div className="font-mono text-2xl font-extrabold text-slate-950 dark:text-white mt-0.5 tabular-nums">
                   {shabbatInfo?.havdalah || '17:34'}
                 </div>
               </div>
               <div className="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/20">
                 <div className="text-[11px] font-bold text-purple-800 dark:text-purple-300">צאת שבת · רבינו תם (72 דק׳)</div>
-                <div className="font-mono text-2xl font-extrabold text-slate-950 dark:text-white mt-0.5">
+                <div className="font-mono text-2xl font-extrabold text-slate-950 dark:text-white mt-0.5 tabular-nums">
                   {addMinutesToHHMM(shabbatInfo?.zmanim.sunset || '16:45', 72)}
                 </div>
               </div>
@@ -415,7 +758,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
                   className="p-3 rounded-xl bg-slate-50/90 dark:bg-[#0e222a] border border-slate-200/70 dark:border-sky-900/40 flex items-center justify-between gap-2"
                 >
                   <span className="text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">{z.labelHe}</span>
-                  <span className="font-mono text-xs font-extrabold text-slate-950 dark:text-white">{z.timeHHMM}</span>
+                  <span className="font-mono text-xs font-extrabold text-slate-950 dark:text-white tabular-nums">{z.timeHHMM}</span>
                 </div>
               ))}
             </div>
@@ -427,9 +770,9 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
               <div className="text-xs font-extrabold text-[#0f5e43] dark:text-emerald-400">
                 פרשת השבוע · {shabbatInfo?.shabbatDateHe || 'שבת קודש הקרובה'}
               </div>
-              <h3 className="text-base font-extrabold text-slate-950 dark:text-white">
+              <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
                 {shabbatInfo?.parashaHe || 'פרשת השבוע'}
-              </h3>
+              </h2>
               <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
                 עיון שבועי בפרשה, מסר קצר לשולחן השבת ודיון פתוח עם חברי הקהילה בפורום פרשת השבוע והמסורת.
               </p>
@@ -446,309 +789,155 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
         </div>
       )}
 
-      {/* 2. DIGITAL SIDDUR WITH NUSACH SELECTOR & FONT SIZE */}
-      {tab === 'siddur' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/70 dark:border-sky-900/40">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(['עדות המזרח', 'ספרד', 'אשכנז'] as SiddurNusach[]).map((n) => (
+      {/* 3. BOOK OF PSALMS (ALL 150 CHAPTERS + GUIDED AUTO-PLAY + AUTO-ADVANCE) */}
+      {tab === 'psalms' && (
+        <section className="space-y-4 overflow-x-hidden">
+          <div className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
+                  ספר תהילים המלא (א׳–ק״נ)
+                </h2>
                 <button
-                  key={n}
                   type="button"
-                  onClick={() => setNusach(n)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
-                    nusach === n
+                  onClick={() => {
+                    const rand = Math.floor(Math.random() * 150) + 1;
+                    setSelectedPsalmChapter(rand);
+                    onNotify(`נבחר פרק תהילים ${numberToHebrewLetters(rand)} (${rand})`);
+                  }}
+                  className="h-8 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  <span>פרק אקראי</span>
+                </button>
+              </div>
+
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={psalmQuery}
+                  onChange={(e) => setPsalmQuery(e.target.value)}
+                  placeholder="חיפוש מספר פרק או נושא..."
+                  className="w-full h-9 pr-8 pl-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f242c] border border-slate-200 dark:border-sky-900/60 text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Active Psalm with Full Guided Auto-Play Karaoke Reader */}
+            <GuidedPrayerReader
+              readerId={`psalm-${activePsalm.chapter}`}
+              titleHe={`תהילים פרק ${activePsalm.hebrewNum} (${activePsalm.chapter}) · ${activePsalm.themeHe}`}
+              subtitleHe={`${activePsalm.weekdayHe} · יום ${activePsalm.monthDay} בחודש`}
+              text={activePsalm.openingVerseHe}
+              fontSizePx={siddurFontPx}
+              autoAdvance={autoAdvance}
+              onToggleAutoAdvance={() => setAutoAdvance((v) => !v)}
+              hasNextItem={Boolean(nextPsalmChapter)}
+              nextItemTitleHe={
+                nextPsalmChapter ? `תהילים פרק ${numberToHebrewLetters(nextPsalmChapter)}` : undefined
+              }
+              autoStartNonce={psalmAutoStartNonce}
+              onAutoAdvanceNext={() => {
+                if (!nextPsalmChapter) return;
+                setSelectedPsalmChapter(nextPsalmChapter);
+                setPsalmAutoStartNonce((n) => n + 1);
+                onNotify(`עובר אוטומטית לפרק ${numberToHebrewLetters(nextPsalmChapter)}`);
+              }}
+              onCopyText={() => {
+                if (navigator.clipboard) {
+                  void navigator.clipboard.writeText(activePsalm.openingVerseHe).catch(() => {});
+                }
+                onNotify(`פרק ${activePsalm.hebrewNum} הועתק`);
+              }}
+              onNotify={onNotify}
+            />
+
+            {/* Filter Mode: Day of Week / Day of Month / All 150 */}
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  ['week', 'לפי יום בשבוע'],
+                  ['month', 'לפי יום בחודש (1–30)'],
+                  ['all', 'כל 150 הפרקים'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPsalmFilterMode(id)}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold ${
+                    psalmFilterMode === id
                       ? 'bg-sky-600 text-white'
                       : 'bg-slate-100 dark:bg-[#0f242c] text-slate-700 dark:text-slate-200'
                   }`}
                 >
-                  נוסח {n}
+                  {label}
                 </button>
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
-              {(['חול', 'שבת', 'חגים ומועדים'] as SiddurOccasion[]).map((occ) => (
-                <button
-                  key={occ}
-                  type="button"
-                  onClick={() => setOccasion(occ)}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-bold ${
-                    occasion === occ
-                      ? 'bg-[#0f5e43] text-white'
-                      : 'bg-slate-100 dark:bg-[#0f242c] text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  {occ}
-                </button>
-              ))}
-              <div className="flex items-center gap-1 mr-1">
-                <button
-                  type="button"
-                  aria-label="הקטן גופן בסידור"
-                  onClick={() => setSiddurFontPx((s) => Math.max(14, s - 2))}
-                  className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#0f242c] text-xs font-extrabold inline-flex items-center justify-center"
-                >
-                  א-
-                </button>
-                <button
-                  type="button"
-                  aria-label="הגדל גופן בסידור"
-                  onClick={() => setSiddurFontPx((s) => Math.min(28, s + 2))}
-                  className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#0f242c] text-xs font-extrabold inline-flex items-center justify-center"
-                >
-                  א+
-                </button>
+            {psalmFilterMode === 'week' && (
+              <div className="flex flex-wrap gap-1.5">
+                {['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'].map((dayHe, idx) => (
+                  <button
+                    key={dayHe}
+                    type="button"
+                    onClick={() => setPsalmWeekday(idx)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                      psalmWeekday === idx
+                        ? 'bg-[#0f5e43] text-white'
+                        : 'bg-slate-100 dark:bg-[#0f242c] text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    יום {dayHe}
+                  </button>
+                ))}
               </div>
-            </div>
-          </div>
+            )}
 
-          <div className="space-y-4">
-            {filteredSiddur.map((prayer) => (
-              <article
-                key={prayer.id}
-                className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 dark:bg-[#0e222a] border border-slate-200/70 dark:border-sky-900/40 space-y-2.5"
-              >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <h3 className="text-sm sm:text-base font-extrabold text-slate-950 dark:text-white">
-                      {prayer.titleHe}
-                    </h3>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      נוסח {nusach} · {prayer.timeHintHe}
-                    </div>
-                  </div>
+            {psalmFilterMode === 'month' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {Array.from({ length: 30 }, (_, i) => i + 1).map((dayNum) => (
                   <button
+                    key={dayNum}
                     type="button"
-                    onClick={() => {
-                      if (navigator.clipboard) {
-                        void navigator.clipboard.writeText(prayer.nusachText[nusach]).catch(() => {});
-                      }
-                      onNotify(`נוסח "${prayer.titleHe}" הועתק`);
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#132c35] border border-slate-200 dark:border-sky-800 text-[11px] font-bold inline-flex items-center gap-1"
+                    onClick={() => setPsalmMonthDay(dayNum)}
+                    className={`min-w-[34px] h-8 px-2 rounded-lg text-xs font-mono font-bold shrink-0 ${
+                      psalmMonthDay === dayNum
+                        ? 'bg-[#0f5e43] text-white'
+                        : 'bg-slate-100 dark:bg-[#0f242c] text-slate-600 dark:text-slate-300'
+                    }`}
                   >
-                    <Copy className="w-3 h-3" />
-                    <span>העתק</span>
+                    {dayNum}
                   </button>
-                </div>
-                <p
-                  style={{ fontSize: `${siddurFontPx}px` }}
-                  className="leading-loose font-serif whitespace-pre-line text-slate-950 dark:text-amber-50"
-                >
-                  {prayer.nusachText[nusach]}
-                </p>
-                <div className="text-[11.5px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                  <Type className="w-3.5 h-3.5" />
-                  <span>{prayer.noteHe}</span>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
+                ))}
+              </div>
+            )}
 
-      {/* 3. BOOK OF PSALMS (ALL 150 CHAPTERS + RANDOM PEREK) */}
-      {tab === 'psalms' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
-                ספר תהילים המלא (א׳–ק״נ)
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  const rand = Math.floor(Math.random() * 150) + 1;
-                  setSelectedPsalmChapter(rand);
-                  onNotify(`נבחר פרק תהילים ${numberToHebrewLetters(rand)} (${rand})`);
-                }}
-                className="h-8 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Shuffle className="w-3.5 h-3.5" />
-                <span>פרק אקראי</span>
-              </button>
-            </div>
-
-            <div className="relative w-full sm:w-56">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="search"
-                value={psalmQuery}
-                onChange={(e) => setPsalmQuery(e.target.value)}
-                placeholder="חיפוש מספר פרק או נושא..."
-                className="w-full h-9 pr-8 pl-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f242c] border border-slate-200 dark:border-sky-900/60 text-xs"
-              />
-            </div>
-          </div>
-
-          {/* Active Selected Psalm Reader Card */}
-          <article className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-sky-50/90 to-indigo-50/70 dark:from-[#0e2430] dark:to-[#131d33] border border-sky-200/80 dark:border-sky-500/25 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-extrabold text-slate-950 dark:text-white">
-                תהילים פרק {activePsalm.hebrewNum} ({activePsalm.chapter}) · {activePsalm.themeHe}
-              </h3>
-              <span className="text-xs font-bold text-sky-700 dark:text-sky-300 shrink-0">
-                {activePsalm.weekdayHe} · יום {activePsalm.monthDay} בחודש
-              </span>
-            </div>
-            <p className="text-base sm:text-lg leading-loose font-serif text-slate-950 dark:text-amber-50">
-              {activePsalm.openingVerseHe}
-            </p>
-          </article>
-
-          {/* Filter Mode: Day of Week / Day of Month / All 150 */}
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                ['week', 'לפי יום בשבוע'],
-                ['month', 'לפי יום בחודש (1–30)'],
-                ['all', 'כל 150 הפרקים'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setPsalmFilterMode(id)}
-                className={`px-3 py-1 rounded-xl text-xs font-bold ${
-                  psalmFilterMode === id
-                    ? 'bg-sky-600 text-white'
-                    : 'bg-slate-100 dark:bg-[#0f242c] text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {psalmFilterMode === 'week' && (
-            <div className="flex flex-wrap gap-1.5">
-              {['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'].map((dayHe, idx) => (
+            {/* Compact Grid of Filtered Psalm Chapters */}
+            <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-10 gap-1.5 max-h-60 overflow-y-auto pr-1">
+              {filteredPsalms.map((p) => (
                 <button
-                  key={dayHe}
+                  key={p.chapter}
                   type="button"
-                  onClick={() => setPsalmWeekday(idx)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                    psalmWeekday === idx
-                      ? 'bg-[#0f5e43] text-white'
-                      : 'bg-slate-100 dark:bg-[#0f242c] text-slate-600 dark:text-slate-300'
+                  onClick={() => setSelectedPsalmChapter(p.chapter)}
+                  className={`h-10 rounded-xl text-xs font-bold flex flex-col items-center justify-center transition-colors ${
+                    selectedPsalmChapter === p.chapter
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'bg-slate-50 dark:bg-[#0e222a] border border-slate-200/70 dark:border-sky-900/40 text-slate-800 dark:text-slate-100 hover:border-sky-500'
                   }`}
                 >
-                  יום {dayHe}
+                  <span>{p.hebrewNum}</span>
+                  <span className="text-[9.5px] opacity-70 font-mono tabular-nums">{p.chapter}</span>
                 </button>
               ))}
             </div>
-          )}
-
-          {psalmFilterMode === 'month' && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              {Array.from({ length: 30 }, (_, i) => i + 1).map((dayNum) => (
-                <button
-                  key={dayNum}
-                  type="button"
-                  onClick={() => setPsalmMonthDay(dayNum)}
-                  className={`min-w-[34px] h-8 px-2 rounded-lg text-xs font-mono font-bold shrink-0 ${
-                    psalmMonthDay === dayNum
-                      ? 'bg-[#0f5e43] text-white'
-                      : 'bg-slate-100 dark:bg-[#0f242c] text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  {dayNum}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Compact Grid of Filtered Psalm Chapters */}
-          <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-10 gap-1.5 max-h-60 overflow-y-auto pr-1">
-            {filteredPsalms.map((p) => (
-              <button
-                key={p.chapter}
-                type="button"
-                onClick={() => setSelectedPsalmChapter(p.chapter)}
-                className={`h-10 rounded-xl text-xs font-bold flex flex-col items-center justify-center transition-colors ${
-                  selectedPsalmChapter === p.chapter
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'bg-slate-50 dark:bg-[#0e222a] border border-slate-200/70 dark:border-sky-900/40 text-slate-800 dark:text-slate-100 hover:border-sky-500'
-                }`}
-              >
-                <span>{p.hebrewNum}</span>
-                <span className="text-[9.5px] opacity-70 font-mono">{p.chapter}</span>
-              </button>
-            ))}
           </div>
         </section>
       )}
 
-      {/* 4. BLESSINGS & PRAYERS ACCORDION */}
-      {tab === 'blessings' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
-              ברכות ותפילות יומיומיות ({filteredBlessings.length})
-            </h2>
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="search"
-                value={blessingQuery}
-                onChange={(e) => setBlessingQuery(e.target.value)}
-                placeholder="חיפוש תפילת הדרך, נרות, מזון..."
-                className="w-full h-9 pr-8 pl-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f242c] border border-slate-200 dark:border-sky-900/60 text-xs"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            {filteredBlessings.map((b) => {
-              const isOpen = openBlessingId === b.id;
-              return (
-                <div
-                  key={b.id}
-                  className="rounded-2xl bg-slate-50/90 dark:bg-[#0e222a] border border-slate-200/70 dark:border-sky-900/40 overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOpenBlessingId(isOpen ? '' : b.id)}
-                    aria-expanded={isOpen}
-                    className="w-full px-4 py-3 text-right flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <div className="text-sm font-extrabold text-slate-950 dark:text-white">{b.titleHe}</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {b.categoryHe} · {b.whenToSayHe}
-                      </div>
-                    </div>
-                    {isOpen ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
-                  </button>
-                  {isOpen && (
-                    <div className="px-4 pb-4 pt-1 border-t border-slate-200/70 dark:border-sky-900/40 space-y-2">
-                      <p className="text-base leading-loose font-serif text-slate-950 dark:text-amber-50">
-                        {b.textHe}
-                      </p>
-                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <span>{b.shortNoteHe}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (navigator.clipboard) void navigator.clipboard.writeText(b.textHe).catch(() => {});
-                            onNotify(`נוסח "${b.titleHe}" הועתק`);
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-sky-600 text-white text-[11px] font-bold shrink-0"
-                        >
-                          העתק
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* 5. COUNTING THE OMER (49-DAY TRACKER) */}
+      {/* 4. COUNTING THE OMER (49-DAY TRACKER) */}
       {tab === 'omer' && (
         <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -787,10 +976,10 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
               <span>יום {omerInfo.day} לעומר</span>
               <span>מידת היום: {omerInfo.sefirahHe}</span>
             </div>
-            <p className="text-sm font-serif text-slate-700 dark:text-slate-200 leading-relaxed">
+            <p className="biblical-prayer-text text-lg text-slate-800 dark:text-slate-100">
               {omerInfo.blessingHe}
             </p>
-            <p className="text-lg font-extrabold text-slate-950 dark:text-white">
+            <p className="biblical-prayer-text text-xl font-bold text-slate-950 dark:text-white">
               {omerInfo.countTextHe}
             </p>
           </article>
@@ -804,12 +993,12 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
                   key={dayNum}
                   type="button"
                   onClick={() => setSelectedOmerDay(dayNum)}
-                  className={`h-10 rounded-xl text-xs font-mono font-bold flex items-center justify-center gap-0.5 transition-all ${
+                  className={`h-10 rounded-xl text-xs font-mono font-bold flex items-center justify-center gap-0.5 transition-all tabular-nums ${
                     selected
                       ? 'bg-sky-600 text-white ring-2 ring-sky-300'
                       : checked
-                      ? 'bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 border border-emerald-500/40'
-                      : 'bg-slate-50 dark:bg-[#0e222a] border border-slate-200/70 dark:border-sky-900/40 text-slate-700 dark:text-slate-200'
+                        ? 'bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 border border-emerald-500/40'
+                        : 'bg-slate-50 dark:bg-[#0e222a] border border-slate-200/70 dark:border-sky-900/40 text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   <span>{dayNum}</span>
@@ -821,7 +1010,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
         </section>
       )}
 
-      {/* 6. JERUSALEM / KOTEL COMPASS */}
+      {/* 5. JERUSALEM / KOTEL COMPASS */}
       {tab === 'compass' && (
         <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -844,7 +1033,6 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
           </div>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-6 py-3">
-            {/* SVG Compass Dial */}
             <div className="relative w-48 h-48 rounded-full bg-gradient-to-br from-slate-50 to-sky-50 dark:from-[#0c1e26] dark:to-[#132936] border-4 border-sky-500/30 shadow-inner flex items-center justify-center">
               <span className="absolute top-2 text-[11px] font-extrabold text-slate-500">צפון</span>
               <span className="absolute bottom-2 text-[11px] font-extrabold text-slate-500">דרום</span>
@@ -863,7 +1051,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
 
             <div className="space-y-2 text-center sm:text-right max-w-xs">
               <div className="text-xs font-bold text-amber-700 dark:text-amber-300">כיוון הכותל המערבי</div>
-              <div className="text-3xl font-mono font-extrabold text-slate-950 dark:text-white">
+              <div className="text-3xl font-mono font-extrabold text-slate-950 dark:text-white tabular-nums">
                 {compassResult.bearingDeg}° ({compassResult.cardinalHe})
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -876,7 +1064,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
         </section>
       )}
 
-      {/* 7. PERSONAL HEBREW DATE REMINDERS */}
+      {/* 6. PERSONAL HEBREW DATE REMINDERS */}
       {tab === 'reminders' && (
         <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div>

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Compass,
   Film,
@@ -54,6 +56,7 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
     new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
   );
   const [refreshing, setRefreshing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   const runLiveRefresh = useCallback(async (manual = false) => {
     setRefreshing(true);
@@ -106,68 +109,104 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
     <section
       dir="rtl"
       aria-label="לוח גילוי ציבורי ועדכונים חיים"
-      className="rounded-2xl bg-white/92 dark:bg-[#0c1e19]/92 border border-[#dce3d7] dark:border-[#1c362d] p-4 shadow-sm backdrop-blur-xl space-y-4"
+      className={`rounded-2xl bg-white/92 dark:bg-[#0c1e19]/92 border border-[#dce3d7] dark:border-[#1c362d] shadow-xs backdrop-blur-xl transition-all ${
+        expanded ? 'p-4 space-y-4' : 'px-3.5 py-2.5'
+      }`}
     >
-      {/* Top Header + Live Auto-Refresh Controller */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-200/75 dark:border-emerald-900/50">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
+      {/* Top Header + Compact Collapsed Preview + Expand Toggle */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 ${
+          expanded ? 'pb-3 border-b border-slate-200/75 dark:border-emerald-900/50' : ''
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className="min-w-0 flex-1 text-right group"
+        >
+          <div className="flex items-center gap-2 min-w-0">
             <Compass className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-950 dark:text-white">
+            <h2 className="text-xs sm:text-sm font-extrabold text-slate-950 dark:text-white group-hover:text-[#0f5e43] dark:group-hover:text-emerald-300 truncate transition-colors">
               לוח גילוי ציבורי חי · {detectedCity || 'ישראל'}
             </h2>
+            {!expanded && (
+              <span className="hidden md:inline text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {headlines[0]?.titleHe
+                  ? `— ${headlines[0].titleHe}`
+                  : '— קהילות פתוחות, רילס ומבזקי RSS חיים'}
+              </span>
+            )}
           </div>
-          <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
-            קהילות פתוחות, עמודים, פורומים ורילס מובילים — הצטרפו בלחיצה אחת או הזמינו חברים
-          </p>
-        </div>
+          {expanded && (
+            <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+              קהילות פתוחות, עמודים, פורומים ורילס מובילים — הצטרפו בלחיצה אחת או הזמינו חברים
+            </p>
+          )}
+        </button>
 
-        {/* Live Auto-Refresh Controls */}
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100/90 dark:bg-[#112620] text-slate-600 dark:text-slate-300 font-mono tabular-nums">
-            <Clock className="w-3 h-3 text-[#0f5e43] dark:text-emerald-400" />
-            <span>עודכן: {lastUpdatedLabel}</span>
-          </span>
+        {/* Live Auto-Refresh Controls + Expand Toggle */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
+          {expanded && (
+            <>
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100/90 dark:bg-[#112620] text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                <Clock className="w-3 h-3 text-[#0f5e43] dark:text-emerald-400" />
+                <span>עודכן: {lastUpdatedLabel}</span>
+              </span>
 
-          <select
-            aria-label="תדירות רענון אוטומטי"
-            value={refreshIntervalSec}
-            onChange={(e) => onChangeRefreshInterval(Number(e.target.value))}
-            className="h-7 px-2 rounded-lg bg-slate-100/90 dark:bg-[#112620] border border-slate-200 dark:border-emerald-900/60 text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none"
-          >
-            <option value={60}>כל 60 שנ׳</option>
-            <option value={90}>כל 90 שנ׳</option>
-            <option value={120}>כל 120 שנ׳</option>
-            <option value={180}>כל 180 שנ׳</option>
-          </select>
+              <select
+                aria-label="תדירות רענון אוטומטי"
+                value={refreshIntervalSec}
+                onChange={(e) => onChangeRefreshInterval(Number(e.target.value))}
+                className="h-7 px-2 rounded-lg bg-slate-100/90 dark:bg-[#112620] border border-slate-200 dark:border-emerald-900/60 text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none"
+              >
+                <option value={60}>כל 60 שנ׳</option>
+                <option value={90}>כל 90 שנ׳</option>
+                <option value={120}>כל 120 שנ׳</option>
+                <option value={180}>כל 180 שנ׳</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={onTogglePauseRefresh}
+                aria-pressed={liveRefreshPaused}
+                title={liveRefreshPaused ? 'חדש רענון אוטומטי' : 'השהה רענון אוטומטי'}
+                className={`h-7 px-2 rounded-lg font-bold inline-flex items-center gap-1 transition-colors ${
+                  liveRefreshPaused
+                    ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                    : 'bg-slate-100/90 dark:bg-[#112620] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-[#19352b]'
+                }`}
+              >
+                {liveRefreshPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                <span>{liveRefreshPaused ? 'מושהה' : 'חי'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void runLiveRefresh(true)}
+                disabled={refreshing}
+                className="h-7 px-2.5 rounded-lg bg-[#0f5e43] hover:bg-[#0b4a34] text-white font-bold inline-flex items-center gap-1 disabled:opacity-60 transition-colors"
+              >
+                <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+                <span>רענן</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
-            onClick={onTogglePauseRefresh}
-            aria-pressed={liveRefreshPaused}
-            title={liveRefreshPaused ? 'חדש רענון אוטומטי' : 'השהה רענון אוטומטי'}
-            className={`h-7 px-2 rounded-lg font-bold inline-flex items-center gap-1 transition-colors ${
-              liveRefreshPaused
-                ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200'
-                : 'bg-slate-100/90 dark:bg-[#112620] text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-[#19352b]'
-            }`}
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="h-7 px-2.5 rounded-lg bg-[#f2f4ef] dark:bg-[#132922] hover:bg-[#e5ede3] dark:hover:bg-[#19362d] text-slate-700 dark:text-slate-200 font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
           >
-            {liveRefreshPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-            <span>{liveRefreshPaused ? 'מושהה' : 'חי'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void runLiveRefresh(true)}
-            disabled={refreshing}
-            className="h-7 px-2.5 rounded-lg bg-[#0f5e43] hover:bg-[#0b4a34] text-white font-bold inline-flex items-center gap-1 disabled:opacity-60 transition-colors"
-          >
-            <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>רענן</span>
+            <span>{expanded ? 'כווץ' : 'גלה קהילות ומבזקים'}</span>
+            {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
 
+      {expanded && (
+        <div className="space-y-4">
       {/* Live External Feed Snapshot Strip (Google News RSS + Frankfurter Forex) */}
       {(headlines.length > 0 || forex) && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
@@ -351,6 +390,8 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
           ))}
         </div>
       </div>
+        </div>
+      )}
     </section>
   );
 };

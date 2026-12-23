@@ -62,6 +62,7 @@ import { GrowthOnboardingBar } from './GrowthOnboardingBar';
 import { DailyDigestStreakCard } from './DailyDigestStreakCard';
 import { DailyPasukAndRabbiCard, ShabbatQuietBanner } from './DailyPasukAndRabbiCard';
 import { ZeroFriendsDashboard } from './ZeroFriendsDashboard';
+import { RightDrawerConsolidatedTools } from './drawer/RightDrawerConsolidatedTools';
 import {
   AnonymousConfessionCard,
   QuickAnonymousConfessionBox,
@@ -150,6 +151,10 @@ interface PortalHomeHubProps {
   shabbatQuietMode?: boolean;
   onToggleShabbatQuietMode?: () => void;
   onOpenSpirituality?: () => void;
+  onOpenSpiritualityModule?: (
+    mod: 'horoscope' | 'tradition' | 'mystic_tools',
+    section?: 'shabbat' | 'airport',
+  ) => void;
   liveRefreshIntervalSec?: number;
   liveRefreshPaused?: boolean;
   onChangeLiveRefreshInterval?: (sec: number) => void;
@@ -532,6 +537,7 @@ export function PortalHomeHub({
   shabbatQuietMode = false,
   onToggleShabbatQuietMode,
   onOpenSpirituality,
+  onOpenSpiritualityModule,
   liveRefreshIntervalSec = 90,
   liveRefreshPaused = false,
   onChangeLiveRefreshInterval,
@@ -682,7 +688,7 @@ export function PortalHomeHub({
         {/* ── RIGHT STICKY FROSTED-GLASS NAVIGATION RAIL (Narrowed & Collapsible to 60px Icon Rail) ── */}
         <aside
           aria-label="ניווט ראשי וקיצורים"
-          className={`hidden lg:flex flex-col shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto no-scrollbar rounded-2xl bg-white/75 dark:bg-[#071813]/82 backdrop-blur-md border border-white/40 border-l border-l-white/40 dark:border-emerald-200/18 shadow-lg transition-[width,padding] duration-200 ${
+          className={`hidden lg:flex flex-col shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto overflow-x-hidden no-scrollbar rounded-2xl bg-white/75 dark:bg-[#071813]/82 backdrop-blur-md border border-white/40 border-l border-l-white/40 dark:border-emerald-200/18 shadow-lg transition-[width,padding] duration-200 ${
             rightRailCollapsed ? 'w-[60px] p-1.5 items-center space-y-1' : 'w-[228px] xl:w-[240px] max-w-[240px] p-2 space-y-0.5'
           }`}
         >
@@ -850,6 +856,32 @@ export function PortalHomeHub({
             )}
           </button>
 
+          {/* Consolidated Collapsible Spirituality, Zmanim & Airport Tools (Migrated from removed Mega-Menu, tradition-aware) */}
+          <RightDrawerConsolidatedTools
+            variant="rail"
+            iconOnly={rightRailCollapsed}
+            traditionLevel={traditionLevel}
+            onSelectSubsite={onSelectSubsite}
+            onOpenHoroscope={() =>
+              onOpenSpiritualityModule ? onOpenSpiritualityModule('horoscope') : onOpenSpirituality?.()
+            }
+            onOpenTradition={() =>
+              onOpenSpiritualityModule
+                ? onOpenSpiritualityModule('tradition', 'shabbat')
+                : onOpenSpirituality?.()
+            }
+            onOpenMysticTools={() =>
+              onOpenSpiritualityModule
+                ? onOpenSpiritualityModule('mystic_tools')
+                : onOpenSpirituality?.()
+            }
+            onOpenAirportLoad={() =>
+              onOpenSpiritualityModule
+                ? onOpenSpiritualityModule('mystic_tools', 'airport')
+                : onOpenSpirituality?.()
+            }
+          />
+
           {/* Show More / Less Hubs (Hidden in collapsed icon rail) */}
           {!rightRailCollapsed && (
             <>
@@ -903,7 +935,8 @@ export function PortalHomeHub({
                   >
                     <img
                       src={sc.image}
-                      alt={sc.labelHe}
+                      alt={`${sc.labelHe} — chatfxp shortcut`}
+                      loading="lazy"
                       referrerPolicy="no-referrer"
                       className="w-7 h-7 rounded-lg object-cover shrink-0 border border-[#e2e5dc] dark:border-[#1c352c]"
                     />
@@ -922,6 +955,9 @@ export function PortalHomeHub({
           aria-label="פיד הפורטל הפתוח"
           className="flex-1 min-w-0 max-w-[920px] mx-auto space-y-2.5"
         >
+          <h1 className="sr-only">
+            chatfxp.com — פורטל הקהילות הישראלי | Israeli Community Portal &amp; Live Feed
+          </h1>
           {/* Daily Personalized Hebrew Digest & Streak Rewards */}
           {onClaimDailyStreak && (
             <DailyDigestStreakCard
@@ -1433,7 +1469,8 @@ export function PortalHomeHub({
                         <div className="flex items-start gap-3">
                           <img
                             src={grp.image}
-                            alt={grp.titleHe}
+                            alt={`${grp.titleHe} — ${grp.categoryHe} | chatfxp community group`}
+                            loading="lazy"
                             referrerPolicy="no-referrer"
                             className="w-12 h-12 rounded-xl object-cover shrink-0 border border-[#e2e5dc] dark:border-[#1c352c]"
                           />
@@ -1515,7 +1552,7 @@ export function PortalHomeHub({
                   >
                     <img
                       src={banner.image}
-                      alt={banner.titleHe}
+                      alt={`${banner.titleHe} — ${banner.taglineHe} | chatfxp hub`}
                       loading="lazy"
                       referrerPolicy="no-referrer"
                       className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -1774,7 +1811,7 @@ export function PortalHomeHub({
                       >
                         <img
                           src={displayPhoto}
-                          alt={post.title}
+                          alt={`${post.title} — תמונת פוסט בקהילת chatfxp | community post image`}
                           loading="lazy"
                           referrerPolicy="no-referrer"
                           className="w-full max-h-[340px] object-cover hover:scale-[1.01] transition-transform duration-300"

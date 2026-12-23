@@ -55,6 +55,8 @@ import {
   Music2,
   Newspaper,
   Palette,
+  Pause,
+  Play,
   Plus,
   QrCode,
   Radar,
@@ -214,6 +216,7 @@ import {
 import { subscribeTopicFromMedia } from './utils/zeroApiMedia';
 import { PortalHomeHub } from './components/PortalHomeHub';
 import { useUserLocation } from './hooks/useUserLocation';
+import { useActivePanel } from './hooks/useActivePanel';
 import type { ElaborationTabId } from './components/LiveElaborationModal';
 import {
   CompanionAndRetentionEngine,
@@ -247,6 +250,9 @@ import type {
   UserProfileTraditionSettings,
 } from './types/portalSuite';
 import type { SpiritualityModuleId } from './components/SpiritualityAndToolsHub';
+import type { LivePrayerAlertKey } from './data/prayers';
+import type { ExploreRoutePath } from './data/exploreData';
+import { ExploreRouter } from './pages/explore/ExploreRouter';
 const SpiritualityAndToolsHub = lazy(() =>
   import('./components/SpiritualityAndToolsHub').then((m) => ({ default: m.SpiritualityAndToolsHub })),
 );
@@ -603,6 +609,9 @@ export function App() {
     };
   }, []);
 
+  const { activePanel, openPanel, togglePanel, closePanel } = useActivePanel(
+    initialPlace.desktopChatDocked ? 'chat' : 'none',
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPinned, setDrawerPinned] = useState(false);
   const drawerHoverTimerRef = useRef<number | null>(null);
@@ -616,6 +625,43 @@ export function App() {
   const [spiritualitySign, setSpiritualitySign] = useState<HoroscopeSignId>('cancer');
   const [spiritualityUtilitySection, setSpiritualityUtilitySection] =
     useState<DailyUtilitySectionId>('calendar');
+  const [spiritualityPrayerContext, setSpiritualityPrayerContext] =
+    useState<LivePrayerAlertKey | null>(null);
+  const [spiritualityPrayerNonce, setSpiritualityPrayerNonce] = useState(0);
+  const [publicPathname, setPublicPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/',
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setPublicPathname(window.location.pathname);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const isExploreRoute =
+    publicPathname === '/explore' || publicPathname.startsWith('/explore/');
+
+  const handleNavigateExplore = useCallback((path: ExploreRoutePath, hash?: string) => {
+    if (typeof window !== 'undefined') {
+      const targetUrl = hash ? `${path}#${hash}` : path;
+      if (window.location.pathname + window.location.hash !== targetUrl) {
+        window.history.pushState({}, '', targetUrl);
+      }
+    }
+    setPublicPathname(path);
+  }, []);
+
+  const handleExitExploreToLogin = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/');
+    }
+    setPublicPathname('/');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const [activeEntityView, setActiveEntityView] = useState<
     null | { kind: 'topic'; tag: string } | { kind: 'creator'; authorId: string; authorName?: string }
   >(null);
@@ -769,9 +815,18 @@ export function App() {
     xpGain?: number;
   } | null>(null);
 
-  const openElaboration = useCallback((tab: ElaborationTabId) => {
-    setElaborationModal({ open: true, tab });
-  }, []);
+  const openElaboration = useCallback(
+    (tab: ElaborationTabId) => {
+      if (activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === tab) {
+        setElaborationModal((prev) => ({ ...prev, open: false }));
+        closePanel('dataBar');
+        return;
+      }
+      setElaborationModal({ open: true, tab });
+      openPanel('dataBar');
+    },
+    [activePanel, elaborationModal.open, elaborationModal.tab, openPanel, closePanel],
+  );
 
   const updateCompanionState = useCallback((patch: Partial<CompanionProfileState>) => {
     setCompanionState((prev) => {
@@ -1038,6 +1093,7 @@ export function App() {
   const [contextMediaModalOpen, setContextMediaModalOpen] = useState(false);
   const [dockOpenSignal, setDockOpenSignal] = useState(0);
   const [dockStopSignal, setDockStopSignal] = useState(0);
+  const [dockTogglePlaySignal, setDockTogglePlaySignal] = useState(0);
   const [dockExternalRequest, setDockExternalRequest] = useState<{
     url: string;
     title?: string;
@@ -2795,30 +2851,62 @@ export function App() {
     if (drawerOpen) return;
     drawerHoverTimerRef.current = window.setTimeout(() => {
       setDrawerOpen(true);
+      openPanel('drawer');
       drawerHoverTimerRef.current = null;
     }, 130);
-  }, [clearDrawerHoverTimer, drawerOpen]);
+  }, [clearDrawerHoverTimer, drawerOpen, openPanel]);
 
   const handleScheduleAutoCloseDrawer = useCallback(() => {
     if (drawerPinned) return;
     clearDrawerHoverTimer();
     drawerHoverTimerRef.current = window.setTimeout(() => {
       setDrawerOpen(false);
+      closePanel('drawer');
       drawerHoverTimerRef.current = null;
     }, 240);
-  }, [clearDrawerHoverTimer, drawerPinned]);
+  }, [clearDrawerHoverTimer, drawerPinned, closePanel]);
 
   const handleOpenDrawerPinned = useCallback(() => {
     clearDrawerHoverTimer();
     setDrawerPinned(true);
     setDrawerOpen(true);
-  }, [clearDrawerHoverTimer]);
+    openPanel('drawer');
+  }, [clearDrawerHoverTimer, openPanel]);
 
   const handleCloseDrawer = useCallback(() => {
     clearDrawerHoverTimer();
     setDrawerPinned(false);
     setDrawerOpen(false);
-  }, [clearDrawerHoverTimer]);
+    closePanel('drawer');
+  }, [clearDrawerHoverTimer, closePanel]);
+
+  // Enforce Single Active Floating Window rule: opening any window closes all other open panels
+  useEffect(() => {
+    if (activePanel !== 'drawer') {
+      clearDrawerHoverTimer();
+      setDrawerOpen(false);
+      setDrawerPinned(false);
+    }
+    if (activePanel !== 'dataBar') {
+      setElaborationModal((prev) => (prev.open ? { ...prev, open: false } : prev));
+    }
+    if (activePanel !== 'chat') {
+      setDesktopChatDocked(false);
+      setChatDrawerOpen(false);
+    }
+  }, [activePanel, clearDrawerHoverTimer]);
+
+  // When any in-app shortcut opens desktop/mobile chat directly, claim the 'chat' panel slot
+  const prevChatVisibleRef = useRef(desktopChatDocked || chatDrawerOpen);
+  useEffect(() => {
+    const chatNowOpen = desktopChatDocked || chatDrawerOpen;
+    if (chatNowOpen && !prevChatVisibleRef.current && activePanel !== 'chat') {
+      openPanel('chat');
+    } else if (!chatNowOpen && prevChatVisibleRef.current && activePanel === 'chat') {
+      closePanel('chat');
+    }
+    prevChatVisibleRef.current = chatNowOpen;
+  }, [desktopChatDocked, chatDrawerOpen, activePanel, openPanel, closePanel]);
 
   const handleSelectInterest = useCallback(
     (interest: PortalInterestSpec) => {
@@ -2910,12 +2998,20 @@ export function App() {
   const handleOpenSpirituality = useCallback(
     (
       mod: SpiritualityModuleId,
-      opts?: { sign?: HoroscopeSignId; utilitySection?: DailyUtilitySectionId },
+      opts?: {
+        sign?: HoroscopeSignId;
+        utilitySection?: DailyUtilitySectionId;
+        prayerContext?: LivePrayerAlertKey;
+      },
     ) => {
       setActiveEntityView(null);
       setSpiritualityModule(mod);
       if (opts?.sign) setSpiritualitySign(opts.sign);
       if (opts?.utilitySection) setSpiritualityUtilitySection(opts.utilitySection);
+      if (opts?.prayerContext) {
+        setSpiritualityPrayerContext(opts.prayerContext);
+        setSpiritualityPrayerNonce((n) => n + 1);
+      }
       setActiveTab('spirituality');
       handleCloseDrawer();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3300,19 +3396,23 @@ export function App() {
     async (postId: string, body: string, isAnonymous = false) => {
       const clean = body.trim().slice(0, VALIDATION_LIMITS.commentMax);
       if (!clean) return;
-      if (!authUser || !currentUserProfile) {
-        await handleGoogleSignIn();
-        return;
-      }
       const target = allPosts.find((p) => p.id === postId);
-      const authorName = isAnonymous ? 'אנונימי' : currentUserProfile.displayName;
-      const authorAvatar = isAnonymous ? '' : currentUserProfile.avatarUrl || '';
+      const commenterUid = effectiveUid || 'guest-local-user';
+      const authorName = isAnonymous
+        ? 'אנונימי'
+        : effectiveProfile?.displayName ||
+          authUser?.displayName ||
+          otpSession?.user.email?.split('@')[0] ||
+          'חבר בקהילה';
+      const authorAvatar = isAnonymous
+        ? ''
+        : effectiveProfile?.avatarUrl || authUser?.photoURL || '';
 
-      if (!target || target.isDemo) {
+      const appendLocalComment = () => {
         const localComment: PostComment = {
-          id: `local-${Date.now()}`,
+          id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           postId,
-          authorId: authUser.uid,
+          authorId: commenterUid,
           authorName,
           authorAvatar,
           body: clean,
@@ -3323,6 +3423,10 @@ export function App() {
           ...prev,
           [postId]: [...(prev[postId] || SEED_POST_COMMENTS[postId] || []), localComment],
         }));
+      };
+
+      if (!target || target.isDemo || !authUser) {
+        appendLocalComment();
         bumpDailyMission('social_reply', 1, 'max');
         // Prioritize @mentioned simulated profile; otherwise reply from last simulated commenter in thread
         const mentionedSim = extractMentionedSimProfile(clean);
@@ -3378,15 +3482,18 @@ export function App() {
           });
         }
       } catch (err) {
+        // Fallback cleanly to optimistic local state so replies never appear broken
+        appendLocalComment();
         handleFirestoreError(err, OperationType.CREATE, `posts/${postId}/comments`);
       }
     },
     [
       authUser,
-      currentUserProfile,
+      effectiveUid,
+      effectiveProfile,
+      otpSession,
       allPosts,
       combinedCommentsMap,
-      handleGoogleSignIn,
       scheduleThreadFollowUpReply,
     ],
   );
@@ -4055,6 +4162,9 @@ export function App() {
             );
           }}
           onOpenSpirituality={() => handleOpenSpirituality('tradition')}
+          onOpenSpiritualityModule={(mod, sec) =>
+            handleOpenSpirituality(mod, sec ? { utilitySection: sec } : undefined)
+          }
           liveRefreshIntervalSec={liveRefreshPrefs.refreshIntervalSec}
           liveRefreshPaused={liveRefreshPrefs.paused}
           onChangeLiveRefreshInterval={(sec) =>
@@ -4632,6 +4742,18 @@ export function App() {
     [activeSubsite],
   );
 
+  // ── PUBLIC SEO & TECH SHOWCASE DIRECTORY (/explore, /explore/features, /explore/technology) ──
+  // Renders identical static HTML to search crawlers and signed-out visitors with zero login wall.
+  if (isExploreRoute) {
+    return (
+      <ExploreRouter
+        pathname={publicPathname}
+        onNavigateExplore={handleNavigateExplore}
+        onOpenLogin={handleExitExploreToLogin}
+      />
+    );
+  }
+
   // ── CLOSED-DOOR GATE: Require Authenticated Account Before Entering Portal ──
   if (!authReady) {
     return (
@@ -5059,7 +5181,9 @@ export function App() {
                       : 'התראות זמני תפילה הושתקו',
                   );
                 }}
-                onOpenSiddur={() => handleOpenSpirituality('tradition')}
+                onOpenSiddur={(prayerContext) =>
+                  handleOpenSpirituality('tradition', prayerContext ? { prayerContext } : undefined)
+                }
                 onOpenZmanim={() => handleOpenSpirituality('tradition', { utilitySection: 'shabbat' })}
                 onSelectLocationPreset={(preset) => {
                   setManualUserLocation(preset);
@@ -5686,6 +5810,8 @@ export function App() {
                   initialModule={spiritualityModule}
                   initialSign={spiritualitySign}
                   initialUtilitySection={spiritualityUtilitySection}
+                  initialPrayerContext={spiritualityPrayerContext}
+                  prayerContextNonce={spiritualityPrayerNonce}
                   selectedCity={detectedCity}
                   onChangeCity={(city) => {
                     setDetectedCity(city);
@@ -5966,15 +6092,15 @@ export function App() {
           {/* Compact Audio Player Button ('נגן' — zero text clipping, live audio pulse indicator) */}
           <button
             type="button"
-            onClick={() => setDockOpenSignal((n) => n + 1)}
+            onClick={() => togglePanel('music')}
             aria-label={
               mediaPlayback.isPlaying && mediaPlayback.titleHe
                 ? `נגן פועל: ${mediaPlayback.titleHe}`
                 : 'פתח נגן מוזיקה וסטנדאפ'
             }
-            aria-pressed={mediaPlayback.mode === 'expanded'}
+            aria-pressed={activePanel === 'music'}
             className={`min-h-[50px] py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors overflow-hidden ${
-              mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
+              mediaPlayback.isPlaying || activePanel === 'music'
                 ? 'theme-accent-soft font-bold'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
@@ -6060,7 +6186,14 @@ export function App() {
             <button
               type="button"
               onClick={() => openElaboration('markets')}
-              className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-700 dark:text-slate-200"
+              aria-pressed={
+                activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'markets'
+              }
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'markets'
+                  ? 'portal-nav-tab-active font-bold'
+                  : 'text-slate-700 dark:text-slate-200'
+              }`}
               title="שווקים, מדדים ומטבעות חיים"
             >
               <TrendingUp className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -6070,7 +6203,14 @@ export function App() {
             <button
               type="button"
               onClick={() => openElaboration('radar')}
-              className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-700 dark:text-slate-200"
+              aria-pressed={
+                activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'radar'
+              }
+              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'radar'
+                  ? 'portal-nav-tab-active font-bold'
+                  : 'text-slate-700 dark:text-slate-200'
+              }`}
               title="מכ״ם טיסות, ימי, לוויינים ו-SpaceX"
             >
               <Radar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -6079,6 +6219,7 @@ export function App() {
             <button
               type="button"
               onClick={() => {
+                openPanel('mail');
                 setActiveTab('inbox');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
@@ -6096,10 +6237,18 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setDesktopChatDocked((v) => !v)}
-              aria-pressed={desktopChatDocked}
+              onClick={() => {
+                if (desktopChatDocked && activePanel === 'chat') {
+                  setDesktopChatDocked(false);
+                  closePanel('chat');
+                } else {
+                  setDesktopChatDocked(true);
+                  openPanel('chat');
+                }
+              }}
+              aria-pressed={desktopChatDocked && activePanel === 'chat'}
               className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                desktopChatDocked
+                desktopChatDocked && activePanel === 'chat'
                   ? 'portal-nav-tab-active font-bold'
                   : 'text-slate-700 dark:text-slate-200'
               }`}
@@ -6109,30 +6258,49 @@ export function App() {
               <span className="hidden xl:inline">צ׳אט</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setDockOpenSignal((n) => n + 1)}
-              aria-pressed={mediaPlayback.mode === 'expanded'}
-              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                mediaPlayback.isPlaying || mediaPlayback.mode === 'expanded'
-                  ? 'portal-nav-tab-active font-bold'
-                  : 'text-slate-700 dark:text-slate-200'
-              }`}
-              title="נגן מוזיקה"
-            >
-              {mediaPlayback.isPlaying ? (
-                <span className="audio-eq-bars" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
+            <div className="inline-flex items-center rounded-lg border border-transparent hover:border-emerald-300/60 dark:hover:border-emerald-700/60 transition-colors shrink-0">
+              <button
+                type="button"
+                onClick={() => setDockTogglePlaySignal((n) => n + 1)}
+                aria-label={mediaPlayback.isPlaying ? 'השהה נגן מוזיקה' : 'הפעל נגן מוזיקה'}
+                title={mediaPlayback.isPlaying ? 'השהה מיידית' : 'הפעל מוזיקה'}
+                className={`h-7 w-7 rounded-r-lg inline-flex items-center justify-center transition-colors shrink-0 ${
+                  mediaPlayback.isPlaying
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/70'
+                }`}
+              >
+                {mediaPlayback.isPlaying ? (
+                  <Pause className="w-3 h-3 fill-current" />
+                ) : (
+                  <Play className="w-3 h-3 fill-current" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => togglePanel('music')}
+                aria-pressed={activePanel === 'music'}
+                className={`portal-nav-tab h-7 px-2 rounded-l-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                  mediaPlayback.isPlaying || activePanel === 'music'
+                    ? 'portal-nav-tab-active font-bold'
+                    : 'text-slate-700 dark:text-slate-200'
+                }`}
+                title="פתח / סגור חלון נגן מוזיקה"
+              >
+                {mediaPlayback.isPlaying ? (
+                  <span className="audio-eq-bars" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                ) : (
+                  <Headphones className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="hidden xl:inline max-w-[110px] truncate">
+                  {mediaPlayback.isPlaying && mediaPlayback.titleHe ? mediaPlayback.titleHe : 'מוזיקה'}
                 </span>
-              ) : (
-                <Headphones className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="hidden xl:inline max-w-[110px] truncate">
-                {mediaPlayback.isPlaying && mediaPlayback.titleHe ? mediaPlayback.titleHe : 'מוזיקה'}
-              </span>
-            </button>
+              </button>
+            </div>
 
             <button
               type="button"
@@ -6235,6 +6403,8 @@ export function App() {
         onOpenTradition={() => handleOpenSpirituality('tradition', { utilitySection: 'shabbat' })}
         onOpenMysticTools={() => handleOpenSpirituality('mystic_tools')}
         onOpenAirportLoad={() => handleOpenSpirituality('mystic_tools', { utilitySection: 'airport' })}
+        activeSpiritualityModule={activeTab === 'spirituality' ? spiritualityModule : null}
+        traditionLevel={traditionSettings.traditionLevel}
       />
 
       {/* Full-width PortalMegaMenuDrawer overlay removed — unique links now live inside PortalHubsDrawer above */}
@@ -6364,19 +6534,23 @@ export function App() {
         }}
         onJumpToLiveBroker={() => openElaboration('broker')}
       />
-      {elaborationModal.open && (
+      {elaborationModal.open && activePanel === 'dataBar' && (
         <Suspense fallback={null}>
           <LiveElaborationModal
-            open={elaborationModal.open}
+            open={elaborationModal.open && activePanel === 'dataBar'}
             initialTab={elaborationModal.tab}
             cityHe={detectedCity}
             coords={gpsCoords}
             destLabelHe={pulseCompanionZone.shortHe}
             destCoords={{ lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng }}
-            onClose={() => setElaborationModal((prev) => ({ ...prev, open: false }))}
+            onClose={() => {
+              setElaborationModal((prev) => ({ ...prev, open: false }));
+              closePanel('dataBar');
+            }}
             onStartTopicFromHeadline={handleStartTopicFromHeadline}
             onJumpToFullHub={(tab) => {
               setElaborationModal((prev) => ({ ...prev, open: false }));
+              closePanel('dataBar');
               if (tab === 'radar') handleSelectHub('sector51');
               else if (tab === 'broker') handleSelectHub('news');
             }}
@@ -6395,8 +6569,11 @@ export function App() {
           canManageContextMedia={canManageContextMedia}
           onOpenContextMediaEditor={() => setContextMediaModalOpen(true)}
           onPlaybackStatusChange={setMediaPlayback}
+          panelOpen={activePanel === 'music'}
+          onRequestPanelOpen={(open) => (open ? openPanel('music') : closePanel('music'))}
           openSignalNonce={dockOpenSignal}
           stopSignalNonce={dockStopSignal}
+          togglePlaySignalNonce={dockTogglePlaySignal}
           chromeHidden={false}
         />
       </ErrorBoundary>

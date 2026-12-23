@@ -142,26 +142,36 @@ function parseReplyPrefix(body: string): { replyTo?: string; text: string } {
   return { replyTo: match[1].trim(), text: match[2].trim() };
 }
 
+const QUICK_TALKBACK_REPLIES = [
+  'מסכים/ה לגמרי',
+  'נקודה מעולה!',
+  'שווה לבדוק',
+] as const;
+
 interface PostReactionBarProps {
   post: PortalPost;
   isLikedFallback: boolean;
+  isSignedIn?: boolean;
   currentUserProfile?: PublicProfile | null;
   onLikePost?: (postId: string) => void;
   onOpenPost: (post: PortalPost) => void;
   onSharePost?: (post: PortalPost) => void;
   onCommentAdded?: (postId: string) => void;
   onOpenProfilePeek?: (profile: PublicProfile) => void;
+  onRequireLogin?: (reasonHe?: string) => void;
 }
 
 export function PostReactionBar({
   post,
   isLikedFallback,
+  isSignedIn = true,
   currentUserProfile,
   onLikePost,
   onOpenPost,
   onSharePost,
   onCommentAdded,
   onOpenProfilePeek,
+  onRequireLogin,
 }: PostReactionBarProps) {
   const { postReactions, setPostReaction, isPostSaved, toggleSavePost } = useSocialContext();
   const { openDirectChat } = useChatContext();
@@ -171,6 +181,7 @@ export function PostReactionBar({
 
   // Inline Nested Comments state
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentSort, setCommentSort] = useState<'top' | 'newest'>('top');
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [firestoreComments, setFirestoreComments] = useState<InlineCommentItem[]>([]);
   const [localComments, setLocalComments] = useState<InlineCommentItem[]>(() =>
@@ -200,10 +211,15 @@ export function PostReactionBar({
     return merged.sort((a, b) => a.createdAtMs - b.createdAtMs);
   }, [firestoreComments, fallbackComments, localComments]);
 
-  const topLevelComments = useMemo(
-    () => allComments.filter((c) => !c.parentId),
-    [allComments],
-  );
+  const topLevelComments = useMemo(() => {
+    const roots = allComments.filter((c) => !c.parentId);
+    if (commentSort === 'newest') {
+      return [...roots].sort((a, b) => b.createdAtMs - a.createdAtMs);
+    }
+    return [...roots].sort((a, b) => b.likes - a.likes || b.createdAtMs - a.createdAtMs);
+  }, [allComments, commentSort]);
+
+  const previewComment = topLevelComments[0] || null;
 
   const repliesByParent = useMemo(() => {
     const map = new Map<string, InlineCommentItem[]>();
@@ -322,7 +338,7 @@ export function PostReactionBar({
     if (!clean || submitting) return;
 
     const uid = auth.currentUser?.uid || currentUserProfile?.uid || 'guest-local';
-    const authorName = (currentUserProfile?.displayName || auth.currentUser?.displayName || 'את/ה').slice(0, 60);
+    const authorName = (currentUserProfile?.displayName || auth.currentUser?.displayName || (isSignedIn ? 'את/ה' : 'חבר קהילה')).slice(0, 60);
     const authorAvatar = (currentUserProfile?.avatarUrl || auth.currentUser?.photoURL || '').slice(0, 500);
     const optimisticId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const parentId = replyTarget?.id || null;
@@ -468,7 +484,10 @@ export function PostReactionBar({
           {/* Toggle Inline Nested Comments */}
           <button
             type="button"
-            onClick={() => setCommentsOpen((v) => !v)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setCommentsOpen((v) => !v);
+            }}
             aria-expanded={commentsOpen}
             className={`h-8 px-2.5 rounded-xl inline-flex items-center gap-1.5 font-semibold transition-colors ${
               commentsOpen
@@ -553,12 +572,64 @@ export function PostReactionBar({
         </div>
       </div>
 
+      {/* Quiet 1-Line Top Talkback Preview Strip (Collapsed State) */}
+      {!commentsOpen && previewComment && (
+        <button
+          type="button"
+          onClick={() => setCommentsOpen(true)}
+          className="w-full px-3.5 py-2 border-t border-[#f0f3ed] dark:border-[#162b23] bg-[#fafbf9] dark:bg-[#091813]/70 hover:bg-[#f2f5ef] dark:hover:bg-[#0d2019] text-right flex items-center justify-between gap-2 transition-colors"
+        >
+          <div className="min-w-0 flex items-center gap-1.5 text-[11.5px] truncate">
+            <span className="font-bold text-slate-800 dark:text-slate-100 shrink-0">
+              {previewComment.authorName}:
+            </span>
+            <span className="text-slate-600 dark:text-slate-300 truncate">
+              {previewComment.body}
+            </span>
+          </div>
+          <span className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-400 whitespace-nowrap shrink-0">
+            הצג {displayCommentsCount} תגובות
+          </span>
+        </button>
+      )}
+
       {/* ── INLINE NESTED COMMENTS THREAD (Hybrid Firestore + Community Fallback) ── */}
       {commentsOpen && (
         <div
           dir="rtl"
           className="px-3.5 pb-3 pt-2 border-t border-[#ecefe8] dark:border-[#193028] bg-[#f7f9f5]/85 dark:bg-[#081611]/75 space-y-2.5"
         >
+          {/* Thread Header & Sort Switcher */}
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-bold text-slate-700 dark:text-slate-200 font-mono tabular-nums">
+              {displayCommentsCount} טוקבקים בשרשור
+            </span>
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-white/80 dark:bg-[#0e211a] border border-[#e2e5dc] dark:border-[#1c352c]">
+              <button
+                type="button"
+                onClick={() => setCommentSort('top')}
+                className={`px-2 py-0.5 rounded-md font-bold transition-colors ${
+                  commentSort === 'top'
+                    ? 'bg-[#0f5e43] text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                הכי מובילות
+              </button>
+              <button
+                type="button"
+                onClick={() => setCommentSort('newest')}
+                className={`px-2 py-0.5 rounded-md font-bold transition-colors ${
+                  commentSort === 'newest'
+                    ? 'bg-[#0f5e43] text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                הכי חדשות
+              </button>
+            </div>
+          </div>
+
           {commentsLoading && (
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
               טוען תגובות חיות...
@@ -566,7 +637,7 @@ export function PostReactionBar({
           )}
 
           <div className="space-y-2 max-h-[300px] overflow-y-auto no-scrollbar">
-            {topLevelComments.map((comment) => {
+            {topLevelComments.map((comment, idx) => {
               const replies = repliesByParent.get(comment.id) || [];
               return (
                 <div key={comment.id} className="space-y-1.5">
@@ -589,6 +660,9 @@ export function PostReactionBar({
                     </button>
                     <div className="flex-1 min-w-0">
                       <div className="rounded-2xl rounded-tr-sm bg-white dark:bg-[#10241d] border border-[#e2e5dc] dark:border-[#1c352c] px-3 py-1.5 text-xs">
+                        <span className="font-mono text-[10px] text-slate-400 ml-1.5 tabular-nums">
+                          #{idx + 1}
+                        </span>
                         <span className="font-bold text-slate-950 dark:text-white ml-1.5">
                           {comment.authorName}
                         </span>
@@ -606,7 +680,7 @@ export function PostReactionBar({
                           }`}
                         >
                           <Heart className={`w-2.5 h-2.5 ${comment.likedByMe ? 'fill-current' : ''}`} />
-                          <span>{comment.likes > 0 ? comment.likes : 'אהבתי'}</span>
+                          <span className="font-mono tabular-nums">{comment.likes > 0 ? comment.likes : 'אהבתי'}</span>
                         </button>
                         <button
                           type="button"
@@ -659,7 +733,7 @@ export function PostReactionBar({
             })}
           </div>
 
-          {/* Inline Comment / Reply Composer */}
+          {/* Inline Comment / Reply Composer + Quick Reply Chips */}
           <form onSubmit={(e) => void handleSubmitComment(e)} className="space-y-1.5 pt-1">
             {replyTarget && (
               <div className="flex items-center justify-between text-[11px] px-2 py-1 rounded-lg bg-[#0f5e43]/10 dark:bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300">
@@ -673,6 +747,20 @@ export function PostReactionBar({
                 </button>
               </div>
             )}
+            {!draft && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {QUICK_TALKBACK_REPLIES.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setDraft(preset)}
+                    className="h-6.5 px-2 rounded-lg bg-white/85 dark:bg-[#10241d] border border-[#dfe5db] dark:border-[#1c352c] hover:border-[#0f5e43] text-[10.5px] font-semibold text-slate-600 dark:text-slate-300 transition-colors"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <UserAvatar
                 src={currentUserProfile?.avatarUrl || ''}
@@ -684,17 +772,23 @@ export function PostReactionBar({
                 maxLength={1000}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder={replyTarget ? `כתוב/י תשובה ל-${replyTarget.authorName}...` : 'כתוב/י תגובה מהירה...'}
-                className="flex-1 min-w-0 h-8 px-3 rounded-full bg-white dark:bg-[#10241d] border border-[#dce3d6] dark:border-[#1c352c] text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/35"
+                placeholder={
+                  !isSignedIn
+                    ? 'כתבו תגובה מהירה (התחברות מהירה בשליחה)...'
+                    : replyTarget
+                      ? `כתוב/י תשובה ל-${replyTarget.authorName}...`
+                      : 'כתוב/י תגובה מהירה...'
+                }
+                className="flex-1 min-w-0 h-8.5 px-3 rounded-full bg-white dark:bg-[#10241d] border border-[#dce3d6] dark:border-[#1c352c] text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/35"
               />
               <button
                 type="submit"
                 disabled={!draft.trim() || submitting}
-                aria-label="שלח תגובה"
-                className="h-8 px-3 rounded-full theme-accent-btn text-xs font-bold inline-flex items-center gap-1 disabled:opacity-45 shrink-0"
+                aria-label={!isSignedIn ? 'התחבר ושלח תגובה' : 'שלח תגובה'}
+                className="h-8.5 px-3 rounded-full theme-accent-btn text-xs font-bold inline-flex items-center gap-1 disabled:opacity-45 shrink-0 whitespace-nowrap"
               >
                 <Send className="w-3 h-3" />
-                <span className="hidden sm:inline">שלח</span>
+                <span className="hidden sm:inline">{!isSignedIn ? 'התחבר ושלח' : 'שלח'}</span>
               </button>
             </div>
           </form>

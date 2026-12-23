@@ -503,7 +503,8 @@ export function ReelsAndVideoHub({
               >
                 <img
                   src={reel.posterImage}
-                  alt={reel.titleHe}
+                  alt={`${reel.titleHe} — ${reel.categoryHe} | chatfxp video reel`}
+                  loading="lazy"
                   referrerPolicy="no-referrer"
                   className="absolute inset-0 w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-500"
                 />
@@ -746,7 +747,7 @@ export function ReelsAndVideoHub({
                   >
                     <img
                       src={activeStageVideo.thumbnailUrl}
-                      alt={activeStageVideo.titleHe}
+                      alt={`${activeStageVideo.titleHe} — ${activeStageVideo.channelName} | chatfxp featured video`}
                       className="absolute inset-0 w-full h-full object-cover opacity-80"
                     />
                     <span className="relative z-10 w-16 h-16 rounded-full theme-gold-btn flex items-center justify-center shadow-2xl group-hover:scale-105 transition-transform">
@@ -807,7 +808,8 @@ export function ReelsAndVideoHub({
                   >
                     <img
                       src={vid.thumbnailUrl}
-                      alt={vid.titleHe}
+                      alt={`${vid.titleHe} — ${vid.channelName} | chatfxp playlist thumbnail`}
+                      loading="lazy"
                       className="w-20 h-12 rounded-lg object-cover shrink-0"
                     />
                     <div className="min-w-0 flex-1">
@@ -927,7 +929,8 @@ export function ReelsAndVideoHub({
                   >
                     <img
                       src={vid.thumbnailUrl}
-                      alt={vid.titleHe}
+                      alt={`${vid.titleHe} — ${vid.channelName} (${vid.categoryHe}) | chatfxp video thumbnail`}
+                      loading="lazy"
                       referrerPolicy="no-referrer"
                       className="absolute inset-0 w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-500"
                     />

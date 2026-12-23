@@ -115,9 +115,9 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-xl font-extrabold text-slate-950 dark:text-white">
+                <h2 className="text-lg sm:text-xl font-extrabold text-slate-950 dark:text-white">
                   הורוסקופ מזל {signMeta.nameHe}
-                </h1>
+                </h2>
                 <span className="font-mono text-xs font-bold text-purple-700 dark:text-purple-300">
                   {signMeta.dateRange}
                 </span>

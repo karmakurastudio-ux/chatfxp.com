@@ -28,6 +28,13 @@ import type {
   BrokerMarketQuote,
 } from '../server/googleDataBroker';
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
+import {
+  ISRAEL_AIRPORTS,
+  fetchAirportBoard,
+  type AirportBoardResponse,
+  type AirportIataCode,
+  type FlightBoardDirection,
+} from '../services/airportBoardService';
 
 export type ElaborationTabId = 'calendar' | 'weather' | 'markets' | 'radar' | 'broker';
 
@@ -110,6 +117,14 @@ export function LiveElaborationModal({
 }: LiveElaborationModalProps) {
   const [activeTab, setActiveTab] = useState<ElaborationTabId>(initialTab);
   const [radarMode, setRadarMode] = useState<'flight' | 'naval' | 'satellite' | 'spacex'>('flight');
+  const [selectedAirport, setSelectedAirport] = useState<AirportIataCode>('TLV');
+  const [boardDirection, setBoardDirection] = useState<FlightBoardDirection>('arrivals');
+  const [airportBoard, setAirportBoard] = useState<AirportBoardResponse | null>(null);
+  const [loadingBoard, setLoadingBoard] = useState(false);
+
+  // Swipe-down-to-dismiss state for bottom-docked slide-up sheet
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [dragStartY, setDragStartY] = useState<number | null>(null);
 
   // Data states
   const [forecast, setForecast] = useState<BrokerForecastPayload | null>(null);
@@ -248,6 +263,17 @@ export function LiveElaborationModal({
     }
   }, []);
 
+  const loadAirportBoard = useCallback(async (iata: AirportIataCode) => {
+    setLoadingBoard(true);
+    try {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const data = await fetchAirportBoard(iata, todayIso);
+      setAirportBoard(data);
+    } finally {
+      setLoadingBoard(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     if ((activeTab === 'weather' || activeTab === 'calendar') && !forecast) {
@@ -261,8 +287,21 @@ export function LiveElaborationModal({
     }
     if (activeTab === 'radar') {
       void loadNextLaunch();
+      void loadAirportBoard(selectedAirport);
     }
-  }, [open, activeTab, brokerCat, forecast, markets.length, loadForecast, loadMarkets, loadBroker, loadNextLaunch]);
+  }, [
+    open,
+    activeTab,
+    brokerCat,
+    forecast,
+    markets.length,
+    selectedAirport,
+    loadForecast,
+    loadMarkets,
+    loadBroker,
+    loadNextLaunch,
+    loadAirportBoard,
+  ]);
 
   // Live 1-second SpaceX Launch Countdown ticker
   useEffect(() => {
@@ -307,37 +346,82 @@ export function LiveElaborationModal({
     { id: 'broker', labelHe: 'לייב מהעולם', icon: Globe },
   ];
 
+  const activeAirportSpec =
+    ISRAEL_AIRPORTS.find((a) => a.iata === selectedAirport) || ISRAEL_AIRPORTS[0];
+  const activeBoardRows =
+    boardDirection === 'arrivals'
+      ? airportBoard?.arrivals || []
+      : airportBoard?.departures || [];
+
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5"
+      className="fixed inset-x-0 top-0 bottom-[62px] md:bottom-[38px] z-40 bg-slate-950/38 backdrop-blur-[2px] flex items-end justify-center"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl max-h-[90vh] rounded-3xl bg-[#faf9f5] dark:bg-[#0a1915] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl flex flex-col overflow-hidden"
+        role="dialog"
+        aria-modal="false"
+        aria-label="מרכז מידע חי ומורחב"
+        style={
+          dragOffsetY > 0
+            ? { transform: `translateY(${dragOffsetY}px)`, transition: 'none' }
+            : undefined
+        }
+        className="w-full max-w-[1440px] max-h-[82dvh] rounded-t-2xl bg-[#faf9f5] dark:bg-[#0a1915] border-t border-x border-[#dfe5da] dark:border-[#1c352c] shadow-[0_-16px_48px_rgba(7,19,16,0.28)] flex flex-col overflow-hidden transition-transform duration-200 ease-out"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header + Tabs */}
-        <div className="px-4 sm:px-6 pt-4 pb-3 bg-white dark:bg-[#0d1e19] border-b border-[#e2e5dc] dark:border-[#1c352c] flex flex-col gap-3">
+        {/* Swipe-Down Handle + Header + Tabs */}
+        <div
+          onTouchStart={(e) => {
+            setDragStartY(e.touches[0]?.clientY ?? null);
+          }}
+          onTouchMove={(e) => {
+            if (dragStartY === null) return;
+            const delta = (e.touches[0]?.clientY ?? dragStartY) - dragStartY;
+            setDragOffsetY(delta > 0 ? Math.min(delta, 240) : 0);
+          }}
+          onTouchEnd={() => {
+            if (dragOffsetY > 75) {
+              setDragOffsetY(0);
+              setDragStartY(null);
+              onClose();
+            } else {
+              setDragOffsetY(0);
+              setDragStartY(null);
+            }
+          }}
+          className="px-4 sm:px-6 pt-2 pb-3 bg-white dark:bg-[#0d1e19] border-b border-[#e2e5dc] dark:border-[#1c352c] flex flex-col gap-2.5 select-none"
+        >
+          {/* Touch Swipe Handle */}
+          <div className="flex justify-center pt-0.5 pb-1">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="החלק מטה או לחץ לסגירת מרכז המידע"
+              className="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-emerald-700/60 hover:bg-emerald-500 transition-colors"
+            />
+          </div>
+
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#0f5e43] to-[#c79236] text-white flex items-center justify-center shadow-sm">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#0f5e43] to-[#c79236] text-white flex items-center justify-center shadow-sm shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-tight">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">
                   מרכז מידע חי ומורחב · {cityHe} והעולם
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  לחץ על כל תחום לפירוט מלא בזמן אמת
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  מעוגן לסרגל התחתון · החלק מטה או לחץ שוב על כפתור הסרגל לסגירה
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="סגור חלון"
-              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#132922] hover:bg-slate-200 dark:hover:bg-[#1c352c] text-slate-600 dark:text-slate-200 flex items-center justify-center transition-colors"
+              aria-label="סגור מרכז מידע"
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#132922] hover:bg-slate-200 dark:hover:bg-[#1c352c] text-slate-600 dark:text-slate-200 flex items-center justify-center shrink-0 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -640,14 +724,173 @@ export function LiveElaborationModal({
               </div>
 
               {radarMode === 'flight' && (
-                <div className="rounded-2xl overflow-hidden border border-cyan-500/30 bg-slate-950">
-                  <iframe
-                    title="מכ״ם טיסות חי מעל ישראל והים התיכון"
-                    src="https://globe.adsbexchange.com/?lat=32.01&lon=34.88&zoom=7"
-                    className="w-full h-[420px] border-0"
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
+                <div className="space-y-4">
+                  {/* Airport Switcher + Same-Day Arrivals / Departures Toggle */}
+                  <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="בחירת שדה תעופה">
+                        {ISRAEL_AIRPORTS.map((ap) => {
+                          const active = selectedAirport === ap.iata;
+                          return (
+                            <button
+                              key={ap.iata}
+                              type="button"
+                              onClick={() => setSelectedAirport(ap.iata)}
+                              aria-pressed={active}
+                              className={`h-8 px-3 rounded-xl text-xs font-extrabold transition-all ${
+                                active
+                                  ? 'bg-[#0f5e43] text-white shadow-xs'
+                                  : 'bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                              }`}
+                            >
+                              {ap.labelHe}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <div className="inline-flex rounded-xl bg-slate-100 dark:bg-[#132922] p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setBoardDirection('arrivals')}
+                            aria-pressed={boardDirection === 'arrivals'}
+                            className={`h-7 px-3 rounded-lg text-xs font-extrabold transition-colors ${
+                              boardDirection === 'arrivals'
+                                ? 'bg-cyan-600 text-white shadow-xs'
+                                : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            נחיתות
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBoardDirection('departures')}
+                            aria-pressed={boardDirection === 'departures'}
+                            className={`h-7 px-3 rounded-lg text-xs font-extrabold transition-colors ${
+                              boardDirection === 'departures'
+                                ? 'bg-cyan-600 text-white shadow-xs'
+                                : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            המראות
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void loadAirportBoard(selectedAirport)}
+                          disabled={loadingBoard}
+                          aria-label="רענן לוח טיסות"
+                          className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-600 dark:text-slate-200 hover:text-[#0f5e43] flex items-center justify-center transition-colors"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${loadingBoard ? 'animate-spin' : ''}`} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+                      {/* Same-Day Live Arrivals / Departures Table */}
+                      <div className="xl:col-span-6 rounded-xl border border-[#e5ebe0] dark:border-[#1a342a] overflow-hidden flex flex-col bg-[#fafcf8] dark:bg-[#091814]">
+                        <div className="px-3 py-2 bg-slate-50 dark:bg-[#0e221b] border-b border-[#e5ebe0] dark:border-[#1a342a] flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-extrabold text-slate-900 dark:text-white">
+                            {boardDirection === 'arrivals' ? 'לוח נחיתות היום' : 'לוח המראות היום'} · {activeAirportSpec.shortHe} ({activeAirportSpec.iata})
+                          </span>
+                          <span className="font-mono text-slate-500 dark:text-slate-400">
+                            {airportBoard?.updatedAtHHMM ? `עודכן ${airportBoard.updatedAtHHMM}` : 'טוען...'}
+                          </span>
+                        </div>
+
+                        <div className="overflow-x-auto flex-1 max-h-[340px] overflow-y-auto">
+                          <table className="w-full text-right text-xs">
+                            <thead className="sticky top-0 bg-white dark:bg-[#0d1e19] text-[10.5px] text-slate-500 dark:text-slate-400 border-b border-[#e5ebe0] dark:border-[#1a342a]">
+                              <tr>
+                                <th className="py-2 px-2.5 font-bold">טיסה</th>
+                                <th className="py-2 px-2.5 font-bold">
+                                  {boardDirection === 'arrivals' ? 'מוצא' : 'יעד'}
+                                </th>
+                                <th className="py-2 px-2 font-bold">שעה</th>
+                                <th className="py-2 px-2 font-bold">טרמינל</th>
+                                <th className="py-2 px-2.5 font-bold">סטטוס</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#edf1e9] dark:divide-[#152d24]">
+                              {activeBoardRows.map((row) => (
+                                <tr
+                                  key={row.id}
+                                  className="hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 transition-colors"
+                                >
+                                  <td className="py-2 px-2.5 whitespace-nowrap">
+                                    <div className="font-mono font-extrabold text-slate-900 dark:text-white">
+                                      {row.flightNumber}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                      {row.airline}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-2.5">
+                                    <div className="font-bold text-slate-800 dark:text-slate-100">
+                                      {row.cityHe}
+                                    </div>
+                                    <div className="text-[10px] font-mono text-slate-400">
+                                      {row.cityIata}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-2 font-mono tabular-nums whitespace-nowrap">
+                                    <div className="font-bold text-slate-900 dark:text-white">
+                                      {row.estimatedTime}
+                                    </div>
+                                    {row.estimatedTime !== row.scheduledTime && (
+                                      <div className="text-[10px] line-through text-slate-400">
+                                        {row.scheduledTime}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-2 font-mono text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                    {row.terminal}
+                                  </td>
+                                  <td className="py-2 px-2.5 whitespace-nowrap">
+                                    <span
+                                      className={`inline-flex px-2 py-0.5 rounded-md text-[10.5px] font-extrabold ${
+                                        row.statusKind === 'delayed'
+                                          ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                                          : row.statusKind === 'boarding'
+                                            ? 'bg-cyan-500/15 text-cyan-800 dark:text-cyan-300'
+                                            : row.statusKind === 'landed' || row.statusKind === 'departed'
+                                              ? 'bg-slate-200/80 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200'
+                                              : 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300'
+                                      }`}
+                                    >
+                                      {row.statusLabelHe}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                              {activeBoardRows.length === 0 && (
+                                <tr>
+                                  <td colSpan={5} className="py-8 text-center text-slate-500">
+                                    טוען נתוני טיסות...
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      {/* ADS-B Radar Map centered on selected airport */}
+                      <div className="xl:col-span-6 rounded-xl overflow-hidden border border-cyan-500/30 bg-slate-950 min-h-[340px]">
+                        <iframe
+                          key={`${activeAirportSpec.iata}-radar`}
+                          title={`מכ״ם טיסות חי סביב ${activeAirportSpec.labelHe}`}
+                          src={`https://globe.adsbexchange.com/?lat=${activeAirportSpec.lat}&lon=${activeAirportSpec.lon}&zoom=${activeAirportSpec.radarZoom}`}
+                          className="w-full h-[380px] border-0"
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 

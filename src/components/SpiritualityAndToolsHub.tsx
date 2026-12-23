@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Compass, Sparkles } from 'lucide-react';
 import type { DailyUtilitySectionId, HoroscopeSignId } from '../types/portalSuite';
+import type { LivePrayerAlertKey } from '../data/prayers';
 import { HoroscopeHub } from './HoroscopeHub';
 import { DailyPasukAndRabbiCard } from './DailyPasukAndRabbiCard';
 import { PrayersTraditionSubmodule } from './PrayersTraditionSubmodule';
@@ -38,6 +39,8 @@ interface SpiritualityAndToolsHubProps {
   initialModule?: SpiritualityModuleId;
   initialSign?: HoroscopeSignId;
   initialUtilitySection?: DailyUtilitySectionId;
+  initialPrayerContext?: LivePrayerAlertKey | null;
+  prayerContextNonce?: number;
   selectedCity: string;
   onChangeCity: (city: string) => void;
   currentUserName: string;
@@ -53,6 +56,8 @@ export const SpiritualityAndToolsHub: React.FC<SpiritualityAndToolsHubProps> = (
   initialModule = 'horoscope',
   initialSign = 'cancer',
   initialUtilitySection,
+  initialPrayerContext = null,
+  prayerContextNonce = 0,
   selectedCity,
   onChangeCity,
   currentUserName,
@@ -162,6 +167,15 @@ export const SpiritualityAndToolsHub: React.FC<SpiritualityAndToolsHubProps> = (
             onChangeCity={onChangeCity}
             onOpenParashaDiscussion={onOpenParashaDiscussion}
             onNotify={onNotify}
+            initialPrayerContext={initialPrayerContext}
+            prayerContextNonce={prayerContextNonce}
+            initialSubTab={
+              initialPrayerContext
+                ? 'siddur'
+                : initialUtilitySection === 'shabbat'
+                  ? 'zmanim'
+                  : 'siddur'
+            }
           />
         </div>
       )}

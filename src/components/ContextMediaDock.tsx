@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { PersistentRadioStrip } from './PersistentRadioStrip';
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
+import { useMediaPlayerContext } from '../contexts/MediaPlayerContext';
 import type { ContextMediaSetting, SubsiteId } from '../types/portal';
 import {
   CURATED_PLAYER_STATIONS,
@@ -58,8 +59,11 @@ interface ContextMediaDockProps {
   onOpenContextMediaEditor?: () => void;
   onModeChange?: (mode: MediaDockMode) => void;
   onPlaybackStatusChange?: (status: MediaPlaybackStatus) => void;
+  panelOpen?: boolean;
+  onRequestPanelOpen?: (open: boolean) => void;
   openSignalNonce?: number;
   stopSignalNonce?: number;
+  togglePlaySignalNonce?: number;
   chromeHidden?: boolean;
 }
 
@@ -123,10 +127,18 @@ export function ContextMediaDock({
   onOpenContextMediaEditor,
   onModeChange,
   onPlaybackStatusChange,
+  panelOpen,
+  onRequestPanelOpen,
   openSignalNonce = 0,
   stopSignalNonce = 0,
+  togglePlaySignalNonce = 0,
   chromeHidden = false,
 }: ContextMediaDockProps) {
+  const {
+    isPlaying: radioIsPlaying,
+    currentTrack: radioTrack,
+    pause: pauseRadio,
+  } = useMediaPlayerContext();
   const contextBundle = useMemo(
     () =>
       resolveContextMediaForView({
@@ -197,7 +209,9 @@ export function ContextMediaDock({
     }
   }, [activeMedia, activeContextLabel, hasUserActivated, mode]);
 
-  // Send postMessage play/unmute command to YouTube iframe
+  const userPausedRef = useRef<boolean>(false);
+
+  // Send postMessage command to YouTube iframe
   const postYtCommand = (func: string, args: unknown[] = []) => {
     try {
       iframeRef.current?.contentWindow?.postMessage(
@@ -209,58 +223,120 @@ export function ContextMediaDock({
     }
   };
 
-  // Gentle browser-autoplay unlock on first pointer/keyboard interaction if playing YouTube megamix
+  // Sync YouTube IFrame API onStateChange (1 = playing, 2 = paused, 0 = ended)
+  const handleYtPlayerStateChange = (ytState: number) => {
+    if (ytState === 2 || ytState === 0) {
+      // User clicked Pause inside video overlay OR video ended -> STOP playback, never auto-resume
+      userPausedRef.current = true;
+      setHasUserActivated(false);
+      setYtPlayTrigger(false);
+      claimMediaFocus('', 'none');
+    } else if (ytState === 1) {
+      userPausedRef.current = false;
+      if (radioIsPlaying) pauseRadio();
+      setHasUserActivated(true);
+      setYtPlayTrigger(true);
+      claimMediaFocus(DOCK_FOCUS_ID, 'youtube');
+    }
+  };
+
+  // Sync radio <audio> play -> pause YouTube so only one stream plays at a time
   useEffect(() => {
-    if (!hasUserActivated || activeMedia.provider !== 'youtube' || mode === 'closed') return;
-    const unlockAutoplay = () => {
-      postYtCommand('playVideo');
-      if (!isMuted) postYtCommand('unMute');
-    };
-    window.addEventListener('pointerdown', unlockAutoplay, { once: true, passive: true });
-    window.addEventListener('keydown', unlockAutoplay, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', unlockAutoplay);
-      window.removeEventListener('keydown', unlockAutoplay);
-    };
-  }, [hasUserActivated, activeMedia.provider, mode, isMuted]);
+    if (radioIsPlaying && hasUserActivated && activeMedia.provider === 'youtube') {
+      postYtCommand('pauseVideo');
+      setHasUserActivated(false);
+      setYtPlayTrigger(false);
+    }
+  }, [radioIsPlaying, hasUserActivated, activeMedia.provider]);
 
   useEffect(() => {
     onModeChange?.(mode);
   }, [mode, onModeChange]);
 
+  const effectiveIsPlaying = (hasUserActivated && mode !== 'closed') || radioIsPlaying;
+
   useEffect(() => {
     onPlaybackStatusChange?.({
-      isPlaying: hasUserActivated && mode !== 'closed',
+      isPlaying: effectiveIsPlaying,
       isHidden: mode === 'hidden_playing',
       mode,
-      titleHe: activeMedia.titleHe,
+      titleHe: radioIsPlaying ? radioTrack.titleHe : activeMedia.titleHe,
       provider: activeMedia.provider,
     });
-  }, [hasUserActivated, mode, activeMedia.titleHe, activeMedia.provider, onPlaybackStatusChange]);
+  }, [
+    effectiveIsPlaying,
+    mode,
+    radioIsPlaying,
+    radioTrack.titleHe,
+    activeMedia.titleHe,
+    activeMedia.provider,
+    onPlaybackStatusChange,
+  ]);
 
-  // Header/Bottom music icon toggle: opens/closes the temporary floating queue+volume popover above the bar
+  // Sync external Single-Active-Floating-Window state (panelOpen)
+  useEffect(() => {
+    if (typeof panelOpen !== 'boolean') return;
+    if (panelOpen) {
+      setMode('expanded');
+    } else {
+      setMode((prev) => {
+        if (prev !== 'expanded') return prev;
+        // Never auto-resume if user paused; keep running in background only if currently playing
+        return hasUserActivated || radioIsPlaying ? 'hidden_playing' : 'closed';
+      });
+    }
+  }, [panelOpen, hasUserActivated, radioIsPlaying]);
+
+  // Header/Bottom music icon toggle: opens/closes the floating sheet above the bar without auto-resuming paused audio
   useEffect(() => {
     if (openSignalNonce <= 0) return;
-    setMode((prev) => {
-      if (prev === 'closed') {
-        setHasUserActivated(true);
-        setYtPlayTrigger(activeMedia.provider === 'youtube');
-        return 'expanded';
+    if (mode === 'expanded') {
+      setMode(hasUserActivated || radioIsPlaying ? 'hidden_playing' : 'closed');
+      onRequestPanelOpen?.(false);
+    } else {
+      setMode('expanded');
+      onRequestPanelOpen?.(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSignalNonce]);
+
+  // Bottom-bar unified Play/Pause button trigger
+  useEffect(() => {
+    if (togglePlaySignalNonce <= 0) return;
+    if (effectiveIsPlaying) {
+      userPausedRef.current = true;
+      postYtCommand('pauseVideo');
+      pauseRadio();
+      setHasUserActivated(false);
+      setYtPlayTrigger(false);
+      claimMediaFocus('', 'none');
+    } else {
+      userPausedRef.current = false;
+      claimMediaFocus(DOCK_FOCUS_ID, activeMedia.provider);
+      setHasUserActivated(true);
+      setYtPlayTrigger(activeMedia.provider === 'youtube');
+      if (mode === 'closed') {
+        setMode('hidden_playing');
+      } else {
+        postYtCommand('playVideo');
       }
-      if (prev === 'expanded') {
-        return 'hidden_playing';
-      }
-      return 'expanded';
-    });
-  }, [openSignalNonce, activeMedia.provider]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [togglePlaySignalNonce]);
 
   // External stop signal
   useEffect(() => {
     if (stopSignalNonce <= 0) return;
+    userPausedRef.current = true;
+    postYtCommand('pauseVideo');
+    postYtCommand('stopVideo');
+    pauseRadio();
     setHasUserActivated(false);
     setYtPlayTrigger(false);
     claimMediaFocus('', 'none');
     setMode('closed');
+    onRequestPanelOpen?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopSignalNonce]);
 
   // Respond to external track/video URL requests
@@ -268,17 +344,21 @@ export function ContextMediaDock({
     if (!externalRequest?.url) return;
     const parsed = parseZeroApiMediaUrl(externalRequest.url, externalRequest.title);
     if (!parsed) return;
+    userPausedRef.current = false;
     claimMediaFocus(DOCK_FOCUS_ID, parsed.provider);
     setActiveMedia(parsed);
     setActiveContextLabel(contextBundle.contextLabelHe);
     setHasUserActivated(true);
     setYtPlayTrigger(parsed.provider === 'youtube');
     setMode('expanded');
+    onRequestPanelOpen?.(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalRequest?.nonce]);
 
   // Listen for "Play in Dock" events from inline posts, stories & chat
   useEffect(() => {
     return subscribeDockPlayback(({ ref, contextLabelHe }) => {
+      userPausedRef.current = false;
       claimMediaFocus(DOCK_FOCUS_ID, ref.provider);
       setActiveMedia(ref);
       setActiveContextLabel(contextLabelHe || contextBundle.contextLabelHe);
@@ -347,12 +427,15 @@ export function ContextMediaDock({
   };
 
   const handleTogglePlayPause = () => {
-    if (hasUserActivated) {
+    if (effectiveIsPlaying) {
+      userPausedRef.current = true;
+      postYtCommand('pauseVideo');
+      pauseRadio();
       setHasUserActivated(false);
       setYtPlayTrigger(false);
-      postYtCommand('pauseVideo');
       claimMediaFocus('', 'none');
     } else {
+      userPausedRef.current = false;
       claimMediaFocus(DOCK_FOCUS_ID, activeMedia.provider);
       setHasUserActivated(true);
       setYtPlayTrigger(activeMedia.provider === 'youtube');
@@ -371,24 +454,27 @@ export function ContextMediaDock({
     });
   };
 
-  const handleHideCompletelyAndListen = () => {
-    if (!hasUserActivated) {
-      claimMediaFocus(DOCK_FOCUS_ID, activeMedia.provider);
-      setHasUserActivated(true);
-      if (activeMedia.provider === 'youtube') setYtPlayTrigger(true);
-    }
-    setMode('hidden_playing');
-  };
-
+  // ONLY Minimize ("מזער") keeps playback running in the background (never auto-resumes if paused!)
   const handleMinimizeKeepPlaying = () => {
-    setMode('hidden_playing');
+    onRequestPanelOpen?.(false);
+    if (effectiveIsPlaying) {
+      setMode('hidden_playing');
+    } else {
+      setMode('closed');
+    }
   };
 
+  // Close ("X") or Stop forces BOTH YouTube & <audio> playback to STOP and never auto-resumes
   const handleStopAndClose = () => {
+    userPausedRef.current = true;
+    postYtCommand('pauseVideo');
+    postYtCommand('stopVideo');
+    pauseRadio();
     setHasUserActivated(false);
     setYtPlayTrigger(false);
     claimMediaFocus('', 'none');
     setMode('closed');
+    onRequestPanelOpen?.(false);
   };
 
   const isCurrentFavorite = favorites.some((f) => f.url === activeMedia.sourceUrl);
@@ -491,36 +577,44 @@ export function ContextMediaDock({
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
-                {/* MINIMIZE TO SLIM BAR (KEEP PLAYING) */}
+                {/* UNIFIED PLAY / PAUSE BUTTON */}
+                <button
+                  type="button"
+                  onClick={handleTogglePlayPause}
+                  title={effectiveIsPlaying ? 'השהה ניגון עכשיו' : 'הפעל ניגון'}
+                  aria-label={effectiveIsPlaying ? 'השהה ניגון' : 'הפעל ניגון'}
+                  className={`min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center transition-colors ${
+                    effectiveIsPlaying
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-100'
+                      : 'bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-slate-200'
+                  }`}
+                >
+                  {effectiveIsPlaying ? (
+                    <Pause className="w-3.5 h-3.5" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                  )}
+                </button>
+
+                {/* MINIMIZE TO SLIM BAR (ONLY ACTION THAT KEEPS BACKGROUND PLAYBACK RUNNING) */}
                 <button
                   type="button"
                   onClick={handleMinimizeKeepPlaying}
-                  title="מזער לסרגל קומפקטי והמשך לנגן"
-                  aria-label="מזער לסרגל קומפקטי"
+                  title="מזער לסרגל התחתון והמשך להאזין ברקע"
+                  aria-label="מזער לסרגל התחתון"
                   className="min-h-[34px] px-2.5 rounded-xl theme-accent-btn text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap hover:opacity-90 transition-opacity"
                 >
                   <ChevronDown className="w-3.5 h-3.5" />
                   <span>מזער</span>
                 </button>
 
-                {isAudioMounted && (
-                  <button
-                    type="button"
-                    onClick={handleStopAndClose}
-                    title="עצור שמע וסגור"
-                    aria-label="עצור שמע וסגור"
-                    className="min-h-[34px] min-w-[34px] rounded-xl text-slate-500 hover:text-rose-600 hover:bg-[#eff3ee] dark:hover:bg-[#132922] flex items-center justify-center transition-colors"
-                  >
-                    <Square className="w-3.5 h-3.5 fill-current" />
-                  </button>
-                )}
-
+                {/* CLOSE (X) FORCES PLAYBACK TO STOP COMPLETELY */}
                 <button
                   type="button"
-                  onClick={handleHideCompletelyAndListen}
-                  title="הסתר ברקע והמשך להאזין"
-                  aria-label="הסתר ברקע"
-                  className="min-h-[34px] min-w-[34px] rounded-xl text-slate-500 hover:bg-[#eff3ee] dark:hover:bg-[#132922] flex items-center justify-center transition-colors"
+                  onClick={handleStopAndClose}
+                  title="עצור ניגון וסגור נגן"
+                  aria-label="עצור ניגון וסגור"
+                  className="min-h-[34px] min-w-[34px] rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -541,13 +635,14 @@ export function ContextMediaDock({
                     autoplay={ytPlayTrigger}
                     muted={isMuted}
                     enableJsApi
+                    onPlayerStateChange={handleYtPlayerStateChange}
                     className="w-full h-full"
                     iframeClassName="w-full h-full border-0"
                   />
                 ) : (
                   <iframe
                     ref={iframeRef}
-                    key={iframeSrc}
+                    key={activeMedia.id}
                     src={iframeSrc}
                     title={activeMedia.titleHe}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"

@@ -45,7 +45,7 @@ export function DailyDigestStreakCard({
   onOpenPost,
   onSelectSubsite,
 }: DailyDigestStreakCardProps) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
   const nextMilestone = useMemo(
     () => STREAK_MILESTONES.find((m) => streakDays < m.days) || STREAK_MILESTONES[STREAK_MILESTONES.length - 1],
