@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatRoom, PublicProfile } from '../types/portal';
 import {
   findSimulatedProfile,
-  generateContextualHebrewReply,
   getSimTargetUidFromRoomId,
   isSimulatedDmRoomId,
   loadSimDmMessagesMap,
@@ -16,15 +15,19 @@ import {
   type LocalSimRoomMeta,
 } from '../utils/simSocialEngine';
 import {
-  buildDiscoverySystemReply,
   findDiscoverySystemProfile,
-  isDiscoverySystemProfileUid,
 } from '../data/discoveryShowcaseSeed';
+import {
+  getRealisticTypingDelayMs,
+  isDuplicateConsecutiveMessage,
+  requestPersonaReply,
+  type ThreadChatTurn,
+} from '../lib/coherentChatReply';
 
 /**
  * Extracted hook managing the in-house 50-profile simulated DM threads,
- * live typing indicators, contextual Hebrew auto-replies, unread counts, and matches.
- * Keeps App.tsx leaner and avoids unnecessary Firestore writes.
+ * live typing indicators, coherent context-aware Hebrew replies, unread counts, and matches.
+ * Strictly locks each 1-on-1 DM thread to its selected contact so no other persona can interject.
  */
 export function useSimDmLoop(params: {
   activeRoomId: string;
@@ -41,6 +44,9 @@ export function useSimDmLoop(params: {
   const [simMatchedUids, setSimMatchedUids] = useState<Set<string>>(loadSimMatchesSet);
   const [simTypingByRoom, setSimTypingByRoom] = useState<Record<string, string>>({});
   const replyTimersRef = useRef<Record<string, number>>({});
+  const replySeqRef = useRef<Record<string, number>>({});
+  const simDmMessagesMapRef = useRef(simDmMessagesMap);
+  simDmMessagesMapRef.current = simDmMessagesMap;
 
   useEffect(() => {
     const timers = replyTimersRef.current;
@@ -72,8 +78,14 @@ export function useSimDmLoop(params: {
       matchKind?: LocalSimRoomMeta['matchKind'],
     ) => {
       setSimDmMessagesMap((prev) => {
-        const nextList = [...(prev[roomId] || []), msg].slice(-80);
+        const currentRoomMsgs = prev[roomId] || [];
+        const lastMsg = currentRoomMsgs[currentRoomMsgs.length - 1];
+        if (isDuplicateConsecutiveMessage(lastMsg, msg.senderId, msg.text)) {
+          return prev;
+        }
+        const nextList = [...currentRoomMsgs, msg].slice(-80);
         const nextMap = { ...prev, [roomId]: nextList };
+        simDmMessagesMapRef.current = nextMap;
         saveSimDmMessagesMap(nextMap);
         return nextMap;
       });
@@ -105,45 +117,92 @@ export function useSimDmLoop(params: {
       targetProfile: PublicProfile,
       triggerText: string,
       matchContext?: 'romantic' | 'friendly' | 'super',
+      explicitHistory?: LocalSimMessage[],
     ) => {
+      // Strict speaker lock: verify roomId belongs to targetProfile
+      const expectedTargetUid = getSimTargetUidFromRoomId(roomId);
+      if (expectedTargetUid && expectedTargetUid !== targetProfile.uid) return;
+
       const prevTimer = replyTimersRef.current[roomId];
       if (prevTimer) window.clearTimeout(prevTimer);
+
+      const seq = (replySeqRef.current[roomId] || 0) + 1;
+      replySeqRef.current[roomId] = seq;
 
       setSimTypingByRoom((prev) => ({
         ...prev,
         [roomId]: targetProfile.displayName.split(' ')[0],
       }));
-      const delayMs = matchContext ? 950 : 1200 + Math.floor(Math.random() * 1100);
-      replyTimersRef.current[roomId] = window.setTimeout(() => {
-        const discProfile = isDiscoverySystemProfileUid(targetProfile.uid)
-          ? findDiscoverySystemProfile(targetProfile.uid)
-          : undefined;
-        const replyText = discProfile
-          ? buildDiscoverySystemReply(discProfile, triggerText)
-          : generateContextualHebrewReply(targetProfile, triggerText, matchContext);
-        appendSimMessage(
-          roomId,
-          targetProfile,
-          {
-            id: `sim_msg_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+
+      const rawHistory = explicitHistory ?? simDmMessagesMapRef.current[roomId] ?? [];
+      const last8Turns: ThreadChatTurn[] = rawHistory.slice(-8).map((m) => ({
+        role: m.senderId === targetProfile.uid ? 'assistant' : 'user',
+        senderId: m.senderId,
+        senderName: m.senderName,
+        text: m.text,
+      }));
+
+      const personaBio = [
+        targetProfile.bio,
+        targetProfile.occupation,
+        targetProfile.city,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const personaGender: 'f' | 'm' | undefined =
+        targetProfile.gender === 'female'
+          ? 'f'
+          : targetProfile.gender === 'male'
+            ? 'm'
+            : undefined;
+
+      const startedAt = Date.now();
+      const targetDelayMs = getRealisticTypingDelayMs();
+
+      void requestPersonaReply({
+        threadId: roomId,
+        userId: currentUid,
+        personaId: targetProfile.uid,
+        personaName: targetProfile.displayName,
+        personaBio,
+        personaGender,
+        personaCity: targetProfile.city,
+        personaOccupation: targetProfile.occupation,
+        personaRole: 'dm',
+        recentMessages: last8Turns,
+        userMessage: triggerText,
+        matchContext,
+      }).then((result) => {
+        if (replySeqRef.current[roomId] !== seq) return;
+        const elapsed = Date.now() - startedAt;
+        const remainingDelay = Math.max(0, targetDelayMs - elapsed);
+
+        replyTimersRef.current[roomId] = window.setTimeout(() => {
+          if (replySeqRef.current[roomId] !== seq) return;
+          appendSimMessage(
             roomId,
-            senderId: targetProfile.uid,
-            senderName: targetProfile.displayName,
-            senderAvatar: targetProfile.avatarUrl,
-            text: replyText,
-            createdAtMs: Date.now(),
-          },
-          matchContext,
-        );
-        setSimTypingByRoom((prev) => {
-          const next = { ...prev };
-          delete next[roomId];
-          return next;
-        });
-        notify(`הודעה חדשה מ-${targetProfile.displayName.split(' ')[0]} 💬`);
-      }, delayMs);
+            targetProfile,
+            {
+              id: `sim_msg_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+              roomId,
+              senderId: targetProfile.uid,
+              senderName: targetProfile.displayName,
+              senderAvatar: targetProfile.avatarUrl,
+              text: result.text,
+              createdAtMs: Date.now(),
+            },
+            matchContext,
+          );
+          setSimTypingByRoom((prev) => {
+            const next = { ...prev };
+            delete next[roomId];
+            return next;
+          });
+          notify(`הודעה חדשה מ-${targetProfile.displayName.split(' ')[0]} 💬`);
+        }, remainingDelay);
+      });
     },
-    [appendSimMessage, notify],
+    [appendSimMessage, currentUid, notify],
   );
 
   const handleSendSimMessage = useCallback(
@@ -154,7 +213,7 @@ export function useSimDmLoop(params: {
         : undefined;
       if (!targetProfile) return;
 
-      appendSimMessage(roomId, targetProfile, {
+      const userMsg: LocalSimMessage = {
         id: `me_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
         roomId,
         senderId: currentUid || 'guest-local-user',
@@ -162,8 +221,10 @@ export function useSimDmLoop(params: {
         senderAvatar: currentAvatarUrl || '',
         text,
         createdAtMs: Date.now(),
-      });
-      scheduleSimAutoReply(roomId, targetProfile, text);
+      };
+      const updatedHistory = [...(simDmMessagesMapRef.current[roomId] || []), userMsg].slice(-80);
+      appendSimMessage(roomId, targetProfile, userMsg);
+      scheduleSimAutoReply(roomId, targetProfile, text, undefined, updatedHistory);
     },
     [currentUid, currentDisplayName, currentAvatarUrl, appendSimMessage, scheduleSimAutoReply],
   );

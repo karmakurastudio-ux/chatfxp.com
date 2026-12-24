@@ -2,10 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   evaluateOppositeNudge,
   extractMemoryUpdate,
-  type LivingMemoryFact,
   type LivingProfileState,
 } from './useLivingProfile';
 import { subscribeCoreOsEvents } from '../lib/coreOsClient';
+import {
+  getRealisticTypingDelayMs,
+  hasBeenSaidInThread,
+  isDuplicateConsecutiveMessage,
+  requestPersonaReply,
+  type ThreadChatTurn,
+} from '../lib/coherentChatReply';
 import type { SubsiteId } from '../types/portal';
 
 export type MaslowStage = 1 | 2 | 3 | 4 | 5;
@@ -44,6 +50,7 @@ export interface CircleVoiceNote {
 
 export interface CircleChatMessage {
   id: string;
+  roomId: string;
   personaId: CirclePersonaId;
   senderId: string;
   senderName: string;
@@ -55,6 +62,7 @@ export interface CircleChatMessage {
 }
 
 export interface CircleTypingIndicator {
+  roomId?: string;
   personaId: CirclePersonaId;
   displayName: string;
   labelHe: string;
@@ -69,6 +77,7 @@ export interface MaslowSocialState {
   lastInviteAt: number;
   deferredPersonas: CirclePersonaId[];
   messages: CircleChatMessage[];
+  messagesByRoom: Record<string, CircleChatMessage[]>;
 }
 
 /**
@@ -90,6 +99,14 @@ export interface SocialInteractionEventDetail {
   topic?: string;
   text?: string;
   subsite?: SubsiteId;
+}
+
+export interface ChatInteractionContext {
+  threadId?: string;
+  userId?: string | null;
+  lockedPersonaId?: CirclePersonaId | null;
+  recentMessages?: ThreadChatTurn[];
+  suppressReply?: boolean;
 }
 
 const STORAGE_KEY = 'chatfxp-maslow-social-circle-v1';
@@ -159,6 +176,8 @@ export const CIRCLE_STAGE_LABELS_HE: Record<MaslowStage, string> = {
 
 const PERSONA_ORDER: readonly CirclePersonaId[] = ['noa', 'maya', 'omer', 'daniel'];
 
+const DEFAULT_CIRCLE_ROOM_ID = 'topic-general';
+
 const DEFAULT_STATE: MaslowSocialState = {
   stage: 1,
   interactionCount: 0,
@@ -168,6 +187,7 @@ const DEFAULT_STATE: MaslowSocialState = {
   lastInviteAt: 0,
   deferredPersonas: [],
   messages: [],
+  messagesByRoom: {},
 };
 
 export function computeMaslowStage(interactionCount: number, acceptedCount: number): MaslowStage {
@@ -206,6 +226,28 @@ function loadState(): MaslowSocialState {
       stageNum === 1 || stageNum === 2 || stageNum === 3 || stageNum === 4 || stageNum === 5
         ? stageNum
         : computeMaslowStage(Number(parsed.interactionCount) || 0, accepted.length);
+    const rawFlat = Array.isArray(parsed.messages)
+      ? parsed.messages.slice(-40).map((m) => ({
+          ...m,
+          roomId: typeof m.roomId === 'string' && m.roomId ? m.roomId : DEFAULT_CIRCLE_ROOM_ID,
+        }))
+      : [];
+    const messagesByRoom: Record<string, CircleChatMessage[]> = {};
+    if (parsed.messagesByRoom && typeof parsed.messagesByRoom === 'object') {
+      for (const [rId, list] of Object.entries(parsed.messagesByRoom)) {
+        if (Array.isArray(list)) {
+          messagesByRoom[rId] = list.slice(-40).map((m) => ({
+            ...m,
+            roomId: rId,
+          }));
+        }
+      }
+    } else if (rawFlat.length > 0) {
+      for (const m of rawFlat) {
+        const rId = m.roomId || DEFAULT_CIRCLE_ROOM_ID;
+        messagesByRoom[rId] = [...(messagesByRoom[rId] || []), m].slice(-40);
+      }
+    }
     return {
       stage,
       interactionCount: Math.max(0, Number(parsed.interactionCount) || 0),
@@ -218,7 +260,8 @@ function loadState(): MaslowSocialState {
       lastTopic: typeof parsed.lastTopic === 'string' ? parsed.lastTopic : '',
       lastInviteAt: Number(parsed.lastInviteAt) || 0,
       deferredPersonas: deferred,
-      messages: Array.isArray(parsed.messages) ? parsed.messages.slice(-40) : [],
+      messages: rawFlat,
+      messagesByRoom,
     };
   } catch {
     return DEFAULT_STATE;
@@ -228,10 +271,20 @@ function loadState(): MaslowSocialState {
 function saveState(state: MaslowSocialState): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      ...state,
-      messages: state.messages.slice(-40),
-    }));
+    const trimmedByRoom: Record<string, CircleChatMessage[]> = {};
+    for (const [rId, list] of Object.entries(state.messagesByRoom || {})) {
+      if (Array.isArray(list) && list.length > 0) {
+        trimmedByRoom[rId] = list.slice(-40);
+      }
+    }
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        ...state,
+        messages: state.messages.slice(-40),
+        messagesByRoom: trimmedByRoom,
+      }),
+    );
   } catch {
     // ignore storage quota errors
   }
@@ -270,170 +323,123 @@ function buildWelcomeMessage(
   }
 }
 
-function pickLatestRelevantFact(facts: readonly LivingMemoryFact[]): LivingMemoryFact | null {
-  if (!facts || facts.length === 0) return null;
-  const sorted = [...facts].sort((a, b) => b.mentionedAt - a.mentionedAt);
-  return sorted[0] || null;
+function personaIdToRole(id: CirclePersonaId): 'warm' | 'music' | 'sharp' | 'playful' {
+  switch (id) {
+    case 'maya':
+      return 'music';
+    case 'omer':
+      return 'sharp';
+    case 'daniel':
+      return 'playful';
+    default:
+      return 'warm';
+  }
 }
 
-function buildContextualReply(params: {
+/**
+ * Short, natural Hebrew reactions ONLY for non-chat portal fidgets (music, poll, aura).
+ * Never stuffs raw interest/tag lists and checks per-thread history to avoid repeating phrases.
+ */
+function buildFidgetReaction(params: {
   persona: CirclePersonaProfile;
-  stage: MaslowStage;
-  kind: SocialInteractionKind;
+  kind: Exclude<SocialInteractionKind, 'chat'>;
   topic?: string;
-  userText?: string;
-  subsite?: SubsiteId;
   livingProfile?: LivingProfileState;
+  priorMessages: readonly CircleChatMessage[];
   seed: number;
 }): { text: string; voiceNote?: CircleVoiceNote } {
-  const { persona, stage, kind, topic, userText, livingProfile, seed } = params;
+  const { persona, kind, topic, livingProfile, priorMessages, seed } = params;
   const cleanTopic = (topic || '').trim().slice(0, 42);
-  const cleanUserText = (userText || '').trim();
-  const pick = <T,>(arr: readonly T[]): T => arr[Math.abs(seed) % arr.length];
-  const latestFact = livingProfile ? pickLatestRelevantFact(livingProfile.lifeContext) : null;
-  const partnerMention = livingProfile?.partnerOrCloseMentionHe || '';
   const sentiment = livingProfile?.selfSentiment || 'neutral';
   const energy = livingProfile?.userEnergy || 'steady';
+  const recentTurns: ThreadChatTurn[] = priorMessages.slice(-12).map((m) => ({
+    role: 'assistant',
+    senderId: m.senderId,
+    senderName: m.senderName,
+    text: m.text,
+  }));
 
-  // 1. Maya: mood-matched music & ambient shifts
+  const pickUnseen = (candidates: readonly string[]): string => {
+    const start = Math.abs(seed) % candidates.length;
+    for (let i = 0; i < candidates.length; i += 1) {
+      const candidate = candidates[(start + i) % candidates.length];
+      if (!hasBeenSaidInThread(candidate, 'circle-fidgets', recentTurns)) {
+        return candidate;
+      }
+    }
+    return candidates[start];
+  };
+
   if (persona.id === 'maya') {
     if (kind === 'music') {
       const trackLabel = cleanTopic || 'המיקס שבחרת';
       return {
-        text: pick([
-          `בחירה חזקה עם "${trackLabel}" 🎶 בדיוק הקצב שיושב עליך טוב עכשיו!`,
-          `אוי "${trackLabel}" בול על המוד של השעה הזאת 🎧 אם מתחשק לך לשנות כיוון אחר כך — תגיד/י ונשים משהו חדש בתור.`,
-          `אהבתי את "${trackLabel}"! הוספתי לך עוד כמה כיוונים שיתאימו לאנרגיה שלך בתור הבא.`,
+        text: pickUnseen([
+          `בחירה חזקה עם "${trackLabel}" 🎶 בדיוק הקצב של עכשיו.`,
+          `"${trackLabel}" יושב בול על האווירה של השעה הזאת 🎧`,
+          `אהבתי את "${trackLabel}"! אם בא לך להחליף סגנון אחר כך תגיד.`,
         ]),
       };
     }
     if (energy === 'wired_late' || sentiment === 'spiraling') {
       return {
-        text: `החלפתי לך את התור הבא בנגן לפסנתר וצלילים רגועים יותר 🎧 לפעמים להוריד קצב ברקע ולנשום רגע משנה את כל הערב.`,
-      };
-    }
-    if (sentiment === 'proud' || energy === 'high') {
-      return {
-        text: pick([
-          `מגיע לאנרגיה הזו פסקול חגיגי! 🔥 הכנתי לך מיקסים מרימים בתור הבא בנגן 🎶`,
-          `איזה וייב טוב הבאת היום 🎧 מגיע לך לשים משהו שמרים את כל החדר!`,
+        text: pickUnseen([
+          'שמתי לך משהו רגוע יותר בתור הבא בנגן 🎧 לפעמים להוריד הילוך ברקע עושה פלאים.',
+          'אפשר גם להשאיר רק צלילי מפל וציפורים ברקע ולנשום רגע.',
         ]),
       };
     }
     return {
-      text: latestFact
-        ? `שמעתי ש${latestFact.summaryHe} מעסיק אותך עכשיו 🎧 רוצה פסקול רגוע ברקע או דווקא משהו שמכניס אנרגיה?`
-        : `מה הפסקול שלך להיום? 🎶 אם בא לך לשנות אווירה — אפשר גם להדליק רק את צלילי המפל והציפורים ברקע.`,
+      text: pickUnseen([
+        'וייב מעולה היום 🎶 בא לך משהו רגוע ברקע או קצב שמרים?',
+        'איזה סגנון הכי יושב לך טוב עכשיו?',
+      ]),
     };
   }
 
-  // 2. Daniel: playful gossip, partner check-ins & warm humor (with Hebrew TTS voice-note bubbles)
   if (persona.id === 'daniel') {
-    if (partnerMention) {
-      return {
-        text: pick([
-          `רגע רגע, תעדכן/י אותי! 😄 איך הולך עם ${partnerMention}? יש חדשות עסיסיות או שהכל דבש?`,
-          `אגב ${partnerMention} — תן/י עדכון קטן לחבר׳ה 👀 אנחנו פה בעדך מאה אחוז!`,
-        ]),
-      };
-    }
-    if (latestFact?.kind === 'milestone' || sentiment === 'proud') {
-      return {
-        text: `יאללה מגיע לך חגיגה על זה! 🎉 שלחתי לך הקלטה קצרה של פרגון:`,
-        voiceNote: {
-          durationLabel: '0:04',
-          spokenText: 'וואו כל הכבוד! ממש שמח בשבילך, מגיע לך לעצור שנייה ולהתגאות בעצמך!',
-        },
-      };
-    }
-    if (stage >= 4) {
-      return pick([
-        {
-          text: `חחח תקשיב/י, יש לי הרגשה שהולך להיות שבוע מעניין 😄 שלחתי לך תגובה קצרה:`,
-          voiceNote: {
-            durationLabel: '0:04',
-            spokenText: 'אהלן! דניאל פה, רק מזכיר שאנחנו עפים על האנרגיה שלך היום!',
-          },
-        },
-        {
-          text: `נו תזרוק/י קצת רכילות טובה מהיום 👀 מה הדבר הכי מפתיע שקרה לך השבוע?`,
-        },
-      ]);
-    }
     return {
-      text: pick([
-        `נו תן/י עדכון קטן — מה הסיפור הכי מצחיק או הזוי שראית היום? 😄`,
-        `תמיד טוב להכניס קצת קלילות! אגב, דייט טוב או ערב עם חברים — מה יותר בא לך השבוע?`,
+      text: pickUnseen([
+        'חחח אהבתי את הבחירה 😄 מה הדבר הכי מצחיק שקרה לך היום?',
+        'אווירה טובה! יש לך תוכניות נחמדות להמשך היום?',
       ]),
     };
   }
 
-  // 3. Omer: motivating pushback, fitness/habit check-in & structured next steps
   if (persona.id === 'omer') {
-    if (latestFact?.kind === 'fitness') {
-      return {
-        text: pick([
-          `אוהב את ההתמדה סביב ${latestFact.summaryHe} 💪 מתי האימון או ההליכה הבאה שלך? בוא נקבע את זה כבר עכשיו כדי שלא יתמסמס.`,
-          `שמע/י, כל אימון כזה משנה את הראש לכל היום! מה היעד הקטן שלך להשבוע?`,
-        ]),
-      };
-    }
-    if (latestFact?.kind === 'career') {
-      return {
-        text: pick([
-          `לגבי ${latestFact.summaryHe} — אחלה תנועה קדימה! מה צעד אחד ברור של 15 דקות שאפשר לסגור כבר היום בלי לדחות?`,
-          `אני איתך, אבל מאתגר אותך בעדינות 💡 מה הדבר האחד שבאמת יזיז את המחט השבוע ולא סתם רעש רקע?`,
-        ]),
-      };
-    }
     return {
-      text: cleanUserText
-        ? pick([
-            `אהבתי את הכיוון! בוא לא נשאיר את זה רק במחשבות — מה צעד אחד קטן ומעשי שאפשר לעשות כבר היום?`,
-            `נקודה חדה 🙌 אני אאתגר אותך בקטנה: אם היית צריך/ה לבחור פעולה אחת מוחשית לשעה הקרובה (מחוץ למסך!), על מה היית הולך/ת?`,
-          ])
-        : `יאללה שאלה של תכל׳ס 💡 מה דבר אחד קטן שאם תעשה/י אותו היום תרגיש/י בערב שסגרת ניצחון?`,
-    };
-  }
-
-  // 4. Noa: supportive listening, celebrating personal milestones & warm emotional grounding
-  if (latestFact?.kind === 'milestone') {
-    return {
-      text: pick([
-        `ממש מרגש לשמוע על ${latestFact.summaryHe} 💛 תן/י לעצמך רגע אמיתי לעכל ולהתגאות בדרך שלך — איך מרגיש לך בלב היום?`,
-        `אני כל כך שמחה ששתפת בזה 🌿 צעדים כאלה הם לא מובנים מאליהם. אנחנו כאן להקשיב בלי לחץ ובקצב שלך.`,
-      ]),
-    };
-  }
-
-  if (latestFact?.kind === 'family' || latestFact?.kind === 'relationship') {
-    return {
-      text: pick([
-        `שומעת אותך לגמרי 💛 הדברים שקרובים לבית וללב באמת תופסים הכי הרבה מקום. רוצה לספר איך את/ה מרגיש/ה עם זה עכשיו?`,
-        `תודה ששתפת בכנות כזו 🌿 לפעמים רק להניח את זה במילים כבר מוריד חצי מהעומס.`,
+      text: pickUnseen([
+        'אהבתי את הכיוון 💡 מה הדבר האחד שבא לך לסגור היום?',
+        'בחירה חדה! מה התוכנית שלך לשעה הקרובה?',
       ]),
     };
   }
 
   if (kind === 'poll') {
     return {
-      text: `אהבתי את הבחירה שלך${cleanTopic ? ` ב"${cleanTopic}"` : ''} 🌿 תמיד מעניין לראות את הזווית האישית שלך — מה גרם לך לבחור דווקא בזה?`,
+      text: cleanTopic
+        ? pickUnseen([
+            `אהבתי את הבחירה שלך ב"${cleanTopic}" 🌿 מה משך אותך דווקא לזה?`,
+            `מעניין שבחרת ב"${cleanTopic}" — יש לך סיפור מאחורי זה?`,
+          ])
+        : 'בחירה מעניינת! מה גרם לך ללכת על זה?',
     };
   }
 
   if (kind === 'aura') {
     return {
-      text: `השינוי שעשית למראה האישי ממש יפה ונעים לעין ✨ מרגיש לגמרי שלך!`,
+      text: pickUnseen([
+        'העיצוב החדש שבחרת ממש נעים לעין ✨',
+        'יפה ממש! מרגיש לגמרי שלך.',
+      ]),
     };
   }
 
   return {
-    text: cleanUserText
-      ? pick([
-          `תודה ששתפת בזה בכזו כנות 💛 אני כאן ומקשיבה — איך האנרגיה שלך מרגישה היום באמת?`,
-          `שומעת אותך לגמרי 🌿 יש הרבה אמת במה שכתבת. מה היה עושה לך את השעה הקרובה קצת יותר קלה ונעימה?`,
-        ])
-      : `איזה כיף שאת/ה פה 🌿 איך עובר עליך היום עד עכשיו — רגוע או עמוס?`,
+    text: pickUnseen([
+      'איזה כיף שאתה כאן 🌿 איך עובר עליך היום עד עכשיו?',
+      'מה קורה היום — רגוע או עמוס?',
+    ]),
   };
 }
 
@@ -468,6 +474,10 @@ export function useMaslowSocialCircle(options: {
   const bubbleToastTimerRef = useRef<number | null>(null);
   const lastTrackReactedRef = useRef<string>('');
   const replySeedRef = useRef<number>(1);
+  const chatReplySeqRef = useRef<number>(0);
+  const personalDmLockedRef = useRef<boolean>(false);
+  const activeRoomIdRef = useRef<string>(DEFAULT_CIRCLE_ROOM_ID);
+  const currentUserIdRef = useRef<string | null>(null);
 
   // Persist to localStorage on every state update
   useEffect(() => {
@@ -553,19 +563,61 @@ export function useMaslowSocialCircle(options: {
     }
   }, []);
 
+  // Sync active room context + strict speaker lock when user enters a non-circle 1-on-1 DM
+  const setPersonalDmLocked = useCallback(
+    (locked: boolean, roomId?: string, userId?: string | null) => {
+      personalDmLockedRef.current = locked;
+      if (roomId && !locked) {
+        activeRoomIdRef.current = roomId;
+      }
+      if (userId !== undefined) {
+        currentUserIdRef.current = userId;
+      }
+      if (locked) {
+        chatReplySeqRef.current += 1;
+        clearScheduledTimers(true);
+        setTypingIndicator(null);
+        setLatestBubbleToast(null);
+      }
+    },
+    [clearScheduledTimers],
+  );
+
+  const appendRoomCircleMessage = useCallback((roomId: string, msg: CircleChatMessage) => {
+    setState((prev) => {
+      const existingInRoom = prev.messagesByRoom[roomId] || [];
+      const lastInRoom = existingInRoom[existingInRoom.length - 1];
+      if (isDuplicateConsecutiveMessage(lastInRoom, msg.senderId, msg.text)) {
+        return prev;
+      }
+      const nextRoomMsgs = [...existingInRoom, msg].slice(-40);
+      return {
+        ...prev,
+        messages: [...prev.messages, msg].slice(-40),
+        messagesByRoom: {
+          ...prev.messagesByRoom,
+          [roomId]: nextRoomMsgs,
+        },
+      };
+    });
+  }, []);
+
   const deliverMessageWithTyping = useCallback(
     (
       persona: CirclePersonaProfile,
       payload: { text: string; voiceNote?: CircleVoiceNote },
       stage: MaslowStage,
-      delayMs = REALISTIC_TYPING_DELAY_MS,
+      delayMs = getRealisticTypingDelayMs(),
       showToast = true,
+      targetRoomId?: string,
     ) => {
       // PC-First: cancel any pending background chatter before replying to user
       clearScheduledTimers(true);
 
+      const roomId = targetRoomId || activeRoomIdRef.current || DEFAULT_CIRCLE_ROOM_ID;
       const verb = persona.gender === 'f' ? 'מקלידה...' : 'מקליד...';
       setTypingIndicator({
+        roomId,
         personaId: persona.id,
         displayName: persona.nameHe,
         labelHe: `${persona.nameHe} ${verb}`,
@@ -574,6 +626,7 @@ export function useMaslowSocialCircle(options: {
       replyTimerRef.current = window.setTimeout(() => {
         const msg: CircleChatMessage = {
           id: `circle-${persona.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          roomId,
           personaId: persona.id,
           senderId: persona.uid,
           senderName: persona.nameHe,
@@ -584,11 +637,8 @@ export function useMaslowSocialCircle(options: {
           createdAtMs: Date.now(),
         };
         setTypingIndicator(null);
-        setState((prev) => ({
-          ...prev,
-          messages: [...prev.messages, msg].slice(-40),
-        }));
-        if (showToast) {
+        appendRoomCircleMessage(roomId, msg);
+        if (showToast && !personalDmLockedRef.current) {
           setLatestBubbleToast(msg);
           if (bubbleToastTimerRef.current) window.clearTimeout(bubbleToastTimerRef.current);
           bubbleToastTimerRef.current = window.setTimeout(() => {
@@ -597,7 +647,7 @@ export function useMaslowSocialCircle(options: {
         }
       }, delayMs);
     },
-    [clearScheduledTimers],
+    [appendRoomCircleMessage, clearScheduledTimers],
   );
 
   // Pick next eligible persona to invite on stage transition respecting 5-min anti-spam cooldown
@@ -627,7 +677,12 @@ export function useMaslowSocialCircle(options: {
   };
 
   const recordInteraction = useCallback(
-    (kind: SocialInteractionKind, topic?: string, userText?: string) => {
+    (
+      kind: SocialInteractionKind,
+      topic?: string,
+      userText?: string,
+      chatContext?: ChatInteractionContext,
+    ) => {
       // PC-First: immediately yield any background chatter when user interacts with a fidget
       signalUserTyping();
 
@@ -656,87 +711,210 @@ export function useMaslowSocialCircle(options: {
         onIngestMemory?.(rawSignal, kind === 'chat' ? 'chat' : kind === 'poll' ? 'poll' : 'feed');
       }
 
+      // Strict Speaker Lock: never let circle personas reply into another person's private 1-on-1 DM
+      if (
+        chatContext?.suppressReply ||
+        (personalDmLockedRef.current && !chatContext?.lockedPersonaId)
+      ) {
+        chatReplySeqRef.current += 1;
+        clearScheduledTimers(true);
+        setTypingIndicator(null);
+        return;
+      }
+
       // Compute fresh snapshot synchronously for Counter-Balance Opposite Nudge evaluation
       const freshLivingProfile =
         livingProfileRef.current && rawSignal
           ? extractMemoryUpdate(livingProfileRef.current, rawSignal, now)
           : livingProfileRef.current;
 
-      // Select an accepted circle friend to reply with Counter-Balance & Organic Social Variety
-      if (prev.acceptedFriends.length > 0) {
-        const oppositeNudge = freshLivingProfile
-          ? evaluateOppositeNudge(freshLivingProfile, now)
-          : null;
+      // 1. Live context-aware reply path for actual chat messages (`#חדרים` or circle DM)
+      if (kind === 'chat') {
+        const threadId =
+          chatContext?.threadId || activeRoomIdRef.current || DEFAULT_CIRCLE_ROOM_ID;
+        const lockedId = chatContext?.lockedPersonaId || null;
 
-        if (oppositeNudge) {
+        // If user is talking to a locked circle friend, ONLY that friend may reply.
+        // In `#חדרים`, use accepted circle friends or default to נועה so live chat always responds.
+        const availablePool: CirclePersonaId[] =
+          prev.acceptedFriends.length > 0 ? prev.acceptedFriends : ['noa'];
+
+        let responderId: CirclePersonaId;
+        if (lockedId) {
+          responderId = lockedId;
+        } else {
+          const recentTurns = freshLivingProfile?.lastPersonaIds || [];
+          const lastResponder = recentTurns[recentTurns.length - 1];
+          const nonRepeating =
+            availablePool.length > 1 && lastResponder
+              ? availablePool.filter((id) => id !== lastResponder)
+              : availablePool;
+          replySeedRef.current += 1;
+          responderId = nonRepeating[replySeedRef.current % nonRepeating.length];
+        }
+
+        const persona = CIRCLE_PERSONAS[responderId];
+        onRecordPersonaTurn?.(responderId);
+
+        // Build exact last-8-message history isolated to this exact roomId
+        const roomMsgs = prev.messagesByRoom[threadId] || [];
+        const fallbackHistory: ThreadChatTurn[] = roomMsgs
+          .filter((m) => (lockedId ? m.personaId === lockedId : true))
+          .slice(-7)
+          .map((m) => ({
+            role: 'assistant' as const,
+            senderId: m.senderId,
+            senderName: m.senderName,
+            text: m.text,
+          }));
+        const recentMessages: ThreadChatTurn[] =
+          chatContext?.recentMessages && chatContext.recentMessages.length > 0
+            ? chatContext.recentMessages.slice(-8)
+            : [
+                ...fallbackHistory,
+                {
+                  role: 'user' as const,
+                  senderId: chatContext?.userId || currentUserIdRef.current || 'me',
+                  senderName: 'אני',
+                  text: (userText || '').trim(),
+                },
+              ].slice(-8);
+
+        // Counter-Balance Opposite Nudge (only if accepted and not already said in this room)
+        const oppositeNudge =
+          prev.acceptedFriends.length > 0 && freshLivingProfile
+            ? evaluateOppositeNudge(freshLivingProfile, now)
+            : null;
+        if (
+          oppositeNudge &&
+          !lockedId &&
+          !hasBeenSaidInThread(oppositeNudge.messageHe, threadId, recentMessages)
+        ) {
           const nudgeResponderId: CirclePersonaId = prev.acceptedFriends.includes(
             oppositeNudge.suggestedPersona,
           )
             ? oppositeNudge.suggestedPersona
-            : prev.acceptedFriends[0];
-          const persona = CIRCLE_PERSONAS[nudgeResponderId];
+            : responderId;
+          const nudgePersona = CIRCLE_PERSONAS[nudgeResponderId];
           onMarkOppositeNudgeDelivered?.();
           onRecordPersonaTurn?.(nudgeResponderId);
           deliverMessageWithTyping(
-            persona,
+            nudgePersona,
             { text: oppositeNudge.messageHe },
             nextStage,
-            REALISTIC_TYPING_DELAY_MS,
-            kind !== 'chat',
+            getRealisticTypingDelayMs(),
+            false,
+            threadId,
           );
           return;
         }
 
-        // Organic Social Variety: avoid repeating the exact same friend back-to-back
-        const recentTurns = freshLivingProfile?.lastPersonaIds || [];
-        const lastResponder = recentTurns[recentTurns.length - 1];
-        const nonRepeating =
-          prev.acceptedFriends.length > 1 && lastResponder
-            ? prev.acceptedFriends.filter((id) => id !== lastResponder)
-            : prev.acceptedFriends;
+        // Cancel any previous in-flight circle reply & show realistic 1.5–2.5s typing indicator scoped to roomId
+        clearScheduledTimers(true);
+        const seq = chatReplySeqRef.current + 1;
+        chatReplySeqRef.current = seq;
 
-        let responderId: CirclePersonaId | null = null;
-        if (kind === 'music' && prev.acceptedFriends.includes('maya')) {
-          responderId = 'maya';
-        } else if (
-          freshLivingProfile?.partnerOrCloseMentionHe &&
-          kind === 'chat' &&
-          nonRepeating.includes('daniel') &&
-          replySeedRef.current % 3 === 0
-        ) {
-          responderId = 'daniel';
-        } else if (
-          freshLivingProfile?.lifeContext.some((f) => f.kind === 'fitness' || f.kind === 'career') &&
-          kind === 'chat' &&
-          nonRepeating.includes('omer') &&
-          replySeedRef.current % 3 === 1
-        ) {
-          responderId = 'omer';
-        } else if (kind === 'chat' || kind === 'poll' || kind === 'aura' || kind === 'music') {
-          const idx = replySeedRef.current % nonRepeating.length;
-          responderId = nonRepeating[idx];
-        }
+        const verb = persona.gender === 'f' ? 'מקלידה...' : 'מקליד...';
+        setTypingIndicator({
+          roomId: threadId,
+          personaId: persona.id,
+          displayName: persona.nameHe,
+          labelHe: `${persona.nameHe} ${verb}`,
+        });
 
-        if (responderId) {
-          replySeedRef.current += 1;
-          const persona = CIRCLE_PERSONAS[responderId];
-          onRecordPersonaTurn?.(responderId);
-          const reply = buildContextualReply({
-            persona,
-            stage: nextStage,
-            kind,
-            topic: nextTopic,
-            userText,
-            subsite: activeSubsite,
-            livingProfile: freshLivingProfile,
-            seed: replySeedRef.current,
-          });
-          deliverMessageWithTyping(persona, reply, nextStage, REALISTIC_TYPING_DELAY_MS, kind !== 'chat');
-        }
+        const startedAt = Date.now();
+        const targetDelayMs = getRealisticTypingDelayMs();
+
+        void requestPersonaReply({
+          threadId,
+          userId: chatContext?.userId ?? currentUserIdRef.current,
+          personaId: persona.uid,
+          personaName: persona.nameHe,
+          personaBio: `${persona.roleHe} · ${persona.cityHe}`,
+          personaGender: persona.gender,
+          personaCity: persona.cityHe,
+          personaRole: personaIdToRole(persona.id),
+          recentMessages,
+          userMessage: (userText || '').trim(),
+        }).then((result) => {
+          if (chatReplySeqRef.current !== seq) return;
+          if (personalDmLockedRef.current && !lockedId) {
+            setTypingIndicator(null);
+            return;
+          }
+          const elapsed = Date.now() - startedAt;
+          const remainingDelay = Math.max(0, targetDelayMs - elapsed);
+
+          replyTimerRef.current = window.setTimeout(() => {
+            if (chatReplySeqRef.current !== seq) return;
+            if (personalDmLockedRef.current && !lockedId) {
+              setTypingIndicator(null);
+              return;
+            }
+            const msg: CircleChatMessage = {
+              id: `circle-${persona.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              roomId: threadId,
+              personaId: persona.id,
+              senderId: persona.uid,
+              senderName: persona.nameHe,
+              senderAvatar: persona.avatarUrl,
+              text: result.text,
+              stage: nextStage,
+              createdAtMs: Date.now(),
+            };
+            setTypingIndicator(null);
+            appendRoomCircleMessage(threadId, msg);
+          }, remainingDelay);
+        });
+        return;
+      }
+
+      if (prev.acceptedFriends.length === 0) {
+        return;
+      }
+
+      // 2. Non-chat portal fidget reactions (poll, music, aura)
+      const recentTurns = freshLivingProfile?.lastPersonaIds || [];
+      const lastResponder = recentTurns[recentTurns.length - 1];
+      const nonRepeating =
+        prev.acceptedFriends.length > 1 && lastResponder
+          ? prev.acceptedFriends.filter((id) => id !== lastResponder)
+          : prev.acceptedFriends;
+
+      let responderId: CirclePersonaId | null = null;
+      if (kind === 'music' && prev.acceptedFriends.includes('maya')) {
+        responderId = 'maya';
+      } else if (kind === 'poll' || kind === 'aura' || kind === 'music') {
+        const idx = replySeedRef.current % nonRepeating.length;
+        responderId = nonRepeating[idx];
+      }
+
+      if (responderId) {
+        replySeedRef.current += 1;
+        const persona = CIRCLE_PERSONAS[responderId];
+        const targetRoomId = activeRoomIdRef.current || DEFAULT_CIRCLE_ROOM_ID;
+        onRecordPersonaTurn?.(responderId);
+        const reply = buildFidgetReaction({
+          persona,
+          kind,
+          topic: nextTopic,
+          livingProfile: freshLivingProfile,
+          priorMessages: prev.messagesByRoom[targetRoomId] || prev.messages,
+          seed: replySeedRef.current,
+        });
+        deliverMessageWithTyping(
+          persona,
+          reply,
+          nextStage,
+          getRealisticTypingDelayMs(),
+          !personalDmLockedRef.current,
+          targetRoomId,
+        );
       }
     },
     [
-      activeSubsite,
+      appendRoomCircleMessage,
+      clearScheduledTimers,
       deliverMessageWithTyping,
       signalUserTyping,
       onIngestMemory,
@@ -760,11 +938,14 @@ export function useMaslowSocialCircle(options: {
   useEffect(() => {
     return subscribeCoreOsEvents((ev) => {
       if (ev.type === 'persona_typing') {
+        if (personalDmLockedRef.current) return;
         const persona = CIRCLE_PERSONAS[ev.personaId] || CIRCLE_PERSONAS.noa;
         const name = ev.displayNameHe || persona.nameHe;
         const gender = ev.gender || persona.gender;
         const verb = gender === 'f' ? 'מקלידה...' : 'מקליד...';
+        const targetRoomId = activeRoomIdRef.current || DEFAULT_CIRCLE_ROOM_ID;
         setTypingIndicator({
+          roomId: targetRoomId,
           personaId: persona.id,
           displayName: name,
           labelHe: `${name} ${verb}`,
@@ -778,9 +959,11 @@ export function useMaslowSocialCircle(options: {
 
       if (ev.type === 'persona_message' || ev.type === 'voice_note') {
         const persona = CIRCLE_PERSONAS[ev.personaId] || CIRCLE_PERSONAS.noa;
+        const targetRoomId = activeRoomIdRef.current || DEFAULT_CIRCLE_ROOM_ID;
         setTypingIndicator(null);
         const msg: CircleChatMessage = {
           id: ev.id || `core-${persona.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          roomId: targetRoomId,
           personaId: persona.id,
           senderId: persona.uid,
           senderName: persona.nameHe,
@@ -799,15 +982,14 @@ export function useMaslowSocialCircle(options: {
           stage: stateRef.current.stage,
           createdAtMs: ev.createdAtMs || Date.now(),
         };
-        setState((prev) => ({
-          ...prev,
-          messages: [...prev.messages, msg].slice(-40),
-        }));
-        setLatestBubbleToast(msg);
-        if (bubbleToastTimerRef.current) window.clearTimeout(bubbleToastTimerRef.current);
-        bubbleToastTimerRef.current = window.setTimeout(() => {
-          setLatestBubbleToast((curr) => (curr?.id === msg.id ? null : curr));
-        }, 7500);
+        appendRoomCircleMessage(targetRoomId, msg);
+        if (!personalDmLockedRef.current) {
+          setLatestBubbleToast(msg);
+          if (bubbleToastTimerRef.current) window.clearTimeout(bubbleToastTimerRef.current);
+          bubbleToastTimerRef.current = window.setTimeout(() => {
+            setLatestBubbleToast((curr) => (curr?.id === msg.id ? null : curr));
+          }, 7500);
+        }
         return;
       }
 
@@ -829,7 +1011,7 @@ export function useMaslowSocialCircle(options: {
         });
       }
     });
-  }, []);
+  }, [appendRoomCircleMessage]);
 
   // React softly when user actively switches to a new playing music track (deduplicated)
   useEffect(() => {
@@ -906,6 +1088,7 @@ export function useMaslowSocialCircle(options: {
     latestBubbleToast,
     recordInteraction,
     signalUserTyping,
+    setPersonalDmLocked,
     acceptFriendRequest,
     deferFriendRequest,
     dismissBubbleToast,

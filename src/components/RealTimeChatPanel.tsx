@@ -76,6 +76,7 @@ import {
 } from '../utils/profileLookup';
 import type { CircleChatMessage, CircleTypingIndicator } from '../hooks/useMaslowSocialCircle';
 import { CircleVoiceNoteBubble } from './SocialCircleInviteToast';
+import { isDuplicateConsecutiveMessage } from '../lib/coherentChatReply';
 
 interface RealTimeChatPanelProps {
   currentUserProfile: PublicProfile | null;
@@ -116,9 +117,24 @@ interface RealTimeChatPanelProps {
     text: string;
   }) => void;
   circleMessages?: CircleChatMessage[];
+  circleMessagesByRoom?: Record<string, CircleChatMessage[]>;
   circleTyping?: CircleTypingIndicator | null;
   onUserTypingSignal?: () => void;
-  onUserChatInteraction?: (text: string) => void;
+  onUserChatInteraction?: (
+    text: string,
+    meta: {
+      roomId: string;
+      roomType: ChatRoom['type'];
+      isPersonalDm: boolean;
+      targetUid?: string;
+      recentMessages: Array<{
+        role: 'user' | 'assistant';
+        senderId: string;
+        senderName: string;
+        text: string;
+      }>;
+    },
+  ) => void;
 }
 
 const FRIENDS_STORAGE_KEY = 'chatfxp-friends-v1';
@@ -198,6 +214,7 @@ export function RealTimeChatPanel({
   onOpenProfilePeek,
   onIncomingChatMessage,
   circleMessages = [],
+  circleMessagesByRoom,
   circleTyping = null,
   onUserTypingSignal,
   onUserChatInteraction,
@@ -245,19 +262,44 @@ export function RealTimeChatPanel({
 
   const activeRoom = rooms.find((r) => r.id === activeRoomId) || rooms[0];
   const isSimRoom = isSimulatedDmRoomId(activeRoom?.id);
+  const isPersonalDm = isSimRoom || activeRoom?.type === 'direct';
+  const lockedCircleUid = useMemo(() => {
+    if (!isPersonalDm || isSimRoom) return null;
+    return activeRoom?.participantIds?.find((id) => id.startsWith('circle-')) || null;
+  }, [isPersonalDm, isSimRoom, activeRoom?.participantIds]);
   const simTargetProfile = useMemo(() => {
     if (!isSimRoom || !activeRoom?.id) return null;
     const tUid = getSimTargetUidFromRoomId(activeRoom.id);
     return tUid ? findSimulatedProfile(tUid) || null : null;
   }, [isSimRoom, activeRoom?.id]);
   const simTypingName = (activeRoom?.id && simTypingByRoom[activeRoom.id]) || '';
+  const effectiveCircleTyping = useMemo(() => {
+    if (!circleTyping) return null;
+    // Strict room isolation: typing indicator only renders inside its matching roomId
+    if (circleTyping.roomId && activeRoom?.id && circleTyping.roomId !== activeRoom.id) {
+      return null;
+    }
+    if (!isPersonalDm) return circleTyping;
+    // Strict Speaker Lock: in personal DMs, never show another persona typing
+    return lockedCircleUid && `circle-${circleTyping.personaId}` === lockedCircleUid
+      ? circleTyping
+      : null;
+  }, [circleTyping, activeRoom?.id, isPersonalDm, lockedCircleUid]);
+  const roomScopedCircleMessages = useMemo(() => {
+    const roomId = activeRoom?.id || '';
+    if (!roomId) return [];
+    if (circleMessagesByRoom) {
+      return circleMessagesByRoom[roomId] || [];
+    }
+    return circleMessages.filter((cm) => cm.roomId === roomId);
+  }, [activeRoom?.id, circleMessagesByRoom, circleMessages]);
   const circleVoiceNoteById = useMemo(() => {
     const map = new Map<string, CircleChatMessage['voiceNote']>();
-    for (const cm of circleMessages) {
+    for (const cm of roomScopedCircleMessages) {
       if (cm.voiceNote) map.set(cm.id, cm.voiceNote);
     }
     return map;
-  }, [circleMessages]);
+  }, [roomScopedCircleMessages]);
   const displayedMessages = useMemo(() => {
     const base =
       isSimRoom && activeRoom?.id
@@ -266,9 +308,27 @@ export function RealTimeChatPanel({
     const mappedBase = base.map((m) =>
       editOverrides[m.id] ? { ...m, text: editOverrides[m.id] } : m,
     );
-    if (isSimRoom || circleMessages.length === 0) return mappedBase;
+
+    const dedupeConsecutive = (list: ChatMessage[]): ChatMessage[] => {
+      const out: ChatMessage[] = [];
+      for (const item of list) {
+        const prev = out[out.length - 1];
+        if (isDuplicateConsecutiveMessage(prev, item.senderId, item.text)) {
+          continue;
+        }
+        out.push(item);
+      }
+      return out;
+    };
+
+    // Strict Speaker Lock: never inject circle personas into another contact's 1-on-1 DM
+    if (isPersonalDm && !lockedCircleUid) return dedupeConsecutive(mappedBase);
+    const eligibleCircle = lockedCircleUid
+      ? roomScopedCircleMessages.filter((cm) => cm.senderId === lockedCircleUid)
+      : roomScopedCircleMessages;
+    if (eligibleCircle.length === 0) return dedupeConsecutive(mappedBase);
     const roomId = activeRoom?.id || 'topic-general';
-    const circleAsChat: ChatMessage[] = circleMessages.slice(-14).map((cm) => ({
+    const circleAsChat: ChatMessage[] = eligibleCircle.slice(-20).map((cm) => ({
       id: cm.id,
       roomId,
       senderId: cm.senderId,
@@ -288,8 +348,20 @@ export function RealTimeChatPanel({
       }
       return 0;
     };
-    return [...mappedBase, ...circleAsChat].sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
-  }, [isSimRoom, activeRoom?.id, simMessagesMap, messages, editOverrides, circleMessages]);
+    const merged = [...mappedBase, ...circleAsChat].sort(
+      (a, b) => toMs(a.createdAt) - toMs(b.createdAt),
+    );
+    return dedupeConsecutive(merged);
+  }, [
+    isSimRoom,
+    isPersonalDm,
+    lockedCircleUid,
+    activeRoom?.id,
+    simMessagesMap,
+    messages,
+    editOverrides,
+    roomScopedCircleMessages,
+  ]);
 
   const activeRoomFailedMessages = useMemo(
     () => (activeRoom ? failedMessages.filter((f) => f.roomId === activeRoom.id) : []),
@@ -504,7 +576,7 @@ export function RealTimeChatPanel({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [displayedMessages.length, simTypingName, circleTyping?.personaId]);
+  }, [displayedMessages.length, simTypingName, effectiveCircleTyping?.personaId]);
 
   const filteredRooms = useMemo(() => {
     const list = rooms.filter((r) => r.type === (tab === 'friends' ? 'direct' : tab));
@@ -707,10 +779,38 @@ export function RealTimeChatPanel({
       setFailedMessages((prev) => prev.filter((f) => f.id !== retryId));
     }
 
-    // Route simulated 50-profile DM threads locally (instant send + typing indicator + Hebrew auto-reply!)
+    const buildInteractionMeta = () => {
+      const dmTargetUid = isSimRoom
+        ? getSimTargetUidFromRoomId(activeRoom.id) || undefined
+        : activeRoom.type === 'direct'
+          ? activeRoom.participantIds?.find((id) => id !== currentUid)
+          : undefined;
+      const myUid = currentUid || 'guest-local-user';
+      const priorTurns = displayedMessages.slice(-7).map((m) => ({
+        role: (m.senderId === myUid ? 'user' : 'assistant') as 'user' | 'assistant',
+        senderId: m.senderId,
+        senderName: m.senderName,
+        text: m.text,
+      }));
+      priorTurns.push({
+        role: 'user',
+        senderId: myUid,
+        senderName: currentUserProfile?.displayName || 'אני',
+        text: cleanText,
+      });
+      return {
+        roomId: activeRoom.id,
+        roomType: activeRoom.type,
+        isPersonalDm,
+        targetUid: dmTargetUid,
+        recentMessages: priorTurns.slice(-8),
+      };
+    };
+
+    // Route simulated 50-profile DM threads locally (instant send + typing indicator + locked speaker reply!)
     if (isSimulatedDmRoomId(activeRoom.id) && onSendSimMessage) {
       onSendSimMessage(activeRoom.id, cleanText);
-      onUserChatInteraction?.(cleanText);
+      onUserChatInteraction?.(cleanText, buildInteractionMeta());
       if (!retryId) {
         setInputText('');
         setReplyingTo(null);
@@ -762,7 +862,7 @@ export function RealTimeChatPanel({
       });
 
       await batch.commit();
-      onUserChatInteraction?.(cleanText);
+      onUserChatInteraction?.(cleanText, buildInteractionMeta());
       const mentioned = extractMentionedSimProfile(cleanText);
       if (mentioned && onMentionProfile) {
         onMentionProfile(mentioned, cleanText);
@@ -1552,8 +1652,8 @@ export function RealTimeChatPanel({
             <div ref={endRef} />
           </div>
 
-          {/* Subtle Live "Writing..." Indicator (Circle Friend, Simulated Peer, Live Peer, or Self) */}
-          {(isSelfTyping || simTypingName || circleTyping || liveTypingHint) && (
+          {/* Subtle Live "Writing..." Indicator (Locked DM Contact, Circle Friend, Live Peer, or Self) */}
+          {(isSelfTyping || simTypingName || effectiveCircleTyping || (!isPersonalDm && liveTypingHint)) && (
             <div
               aria-live="polite"
               className="px-3 py-1.5 bg-emerald-50/90 dark:bg-emerald-950/40 border-t border-emerald-100 dark:border-emerald-900/50 flex items-center gap-2 text-[11px] text-emerald-900 dark:text-emerald-200"
@@ -1564,10 +1664,10 @@ export function RealTimeChatPanel({
                 <span />
               </span>
               <span className="truncate font-semibold">
-                {circleTyping
-                  ? circleTyping.labelHe
-                  : simTypingName
-                    ? `${simTypingName} מקליד/ה לך תשובה...`
+                {simTypingName
+                  ? `${simTypingName} מקליד/ה...`
+                  : effectiveCircleTyping
+                    ? effectiveCircleTyping.labelHe
                     : isSelfTyping
                       ? 'כותב/ת הודעה...'
                       : `${liveTypingHint?.memberName} כותב/ת...`}

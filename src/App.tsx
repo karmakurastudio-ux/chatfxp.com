@@ -2417,6 +2417,31 @@ export function App() {
     [allRooms, activeRoomId],
   );
 
+  // Strict Speaker Lock: true whenever the user is in a 1-on-1 personal DM with a non-circle contact
+  const isViewingNonCirclePersonalDm = useMemo(
+    () =>
+      Boolean(
+        isSimulatedDmRoomId(activeRoomId) ||
+          (viewedRoom?.type === 'direct' &&
+            !viewedRoom.participantIds?.some((id) => id.startsWith('circle-'))),
+      ),
+    [activeRoomId, viewedRoom],
+  );
+
+  useEffect(() => {
+    socialCircle.setPersonalDmLocked(
+      isViewingNonCirclePersonalDm,
+      activeRoomId,
+      authUser?.uid || otpSession?.user.uid || null,
+    );
+  }, [
+    isViewingNonCirclePersonalDm,
+    activeRoomId,
+    authUser?.uid,
+    otpSession?.user.uid,
+    socialCircle.setPersonalDmLocked,
+  ]);
+
   // ── Analytics, Follow Notifications (Cross-Hub Inbox) & Streak ────
   const { getPostStat, recordPostView, getAuthorSummary } = usePostAnalytics({
     uid: authUser?.uid || null,
@@ -4161,14 +4186,31 @@ export function App() {
         }}
         onOpenProfilePeek={setPeekProfile}
         circleMessages={socialCircle.state.messages}
+        circleMessagesByRoom={socialCircle.state.messagesByRoom}
         circleTyping={socialCircle.typingIndicator}
         onUserTypingSignal={socialCircle.signalUserTyping}
-        onUserChatInteraction={(msgText) => {
-          socialCircle.recordInteraction('chat', activeHub.shortLabelHe, msgText);
+        onUserChatInteraction={(msgText, meta) => {
           void sendCoreOsEvent('chat_message', {
             text: msgText,
-            roomId: activeRoomId || undefined,
+            roomId: meta.roomId || activeRoomId || undefined,
             subsite: activeSubsite,
+          });
+          const circleTargetId =
+            meta.targetUid && meta.targetUid.startsWith('circle-')
+              ? (meta.targetUid.replace('circle-', '') as 'noa' | 'omer' | 'daniel' | 'maya')
+              : null;
+          // Strict Speaker Lock: in personal 1-on-1 DMs with another contact (e.g. ליאת הרשקוביץ),
+          // completely block circle personas from replying or interjecting.
+          if (meta.isPersonalDm && !circleTargetId) {
+            livingProfile.ingestText(msgText, 'chat');
+            socialCircle.signalUserTyping();
+            return;
+          }
+          socialCircle.recordInteraction('chat', activeHub.shortLabelHe, msgText, {
+            threadId: meta.roomId,
+            userId: authUser?.uid || otpSession?.user.uid || null,
+            lockedPersonaId: circleTargetId,
+            recentMessages: meta.recentMessages,
           });
         }}
       />
@@ -6934,7 +6976,7 @@ export function App() {
 
       <SocialCircleInviteToast
         pendingInvite={socialCircle.pendingInvite}
-        latestMessage={socialCircle.latestBubbleToast}
+        latestMessage={isViewingNonCirclePersonalDm ? null : socialCircle.latestBubbleToast}
         stage={socialCircle.state.stage}
         onAccept={socialCircle.acceptFriendRequest}
         onDefer={socialCircle.deferFriendRequest}
