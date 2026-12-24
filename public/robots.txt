@@ -1,72 +1,74 @@
-# chatfxp.com — Multi-Engine & AI Search Discovery Policy
-# LLMs Directory: https://chatfxp.com/llms.txt
-# Full AI Index: https://chatfxp.com/llms-full.txt
+# chatfxp.com — Search Discovery & Privacy Crawl Policy
+# Identical private, dating, girls-only, and teen disallow rules for EVERY crawler group.
 
 User-agent: *
 Allow: /
 Allow: /images/
-Allow: /llms.txt
-Allow: /llms-full.txt
-Allow: /ai.txt
 Disallow: /api/
 Disallow: /admin
 Disallow: /governance
 Disallow: /my-data
 Disallow: /settings
+Disallow: /inbox
+Disallow: /profile
+Disallow: /dating
+Disallow: /shlish
+Disallow: /babylee
+Disallow: /girls
+Disallow: /schoolsux
+Disallow: /*?q=
+Disallow: /*&q=
+Disallow: /*?subsite=dating
+Disallow: /*?subsite=shlish
+Disallow: /*?subsite=babylee
+Disallow: /*?subsite=girls
+Disallow: /*?subsite=schoolsux
 
 User-agent: Googlebot
 Allow: /
+Allow: /images/
 Disallow: /api/
 Disallow: /admin
+Disallow: /governance
 Disallow: /my-data
-
-User-agent: Google-Extended
-Allow: /
-Disallow: /api/
-Disallow: /admin
-Disallow: /my-data
+Disallow: /settings
+Disallow: /inbox
+Disallow: /profile
+Disallow: /dating
+Disallow: /shlish
+Disallow: /babylee
+Disallow: /girls
+Disallow: /schoolsux
+Disallow: /*?q=
+Disallow: /*&q=
+Disallow: /*?subsite=dating
+Disallow: /*?subsite=shlish
+Disallow: /*?subsite=babylee
+Disallow: /*?subsite=girls
+Disallow: /*?subsite=schoolsux
 
 User-agent: Bingbot
 Allow: /
+Allow: /images/
 Disallow: /api/
 Disallow: /admin
+Disallow: /governance
 Disallow: /my-data
-
-User-agent: OAI-SearchBot
-Allow: /
-Disallow: /api/
-Disallow: /admin
-Disallow: /my-data
-
-User-agent: ChatGPT-User
-Allow: /
-Disallow: /api/
-Disallow: /admin
-Disallow: /my-data
-
-User-agent: GPTBot
-Allow: /
-Disallow: /api/
-Disallow: /admin
-Disallow: /my-data
-
-User-agent: ClaudeBot
-Allow: /
-Disallow: /api/
-Disallow: /admin
-Disallow: /my-data
-
-User-agent: PerplexityBot
-Allow: /
-Disallow: /api/
-Disallow: /admin
-Disallow: /my-data
-
-User-agent: Applebot-Extended
-Allow: /
-Disallow: /api/
-Disallow: /admin
-Disallow: /my-data
+Disallow: /settings
+Disallow: /inbox
+Disallow: /profile
+Disallow: /dating
+Disallow: /shlish
+Disallow: /babylee
+Disallow: /girls
+Disallow: /schoolsux
+Disallow: /*?q=
+Disallow: /*&q=
+Disallow: /*?subsite=dating
+Disallow: /*?subsite=shlish
+Disallow: /*?subsite=babylee
+Disallow: /*?subsite=girls
+Disallow: /*?subsite=schoolsux
 
 Sitemap: https://chatfxp.com/sitemap.xml
 Sitemap: https://chatfxp.com/sitemap-forums.xml

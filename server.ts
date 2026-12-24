@@ -31,6 +31,7 @@ import {
 import { SCHOOLSUX_CATALOG_SNAPSHOT } from './src/data/schoolSuxSnapshot.ts';
 import { runFullSecurityAudit } from './src/server/securityAuditEngine.ts';
 import { registerGoogleDataBrokerRoutes } from './src/server/googleDataBroker.ts';
+import { registerGrowthRoutes } from './src/server/growthRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2729,6 +2730,9 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
+    if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
 
     const reqPath = (req.path || '/').toLowerCase();
     // Explicitly block hidden dotfiles (.env, .git) and diagnostic/secret probes before any static or Vite middleware
@@ -2745,11 +2749,23 @@ export async function createApp(options: CreateAppOptions = {}) {
       return;
     }
 
+    const subsiteParam = typeof req.query.subsite === 'string' ? req.query.subsite.trim().toLowerCase() : '';
+    const hasSearchQuery = typeof req.query.q === 'string' && req.query.q.trim().length > 0;
+    const isNoIndexSubsite =
+      subsiteParam === 'dating' ||
+      subsiteParam === 'shlish' ||
+      subsiteParam === 'babylee' ||
+      subsiteParam === 'girls';
+
     if (
       reqPath.startsWith('/admin') ||
       reqPath.startsWith('/governance') ||
       reqPath.startsWith('/my-data') ||
-      reqPath.startsWith('/settings')
+      reqPath.startsWith('/settings') ||
+      reqPath.startsWith('/inbox') ||
+      reqPath.startsWith('/profile') ||
+      hasSearchQuery ||
+      isNoIndexSubsite
     ) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     }
@@ -7346,6 +7362,9 @@ export async function createApp(options: CreateAppOptions = {}) {
   // Autonomous Google Search Data Broker (Live News, Trends, Forecast, Markets & Dating Builder)
   registerGoogleDataBrokerRoutes(app);
 
+  // First-Party Growth, Invites, Weekly Digest & Admin Metrics API
+  registerGrowthRoutes(app, { requireAdminOrFounder: guards.requireAdminOrFounder });
+
   if (options.skipVite) {
     app.use(async (req, res, next) => {
       if (req.method !== 'GET' || req.path.startsWith('/api/')) {
@@ -7391,9 +7410,44 @@ export async function createApp(options: CreateAppOptions = {}) {
       });
     }
     app.use(vite.middlewares);
+    const isKnownSpaPath = (pathname: string): boolean => {
+      const p = pathname.toLowerCase();
+      return (
+        p === '/' ||
+        p === '/index.html' ||
+        p === '/forum' ||
+        p === '/forum/' ||
+        p === '/news' ||
+        p === '/news/' ||
+        p === '/nightlife' ||
+        p === '/nightlife/' ||
+        p === '/travel' ||
+        p === '/travel/' ||
+        p === '/shabbat' ||
+        p === '/shabbat/' ||
+        p.startsWith('/threads/') ||
+        p === '/explore' ||
+        p.startsWith('/explore/') ||
+        p.startsWith('/admin') ||
+        p.startsWith('/governance') ||
+        p.startsWith('/my-data') ||
+        p.startsWith('/settings') ||
+        p.startsWith('/inbox') ||
+        p.startsWith('/profile')
+      );
+    };
+    const buildNotFoundHtml = () =>
+      '<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>404 — הדף לא נמצא | chatfxp</title><meta name="robots" content="noindex, nofollow"/></head><body style="font-family:Heebo,sans-serif;background:#f6f8fb;color:#0f172a;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center"><main style="max-width:440px;background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:32px"><h1 style="font-size:24px;margin:0 0 8px">404 — הדף לא נמצא</h1><p style="font-size:14px;color:#475569;margin:0 0 20px">הקישור שחיפשת הוסר או שאינו קיים באתר chatfxp.com.</p><a href="/" style="display:inline-block;background:#0f5e43;color:#fff;text-decoration:none;font-weight:700;padding:10px 20px;border-radius:12px">חזרה לעמוד הראשי</a></main></body></html>';
+
     app.use(async (req, res, next) => {
       if (req.method !== 'GET' || req.path.startsWith('/api/')) {
         next();
+        return;
+      }
+      if (!isKnownSpaPath(req.path)) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        res.status(404).send(buildNotFoundHtml());
         return;
       }
       try {
@@ -7423,9 +7477,44 @@ export async function createApp(options: CreateAppOptions = {}) {
       }),
     );
     app.use(express.static(distPath, { maxAge: '10m', index: false }));
+    const isKnownSpaPath = (pathname: string): boolean => {
+      const p = pathname.toLowerCase();
+      return (
+        p === '/' ||
+        p === '/index.html' ||
+        p === '/forum' ||
+        p === '/forum/' ||
+        p === '/news' ||
+        p === '/news/' ||
+        p === '/nightlife' ||
+        p === '/nightlife/' ||
+        p === '/travel' ||
+        p === '/travel/' ||
+        p === '/shabbat' ||
+        p === '/shabbat/' ||
+        p.startsWith('/threads/') ||
+        p === '/explore' ||
+        p.startsWith('/explore/') ||
+        p.startsWith('/admin') ||
+        p.startsWith('/governance') ||
+        p.startsWith('/my-data') ||
+        p.startsWith('/settings') ||
+        p.startsWith('/inbox') ||
+        p.startsWith('/profile')
+      );
+    };
+    const buildNotFoundHtml = () =>
+      '<!doctype html><html lang="he" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>404 — הדף לא נמצא | chatfxp</title><meta name="robots" content="noindex, nofollow"/></head><body style="font-family:Heebo,sans-serif;background:#f6f8fb;color:#0f172a;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center"><main style="max-width:440px;background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:32px"><h1 style="font-size:24px;margin:0 0 8px">404 — הדף לא נמצא</h1><p style="font-size:14px;color:#475569;margin:0 0 20px">הקישור שחיפשת הוסר או שאינו קיים באתר chatfxp.com.</p><a href="/" style="display:inline-block;background:#0f5e43;color:#fff;text-decoration:none;font-weight:700;padding:10px 20px;border-radius:12px">חזרה לעמוד הראשי</a></main></body></html>';
+
     app.use((req, res, next) => {
       if (req.method !== 'GET' || req.path.startsWith('/api/')) {
         next();
+        return;
+      }
+      if (!isKnownSpaPath(req.path)) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        res.status(404).send(buildNotFoundHtml());
         return;
       }
       const html = injectHebrewSeoIntoHtml(prodTemplate, req, resolveCanonicalOrigin(req));

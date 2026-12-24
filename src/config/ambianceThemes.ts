@@ -1,6 +1,6 @@
-import jungleCanopyImg from '../assets/images/jungle_canopy_morning_1797871341859.jpg';
-import jungleMonsteraImg from '../assets/images/tropical_profile_cover_1797340555725.jpg';
-import jungleSunsetImg from '../assets/images/thailand_portal_hero_1797340556172.jpg';
+import jungleCanopyImg from '../assets/images/jungle_canopy_morning_1797871341859.webp';
+import jungleMonsteraImg from '../assets/images/tropical_profile_cover_1797340555725.webp';
+import jungleSunsetImg from '../assets/images/thailand_portal_hero_1797340556172.webp';
 
 export type AmbianceThemeId =
   | 'tropical_emerald'

@@ -125,6 +125,8 @@ export function MyDataPrivacyPanel({
       const [
         privateUserSnap,
         publicProfileSnap,
+        ageStatusSnap,
+        datingCardSnap,
         roleSnap,
         postsSnap,
         appsSnap,
@@ -133,6 +135,8 @@ export function MyDataPrivacyPanel({
       ] = await Promise.all([
         getDoc(doc(db, 'users', currentUid)),
         getDoc(doc(db, 'publicProfiles', currentUid)),
+        getDoc(doc(db, 'ageStatus', currentUid)).catch(() => null),
+        getDoc(doc(db, 'datingCards', currentUid)).catch(() => null),
         getDoc(doc(db, 'userRoles', currentUid)).catch(() => null),
         getDocs(query(collection(db, 'posts'), where('authorId', '==', currentUid))),
         getDocs(
@@ -219,6 +223,8 @@ export function MyDataPrivacyPanel({
         role: currentRole,
         privateAccount: privateUserSnap.exists() ? privateUserSnap.data() : null,
         publicProfile: publicProfileSnap.exists() ? publicProfileSnap.data() : null,
+        ageStatus: ageStatusSnap && ageStatusSnap.exists() ? ageStatusSnap.data() : null,
+        datingCard: datingCardSnap && datingCardSnap.exists() ? datingCardSnap.data() : null,
         roleAssignment: roleSnap && roleSnap.exists() ? roleSnap.data() : null,
         posts: postsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
         chatMessages,
@@ -366,7 +372,9 @@ export function MyDataPrivacyPanel({
       }
       await deleteDoc(doc(db, 'userRoles', currentUid)).catch(() => undefined);
 
-      // 3. Delete public profile and private user record
+      // 3. Delete dating card, public profile, and private user record
+      // (Server-only /ageStatus/{uid} is intentionally non-deletable by clients to prevent age-reset bypass.)
+      await deleteDoc(doc(db, 'datingCards', currentUid)).catch(() => undefined);
       await deleteDoc(doc(db, 'publicProfiles', currentUid)).catch(() => undefined);
       await deleteDoc(doc(db, 'users', currentUid)).catch(() => undefined);
 

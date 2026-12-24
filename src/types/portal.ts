@@ -577,29 +577,29 @@ export const VALIDATION_LIMITS = {
 } as const;
 
 export const GENERATED_ASSETS = {
-  heroTech: '/src/assets/images/portal_hero_tech_1796946817275.jpg',
-  memeCat: '/src/assets/images/meme_cat_coder_1796946816759.jpg',
-  marketApt: '/src/assets/images/market_apartment_tlv_1796946817791.jpg',
-  motorsRoad: '/src/assets/images/motors_coastal_road_1796959674255.jpg',
-  avatarNoa: '/src/assets/images/avatar_noa_1796946818262.jpg',
-  avatarOmer: '/src/assets/images/avatar_omer_1796946818274.jpg',
-  avatarMaya: '/src/assets/images/avatar_maya_1796946818259.jpg',
-  avatarShlishYael: '/src/assets/images/avatar_shlish_yael_1796959675463.jpg',
-  avatarShlishYonatan: '/src/assets/images/avatar_shlish_yonatan_1796959674296.jpg',
-  avatarBabyleeAlon: '/src/assets/images/avatar_babylee_alon_1796959676532.jpg',
-  avatarYuval: '/src/assets/images/avatar_member_yuval_1796962322166.jpg',
-  avatarLihi: '/src/assets/images/avatar_member_lihi_1796962323434.jpg',
-  avatarRotem: '/src/assets/images/avatar_member_rotem_1796962326383.jpg',
-  avatarTomer: '/src/assets/images/avatar_member_tomer_1796962325739.jpg',
-  avatarGamer: '/src/assets/images/avatar_set_gamer_1796984502219.jpg',
-  avatarDj: '/src/assets/images/avatar_set_dj_1796984503691.jpg',
-  avatarCoder: '/src/assets/images/avatar_set_coder_1796984503887.jpg',
-  avatarArtist: '/src/assets/images/avatar_set_artist_1796984504156.jpg',
-  nightlifeTlvClub: '/src/assets/images/nightlife_tlv_club_1797079824302.jpg',
-  nightlifeThailandFullmoon: '/src/assets/images/nightlife_thailand_fullmoon_1797079824522.jpg',
-  nightlifeBangkokRooftop: '/src/assets/images/nightlife_bangkok_rooftop_1797079825218.jpg',
-  partnersThailandBeach: '/src/assets/images/partners_thailand_beach_1797079825560.jpg',
-  proudTelAviv: '/src/assets/images/proud_telaviv_pride_1797079826167.jpg',
+  heroTech: '/src/assets/images/portal_hero_tech_1796946817275.webp',
+  memeCat: '/src/assets/images/meme_cat_coder_1796946816759.webp',
+  marketApt: '/src/assets/images/market_apartment_tlv_1796946817791.webp',
+  motorsRoad: '/src/assets/images/motors_coastal_road_1796959674255.webp',
+  avatarNoa: '/src/assets/images/avatar_noa_1796946818262.webp',
+  avatarOmer: '/src/assets/images/avatar_omer_1796946818274.webp',
+  avatarMaya: '/src/assets/images/avatar_maya_1796946818259.webp',
+  avatarShlishYael: '/src/assets/images/avatar_shlish_yael_1796959675463.webp',
+  avatarShlishYonatan: '/src/assets/images/avatar_shlish_yonatan_1796959674296.webp',
+  avatarBabyleeAlon: '/src/assets/images/avatar_babylee_alon_1796959676532.webp',
+  avatarYuval: '/src/assets/images/avatar_member_yuval_1796962322166.webp',
+  avatarLihi: '/src/assets/images/avatar_member_lihi_1796962323434.webp',
+  avatarRotem: '/src/assets/images/avatar_member_rotem_1796962326383.webp',
+  avatarTomer: '/src/assets/images/avatar_member_tomer_1796962325739.webp',
+  avatarGamer: '/src/assets/images/avatar_set_gamer_1796984502219.webp',
+  avatarDj: '/src/assets/images/avatar_set_dj_1796984503691.webp',
+  avatarCoder: '/src/assets/images/avatar_set_coder_1796984503887.webp',
+  avatarArtist: '/src/assets/images/avatar_set_artist_1796984504156.webp',
+  nightlifeTlvClub: '/src/assets/images/nightlife_tlv_club_1797079824302.webp',
+  nightlifeThailandFullmoon: '/src/assets/images/nightlife_thailand_fullmoon_1797079824522.webp',
+  nightlifeBangkokRooftop: '/src/assets/images/nightlife_bangkok_rooftop_1797079825218.webp',
+  partnersThailandBeach: '/src/assets/images/partners_thailand_beach_1797079825560.webp',
+  proudTelAviv: '/src/assets/images/proud_telaviv_pride_1797079826167.webp',
 } as const;
 
 export const ENRICHED_AVATARS = [
@@ -665,10 +665,11 @@ export interface PublicProfile {
   topics: string[];
   flowers: number;
   postsCount: number;
-  datingActive: boolean;
-  datingAge: number;
-  datingLookingFor: string;
+  datingActive?: boolean;
+  datingAge?: number;
+  datingLookingFor?: string;
   isDiscoverable: boolean;
+  isAdult?: boolean;
   isOnline: boolean;
   gender?: MemberGender;
   ageGroup?: AgeGroup;
@@ -698,6 +699,27 @@ export interface PublicProfile {
   useAltNicknameDefault?: boolean;
   authProvider?: 'google' | 'email_otp';
   isActive?: boolean;
+}
+
+export interface AgeStatusRecord {
+  uid: string;
+  status: '13_17' | '18_plus' | 'unknown';
+  source: string;
+  updatedAt?: Timestamp | string;
+}
+
+export interface DatingCard {
+  uid: string;
+  displayName: string;
+  avatarUrl: string;
+  city: string;
+  bio: string;
+  topics: string[];
+  datingAge: number;
+  lookingFor: string;
+  isActive: boolean;
+  createdAt?: Timestamp | string;
+  updatedAt?: Timestamp | string;
 }
 
 export interface CommunityActivityItem {

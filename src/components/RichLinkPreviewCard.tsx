@@ -66,9 +66,9 @@ export function RichLinkPreviewCard({
       )}
 
       <a
-        href={preview.url}
+        href={/^https?:\/\//i.test(preview.url) ? preview.url : '#'}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="ugc nofollow noopener noreferrer"
         className={`flex ${compact ? 'flex-row items-center gap-3 p-2.5' : 'flex-col sm:flex-row items-stretch'}`}
       >
         {preview.imageUrl ? (

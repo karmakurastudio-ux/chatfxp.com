@@ -379,7 +379,7 @@ export function AdminSimulationOrchestratorPanel({
                             {profile.displayName}
                           </span>
                           <span className="text-[10px] text-slate-500">
-                            {profile.datingAge || 26} · {profile.city}
+                            {profile.datingAge ? `${profile.datingAge} · ` : ''}{profile.city}
                           </span>
                         </div>
                         <div className="text-[10px] text-emerald-700 dark:text-emerald-300 truncate">
@@ -426,7 +426,8 @@ export function AdminSimulationOrchestratorPanel({
                     <span className="text-[11px] font-mono text-slate-500">@{selectedProfile.handle}</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1">
-                    {selectedProfile.city} · גיל {selectedProfile.datingAge || 26} · {selectedProfile.bio}
+                    {selectedProfile.city}
+                    {selectedProfile.datingAge ? ` · גיל ${selectedProfile.datingAge}` : ''} · {selectedProfile.bio}
                   </p>
                 </div>
               </div>

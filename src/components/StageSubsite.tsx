@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { UserAvatar } from './PortalLogo';
 import { InlineZeroApiMediaStrip } from './RichContentTools';
-import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.jpg';
+import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.webp';
 import {
   PEER_REVIEW_LENSES,
   STAGE_DEFAULT_AUTHOR_SPACES,

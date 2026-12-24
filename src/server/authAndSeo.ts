@@ -1,5 +1,20 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
+import { PublicHomePage } from '../components/PublicHomePage.tsx';
+import {
+  CLEAN_PUBLIC_PAGES,
+  PUBLIC_THREADS,
+  findCleanPublicPage,
+  findPublicThreadBySlug,
+} from '../data/publicGrowthCatalog.ts';
+import {
+  APPROVED_PUBLIC_POSTS,
+  PUBLIC_HOME_META,
+  PUBLIC_HOME_SECTIONS,
+  PUBLIC_SECTION_IDS,
+} from '../data/publicHomeData.ts';
 import {
   getSeoImagesForSubsite,
   SEO_ARTICLE_ENTRIES,
@@ -309,82 +324,41 @@ function escapeHtmlAttr(value: string): string {
 }
 
 export function buildMultiEngineRobotsTxt(origin: string): string {
-  return [
-    '# chatfxp.com — Multi-Engine & AI Search Discovery Policy',
-    `# LLMs Directory: ${origin}/llms.txt`,
-    `# Full AI Index: ${origin}/llms-full.txt`,
-    '',
-    'User-agent: *',
+  const sharedRules = [
     'Allow: /',
     'Allow: /images/',
-    'Allow: /llms.txt',
-    'Allow: /llms-full.txt',
-    'Allow: /ai.txt',
     'Disallow: /api/',
     'Disallow: /admin',
     'Disallow: /governance',
     'Disallow: /my-data',
     'Disallow: /settings',
+    'Disallow: /inbox',
+    'Disallow: /profile',
+    'Disallow: /dating',
+    'Disallow: /shlish',
+    'Disallow: /babylee',
+    'Disallow: /girls',
+    'Disallow: /schoolsux',
+    'Disallow: /*?q=',
+    'Disallow: /*&q=',
+    'Disallow: /*?subsite=dating',
+    'Disallow: /*?subsite=shlish',
+    'Disallow: /*?subsite=babylee',
+    'Disallow: /*?subsite=girls',
+    'Disallow: /*?subsite=schoolsux',
+  ];
+  return [
+    '# chatfxp.com — Search Discovery & Privacy Crawl Policy',
+    '# Identical private, dating, girls-only, and teen disallow rules for EVERY crawler group.',
+    '',
+    'User-agent: *',
+    ...sharedRules,
     '',
     'User-agent: Googlebot',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
-    '',
-    'User-agent: Google-Extended',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
+    ...sharedRules,
     '',
     'User-agent: Bingbot',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
-    '',
-    'User-agent: DuckDuckBot',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
-    '',
-    'User-agent: OAI-SearchBot',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
-    '',
-    'User-agent: ChatGPT-User',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
-    '',
-    'User-agent: GPTBot',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
-    '',
-    'User-agent: ClaudeBot',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
-    '',
-    'User-agent: PerplexityBot',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
-    '',
-    'User-agent: Applebot-Extended',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /admin',
-    'Disallow: /my-data',
+    ...sharedRules,
     '',
     `Sitemap: ${origin}/sitemap.xml`,
     `Sitemap: ${origin}/sitemap-forums.xml`,
@@ -394,26 +368,32 @@ export function buildMultiEngineRobotsTxt(origin: string): string {
 }
 
 export function buildLlmsTxt(origin: string): string {
-  const hubLines = SEO_SUBSITES.map(
-    (sub) => `- [${sub.pageTitle}](${origin}/?subsite=${sub.id}): ${sub.metaDescription}`,
+  const excludedIds = new Set(['dating', 'shlish', 'babylee', 'girls', 'schoolsux']);
+  const pageLines = CLEAN_PUBLIC_PAGES.map(
+    (page) => `- [${page.titleHe}](${origin}${page.path}): ${page.descriptionHe}`,
+  );
+  const hubLines = SEO_SUBSITES.filter((sub) => !excludedIds.has(sub.id)).map(
+    (sub) => `- [${sub.pageTitle}](${origin}${sub.id === 'forum' ? '/forum' : sub.id === 'news' ? '/news' : sub.id === 'nightlife' ? '/nightlife' : sub.id === 'partners' ? '/travel' : `/?subsite=${sub.id}`}): ${sub.metaDescription}`,
   );
   return [
     '# chatfxp.com — פורטל הקהילות הישראלי (Israeli Community Portal)',
     '',
-    '> chatfxp.com is Israel’s unified Hebrew RTL community super-portal uniting 19 live topical hubs: forums, real-time chat rooms, Israeli news & flight/maritime radars, jobs & teen employment, travel partners (Israel, Thailand, Europe, South America), nightlife galleries, second-hand marketplace, literature & creative stage, dating & co-parenting, PC hardware & AI deals, study summaries, and short-form video reels.',
+    '> chatfxp.com is an independent Hebrew RTL community portal offering open public forums, curated Israeli news links, nightlife guides, travel partner guides, and weekly Shabbat times. Private messages, dating, girls-only rooms, and teen areas are never indexed.',
     '',
-    '## Core Discovery & Feeds',
-    `- [Portal Homepage](${origin}/): Main Hebrew RTL community feed and live pulse dashboard.`,
-    `- [Full AI Knowledge Index](${origin}/llms-full.txt): Detailed Hebrew + English directory of all hubs, featured articles, and capabilities.`,
-    `- [RSS Feed](${origin}/rss.xml): Real-time community articles and portal updates in Hebrew.`,
-    `- [XML Sitemap Index](${origin}/sitemap.xml): Master sitemap referencing forums, articles, and media.`,
+    '## Clean Public Pages',
+    ...pageLines,
     '',
-    '## Community Verticals (19 Hubs)',
+    '## Public Discovery & Feeds',
+    `- [Full Index](${origin}/llms-full.txt): Extended Hebrew directory of public hubs and threads.`,
+    `- [RSS Feed](${origin}/rss.xml): Community articles and portal updates in Hebrew.`,
+    `- [XML Sitemap Index](${origin}/sitemap.xml): Master sitemap referencing public pages and threads.`,
+    '',
+    '## Public Community Verticals',
     ...hubLines,
     '',
     '## Optional & Policy',
     `- [AI Crawler Policy](${origin}/ai.txt): Citation, attribution, and public indexing guidelines.`,
-    `- [Robots Policy](${origin}/robots.txt): Crawler directives for search engines and AI search bots.`,
+    `- [Robots Policy](${origin}/robots.txt): Uniform crawler directives excluding private, dating, and teen paths.`,
   ].join('\n');
 }
 
@@ -489,40 +469,21 @@ export function buildSitemapIndexXml(origin: string): string {
 }
 
 export function buildForumsSitemapXml(origin: string): string {
-  const todayIso = new Date().toISOString().split('T')[0];
-  const blocks: string[] = [
+  const blocks = CLEAN_PUBLIC_PAGES.map((page) =>
     [
       '  <url>',
-      `    <loc>${escapeXml(`${origin}/`)}</loc>`,
-      `    <lastmod>${todayIso}</lastmod>`,
-      '    <changefreq>hourly</changefreq>',
-      '    <priority>1.0</priority>',
+      `    <loc>${escapeXml(`${origin}${page.path}`)}</loc>`,
+      `    <lastmod>${page.lastmodIso}</lastmod>`,
+      `    <changefreq>${page.changefreq}</changefreq>`,
+      `    <priority>${page.priority}</priority>`,
+      '    <image:image>',
+      `      <image:loc>${escapeXml(`${origin}${page.ogImageJpg}`)}</image:loc>`,
+      `      <image:title>${escapeXml(page.titleHe)}</image:title>`,
+      `      <image:caption>${escapeXml(page.descriptionHe)}</image:caption>`,
+      '    </image:image>',
       '  </url>',
     ].join('\n'),
-  ];
-
-  for (const sub of SEO_SUBSITES) {
-    const imgs = getSeoImagesForSubsite(sub.id);
-    blocks.push(
-      [
-        '  <url>',
-        `    <loc>${escapeXml(`${origin}/?subsite=${sub.id}`)}</loc>`,
-        `    <lastmod>${todayIso}</lastmod>`,
-        `    <changefreq>${sub.changefreq}</changefreq>`,
-        `    <priority>${sub.priority}</priority>`,
-        ...imgs.map((img) =>
-          [
-            '    <image:image>',
-            `      <image:loc>${escapeXml(`${origin}${img.path}`)}</image:loc>`,
-            `      <image:title>${escapeXml(img.title)}</image:title>`,
-            `      <image:caption>${escapeXml(img.caption)}</image:caption>`,
-            '    </image:image>',
-          ].join('\n'),
-        ),
-        '  </url>',
-      ].join('\n'),
-    );
-  }
+  );
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -533,25 +494,21 @@ export function buildForumsSitemapXml(origin: string): string {
 }
 
 export function buildArticlesSitemapXml(origin: string): string {
-  const blocks = SEO_ARTICLE_ENTRIES.map((entry) => {
-    const modDate = new Date(Date.now() - entry.publishedHoursAgo * 3600_000)
-      .toISOString()
-      .split('T')[0];
-    const primaryImg = getSeoImagesForSubsite(entry.subsite)[0];
-    return [
+  const blocks = PUBLIC_THREADS.map((thread) =>
+    [
       '  <url>',
-      `    <loc>${escapeXml(`${origin}/?subsite=${entry.subsite}&article=${entry.id}`)}</loc>`,
-      `    <lastmod>${modDate}</lastmod>`,
+      `    <loc>${escapeXml(`${origin}/threads/${thread.slug}`)}</loc>`,
+      `    <lastmod>${thread.lastmodIso}</lastmod>`,
       '    <changefreq>daily</changefreq>',
-      '    <priority>0.8</priority>',
+      '    <priority>0.85</priority>',
       '    <image:image>',
-      `      <image:loc>${escapeXml(`${origin}${primaryImg.path}`)}</image:loc>`,
-      `      <image:title>${escapeXml(entry.title)}</image:title>`,
-      `      <image:caption>${escapeXml(`${entry.category} — ${entry.summary}`)}</image:caption>`,
+      `      <image:loc>${escapeXml(`${origin}${thread.ogImageJpg}`)}</image:loc>`,
+      `      <image:title>${escapeXml(thread.titleHe)}</image:title>`,
+      `      <image:caption>${escapeXml(thread.metaDescriptionHe)}</image:caption>`,
       '    </image:image>',
       '  </url>',
-    ].join('\n');
-  });
+    ].join('\n'),
+  );
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -601,135 +558,176 @@ export function buildMediaSitemapXml(origin: string): string {
 export function injectHebrewSeoIntoHtml(rawHtml: string, req: Request, origin: string): string {
   const subsiteParam = typeof req.query.subsite === 'string' ? req.query.subsite.trim().toLowerCase() : '';
   const articleParam = typeof req.query.article === 'string' ? req.query.article.trim() : '';
-  const reqPath = (req.path || '/').toLowerCase();
+  const searchQueryParam = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const reqPathRaw = (req.path || '/').toLowerCase().replace(/\/+$/, '') || '/';
+  const reqPath = reqPathRaw === '/index.html' ? '/' : reqPathRaw;
 
+  const noindexSubsites = new Set(['dating', 'shlish', 'babylee', 'girls', 'schoolsux']);
   const isPrivateRoute =
     reqPath.startsWith('/admin') ||
     reqPath.startsWith('/governance') ||
     reqPath.startsWith('/my-data') ||
-    reqPath.startsWith('/settings');
+    reqPath.startsWith('/settings') ||
+    reqPath.startsWith('/inbox') ||
+    reqPath.startsWith('/profile') ||
+    reqPath.startsWith('/dating') ||
+    reqPath.startsWith('/shlish') ||
+    reqPath.startsWith('/babylee') ||
+    reqPath.startsWith('/girls') ||
+    reqPath.startsWith('/schoolsux') ||
+    Boolean(searchQueryParam) ||
+    noindexSubsites.has(subsiteParam);
 
+  const threadSlugMatch = reqPath.startsWith('/threads/')
+    ? reqPath.slice('/threads/'.length)
+    : null;
+  const matchedThread = findPublicThreadBySlug(threadSlugMatch);
+  const matchedCleanPage = findCleanPublicPage(reqPath);
+
+  const matchedPublicSection =
+    subsiteParam && PUBLIC_SECTION_IDS.has(subsiteParam)
+      ? PUBLIC_HOME_SECTIONS.find((s) => s.id === subsiteParam)
+      : undefined;
+  const matchedApprovedPost = articleParam
+    ? APPROVED_PUBLIC_POSTS.find((p) => p.id === articleParam)
+    : undefined;
   const matchedSubsite = SEO_SUBSITES.find((s) => s.id === subsiteParam);
   const matchedArticle = articleParam
     ? SEO_ARTICLE_ENTRIES.find((a) => a.id === articleParam)
     : undefined;
 
-  const pageTitle = matchedArticle
-    ? `${matchedArticle.title} | ${matchedSubsite?.pageTitle || 'chatfxp.com'}`
-    : matchedSubsite
-      ? matchedSubsite.pageTitle
-      : 'chatfxp.com — פורטל הקהילות הישראלי | פורומים, צ׳אט, וידאו ומוזיקה';
+  const pageTitle = matchedThread
+    ? `${matchedThread.titleHe} | chatfxp`
+    : matchedCleanPage
+      ? matchedCleanPage.titleHe
+      : matchedApprovedPost
+        ? `${matchedApprovedPost.titleHe} | chatfxp`
+        : matchedArticle
+          ? `${matchedArticle.title} | chatfxp`
+          : matchedPublicSection && matchedPublicSection.id !== 'forum'
+            ? `${matchedPublicSection.titleHe} | chatfxp`
+            : matchedSubsite && matchedSubsite.id !== 'forum'
+              ? matchedSubsite.pageTitle
+              : PUBLIC_HOME_META.title;
 
-  const pageDescription = matchedArticle
-    ? matchedArticle.summary
-    : matchedSubsite
-      ? matchedSubsite.metaDescription
-      : 'פורטל הקהילות הישראלי בעברית: פורומים, צ׳אט חדרים בזמן אמת, וידאו ומוזיקה ישראלית, דרושים, חיי לילה, חומרה וחדשות.';
+  const pageDescription = matchedThread
+    ? matchedThread.metaDescriptionHe
+    : matchedCleanPage
+      ? matchedCleanPage.descriptionHe
+      : matchedApprovedPost
+        ? matchedApprovedPost.excerptHe
+        : matchedArticle
+          ? matchedArticle.summary
+          : matchedPublicSection && matchedPublicSection.id !== 'forum'
+            ? matchedPublicSection.descriptionHe
+            : matchedSubsite && matchedSubsite.id !== 'forum'
+              ? matchedSubsite.metaDescription
+              : PUBLIC_HOME_META.description;
 
-  const canonicalUrl = matchedArticle
-    ? `${origin}/?subsite=${matchedArticle.subsite}&article=${matchedArticle.id}`
-    : matchedSubsite
-      ? `${origin}/?subsite=${matchedSubsite.id}`
-      : `${origin}/`;
+  const canonicalUrl = matchedThread
+    ? `${origin}/threads/${matchedThread.slug}`
+    : matchedCleanPage
+      ? `${origin}${matchedCleanPage.path}`
+      : matchedApprovedPost
+        ? `${origin}${matchedApprovedPost.href}`
+        : matchedArticle
+          ? `${origin}/?subsite=${matchedArticle.subsite}&article=${matchedArticle.id}`
+          : matchedPublicSection && matchedPublicSection.id !== 'forum'
+            ? `${origin}${matchedPublicSection.href}`
+            : matchedSubsite && matchedSubsite.id !== 'forum'
+              ? `${origin}/?subsite=${matchedSubsite.id}`
+              : `${origin}/`;
 
   const primaryImg =
     (matchedSubsite ? getSeoImagesForSubsite(matchedSubsite.id)[0] : undefined) ||
     SEO_IMAGE_CATALOG[0];
-  const imageUrl = `${origin}${primaryImg?.path || '/images/portal_hero_tech.jpg'}`;
-  const ogType = matchedArticle ? 'article' : 'website';
+  const imagePath = matchedThread
+    ? matchedThread.ogImageJpg
+    : matchedCleanPage
+      ? matchedCleanPage.ogImageJpg
+      : primaryImg?.path || '/images/portal_hero_tech.jpg';
+  const imageUrl = `${origin}${imagePath}`;
+  const ogType = matchedThread || matchedApprovedPost || matchedArticle ? 'article' : 'website';
 
-  const jsonLdGraph: Record<string, unknown>[] = [
-    {
-      '@type': matchedArticle ? 'NewsArticle' : 'CollectionPage',
-      '@id': `${canonicalUrl}#page`,
-      url: canonicalUrl,
-      name: pageTitle,
-      headline: pageTitle,
-      description: pageDescription,
-      inLanguage: 'he-IL',
-      image: imageUrl,
-      publisher: {
-        '@type': 'Organization',
-        name: 'chatfxp.com',
-        url: origin,
-      },
-    },
-  ];
+  const jsonLdGraph: Record<string, unknown>[] = [];
 
-  if (matchedSubsite) {
-    jsonLdGraph.push({
-      '@type': 'DiscussionForumPosting',
-      headline: matchedSubsite.pageTitle,
-      text: matchedSubsite.metaDescription,
-      inLanguage: 'he-IL',
-      url: canonicalUrl,
-      author: { '@type': 'Organization', name: 'קהילת chatfxp.com' },
-    });
-  }
-
-  if (!matchedSubsite && !matchedArticle) {
-    jsonLdGraph.push(
-      {
-        '@type': 'ItemList',
-        name: 'מתחמי הקהילה של chatfxp.com',
-        numberOfItems: SEO_SUBSITES.length,
-        itemListElement: SEO_SUBSITES.slice(0, 10).map((s, idx) => ({
-          '@type': 'ListItem',
-          position: idx + 1,
-          name: s.pageTitle,
-          url: `${origin}/?subsite=${s.id}`,
-        })),
-      },
-      {
-        '@type': 'FAQPage',
-        mainEntity: [
-          {
-            '@type': 'Question',
-            name: 'מה כולל פורטל הקהילות chatfxp.com?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'chatfxp.com מאחד 19 מתחמים ישראליים בעברית: פורומים ודיונים, צ׳אט חי, דרושים ונוער, שותפים לטיולים בארץ ובתאילנד, חיי לילה, לוח יד שנייה, במה ויצירה, היכרויות, חומרה וחדשות חיות.',
-            },
-          },
-          {
-            '@type': 'Question',
-            name: 'איך יוצרים פרופיל אישי ציבורי ב-chatfxp?',
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: 'מתחברים עם Google או אימייל, בוחרים אווטאר, לוגו, ציטוט ובאנר מותאם אישית, וניתן לצפות מיד בתצוגה חיצונית של איך אחרים רואים את הפרופיל ולשתף קישור ישיר.',
-            },
-          },
-        ],
-      },
-    );
-  }
-
-  if (subsiteParam === 'meme' || subsiteParam === 'nightlife' || subsiteParam === 'stage' || req.query.media) {
-    jsonLdGraph.push(
-      {
-        '@type': 'VideoObject',
-        name: `${matchedSubsite?.pageTitle || 'וידאו וסטנדאפ ישראלי'} — chatfxp.com`,
-        description: pageDescription,
-        thumbnailUrl: imageUrl,
-        inLanguage: 'he-IL',
-        uploadDate: new Date().toISOString().split('T')[0],
-      },
-      {
-        '@type': 'MusicRecording',
-        name: 'פלייליסט ומוזיקה ישראלית חיה — chatfxp.com',
-        inLanguage: 'he-IL',
+  if (!isPrivateRoute) {
+    if (matchedArticle) {
+      jsonLdGraph.push({
+        '@type': 'DiscussionForumPosting',
+        '@id': `${canonicalUrl}#posting`,
         url: canonicalUrl,
-      },
-    );
+        headline: matchedArticle.title,
+        text: matchedArticle.summary,
+        inLanguage: 'he-IL',
+        image: imageUrl,
+        author: {
+          '@type': 'Organization',
+          name: 'קהילת chatfxp.com',
+        },
+        publisher: {
+          '@type': 'Organization',
+          '@id': `${origin}/#organization`,
+          name: 'chatfxp.com',
+          url: `${origin}/`,
+        },
+      });
+    } else if (matchedSubsite && matchedSubsite.id !== 'forum') {
+      jsonLdGraph.push({
+        '@type': 'CollectionPage',
+        '@id': `${canonicalUrl}#page`,
+        url: canonicalUrl,
+        name: pageTitle,
+        description: pageDescription,
+        inLanguage: 'he-IL',
+        image: imageUrl,
+        isPartOf: {
+          '@type': 'WebSite',
+          '@id': `${origin}/#website`,
+        },
+      });
+    }
+
+    if (matchedSubsite && matchedSubsite.id !== 'forum') {
+      const breadcrumbItems: Record<string, unknown>[] = [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: 'ראשי · chatfxp',
+          item: `${origin}/`,
+        },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: matchedSubsite.pageTitle.split('|')[0].trim(),
+          item: `${origin}/?subsite=${matchedSubsite.id}`,
+        },
+      ];
+      if (matchedArticle) {
+        breadcrumbItems.push({
+          '@type': 'ListItem',
+          position: 3,
+          name: matchedArticle.title,
+          item: canonicalUrl,
+        });
+      }
+      jsonLdGraph.push({
+        '@type': 'BreadcrumbList',
+        itemListElement: breadcrumbItems,
+      });
+    }
   }
 
-  const ldJsonScript = `<script id="cfxp-ssr-ldjson" type="application/ld+json">${JSON.stringify({
-    '@context': 'https://schema.org',
-    '@graph': jsonLdGraph,
-  }).replace(/</g, '\\u003c')}</script>`;
+  const ldJsonScript =
+    jsonLdGraph.length > 0
+      ? `<script id="cfxp-ssr-ldjson" type="application/ld+json">${JSON.stringify({
+          '@context': 'https://schema.org',
+          '@graph': jsonLdGraph,
+        }).replace(/</g, '\\u003c')}</script>`
+      : '';
 
   const robotsContent = isPrivateRoute
-    ? 'noindex, nofollow'
+    ? 'noindex, nofollow, noarchive'
     : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
   let html = rawHtml;
@@ -741,6 +739,10 @@ export function injectHebrewSeoIntoHtml(rawHtml: string, req: Request, origin: s
   html = html.replace(
     /<meta\s+name="robots"[\s\S]*?\/>/i,
     `<meta name="robots" content="${robotsContent}" />`,
+  );
+  html = html.replace(
+    /<meta\s+name="googlebot"[\s\S]*?\/>/i,
+    `<meta name="googlebot" content="${robotsContent}" />`,
   );
   html = html.replace(
     /<link\s+rel="canonical"[\s\S]*?\/>/i,
@@ -778,13 +780,26 @@ export function injectHebrewSeoIntoHtml(rawHtml: string, req: Request, origin: s
     /<meta\s+name="twitter:image"[\s\S]*?\/>/i,
     `<meta name="twitter:image" content="${escapeHtmlAttr(imageUrl)}" />`,
   );
-  html = html.replace('</head>', `    ${ldJsonScript}\n  </head>`);
+  if (ldJsonScript) {
+    html = html.replace('</head>', `    ${ldJsonScript}\n  </head>`);
+  }
 
-  if (!isPrivateRoute) {
-    const noscriptSummary = `<noscript><main dir="rtl" lang="he" style="max-width:860px;margin:24px auto;padding:16px;font-family:sans-serif"><h1>${escapeHtmlAttr(pageTitle)}</h1><p>${escapeHtmlAttr(pageDescription)}</p><nav aria-label="קהילות chatfxp.com"><ul>${SEO_SUBSITES.slice(0, 12)
-      .map((s) => `<li><a href="/?subsite=${s.id}">${escapeHtmlAttr(s.pageTitle)}</a></li>`)
-      .join('')}</ul></nav></main></noscript>`;
-    html = html.replace('<div id="root"></div>', `<div id="root"></div>\n    ${noscriptSummary}`);
+  const authParam = typeof req.query.auth === 'string' ? req.query.auth.trim().toLowerCase() : '';
+  const shouldServerRenderPublicPage =
+    !isPrivateRoute &&
+    (Boolean(matchedCleanPage) || Boolean(matchedThread)) &&
+    authParam !== 'signin' &&
+    authParam !== 'signup';
+
+  if (shouldServerRenderPublicPage) {
+    const ssrMarkup = renderToString(
+      createElement(PublicHomePage, {
+        activePath: reqPath,
+        selectedSectionId: matchedPublicSection?.id || null,
+        selectedPostId: matchedApprovedPost?.id || null,
+      }),
+    );
+    html = html.replace('<div id="root"></div>', `<div id="root">${ssrMarkup}</div>`);
   }
 
   return html;

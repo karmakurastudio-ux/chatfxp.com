@@ -7,6 +7,7 @@ import {
 } from '../../i18n/portalI18n';
 
 export type AuthLegalTopic =
+  | 'about'
   | 'privacy'
   | 'terms'
   | 'help'
@@ -41,7 +42,9 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
   };
 
   const modalTitle =
-    legalTopic === 'terms'
+    legalTopic === 'about'
+      ? 'אודות — chatfxp.com'
+      : legalTopic === 'terms'
       ? t.legalTermsTitle
       : legalTopic === 'privacy'
         ? t.legalPrivacyTitle
@@ -52,7 +55,7 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
             : legalTopic === 'dmca'
               ? t.legalDmcaTitle
               : legalTopic === 'accessibility'
-                ? 'הסדרי נגישות (תקן ישראלי 5568 / WCAG 2.1 AA)'
+                ? 'הסדרי נגישות (תקן ישראלי ת״י 5568 / WCAG 2.1 AA)'
                 : legalTopic === 'sitemap'
                   ? 'מפת האתר (HTML) · chatfxp.com'
                   : '';
@@ -89,6 +92,9 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
 
           {/* Clean Public Legal & Info Footer Links Only */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <button type="button" onClick={() => openLegal('about')} className="hover:underline hover:text-[#0f5e43]">
+              אודות
+            </button>
             <button type="button" onClick={() => openLegal('terms')} className="hover:underline hover:text-[#0f5e43]">
               {t.footerTerms}
             </button>
@@ -113,8 +119,8 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
           </div>
 
           <div className="pt-1.5 border-t border-[#edf2ee] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-            <span>chatfxp.com © {new Date().getFullYear()} · כל הזכויות שמורות</span>
-            <span>מקורות מידע חיצוניים: RSS חדשות · Open-Meteo (CC BY 4.0) · Frankfurter FX · תוכן רוחני ו-AI לצורכי השראה בלבד</span>
+            <span>chatfxp.com © {new Date().getFullYear()} · קהילה ישראלית עצמאית (אינה קשורה לאתר FXP)</span>
+            <span>מקורות מידע חיצוניים: RSS חדשות · Open-Meteo (CC BY 4.0) · Frankfurter FX · תוכן רוחני והשראה למידע כללי בלבד</span>
           </div>
         </div>
       </footer>
@@ -146,6 +152,17 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
             </div>
 
             <div className="p-5 text-sm text-slate-700 leading-relaxed space-y-3 max-h-[70dvh] overflow-y-auto">
+              {legalTopic === 'about' && (
+                <div className="space-y-2.5 text-xs sm:text-sm">
+                  <p>
+                    <strong>chatfxp.com</strong> הוא פורטל קהילות ישראלי עצמאי בעברית לפורומים, צ׳אט חי, לוח יד שנייה, שאלות וייעוץ וחדשות מקומיות.
+                  </p>
+                  <p className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-950 font-semibold">
+                    הבהרת עצמאות: chatfxp.com הוא מיזם עצמאי לחלוטין ואינו קשור, ממומן או משויך לאתר FXP או למותגים אחרים.
+                  </p>
+                </div>
+              )}
+
               {legalTopic === 'terms' && (
                 <>
                   <p>{t.legalTermsBody}</p>
@@ -160,7 +177,7 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
                 <div className="space-y-2.5">
                   <p>{t.legalPrivacyBody}</p>
                   <p className="text-xs text-slate-500 rounded-xl bg-slate-50 border border-slate-200 p-3">
-                    ניהול נתונים, ייצוא מידע ומחיקת חשבון זמינים באופן מאובטח לאחר התחברות תחת הגדרות משתמש → חשבון ואבטחה.
+                    בהתאם לתיקון 13 לחוק הגנת הפרטיות, ניהול נתונים, ייצוא מידע ומחיקת חשבון זמינים באופן מאובטח לאחר התחברות תחת הגדרות משתמש → חשבון ואבטחה. פרופילי היכרויות (18+) מוגנים ואינם מאונדקסים במנועי חיפוש.
                   </p>
                 </div>
               )}
@@ -187,10 +204,10 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
               {legalTopic === 'accessibility' && (
                 <div className="space-y-2 text-xs sm:text-sm">
                   <p>
-                    אתר chatfxp.com פועל להנגשת כלל מתחמי הקהילה בהתאם לתקן הישראלי ת״י 5568 ולהנחיות WCAG 2.1 ברמה AA, כולל ניווט מקלדת מלא, תמיכת RTL, ניגודיות מותאמת והעדפות נגישות בחשבון האישי.
+                    אתר chatfxp.com פועל להנגשת כלל מתחמי הקהילה בהתאם לתקן הישראלי ת״י 5568 ולהנחיות WCAG 2.0/2.1 ברמה AA, כולל ניווט מקלדת מלא, תמיכת RTL, ניגודיות מותאמת והעדפות נגישות מובנות.
                   </p>
                   <p className="text-xs text-slate-500">
-                    לפניות בנושא נגישות ניתן ליצור קשר במייל: accessibility@chatfxp.com
+                    עודכן לאחרונה: 24.12.2026 · לפניות בנושא נגישות: accessibility@chatfxp.com
                   </p>
                 </div>
               )}

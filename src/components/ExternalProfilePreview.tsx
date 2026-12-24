@@ -19,7 +19,7 @@ import type { PortalPost, PublicProfile, UserRoleTier } from '../types/portal';
 import { formatHebrewTimeAgo } from '../utils/formatters';
 import { getLogoPresetById, type UserProfileBranding } from '../utils/profileBranding';
 import { UserAvatar } from './PortalLogo';
-import tropicalCoverImg from '../assets/images/tropical_profile_cover_1797340555725.jpg';
+import tropicalCoverImg from '../assets/images/tropical_profile_cover_1797340555725.webp';
 
 interface ExternalProfilePreviewProps {
   profile: PublicProfile | null;

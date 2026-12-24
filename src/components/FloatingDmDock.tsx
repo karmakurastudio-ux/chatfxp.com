@@ -224,11 +224,11 @@ function DmWindowCard({
                 ) : (
                   msg.text && <p className="break-words whitespace-pre-wrap">{msg.text}</p>
                 )}
-                {!isEditing && url && (
+                {!isEditing && url && /^https?:\/\//i.test(url) && (
                   <a
                     href={url}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="ugc nofollow noopener noreferrer"
                     className={`mt-1 inline-flex items-center gap-1 text-[10px] underline break-all ${
                       msg.failed
                         ? 'text-rose-700 dark:text-rose-300'

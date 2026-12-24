@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck,
+  Ban,
   Briefcase,
   Check,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   Quote,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -34,29 +36,29 @@ import { buildQuickOpenersForMatch } from '../utils/simSocialEngine';
 import { UserAvatar } from './PortalLogo';
 
 // Local high-res portrait & lifestyle photography (guaranteed crisp photos — zero blank/broken cards)
-import portraitMaya from '../assets/images/avatar_maya_1796946818259.jpg';
-import portraitNoa from '../assets/images/avatar_noa_1796946818262.jpg';
-import portraitLihi from '../assets/images/avatar_member_lihi_1796962323434.jpg';
-import portraitRotem from '../assets/images/avatar_member_rotem_1796962326383.jpg';
-import portraitYael from '../assets/images/avatar_shlish_yael_1796959675463.jpg';
-import portraitArtist from '../assets/images/avatar_set_artist_1796984504156.jpg';
-import portraitOmer from '../assets/images/avatar_omer_1796946818274.jpg';
-import portraitAlon from '../assets/images/avatar_babylee_alon_1796959676532.jpg';
-import portraitTomer from '../assets/images/avatar_member_tomer_1796962325739.jpg';
-import portraitYuval from '../assets/images/avatar_member_yuval_1796962322166.jpg';
-import portraitYonatan from '../assets/images/avatar_shlish_yonatan_1796959674296.jpg';
-import portraitCoder from '../assets/images/avatar_set_coder_1796984503887.jpg';
-import portraitDj from '../assets/images/avatar_set_dj_1796984503691.jpg';
-import portraitGamer from '../assets/images/avatar_set_gamer_1796984502219.jpg';
+import portraitMaya from '../assets/images/avatar_maya_1796946818259.webp';
+import portraitNoa from '../assets/images/avatar_noa_1796946818262.webp';
+import portraitLihi from '../assets/images/avatar_member_lihi_1796962323434.webp';
+import portraitRotem from '../assets/images/avatar_member_rotem_1796962326383.webp';
+import portraitYael from '../assets/images/avatar_shlish_yael_1796959675463.webp';
+import portraitArtist from '../assets/images/avatar_set_artist_1796984504156.webp';
+import portraitOmer from '../assets/images/avatar_omer_1796946818274.webp';
+import portraitAlon from '../assets/images/avatar_babylee_alon_1796959676532.webp';
+import portraitTomer from '../assets/images/avatar_member_tomer_1796962325739.webp';
+import portraitYuval from '../assets/images/avatar_member_yuval_1796962322166.webp';
+import portraitYonatan from '../assets/images/avatar_shlish_yonatan_1796959674296.webp';
+import portraitCoder from '../assets/images/avatar_set_coder_1796984503887.webp';
+import portraitDj from '../assets/images/avatar_set_dj_1796984503691.webp';
+import portraitGamer from '../assets/images/avatar_set_gamer_1796984502219.webp';
 
-import lifestyleBeach from '../assets/images/partners_thailand_beach_1797079825560.jpg';
-import lifestyleRooftop from '../assets/images/nightlife_bangkok_rooftop_1797079825218.jpg';
-import lifestyleTlvClub from '../assets/images/nightlife_tlv_club_1797079824302.jpg';
-import lifestyleThailand from '../assets/images/thailand_portal_hero_1797340556172.jpg';
-import lifestyleRoad from '../assets/images/motors_coastal_road_1796959674255.jpg';
-import lifestyleMusic from '../assets/images/feat_music_nightlife_1797249788629.jpg';
-import lifestyleTravel from '../assets/images/feat_travel_partners_1797249775437.jpg';
-import lifestylePride from '../assets/images/proud_telaviv_pride_1797079826167.jpg';
+import lifestyleBeach from '../assets/images/partners_thailand_beach_1797079825560.webp';
+import lifestyleRooftop from '../assets/images/nightlife_bangkok_rooftop_1797079825218.webp';
+import lifestyleTlvClub from '../assets/images/nightlife_tlv_club_1797079824302.webp';
+import lifestyleThailand from '../assets/images/thailand_portal_hero_1797340556172.webp';
+import lifestyleRoad from '../assets/images/motors_coastal_road_1796959674255.webp';
+import lifestyleMusic from '../assets/images/feat_music_nightlife_1797249788629.webp';
+import lifestyleTravel from '../assets/images/feat_travel_partners_1797249775437.webp';
+import lifestylePride from '../assets/images/proud_telaviv_pride_1797079826167.webp';
 
 export type DatingConnectionIntent =
   | 'חברות ושיחה (לא רומנטי)'
@@ -241,7 +243,7 @@ function matchesQuickIntent(profile: PublicProfile, filter: QuickIntentFilter): 
       combined.includes('תאילנד') ||
       combined.includes('צבא') ||
       combined.includes('חופש') ||
-      (profile.datingAge ? profile.datingAge <= 26 : hashString(profile.uid) % 2 === 1)
+      (typeof profile.datingAge === 'number' && profile.datingAge >= 18 && profile.datingAge <= 26)
     );
   }
   return true;
@@ -284,6 +286,27 @@ export function DatingSubsite({
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [instagramModalOpen, setInstagramModalOpen] = useState(false);
 
+  // 18+ Age Verification Gate & Blocked Users (persisted locally)
+  const [ageVerified, setAgeVerified] = useState<boolean>(() => {
+    if (myProfile?.datingAge && myProfile.datingAge >= 18) return true;
+    try {
+      return window.localStorage.getItem('chatfxp-dating-age-verified-v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [birthYearInput, setBirthYearInput] = useState<string>('');
+  const [ageGateError, setAgeGateError] = useState<string | null>(null);
+  const [blockedUids, setBlockedUids] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem('chatfxp-dating-blocked-v1');
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
   // Swipe deck state
   const [dismissedUids, setDismissedUids] = useState<string[]>([]);
   const [historyStack, setHistoryStack] = useState<Array<{ uid: string; outcome: SwipeOutcome }>>([]);
@@ -298,13 +321,17 @@ export function DatingSubsite({
   const [flyOutDir, setFlyOutDir] = useState<'left' | 'right' | 'up' | null>(null);
   const dragStartRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
 
-  // Inline profile edit form
+  // Inline profile edit form (no invented default age)
   const [editName, setEditName] = useState(myProfile?.displayName || '');
-  const [editAge, setEditAge] = useState(myProfile?.datingAge || 24);
+  const [editAge, setEditAge] = useState<string>(
+    typeof myProfile?.datingAge === 'number' && myProfile.datingAge >= 18
+      ? String(myProfile.datingAge)
+      : '',
+  );
   const [editCity, setEditCity] = useState(myProfile?.city || detectedCity || 'תל אביב-יפו');
   const [editBio, setEditBio] = useState(myProfile?.bio || '');
-  const [editLookingFor, setEditLookingFor] = useState(myProfile?.datingLookingFor || 'דייטים, קפה וספונטניות');
-  const [editGender, setEditGender] = useState<MemberGender>(myProfile?.gender || 'female');
+  const [editLookingFor, setEditLookingFor] = useState(myProfile?.datingLookingFor || '');
+  const [editGender, setEditGender] = useState<MemberGender>(myProfile?.gender || 'unspecified');
   const [savingProfile, setSavingProfile] = useState(false);
 
   useEffect(() => {
@@ -316,10 +343,14 @@ export function DatingSubsite({
   useEffect(() => {
     if (!myProfile) return;
     setEditName(myProfile.displayName || '');
-    setEditAge(myProfile.datingAge || 24);
+    setEditAge(
+      typeof myProfile.datingAge === 'number' && myProfile.datingAge >= 18
+        ? String(myProfile.datingAge)
+        : '',
+    );
     setEditCity(myProfile.city || detectedCity || 'תל אביב-יפו');
     setEditBio(myProfile.bio || '');
-    setEditLookingFor(myProfile.datingLookingFor || 'דייטים, קפה וספונטניות');
+    setEditLookingFor(myProfile.datingLookingFor || '');
     if (myProfile.gender) setEditGender(myProfile.gender);
   }, [myProfile, detectedCity]);
 
@@ -331,22 +362,63 @@ export function DatingSubsite({
   const candidateProfiles = useMemo(() => {
     return profiles.filter((p) => {
       if (currentUid && p.uid === currentUid) return false;
+      if (blockedUids.includes(p.uid)) return false;
       if (dismissedUids.includes(p.uid)) return false;
       if (!matchesQuickIntent(p, quickIntent)) return false;
       if (genderFilter !== 'all' && inferProfileGender(p) !== genderFilter) return false;
       if (cityFilter !== 'הכל' && (p.city || '') !== cityFilter) return false;
-      const age = p.datingAge || 24;
-      if (age < minAge || age > maxAge) return false;
+      if (typeof p.datingAge !== 'number' || !Number.isInteger(p.datingAge) || p.datingAge < 18) return false;
+      if (p.datingAge < minAge || p.datingAge > maxAge) return false;
       return true;
     });
-  }, [profiles, currentUid, dismissedUids, quickIntent, genderFilter, cityFilter, minAge, maxAge]);
+  }, [profiles, currentUid, blockedUids, dismissedUids, quickIntent, genderFilter, cityFilter, minAge, maxAge]);
 
   const activeProfile = candidateProfiles[0] || null;
   const nextProfile = candidateProfiles[1] || null;
 
   const matchedProfiles = useMemo(() => {
-    return profiles.filter((p) => matchedUids.has(p.uid) || likedUids.has(p.uid));
-  }, [profiles, matchedUids, likedUids]);
+    return profiles.filter(
+      (p) => !blockedUids.includes(p.uid) && (matchedUids.has(p.uid) || likedUids.has(p.uid)),
+    );
+  }, [profiles, blockedUids, matchedUids, likedUids]);
+
+  const handleBlockProfile = useCallback(
+    (target: PublicProfile) => {
+      setBlockedUids((prev) => {
+        const next = prev.includes(target.uid) ? prev : [...prev, target.uid];
+        try {
+          window.localStorage.setItem('chatfxp-dating-blocked-v1', JSON.stringify(next));
+        } catch {
+          // ignore storage quota
+        }
+        return next;
+      });
+      setDetailsOpen(false);
+      showToast(`המשתמש/ת ${target.displayName} נחסם/ה ולא יופיע/תופיע שוב`);
+    },
+    [showToast],
+  );
+
+  const handleVerifyAgeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const year = Number(birthYearInput.trim());
+    const currentYear = new Date().getFullYear();
+    if (!Number.isInteger(year) || year < 1925 || year > currentYear) {
+      setAgeGateError('נא להזין שנת לידה תקינה בת 4 ספרות (למשל 1999).');
+      return;
+    }
+    if (currentYear - year < 18) {
+      setAgeGateError('מתחם ההיכרויות מיועד לבני ובנות 18 ומעלה בלבד.');
+      return;
+    }
+    setAgeGateError(null);
+    setAgeVerified(true);
+    try {
+      window.localStorage.setItem('chatfxp-dating-age-verified-v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const activeGallery = useMemo(
     () => (activeProfile ? resolveProfileGallery(activeProfile) : []),
@@ -479,6 +551,11 @@ export function DatingSubsite({
       setProfileModalOpen(false);
       return;
     }
+    const parsedAge = Number(editAge);
+    if (!Number.isInteger(parsedAge) || parsedAge < 18 || parsedAge > 99) {
+      showToast('נא להזין גיל תקין (18 ומעלה) לשמירת כרטיס היכרויות.');
+      return;
+    }
     setSavingProfile(true);
     try {
       await onSaveInlineDatingProfile(
@@ -490,8 +567,8 @@ export function DatingSubsite({
           city: editCity,
           topics: myProfile?.topics?.length ? myProfile.topics : ['מוזיקה', 'ים', 'קפה'],
           datingActive: true,
-          datingAge: Math.max(18, Math.min(80, Number(editAge) || 24)),
-          datingLookingFor: editLookingFor.trim() || 'דייטים וחמשוש ספונטני',
+          datingAge: parsedAge,
+          datingLookingFor: editLookingFor.trim() || 'חברים והיכרויות',
           gender: editGender,
         },
         {
@@ -509,7 +586,8 @@ export function DatingSubsite({
   const handleApplyInstagramBuilder = async (res: InstagramDatingResult) => {
     setEditBio(res.bioHe);
     setInstagramModalOpen(false);
-    if (onSaveInlineDatingProfile && currentUid) {
+    const parsedAge = Number(editAge);
+    if (onSaveInlineDatingProfile && currentUid && Number.isInteger(parsedAge) && parsedAge >= 18 && parsedAge <= 99) {
       await onSaveInlineDatingProfile(
         {
           displayName: editName.trim() || myProfile?.displayName || 'חבר קהילה',
@@ -519,7 +597,7 @@ export function DatingSubsite({
           city: editCity,
           topics: res.suggestedInterests.length ? res.suggestedInterests : ['מוזיקה', 'ים', 'קפה'],
           datingActive: true,
-          datingAge: editAge,
+          datingAge: parsedAge,
           datingLookingFor: editLookingFor,
           gender: editGender,
         },
@@ -530,6 +608,8 @@ export function DatingSubsite({
         },
       );
       showToast('כרטיס הפרופיל שלך נבנה והתעדכן ✨');
+    } else if (onSaveInlineDatingProfile && currentUid) {
+      showToast('נא להזין גיל מפורש (18+) לפני שמירת כרטיס היכרויות.');
     }
   };
 
@@ -563,6 +643,53 @@ export function DatingSubsite({
     const km = distanceBetweenCitiesKm(detectedCity || 'תל אביב-יפו', activeProfile.city || 'תל אביב-יפו');
     return typeof km === 'number' && Number.isFinite(km) ? Math.max(1, Math.round(km)) : 3;
   }, [activeProfile, detectedCity]);
+
+  if (!ageVerified) {
+    return (
+      <div dir="rtl" className="max-w-md mx-auto py-8 pb-28">
+        <div className="rounded-3xl bg-white/94 dark:bg-[#0d1e19]/94 backdrop-blur-xl border border-[#e2e5dc] dark:border-[#1c352c] p-6 shadow-xl space-y-4 text-center">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-100 dark:bg-rose-950/45 text-rose-600 dark:text-rose-300 flex items-center justify-center">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              אישור גיל 18+ למתחם ההיכרויות
+            </h1>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              מתחם ההיכרויות של chatfxp מיועד לבגירים בגיל 18 ומעלה בלבד. מטעמי פרטיות (תיקון 13 לחוק הגנת הפרטיות), פרופילי ההיכרויות אינם מאונדקסים במנועי חיפוש.
+            </p>
+          </div>
+          <form onSubmit={handleVerifyAgeSubmit} className="space-y-3 text-right">
+            <label className="block space-y-1">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200">שנת לידה (לדוגמה: 1998)</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1925}
+                max={new Date().getFullYear()}
+                value={birthYearInput}
+                onChange={(e) => setBirthYearInput(e.target.value)}
+                placeholder="YYYY"
+                required
+                className="w-full h-11 px-3.5 rounded-xl bg-[#f4f6f1] dark:bg-[#122820] border border-[#dce4d9] dark:border-[#1e3a30] text-sm font-bold text-slate-900 dark:text-white text-center font-mono"
+              />
+            </label>
+            {ageGateError && (
+              <p role="alert" className="text-xs font-bold text-rose-600 dark:text-rose-400 text-center">
+                {ageGateError}
+              </p>
+            )}
+            <button
+              type="submit"
+              className="w-full h-11 rounded-xl bg-gradient-to-l from-rose-500 to-pink-600 hover:opacity-95 text-white text-sm font-extrabold shadow-sm transition-opacity"
+            >
+              אני מאשר/ת שגילי 18 ומעלה · כניסה
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div dir="rtl" className="max-w-[920px] mx-auto space-y-3.5 pb-28 md:pb-16">
@@ -910,9 +1037,11 @@ export function DatingSubsite({
                         <h2 className="text-2xl font-black tracking-tight drop-shadow truncate">
                           {activeProfile.displayName}
                         </h2>
-                        <span className="text-xl font-semibold text-white/90 tabular-nums">
-                          {activeProfile.datingAge || 24}
-                        </span>
+                        {typeof activeProfile.datingAge === 'number' && activeProfile.datingAge >= 18 && (
+                          <span className="text-xl font-semibold text-white/90 tabular-nums">
+                            {activeProfile.datingAge}
+                          </span>
+                        )}
                         <BadgeCheck className="w-5 h-5 text-sky-400 shrink-0" />
                       </div>
                       <div className="flex items-center gap-1.5 text-xs font-medium text-white/85 mt-0.5">
@@ -946,7 +1075,10 @@ export function DatingSubsite({
                     <div className="flex items-center justify-between border-b border-[#ecefe8] dark:border-[#1c352c] pb-2">
                       <div>
                         <div className="text-sm font-extrabold">
-                          {activeProfile.displayName}, {activeProfile.datingAge || 24}
+                          {activeProfile.displayName}
+                          {typeof activeProfile.datingAge === 'number' && activeProfile.datingAge >= 18
+                            ? `, ${activeProfile.datingAge}`
+                            : ''}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {activeProfile.city || 'ישראל'} · {distanceKm} ק״מ ממך
@@ -997,6 +1129,14 @@ export function DatingSubsite({
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
                         <span>שלח הודעה מהירה</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleBlockProfile(activeProfile)}
+                        className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-600 dark:text-slate-300 hover:text-rose-600 text-xs font-bold inline-flex items-center gap-1"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        <span>חסום</span>
                       </button>
                       {onReportProfile && (
                         <button
@@ -1112,7 +1252,8 @@ export function DatingSubsite({
                         <UserAvatar src={resolveProfileGallery(p)[0]} name={p.displayName} size="md" />
                         <div className="min-w-0">
                           <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                            {p.displayName}, {p.datingAge || 24}
+                            {p.displayName}
+                            {typeof p.datingAge === 'number' && p.datingAge >= 18 ? `, ${p.datingAge}` : ''}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                             {p.city || 'ישראל'}
@@ -1192,10 +1333,10 @@ export function DatingSubsite({
                 <input
                   type="number"
                   min={18}
-                  max={80}
+                  max={99}
                   value={editAge}
-                  onChange={(e) => setEditAge(Number(e.target.value))}
-                  placeholder="גיל"
+                  onChange={(e) => setEditAge(e.target.value)}
+                  placeholder="גיל (18+)"
                   className="h-9 px-3 rounded-xl bg-[#f4f6f1] dark:bg-[#122820] text-xs font-semibold text-slate-900 dark:text-white"
                 />
               </div>
@@ -1256,7 +1397,7 @@ export function DatingSubsite({
           open={instagramModalOpen}
           cityHe={editCity}
           displayName={editName || myProfile?.displayName || ''}
-          age={editAge}
+          age={Number(editAge) >= 18 ? Number(editAge) : 18}
           onClose={() => setInstagramModalOpen(false)}
           onApply={handleApplyInstagramBuilder}
         />

@@ -82,11 +82,11 @@ export function ArticleReaderModal({ onStartTopicFromHeadline }: ArticleReaderMo
           </p>
 
           <div className="pt-3 border-t border-emerald-950/10 dark:border-emerald-200/15 flex flex-wrap items-center gap-2.5">
-            {activeReaderArticle.link && (
+            {activeReaderArticle.link && /^https?:\/\//i.test(activeReaderArticle.link) && (
               <a
                 href={activeReaderArticle.link}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener noreferrer nofollow"
                 className="h-10 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0a4732] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />

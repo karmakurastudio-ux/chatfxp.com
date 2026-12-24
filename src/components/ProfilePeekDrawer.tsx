@@ -233,7 +233,7 @@ export function ProfilePeekDrawer({
                 <Flower2 className="w-3.5 h-3.5" />
                 <span className="tabular-nums">{totalFlowers}</span>
               </span>
-              {profile.datingAge > 0 && (
+              {typeof profile.datingAge === 'number' && profile.datingAge > 0 && (
                 <span className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-bold tabular-nums">
                   גיל {profile.datingAge}
                 </span>

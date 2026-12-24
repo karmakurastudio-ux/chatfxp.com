@@ -125,9 +125,13 @@ export function AdaptiveHubComposerModal({
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [pollEnabled, setPollEnabled] = useState(hub.id === 'ask');
   const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
-  const [datingAge, setDatingAge] = useState<number>(currentProfile?.datingAge || 26);
+  const [datingAge, setDatingAge] = useState<string>(
+    typeof currentProfile?.datingAge === 'number' && currentProfile.datingAge >= 18
+      ? String(currentProfile.datingAge)
+      : '',
+  );
   const [datingLookingFor, setDatingLookingFor] = useState<string>(
-    currentProfile?.datingLookingFor || 'קשר רציני ושיחות טובות',
+    currentProfile?.datingLookingFor || '',
   );
   const [selectedEditorialId, setSelectedEditorialId] = useState('');
   const [speechLang, setSpeechLang] = useState<SpeechLang>('he-IL');
@@ -154,8 +158,12 @@ export function AdaptiveHubComposerModal({
     if (hub.composer.writeSubsite === 'dating_profile' && currentProfile) {
       setTitle(currentProfile.datingLookingFor || '');
       setBody(currentProfile.bio || '');
-      setDatingAge(currentProfile.datingAge || 26);
-      setDatingLookingFor(currentProfile.datingLookingFor || 'קשר רציני ושיחות טובות');
+      setDatingAge(
+        typeof currentProfile.datingAge === 'number' && currentProfile.datingAge >= 18
+          ? String(currentProfile.datingAge)
+          : '',
+      );
+      setDatingLookingFor(currentProfile.datingLookingFor || '');
       setCity(currentProfile.city || detectedCity || 'תל אביב-יפו');
     } else if (initialPrefill) {
       if (initialPrefill.title) setTitle(initialPrefill.title);
@@ -240,6 +248,11 @@ export function AdaptiveHubComposerModal({
         setErrorMsg('נא לכתוב כמה מילים על עצמך לכרטיס ההיכרויות.');
         return;
       }
+      const parsedAge = Number(datingAge);
+      if (!Number.isInteger(parsedAge) || parsedAge < 18 || parsedAge > 99) {
+        setErrorMsg('נא להזין גיל מפורש (18–99) לכרטיס ההיכרויות.');
+        return;
+      }
       setSubmitting(true);
       try {
         await onSubmit({
@@ -255,7 +268,7 @@ export function AdaptiveHubComposerModal({
           pollOptions: [],
           datingUpdate: {
             datingActive: true,
-            datingAge: Math.min(99, Math.max(18, Number(datingAge) || 26)),
+            datingAge: parsedAge,
             datingLookingFor: cleanLooking,
             city,
             bio: cleanBio,
@@ -577,7 +590,8 @@ export function AdaptiveHubComposerModal({
                     min={18}
                     max={99}
                     value={datingAge}
-                    onChange={(e) => setDatingAge(Number(e.target.value))}
+                    onChange={(e) => setDatingAge(e.target.value)}
+                    placeholder="18+"
                     className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-mono tabular-nums text-slate-950 dark:text-white"
                   />
                 </div>

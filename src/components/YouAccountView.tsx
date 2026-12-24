@@ -66,7 +66,7 @@ import { DailyPasukAndRabbiCard, TraditionLevelSelector } from './DailyPasukAndR
 import { ExternalProfilePreview } from './ExternalProfilePreview';
 import { UserAvatar } from './PortalLogo';
 import { YouSocialCircleSection } from './YouSocialCircleSection';
-import tropicalCoverImg from '../assets/images/tropical_profile_cover_1797340555725.jpg';
+import tropicalCoverImg from '../assets/images/tropical_profile_cover_1797340555725.webp';
 
 export type ProfileMainTab =
   | 'overview'

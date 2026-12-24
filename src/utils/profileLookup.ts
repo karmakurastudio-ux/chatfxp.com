@@ -125,11 +125,10 @@ export function resolvePublicProfileForPeek(
     occupation: 'חבר קהילה',
     topics: ['פורום', 'צ׳אט חי', 'מוזיקה'],
     isOnline: true,
-    isDiscoverable: true,
+    isDiscoverable: false,
+    isAdult: false,
     flowers: 14,
     postsCount: 6,
     datingActive: false,
-    datingAge: 0,
-    datingLookingFor: '',
   };
 }

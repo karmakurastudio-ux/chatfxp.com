@@ -71,12 +71,26 @@ service cloud.firestore {
       );
     }
 
+    function isServerVerifiedAdult() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/ageStatus/$(request.auth.uid)) &&
+        'status' in get(/databases/$(database)/documents/ageStatus/$(request.auth.uid)).data &&
+        get(/databases/$(database)/documents/ageStatus/$(request.auth.uid)).data.status == '18_plus';
+    }
+
+    function isServerRecordedMinor() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/ageStatus/$(request.auth.uid)) &&
+        'status' in get(/databases/$(database)/documents/ageStatus/$(request.auth.uid)).data &&
+        get(/databases/$(database)/documents/ageStatus/$(request.auth.uid)).data.status == '13_17';
+    }
+
     function isFemaleOrAdmin() {
       return isAdmin() || (
         isVerifiedUser() &&
-        exists(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)) &&
-        'gender' in get(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data &&
-        get(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.gender == 'female'
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'gender' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender == 'female'
       );
     }
 
@@ -90,14 +104,13 @@ service cloud.firestore {
     function isValidPublicProfile(data) {
       return data.keys().hasAll([
           'uid', 'displayName', 'handle', 'avatarUrl', 'bio', 'city',
-          'topics', 'flowers', 'postsCount', 'datingActive', 'datingAge',
-          'datingLookingFor', 'isDiscoverable', 'isOnline', 'createdAt', 'updatedAt'
+          'topics', 'flowers', 'postsCount', 'isDiscoverable', 'isAdult',
+          'isOnline', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
           'uid', 'displayName', 'handle', 'handleKey', 'avatarUrl', 'bio', 'city',
-          'topics', 'flowers', 'postsCount', 'datingActive', 'datingAge',
-          'datingLookingFor', 'isDiscoverable', 'isOnline', 'gender', 'ageGroup',
-          'createdAt', 'updatedAt'
+          'topics', 'flowers', 'postsCount', 'isDiscoverable', 'isAdult',
+          'isOnline', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
@@ -114,13 +127,10 @@ service cloud.firestore {
         isValidStringList(data.topics, 8) &&
         data.flowers is number && data.flowers >= 0 && data.flowers <= 1000000 &&
         data.postsCount is number && data.postsCount >= 0 && data.postsCount <= 1000000 &&
-        data.datingActive is bool &&
-        data.datingAge is number && data.datingAge >= 18 && data.datingAge <= 99 &&
-        data.datingLookingFor is string && data.datingLookingFor.size() <= 80 &&
         data.isDiscoverable is bool &&
+        data.isAdult is bool &&
+        (data.isAdult == true || data.isDiscoverable == false) &&
         data.isOnline is bool &&
-        (!('gender' in data) || (data.gender is string && data.gender in ['unspecified', 'female', 'male', 'other'])) &&
-        (!('ageGroup' in data) || (data.ageGroup is string && data.ageGroup in ['14-18', '18-21', '21-25', '25+'])) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -141,6 +151,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'email', 'autoGpsEnabled', 'theme', 'savedPostIds',
           'savedPlaylistUrls', 'hobbies', 'pets', 'moodStatus',
+          'gender', 'ageGroup', 'datingActive', 'datingAge', 'datingLookingFor',
           'consentEssential', 'consentAnalytics', 'consentMarketing', 'consentUpdatedAt',
           'privacyPolicyVersion', 'termsAcceptedAt', 'locale', 'countryCode',
           'ageAttestation', 'lastExportedAt',
@@ -161,6 +172,21 @@ service cloud.firestore {
         (!('hobbies' in data) || isValidStringList(data.hobbies, 8)) &&
         (!('pets' in data) || isValidStringList(data.pets, 6)) &&
         (!('moodStatus' in data) || (data.moodStatus is string && data.moodStatus.size() <= 60)) &&
+        (!('gender' in data) || (data.gender is string && data.gender in ['unspecified', 'female', 'male', 'other'])) &&
+        (!('ageGroup' in data) || (data.ageGroup is string && data.ageGroup in ['14-18', '18-21', '21-25', '25+'])) &&
+        (!('datingActive' in data) || (
+          data.datingActive is bool &&
+          (data.datingActive == false || (
+            'ageAttestation' in data &&
+            data.ageAttestation == '18_plus' &&
+            'datingAge' in data &&
+            data.datingAge is int &&
+            data.datingAge >= 18 &&
+            data.datingAge <= 99
+          ))
+        )) &&
+        (!('datingAge' in data) || (data.datingAge is int && data.datingAge >= 18 && data.datingAge <= 99)) &&
+        (!('datingLookingFor' in data) || (data.datingLookingFor is string && data.datingLookingFor.size() <= 80)) &&
         (!('consentEssential' in data) || data.consentEssential == true) &&
         (!('consentAnalytics' in data) || data.consentAnalytics is bool) &&
         (!('consentMarketing' in data) || data.consentMarketing is bool) &&
@@ -171,6 +197,28 @@ service cloud.firestore {
         (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8)) &&
         (!('ageAttestation' in data) || (data.ageAttestation is string && data.ageAttestation in ['13_17', '18_plus'])) &&
         (!('lastExportedAt' in data) || data.lastExportedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDatingCard(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'avatarUrl', 'city', 'bio', 'topics',
+          'datingAge', 'lookingFor', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'avatarUrl', 'city', 'bio', 'topics',
+          'datingAge', 'lookingFor', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.city is string && data.city.size() <= 60 &&
+        data.bio is string && data.bio.size() <= 240 &&
+        isValidStringList(data.topics, 8) &&
+        data.datingAge is int && data.datingAge >= 18 && data.datingAge <= 99 &&
+        data.lookingFor is string && data.lookingFor.size() <= 80 &&
+        data.isActive is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -781,15 +829,54 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
-    // Public discoverable member profiles (no PII; atomic handle lock verified on create/rename)
+    // Server-only immutable age status record (survives account doc deletion/recreation; never client-writable)
+    match /ageStatus/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Opted-in 18+ dating cards (strictly isolated from publicProfiles; readable/writable only by server-verified adults)
+    match /datingCards/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isAdmin() || isServerVerifiedAdult());
+      allow list: if isVerifiedUser() && (isAdmin() || (isServerVerifiedAdult() && existing().isActive == true));
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isServerVerifiedAdult() &&
+        isValidDatingCard(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isServerVerifiedAdult() &&
+        isValidDatingCard(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Public discoverable adult member profiles (authenticated-only, no PII/sensitive fields, anchored to server-only ageStatus)
     match /publicProfiles/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || existing().isDiscoverable == true || isAdmin());
-      allow list: if existing().isDiscoverable == true || isAdmin();
+      allow get: if isSignedIn() && isValidId(userId) && (
+        isOwner(userId) ||
+        isAdmin() ||
+        (isVerifiedUser() && existing().isDiscoverable == true && existing().isAdult == true)
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (existing().isDiscoverable == true && existing().isAdult == true)
+      );
       allow create: if isVerifiedUser() &&
         isValidId(userId) &&
         isOwner(userId) &&
         isValidPublicProfile(incoming()) &&
         incoming().uid == request.auth.uid &&
+        incoming().isAdult == isServerVerifiedAdult() &&
+        (incoming().isAdult == true || incoming().isDiscoverable == false) &&
         incoming().flowers <= 5 &&
         incoming().postsCount == 0 &&
         incoming().createdAt == request.time &&
@@ -806,10 +893,11 @@ service cloud.firestore {
         incoming().updatedAt == request.time && (
           isAdmin() ||
           (isOwner(userId) &&
+            incoming().isAdult == existing().isAdult &&
+            (incoming().isDiscoverable == false || (existing().isAdult == true && isServerVerifiedAdult())) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName', 'handle', 'handleKey', 'avatarUrl', 'bio', 'city', 'topics',
-              'datingActive', 'datingAge', 'datingLookingFor', 'isOnline',
-              'gender', 'ageGroup', 'updatedAt'
+              'isDiscoverable', 'isOnline', 'updatedAt'
             ]) &&
             (incoming().handle == existing().handle || (
               'handleKey' in incoming() &&
@@ -823,7 +911,7 @@ service cloud.firestore {
       allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
     }
 
-    // Private user account data (PII & GDPR/CCPA consent records strictly owner-only)
+    // Private user account data (PII, sensitive demographics/dating fields & GDPR/CCPA consent records strictly owner-only)
     match /users/{userId} {
       allow get: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -832,6 +920,8 @@ service cloud.firestore {
         isOwner(userId) &&
         isValidPrivateUser(incoming()) &&
         incoming().uid == request.auth.uid &&
+        (!isServerRecordedMinor() || !('ageAttestation' in incoming()) || incoming().ageAttestation == '13_17') &&
+        (!('datingActive' in incoming()) || incoming().datingActive == false || isServerVerifiedAdult()) &&
         (!('termsAcceptedAt' in incoming()) || incoming().termsAcceptedAt == request.time) &&
         (!('consentUpdatedAt' in incoming()) || incoming().consentUpdatedAt == request.time) &&
         incoming().createdAt == request.time &&
@@ -852,9 +942,14 @@ service cloud.firestore {
         (!('lastExportedAt' in incoming()) ||
           ('lastExportedAt' in existing() && incoming().lastExportedAt == existing().lastExportedAt) ||
           incoming().lastExportedAt == request.time) &&
+        (!('ageAttestation' in existing()) ||
+          ('ageAttestation' in incoming() && incoming().ageAttestation == existing().ageAttestation)) &&
+        (!isServerRecordedMinor() || !('ageAttestation' in incoming()) || incoming().ageAttestation == '13_17') &&
+        (!('datingActive' in incoming()) || incoming().datingActive == false || isServerVerifiedAdult()) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'autoGpsEnabled', 'theme', 'savedPostIds',
           'savedPlaylistUrls', 'hobbies', 'pets', 'moodStatus',
+          'gender', 'ageGroup', 'datingActive', 'datingAge', 'datingLookingFor',
           'consentEssential', 'consentAnalytics', 'consentMarketing', 'consentUpdatedAt',
           'privacyPolicyVersion', 'termsAcceptedAt', 'locale', 'countryCode',
           'ageAttestation', 'lastExportedAt',
@@ -1023,14 +1118,15 @@ service cloud.firestore {
       }
     }
 
-    // Dating likes / mutual matches
+    // Dating likes / mutual matches (restricted to server-verified adults)
     match /datingLikes/{likeId} {
-      allow get: if isVerifiedUser() && isValidId(likeId) &&
+      allow get: if isVerifiedUser() && isValidId(likeId) && isServerVerifiedAdult() &&
         (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() &&
+      allow list: if isVerifiedUser() && isServerVerifiedAdult() &&
         (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
       allow create: if isVerifiedUser() &&
         isValidId(likeId) &&
+        isServerVerifiedAdult() &&
         isValidDatingLike(incoming()) &&
         incoming().fromUid == request.auth.uid &&
         incoming().createdAt == request.time;

@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
-import jungleLoginHeroImg from '../assets/images/jungle_login_friends_canopy_1797956133239.jpg';
+import jungleLoginHeroImg from '../assets/images/jungle_login_friends_canopy_1797956133239.webp';
 import { usePortalI18n } from '../i18n/portalI18n';
 import { AuthFooterLegal } from './auth/AuthFooterLegal';
 import type { LoginV3OtpSession } from './LoginV3Modal';
@@ -39,6 +39,8 @@ export interface GoogleAuthAttemptResult {
 
 interface JungleLoginGatePageProps {
   signingInGoogle: boolean;
+  initialMode?: 'signin' | 'signup';
+  onBackToPublicHome?: () => void;
   incomingQrPair?: PendingQrApproval | null;
   onSignInGoogle: () => Promise<GoogleAuthAttemptResult>;
   onSignInGoogleRedirect: () => Promise<void>;
@@ -205,6 +207,8 @@ function GoogleMulticolorIcon() {
  */
 export function JungleLoginGatePage({
   signingInGoogle,
+  initialMode = 'signin',
+  onBackToPublicHome,
   incomingQrPair = null,
   onSignInGoogle,
   onSignInGoogleRedirect,
@@ -213,7 +217,10 @@ export function JungleLoginGatePage({
   onOtpAuthenticated,
 }: JungleLoginGatePageProps) {
   const { lang, setLang, dir, t } = usePortalI18n();
-  const [mode, setMode] = useState<AuthPanelMode>('signin');
+  const [mode, setMode] = useState<AuthPanelMode>(initialMode);
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
   const [qrSession, setQrSession] = useState<LiveQrSession | null>(null);
   const [qrStatus, setQrStatus] = useState<QrLifecycleStatus>('loading');
   const [qrSecondsLeft, setQrSecondsLeft] = useState<number>(300);
@@ -228,7 +235,8 @@ export function JungleLoginGatePage({
   const [dob, setDob] = useState('');
   const [altNickname, setAltNickname] = useState('');
   const [useAltNicknameDefault, setUseAltNicknameDefault] = useState(false);
-  const [acceptedTerms, setAcceptedTerms] = useState(true);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // OTP flow states
@@ -689,6 +697,16 @@ export function JungleLoginGatePage({
               </span>
             </div>
             <div className="flex items-center gap-2">
+              {onBackToPublicHome && (
+                <button
+                  type="button"
+                  onClick={onBackToPublicHome}
+                  className="h-8 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                >
+                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>עמוד ראשי</span>
+                </button>
+              )}
               <span className="hidden md:inline text-xs font-medium text-emerald-100/90 whitespace-nowrap">
                 {t.membersOnly}
               </span>
@@ -1118,7 +1136,7 @@ export function JungleLoginGatePage({
                       <span>השתמש בכינוי האנונימי כברירת מחדל</span>
                     </label>
 
-                    <div className="border-t border-[#e2ece5] pt-2">
+                    <div className="border-t border-[#e2ece5] pt-2 space-y-2">
                       <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer leading-snug">
                         <input
                           type="checkbox"
@@ -1128,6 +1146,22 @@ export function JungleLoginGatePage({
                         />
                         <span>{t.termsCheckbox}</span>
                       </label>
+
+                      <label className="flex items-start gap-2 text-[11px] text-slate-500 cursor-pointer leading-snug">
+                        <input
+                          type="checkbox"
+                          checked={marketingConsent}
+                          onChange={(e) => setMarketingConsent(e.target.checked)}
+                          className="mt-0.5 rounded border-slate-300 text-[#0f5e43] focus:ring-[#0f5e43]"
+                        />
+                        <span>
+                          אישור אופציונלי לקבלת עדכונים והטבות במייל (לפי סעיף 30א לחוק התקשורת — ניתן להסיר בכל עת).
+                        </span>
+                      </label>
+
+                      <p className="text-[10.5px] text-slate-500 leading-snug">
+                        הודעת פרטיות (תיקון 13): פרטי ההרשמה משמשים להפעלת החשבון והאבטחה בלבד; ניתן לעיין בנתונים או למחוק את החשבון בכל עת.
+                      </p>
                     </div>
                   </div>
                 )}

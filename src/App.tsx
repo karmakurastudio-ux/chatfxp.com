@@ -226,6 +226,16 @@ import {
   JungleLoginGatePage,
   type GoogleAuthAttemptResult,
 } from './components/JungleLoginGatePage';
+import { PublicHomePage } from './components/PublicHomePage';
+import { PUBLIC_SECTION_IDS } from './data/publicHomeData';
+import { isSafePublicGrowthPath } from './data/publicGrowthCatalog';
+import {
+  checkAndRecordDay7Return,
+  consumePendingAuthReturn,
+  recordFirstPostIfNeeded,
+  recordSignupAndInviteConversion,
+  savePendingAuthReturn,
+} from './utils/growthClient';
 import {
   QrLoginApproveModal,
   type PendingQrApproval,
@@ -659,11 +669,28 @@ export function App() {
   const [publicPathname, setPublicPathname] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.pathname : '/',
   );
+  const [publicSearch, setPublicSearch] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.search : '',
+  );
+  const [loggedOutAuthMode, setLoggedOutAuthMode] = useState<null | 'signin' | 'signup'>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const authParam = params.get('auth');
+    if (authParam === 'signup') return 'signup';
+    if (authParam === 'signin' || params.has('qr_pair')) return 'signin';
+    return null;
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPopState = () => {
       setPublicPathname(window.location.pathname);
+      setPublicSearch(window.location.search);
+      const params = new URLSearchParams(window.location.search);
+      const authParam = params.get('auth');
+      if (authParam === 'signup') setLoggedOutAuthMode('signup');
+      else if (authParam === 'signin') setLoggedOutAuthMode('signin');
+      else setLoggedOutAuthMode(null);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -684,9 +711,53 @@ export function App() {
 
   const handleExitExploreToLogin = useCallback(() => {
     if (typeof window !== 'undefined') {
-      window.history.pushState({}, '', '/');
+      window.history.pushState({}, '', '/?auth=signin');
     }
     setPublicPathname('/');
+    setPublicSearch('?auth=signin');
+    setLoggedOutAuthMode('signin');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleOpenPublicAuth = useCallback((mode: 'signin' | 'signup') => {
+    if (typeof window !== 'undefined') {
+      const currentPath = window.location.pathname;
+      if (isSafePublicGrowthPath(currentPath)) {
+        savePendingAuthReturn({ returnPath: currentPath });
+      }
+      const nextSearch = `?auth=${mode}`;
+      window.history.pushState({}, '', `${currentPath}${nextSearch}`);
+      setPublicSearch(nextSearch);
+    } else {
+      setPublicSearch(`?auth=${mode}`);
+    }
+    setLoggedOutAuthMode(mode);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleNavigatePublicUrl = useCallback((href: string) => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', href);
+      const parsed = new URL(href, window.location.origin);
+      setPublicPathname(parsed.pathname);
+      setPublicSearch(parsed.search);
+      const authParam = parsed.searchParams.get('auth');
+      setLoggedOutAuthMode(authParam === 'signup' ? 'signup' : authParam === 'signin' ? 'signin' : null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const handleBackToPublicHome = useCallback(() => {
+    const fallbackPath =
+      typeof window !== 'undefined' && isSafePublicGrowthPath(window.location.pathname)
+        ? window.location.pathname
+        : '/';
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', fallbackPath);
+    }
+    setPublicPathname(fallbackPath);
+    setPublicSearch('');
+    setLoggedOutAuthMode(null);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
@@ -1160,6 +1231,8 @@ export function App() {
   const [liveGirlsPosts, setLiveGirlsPosts] = useState<GirlsPost[]>([]);
   const [liveCommentsByPost, setLiveCommentsByPost] = useState<Record<string, PostComment[]>>({});
   const [liveProfiles, setLiveProfiles] = useState<PublicProfile[]>([]);
+  const [liveDatingCards, setLiveDatingCards] = useState<PublicProfile[]>([]);
+  const [serverAgeStatus, setServerAgeStatus] = useState<'13_17' | '18_plus' | 'unknown' | null>(null);
   const [livePublicRooms, setLivePublicRooms] = useState<ChatRoom[]>([]);
   const [liveDirectRooms, setLiveDirectRooms] = useState<ChatRoom[]>([]);
   const [activeRoomId, setActiveRoomId] = useState<string>(activeHub.defaultRoomId);
@@ -1403,7 +1476,7 @@ export function App() {
             VALIDATION_LIMITS.avatarUrlMax,
           );
           const { locale, countryCode } = detectSafeLocaleAndCountry();
-          let pendingAge: '13_17' | '18_plus' = '18_plus';
+          let pendingAge: '13_17' | '18_plus' | undefined;
           try {
             const storedAge = window.sessionStorage.getItem('chatfxp-pending-age-attestation');
             if (storedAge === '13_17' || storedAge === '18_plus') {
@@ -1446,6 +1519,7 @@ export function App() {
               updatedAt: serverTimestamp(),
             });
 
+            // Fail-closed: client-created profiles start non-adult & non-discoverable until server-only ageStatus/{uid} verifies 18_plus.
             tx.set(pubRef, {
               uid: user.uid,
               displayName,
@@ -1457,10 +1531,8 @@ export function App() {
               topics: ['טכנולוגיה', 'מוזיקה'],
               flowers: 5,
               postsCount: 0,
-              datingActive: false,
-              datingAge: 26,
-              datingLookingFor: 'חברים ושיחות טובות',
-              isDiscoverable: true,
+              isDiscoverable: false,
+              isAdult: false,
               isOnline: true,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
@@ -1478,6 +1550,7 @@ export function App() {
                 hobbies: [],
                 pets: [],
                 moodStatus: '',
+                datingActive: false,
                 consentEssential: true,
                 consentAnalytics: true,
                 consentMarketing: false,
@@ -1486,7 +1559,7 @@ export function App() {
                 termsAcceptedAt: serverTimestamp(),
                 locale,
                 countryCode,
-                ageAttestation: pendingAge,
+                ...(pendingAge ? { ageAttestation: pendingAge } : {}),
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
               },
@@ -1576,11 +1649,16 @@ export function App() {
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as PublicProfile;
-          setCurrentUserProfile({
+          setCurrentUserProfile((prev) => ({
             ...data,
             uid: authUser.uid,
+            datingActive: prev?.datingActive ?? false,
+            datingAge: prev?.datingAge,
+            datingLookingFor: prev?.datingLookingFor,
+            gender: prev?.gender,
+            ageGroup: prev?.ageGroup,
             createdAtMs: tsToMs(data.createdAt),
-          });
+          }));
           if (data.city) setDetectedCity(data.city);
         }
       },
@@ -1600,6 +1678,11 @@ export function App() {
             countryCode?: string;
             ageAttestation?: '13_17' | '18_plus';
             savedPostIds?: string[];
+            gender?: MemberGender;
+            ageGroup?: PublicProfile['ageGroup'];
+            datingActive?: boolean;
+            datingAge?: number;
+            datingLookingFor?: string;
           };
           const consentTs =
             typeof data.consentUpdatedAt === 'string'
@@ -1617,6 +1700,18 @@ export function App() {
             ageAttestation: data.ageAttestation,
             updatedAt: consentTs,
           });
+          setCurrentUserProfile((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  gender: data.gender ?? prev.gender,
+                  ageGroup: data.ageGroup ?? prev.ageGroup,
+                  datingActive: data.datingActive ?? prev.datingActive,
+                  datingAge: typeof data.datingAge === 'number' ? data.datingAge : prev.datingAge,
+                  datingLookingFor: data.datingLookingFor ?? prev.datingLookingFor,
+                }
+              : prev,
+          );
           if (Array.isArray(data.savedPostIds) && data.savedPostIds.length > 0) {
             setFavoritePostIds(new Set(data.savedPostIds));
           }
@@ -1631,6 +1726,23 @@ export function App() {
         setUserRoleDoc(snap.exists() ? (snap.data() as UserRoleAssignment) : null);
       },
       () => setUserRoleDoc(null),
+    );
+
+    const unsubAgeStatus = onSnapshot(
+      doc(db, 'ageStatus', authUser.uid),
+      (snap) => {
+        if (!snap.exists()) {
+          setServerAgeStatus(null);
+          return;
+        }
+        const status = (snap.data() as { status?: unknown }).status;
+        if (status === '18_plus' || status === '13_17' || status === 'unknown') {
+          setServerAgeStatus(status);
+        } else {
+          setServerAgeStatus('unknown');
+        }
+      },
+      () => setServerAgeStatus(null),
     );
 
     const qFriendships = query(
@@ -1666,6 +1778,7 @@ export function App() {
       unsubPub();
       unsubPriv();
       unsubRole();
+      unsubAgeStatus();
       unsubFriendships();
     };
   }, [authUser]);
@@ -1697,27 +1810,36 @@ export function App() {
       (err) => console.warn('posts listener:', err.message),
     );
 
-    const qProfiles = query(
-      collection(db, 'publicProfiles'),
-      where('isDiscoverable', '==', true),
-      limit(50),
-    );
-    const unsubProfiles = onSnapshot(
-      qProfiles,
-      (snap) => {
-        setLiveProfiles(
-          snap.docs.map((d) => {
-            const data = d.data() as PublicProfile;
-            return {
-              ...data,
-              uid: d.id,
-              createdAtMs: tsToMs(data.createdAt),
-            };
-          }),
-        );
-      },
-      (err) => console.warn('profiles listener:', err.message),
-    );
+    let unsubProfiles = () => {};
+    if (authUser && authUser.emailVerified) {
+      const qProfiles = query(
+        collection(db, 'publicProfiles'),
+        where('isDiscoverable', '==', true),
+        where('isAdult', '==', true),
+        limit(50),
+      );
+      unsubProfiles = onSnapshot(
+        qProfiles,
+        (snap) => {
+          setLiveProfiles(
+            snap.docs.map((d) => {
+              const data = d.data() as PublicProfile;
+              return {
+                ...data,
+                uid: d.id,
+                datingActive: false,
+                datingAge: undefined,
+                datingLookingFor: undefined,
+                createdAtMs: tsToMs(data.createdAt),
+              };
+            }),
+          );
+        },
+        (err) => console.warn('profiles listener:', err.message),
+      );
+    } else {
+      setLiveProfiles([]);
+    }
 
     // Fixed: exact collection name is 'chatRooms' (matches firestore.rules & RealTimeChatPanel)
     const qRooms = query(
@@ -1774,6 +1896,64 @@ export function App() {
       unsubNativeSlots();
     };
   }, [authReady, authUser, otpSession]);
+
+  // Separate subscription for opted-in 18+ dating cards (strictly gated on server-only ageStatus === '18_plus')
+  useEffect(() => {
+    if (!authReady || !authUser || !authUser.emailVerified || serverAgeStatus !== '18_plus') {
+      setLiveDatingCards([]);
+      return;
+    }
+    const qDating = query(
+      collection(db, 'datingCards'),
+      where('isActive', '==', true),
+      limit(50),
+    );
+    const unsubDating = onSnapshot(
+      qDating,
+      (snap) => {
+        setLiveDatingCards(
+          snap.docs
+            .map((d) => {
+              const data = d.data() as {
+                uid?: string;
+                displayName?: string;
+                avatarUrl?: string;
+                city?: string;
+                bio?: string;
+                topics?: string[];
+                datingAge?: number;
+                lookingFor?: string;
+                isActive?: boolean;
+                createdAt?: Timestamp | string;
+              };
+              if (!Number.isInteger(data.datingAge) || (data.datingAge as number) < 18) return null;
+              return {
+                uid: d.id,
+                displayName: data.displayName || 'חבר קהילה',
+                handle: d.id.slice(0, 16),
+                avatarUrl: data.avatarUrl || '',
+                bio: data.bio || '',
+                city: data.city || '',
+                topics: Array.isArray(data.topics) ? data.topics : [],
+                flowers: 0,
+                postsCount: 0,
+                datingActive: Boolean(data.isActive),
+                datingAge: data.datingAge,
+                datingLookingFor: data.lookingFor || '',
+                isDiscoverable: true,
+                isAdult: true,
+                isOnline: false,
+                createdAt: data.createdAt,
+                createdAtMs: tsToMs(data.createdAt),
+              } as PublicProfile;
+            })
+            .filter((x): x is PublicProfile => x !== null),
+        );
+      },
+      () => setLiveDatingCards([]),
+    );
+    return () => unsubDating();
+  }, [authReady, authUser, serverAgeStatus]);
 
   // ── Protected Girls Subsite Stream (Strictly When Female or Admin) ──
   useEffect(() => {
@@ -2682,12 +2862,10 @@ export function App() {
       city: detectedCity,
       topics: [],
       flowers: 0,
-      isDiscoverable: true,
+      isDiscoverable: false,
+      isAdult: false,
       gender: 'unspecified',
-      ageGroup: '21-25',
       datingActive: false,
-      datingAge: 24,
-      datingLookingFor: 'היכרות ושיחה',
       postsCount: 0,
       isOnline: true,
     };
@@ -2696,6 +2874,38 @@ export function App() {
   const isEffectivelySignedIn = Boolean(authUser || otpSession);
   const effectiveUid = authUser?.uid || otpSession?.user.uid || null;
   const effectiveEmail = authUser?.email || otpSession?.user.email || null;
+
+  // Attribute sign-up / invite conversion, check day-7 return, and restore safe deep-link target post-login.
+  useEffect(() => {
+    if (!isEffectivelySignedIn) return;
+    const pendingReturn = consumePendingAuthReturn();
+    recordSignupAndInviteConversion(pendingReturn?.returnPath);
+    checkAndRecordDay7Return();
+    if (pendingReturn?.returnPath && isSafePublicGrowthPath(pendingReturn.returnPath)) {
+      const target = pendingReturn.returnPath;
+      if (target === '/travel' || target.includes('thailand') || target.includes('south-america')) {
+        setActiveSubsite('partners');
+        setActiveTab('home');
+        setShowHomeHubOverview(false);
+      } else if (target === '/nightlife' || target.includes('nightlife')) {
+        setActiveSubsite('nightlife');
+        setActiveTab('home');
+        setShowHomeHubOverview(false);
+      } else if (target === '/news') {
+        setActiveSubsite('news');
+        setActiveTab('home');
+        setShowHomeHubOverview(false);
+      } else if (target === '/forum' || target.startsWith('/threads/')) {
+        setActiveSubsite('forum');
+        setActiveTab('home');
+        setShowHomeHubOverview(false);
+      }
+      if (typeof window !== 'undefined' && window.location.pathname !== target) {
+        window.history.replaceState({}, '', target);
+        setPublicPathname(target);
+      }
+    }
+  }, [isEffectivelySignedIn]);
 
   // Hydrate extended user profile record (Cloudflare /api/users/me + local preview fallback)
   // and open fluid 3-step onboarding overlay automatically once for brand-new accounts.
@@ -3325,6 +3535,7 @@ export function App() {
             postsCount: increment(1),
             updatedAt: serverTimestamp(),
           }).catch(() => {});
+          recordFirstPostIfNeeded();
         }
         notify('פורסם בהצלחה! חברי הקהילה כבר מגיבים ✨');
       } catch (err) {
@@ -3395,14 +3606,49 @@ export function App() {
           await handleGoogleSignIn();
           return;
         }
-        await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
-          datingActive: payload.datingUpdate.datingActive,
-          datingAge: payload.datingUpdate.datingAge,
-          datingLookingFor: payload.datingUpdate.datingLookingFor,
-          city: payload.datingUpdate.city,
-          bio: payload.datingUpdate.bio,
-          updatedAt: serverTimestamp(),
-        });
+        const explicitAge = Number(payload.datingUpdate.datingAge);
+        const hasValidAdultAge = Number.isInteger(explicitAge) && explicitAge >= 18 && explicitAge <= 99;
+        if (payload.datingUpdate.datingActive && (serverAgeStatus !== '18_plus' || !hasValidAdultAge)) {
+          notify('כרטיס היכרויות פתוח רק לבגירים מאומתים (18+) עם גיל מפורש.');
+          return;
+        }
+        const ops: Promise<unknown>[] = [
+          updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+            city: payload.datingUpdate.city,
+            bio: payload.datingUpdate.bio,
+            updatedAt: serverTimestamp(),
+          }),
+          updateDoc(doc(db, 'users', authUser.uid), {
+            datingActive: Boolean(payload.datingUpdate.datingActive && serverAgeStatus === '18_plus'),
+            ...(hasValidAdultAge ? { datingAge: explicitAge } : {}),
+            datingLookingFor: payload.datingUpdate.datingLookingFor.slice(0, 80),
+            updatedAt: serverTimestamp(),
+          }),
+        ];
+        if (payload.datingUpdate.datingActive && serverAgeStatus === '18_plus' && hasValidAdultAge) {
+          ops.push(
+            setDoc(
+              doc(db, 'datingCards', authUser.uid),
+              {
+                uid: authUser.uid,
+                displayName: (currentUserProfile?.displayName || 'חבר קהילה').slice(0, VALIDATION_LIMITS.displayNameMax),
+                avatarUrl: (currentUserProfile?.avatarUrl || '').slice(0, VALIDATION_LIMITS.avatarUrlMax),
+                city: payload.datingUpdate.city.slice(0, VALIDATION_LIMITS.cityMax),
+                bio: payload.datingUpdate.bio.slice(0, VALIDATION_LIMITS.bioMax),
+                topics: (currentUserProfile?.topics || []).slice(0, VALIDATION_LIMITS.maxTopics),
+                datingAge: explicitAge,
+                lookingFor: payload.datingUpdate.datingLookingFor.slice(0, 80),
+                isActive: true,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true },
+            ),
+          );
+        } else {
+          ops.push(deleteDoc(doc(db, 'datingCards', authUser.uid)).catch(() => undefined));
+        }
+        await Promise.all(ops);
         notify('כרטיס ההיכרויות שלך עודכן בהצלחה');
         return;
       }
@@ -3951,6 +4197,20 @@ export function App() {
         const handleChanged =
           nextHandle !== prevHandle || !currentUserProfile?.handleKey || nextHandleKey !== prevHandleKey;
 
+        const explicitAge = Number(updated.datingAge);
+        const hasValidAdultAge = Number.isInteger(explicitAge) && explicitAge >= 18 && explicitAge <= 99;
+        if (updated.datingActive && (serverAgeStatus !== '18_plus' || !hasValidAdultAge)) {
+          return { ok: false, error: 'פרסום כרטיס היכרויות דורש אימות גיל בגיר (18+) והזנת גיל מפורש.' };
+        }
+        const privatePatch: Record<string, unknown> = {
+          datingActive: Boolean(updated.datingActive && serverAgeStatus === '18_plus'),
+          ...(hasValidAdultAge ? { datingAge: explicitAge } : {}),
+          datingLookingFor: updated.datingLookingFor.slice(0, 80),
+          ...(updated.gender ? { gender: updated.gender } : {}),
+          ...(updated.ageGroup ? { ageGroup: updated.ageGroup } : {}),
+          updatedAt: serverTimestamp(),
+        };
+
         if (handleChanged) {
           await runTransaction(db, async (tx) => {
             const newHandleRef = doc(db, 'handles', nextHandleKey);
@@ -3989,30 +4249,45 @@ export function App() {
               bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
               city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
               topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
-              datingActive: updated.datingActive,
-              datingAge: Math.min(99, Math.max(18, Number(updated.datingAge) || 26)),
-              datingLookingFor: updated.datingLookingFor.slice(0, 80),
-              ...(updated.gender ? { gender: updated.gender } : {}),
-              ...(updated.ageGroup ? { ageGroup: updated.ageGroup } : {}),
               updatedAt: serverTimestamp(),
             });
+            tx.update(doc(db, 'users', authUser.uid), privatePatch);
           });
         } else {
-          await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
-            displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
-            handle: nextHandle,
-            handleKey: nextHandleKey,
-            avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
-            bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
-            city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
-            topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
-            datingActive: updated.datingActive,
-            datingAge: Math.min(99, Math.max(18, Number(updated.datingAge) || 26)),
-            datingLookingFor: updated.datingLookingFor.slice(0, 80),
-            ...(updated.gender ? { gender: updated.gender } : {}),
-            ...(updated.ageGroup ? { ageGroup: updated.ageGroup } : {}),
-            updatedAt: serverTimestamp(),
-          });
+          await Promise.all([
+            updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+              displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+              handle: nextHandle,
+              handleKey: nextHandleKey,
+              avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+              bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
+              city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
+              topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
+              updatedAt: serverTimestamp(),
+            }),
+            updateDoc(doc(db, 'users', authUser.uid), privatePatch),
+          ]);
+        }
+        if (updated.datingActive && serverAgeStatus === '18_plus' && hasValidAdultAge) {
+          await setDoc(
+            doc(db, 'datingCards', authUser.uid),
+            {
+              uid: authUser.uid,
+              displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+              avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+              city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
+              bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
+              topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
+              datingAge: explicitAge,
+              lookingFor: updated.datingLookingFor.slice(0, 80),
+              isActive: true,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          );
+        } else {
+          await deleteDoc(doc(db, 'datingCards', authUser.uid)).catch(() => undefined);
         }
         notify('הפרופיל עודכן ושותף לכל המתחמים');
         return { ok: true };
@@ -4038,7 +4313,7 @@ export function App() {
         await handleGoogleSignIn();
         return;
       }
-      await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+      await updateDoc(doc(db, 'users', authUser.uid), {
         gender,
         updatedAt: serverTimestamp(),
       });
@@ -4629,7 +4904,7 @@ export function App() {
       case 'dating':
         return (
           <DatingSubsite
-            profiles={communityMembers}
+            profiles={liveDatingCards}
             myProfile={currentUserProfile}
             currentUid={authUser?.uid || null}
             myTopics={currentUserProfile?.topics}
@@ -5044,31 +5319,52 @@ export function App() {
     );
   }
 
-  // ── CLOSED-DOOR GATE: Require Authenticated Account Before Entering Portal ──
-  if (!authReady) {
-    return (
-      <div
-        dir={portalI18n.dir}
-        className="min-h-dvh bg-[#062117] text-white flex flex-col items-center justify-center gap-3 p-6"
-      >
-        <ChatFxpMark className="w-14 h-14 animate-pulse" />
-        <p className="font-display text-sm font-semibold text-emerald-100/90">
-          טוען את החשבון שלך ב-chatfxp...
-        </p>
-      </div>
-    );
-  }
+  // ── PUBLIC PAGE AT `/` FOR LOGGED-OUT VISITORS (Matches SSR HTML 1:1) ──
+  const publicSearchParams = new URLSearchParams(publicSearch);
+  const rawPublicSubsite = (publicSearchParams.get('subsite') || '').trim().toLowerCase();
+  const publicSelectedSectionId = PUBLIC_SECTION_IDS.has(rawPublicSubsite) ? rawPublicSubsite : null;
+  const publicSelectedPostId = (publicSearchParams.get('article') || '').trim() || null;
 
   if (!isEffectivelySignedIn) {
+    if (loggedOutAuthMode || pendingQrApproval) {
+      return (
+        <JungleLoginGatePage
+          signingInGoogle={signingIn}
+          initialMode={loggedOutAuthMode || 'signin'}
+          onBackToPublicHome={handleBackToPublicHome}
+          incomingQrPair={pendingQrApproval}
+          onSignInGoogle={handleGoogleSignIn}
+          onSignInGoogleRedirect={handleGoogleSignInRedirect}
+          onEmailPasswordAuth={handleEmailPasswordAuth}
+          onResetPassword={handlePasswordReset}
+          onOtpAuthenticated={handleOtpAuthenticated}
+        />
+      );
+    }
+
+    const isCleanPublicRoute = isSafePublicGrowthPath(publicPathname);
+    if (!authReady && !isCleanPublicRoute) {
+      return (
+        <div
+          dir={portalI18n.dir}
+          className="min-h-dvh bg-[#062117] text-white flex flex-col items-center justify-center gap-3 p-6"
+        >
+          <ChatFxpMark className="w-14 h-14 animate-pulse" />
+          <p className="font-display text-sm font-semibold text-emerald-100/90">
+            טוען את החשבון שלך ב-chatfxp...
+          </p>
+        </div>
+      );
+    }
+
     return (
-      <JungleLoginGatePage
-        signingInGoogle={signingIn}
-        incomingQrPair={pendingQrApproval}
-        onSignInGoogle={handleGoogleSignIn}
-        onSignInGoogleRedirect={handleGoogleSignInRedirect}
-        onEmailPasswordAuth={handleEmailPasswordAuth}
-        onResetPassword={handlePasswordReset}
-        onOtpAuthenticated={handleOtpAuthenticated}
+      <PublicHomePage
+        activePath={publicPathname}
+        selectedSectionId={publicSelectedSectionId}
+        selectedPostId={publicSelectedPostId}
+        isSignedIn={false}
+        onOpenAuth={handleOpenPublicAuth}
+        onNavigatePublicUrl={handleNavigatePublicUrl}
       />
     );
   }
@@ -6375,6 +6671,7 @@ export function App() {
                   otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
                 await deleteUserProfileAccount(effectiveUid, bearerToken);
                 if (authUser) {
+                  await deleteDoc(doc(db, 'datingCards', authUser.uid)).catch(() => {});
                   await deleteDoc(doc(db, 'publicProfiles', authUser.uid)).catch(() => {});
                 }
                 setUserProfileRecord(null);
@@ -7330,12 +7627,19 @@ export function App() {
               setPersonalSpace(nextSpace);
               savePersonalSpace(authUser?.uid || null, nextSpace);
               if (authUser && profilePatch) {
-                void updateDoc(doc(db, 'publicProfiles', authUser.uid), {
-                  ...(profilePatch.avatarUrl ? { avatarUrl: profilePatch.avatarUrl } : {}),
-                  ...(profilePatch.city ? { city: profilePatch.city } : {}),
-                  ...(profilePatch.gender ? { gender: profilePatch.gender } : {}),
-                  updatedAt: serverTimestamp(),
-                }).catch(() => {});
+                if (profilePatch.avatarUrl || profilePatch.city) {
+                  void updateDoc(doc(db, 'publicProfiles', authUser.uid), {
+                    ...(profilePatch.avatarUrl ? { avatarUrl: profilePatch.avatarUrl } : {}),
+                    ...(profilePatch.city ? { city: profilePatch.city } : {}),
+                    updatedAt: serverTimestamp(),
+                  }).catch(() => {});
+                }
+                if (profilePatch.gender) {
+                  void updateDoc(doc(db, 'users', authUser.uid), {
+                    gender: profilePatch.gender,
+                    updatedAt: serverTimestamp(),
+                  }).catch(() => {});
+                }
               }
               notify('המרחב האישי נשמר');
               socialCircle.recordInteraction('aura', 'המרחב האישי והאווטאר');
@@ -7567,11 +7871,6 @@ export function App() {
                 if (authUser) {
                   const payload: Record<string, unknown> = {
                     displayName,
-                    fullName,
-                    dob,
-                    username,
-                    altNickname,
-                    useAltNicknameDefault,
                     city,
                     topics,
                     updatedAt: serverTimestamp(),

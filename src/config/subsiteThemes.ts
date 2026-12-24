@@ -4,7 +4,7 @@ import {
   type LibraryAmbientPreset,
   type LibraryAmbientPresetId,
 } from '../utils/ambientSoundSynth';
-import grandLibraryBackdropImg from '../assets/images/grand_library_backdrop_1798110251656.jpg';
+import grandLibraryBackdropImg from '../assets/images/grand_library_backdrop_1798110251656.webp';
 
 export interface SubsiteAmbientSuggestion {
   sessionStorageKey: string;

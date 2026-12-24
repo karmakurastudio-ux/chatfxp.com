@@ -40,14 +40,14 @@ import {
 } from '../types/portal';
 import { formatHebrewTimeAgo } from '../utils/formatters';
 import { ParashaBarMitzvahStudio } from './ParashaBarMitzvahStudio';
-import techPhotoImg from '../assets/images/feat_hardware_tech_1797249776648.jpg';
-import rooftopPhotoImg from '../assets/images/nightlife_bangkok_rooftop_1797079825218.jpg';
-import musicPhotoImg from '../assets/images/feat_music_nightlife_1797249788629.jpg';
-import economyPhotoImg from '../assets/images/feat_marketplace_deals_1797249776563.jpg';
-import unboxingPhotoImg from '../assets/images/feat_memes_comedy_1797249774593.jpg';
-import heroThailandImg from '../assets/images/thailand_portal_hero_1797340556172.jpg';
-import beachPhotoImg from '../assets/images/partners_thailand_beach_1797079825560.jpg';
-import communityPhotoImg from '../assets/images/feat_community_forums_1797249775510.jpg';
+import techPhotoImg from '../assets/images/feat_hardware_tech_1797249776648.webp';
+import rooftopPhotoImg from '../assets/images/nightlife_bangkok_rooftop_1797079825218.webp';
+import musicPhotoImg from '../assets/images/feat_music_nightlife_1797249788629.webp';
+import economyPhotoImg from '../assets/images/feat_marketplace_deals_1797249776563.webp';
+import unboxingPhotoImg from '../assets/images/feat_memes_comedy_1797249774593.webp';
+import heroThailandImg from '../assets/images/thailand_portal_hero_1797340556172.webp';
+import beachPhotoImg from '../assets/images/partners_thailand_beach_1797079825560.webp';
+import communityPhotoImg from '../assets/images/feat_community_forums_1797249775510.webp';
 
 interface NewsSecuritySubsiteProps {
   initialScanTarget?: string;

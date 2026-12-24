@@ -76,7 +76,7 @@ export const PermanentBottomUtilityBar: React.FC<PermanentBottomUtilityBarProps>
 }) => {
   const [prefs, setPrefs] = useState<AccessibilityPrefs>(loadA11yPrefs);
   const [a11yOpen, setA11yOpen] = useState(false);
-  const [legalModal, setLegalModal] = useState<null | 'accessibility' | 'gdpr' | 'dmca' | 'privacy'>(null);
+  const [legalModal, setLegalModal] = useState<null | 'about' | 'accessibility' | 'gdpr' | 'dmca' | 'privacy'>(null);
   const [sitemapOpen, setSitemapOpen] = useState(false);
 
   const isSitemapVisible = sitemapOpen || externalSitemapOpen;
@@ -207,6 +207,14 @@ export const PermanentBottomUtilityBar: React.FC<PermanentBottomUtilityBarProps>
 
           {/* Left: Legal, GDPR, DMCA, Privacy, Delete Profile, HTML Sitemap */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <button
+              type="button"
+              onClick={() => setLegalModal('about')}
+              className="hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors"
+            >
+              אודות
+            </button>
+            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
             <button
               type="button"
               onClick={() => setLegalModal('accessibility')}
@@ -419,7 +427,7 @@ export const PermanentBottomUtilityBar: React.FC<PermanentBottomUtilityBarProps>
         {/* Bottom Copyright, Open-Meteo Attribution & RSS Endpoints Line */}
         <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-emerald-900/40 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
           <span>
-            © {new Date().getFullYear()} chatfxp.com · פורטל הקהילות, התוכן והכלים של ישראל · מזג אוויר:{' '}
+            © {new Date().getFullYear()} chatfxp.com · פורטל קהילות ישראלי עצמאי (אינו קשור לאתר FXP) · מזג אוויר:{' '}
             <a
               href="https://open-meteo.com/"
               target="_blank"
@@ -470,12 +478,14 @@ export const PermanentBottomUtilityBar: React.FC<PermanentBottomUtilityBarProps>
               <h3 className="text-base font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-[#0f5e43] dark:text-emerald-400" />
                 <span>
-                  {legalModal === 'accessibility'
+                  {legalModal === 'about'
+                    ? 'אודות — chatfxp.com'
+                    : legalModal === 'accessibility'
                     ? 'הצהרת והסדרי נגישות — chatfxp.com'
                     : legalModal === 'privacy'
-                    ? 'מדיניות פרטיות ושמירת מידע'
+                    ? 'מדיניות פרטיות (תיקון 13 לחוק הגנת הפרטיות)'
                     : legalModal === 'gdpr'
-                    ? 'GDPR ותנאי שימוש בפורטל'
+                    ? 'תנאי שימוש וכללי קהילה — chatfxp.com'
                     : 'DMCA, זכויות יוצרים ודיווח על הפרה'}
                 </span>
               </h3>
@@ -490,34 +500,68 @@ export const PermanentBottomUtilityBar: React.FC<PermanentBottomUtilityBarProps>
             </div>
 
             <div className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 space-y-2.5 max-h-[60dvh] overflow-y-auto pl-1">
+              {legalModal === 'about' && (
+                <>
+                  <p>
+                    <strong>chatfxp.com</strong> הוא פורטל קהילות ישראלי עצמאי בעברית המאגד פורומים,
+                    צ׳אט חי, לוח יד שנייה, שאלות וייעוץ, חיי לילה, במה ליצירה וכלים יומיים.
+                  </p>
+                  <p className="rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40 p-3 text-amber-950 dark:text-amber-100 font-semibold">
+                    הבהרת עצמאות: אתר chatfxp.com הוא מיזם עצמאי לחלוטין ואינו קשור, משויך, ממומן או
+                    פועל מטעם אתר FXP או כל מותג או פורטל קהילות אחר.
+                  </p>
+                  <p>
+                    לפניות הנהלה, הצעות שיתוף פעולה או בקשות הסרה ניתן ליצור קשר במייל{' '}
+                    <strong>contact@chatfxp.com</strong>.
+                  </p>
+                </>
+              )}
               {legalModal === 'accessibility' && (
                 <>
                   <p>
-                    פורטל chatfxp.com פועל בהתאם להנחיות תקן ישראלי ת״י 5568 ו-WCAG 2.1 ברמה AA. כלל
-                    הדפים תומכים בניווט מקלדת, ציוני דרך סמנטיים (ARIA landmarks), התאמת גודל גופן,
-                    ניגודיות גבוהה, מצב מונוכרום, הדגשת קישורים, עצירת אנימציות והקראה קולית בעברית.
+                    פורטל chatfxp.com פועל להנגשת האתר בהתאם לתקן הישראלי ת״י 5568 והנחיות WCAG 2.0/2.1
+                    ברמה AA. מעבר לסרגל הנגישות, האתר כולל תמיכה מובנית בניווט מקלדת, ציוני דרך סמנטיים
+                    (ARIA landmarks), תמיכת RTL מלאה, הגדלת גופן, ניגודיות גבוהה, עצירת אנימציות והקראה
+                    קולית בעברית.
                   </p>
                   <p>
-                    נתקלתם בבעיית נגישות? ניתן לפנות לרכז הנגישות במייל{' '}
-                    <strong>accessibility@chatfxp.com</strong> ונטפל בכך בהקדם.
+                    תאריך עדכון הצהרת הנגישות: <strong>24.12.2026</strong>. נתקלתם בבעיית נגישות?
+                    פנו לרכז הנגישות במייל <strong>accessibility@chatfxp.com</strong> ונטפל בכך בהקדם.
                   </p>
                 </>
               )}
               {legalModal === 'privacy' && (
                 <>
                   <p>
-                    אנו שומרים מינימום מידע הכרחי להפעלת הפרופיל, ההודעות והעדפות האישיות שלך. אין
-                    מכירת פרטים אישיים לצדדים שלישיים. ניתן לצפות בנתונים, לייצא אותם או למחוק את
-                    החשבון לצמיתות בכל עת דרך הגדרות הפרטיות.
+                    בהתאם ל<strong>תיקון 13 לחוק הגנת הפרטיות</strong> (תשמ״א-1981) ולעקרונות GDPR, אנו
+                    אוספים אך ורק מידע הנחוץ לתפעול החשבון, הפרופיל, ההודעות והעדפות האישיות שלך. איננו
+                    מוכרים נתונים אישיים לצדדים שלישיים.
+                  </p>
+                  <p>
+                    <strong>הגנה מוגברת על נתוני היכרויות:</strong> מתחמי ההיכרויות מיועדים לבגירים 18+
+                    בלבד, ופרופילי ההיכרויות חסומים מאינדוקס במנועי חיפוש (noindex).
+                  </p>
+                  <p>
+                    <strong>דיוור שיווקי (סעיף 30א לחוק התקשורת):</strong> הודעות שיווקיות או ניוזלטרים
+                    יישלחו אך ורק לאחר הסכמה מפורשת מראש, וניתן לבטל את ההסכמה בכל עת. באפשרותך לעיין
+                    במידע, לתקן אותו, לייצא אותו או למחוק את החשבון לצמיתות בכל עת.
                   </p>
                 </>
               )}
               {legalModal === 'gdpr' && (
                 <>
                   <p>
-                    בהתאם לתקנות GDPR וחוק הגנת הפרטיות הישראלי, שמורה לך הזכות לעיין במידע, לתקן
-                    אותו, להגביל עיבוד ולבקש מחיקה מלאה ("הזכות להישכח"). כל תוכן ציבורי כפוף לכללי
-                    הקהילה ולכיבוד הדדי.
+                    <strong>תוכן גולשים וניהול קהילה:</strong> המשתמשים אחראים באופן בלעדי לתוכן, תגובות
+                    וקישורים שהם מפרסמים. הפורטל מפעיל כלי דיווח, חסימת משתמשים, הגבלות קצב למניעת ספאם
+                    ופיקוח קהילתי, ורשאי להסיר תוכן פוגעני או מפר לפי בקשת הסרה (Notice &amp; Takedown).
+                  </p>
+                  <p>
+                    <strong>לוח יד שנייה ודרושים:</strong> הפורטל משמש זירת פרסום בלבד ואינו צד לעסקאות,
+                    תשלומים או התקשרויות בין משתמשים.
+                  </p>
+                  <p>
+                    <strong>מתחמי היכרויות (18+):</strong> השימוש במתחמי ההיכרויות מותר אך ורק למשתמשים
+                    בגיל 18 ומעלה.
                   </p>
                 </>
               )}

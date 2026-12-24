@@ -87,7 +87,7 @@ export function NativeCommunityCard({
         <a
           href={targetHref}
           target="_blank"
-          rel="noopener noreferrer"
+          rel="noopener noreferrer sponsored"
           onClick={handleOpenLink}
           className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold hover:opacity-90 transition-opacity whitespace-nowrap"
         >
@@ -108,7 +108,7 @@ export function NativeCommunityCard({
           <a
             href={targetHref}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener noreferrer sponsored"
             onClick={handleOpenLink}
             className="w-full sm:w-44 aspect-[4/3] rounded-xl overflow-hidden shrink-0 bg-slate-100 dark:bg-slate-800 block"
           >
@@ -132,7 +132,7 @@ export function NativeCommunityCard({
             <a
               href={targetHref}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="noopener noreferrer sponsored"
               onClick={handleOpenLink}
               className="block mt-1.5 group"
             >
@@ -151,7 +151,7 @@ export function NativeCommunityCard({
             <a
               href={targetHref}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="noopener noreferrer sponsored"
               onClick={handleOpenLink}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors whitespace-nowrap"
             >

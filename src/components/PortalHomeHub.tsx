@@ -78,18 +78,18 @@ import {
   type MicroDropItem,
 } from '../lib/portalPulseAndDrops';
 
-import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.jpg';
-import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.jpg';
-import askBannerImg from '../assets/images/banner_ask_community_1797438180664.jpg';
-import radarBannerImg from '../assets/images/banner_radar_geeks_1797438177777.jpg';
-import forumsBannerImg from '../assets/images/feat_community_forums_1797249775510.jpg';
-import nightlifeBannerImg from '../assets/images/feat_music_nightlife_1797249788629.jpg';
-import partnersBannerImg from '../assets/images/feat_travel_partners_1797249775437.jpg';
-import marketplaceBannerImg from '../assets/images/feat_marketplace_deals_1797249776563.jpg';
-import memeBannerImg from '../assets/images/feat_memes_comedy_1797249774593.jpg';
-import techBannerImg from '../assets/images/feat_hardware_tech_1797249776648.jpg';
-import proudBannerImg from '../assets/images/proud_telaviv_pride_1797079826167.jpg';
-import thailandHeroImg from '../assets/images/thailand_portal_hero_1797340556172.jpg';
+import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.webp';
+import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.webp';
+import askBannerImg from '../assets/images/banner_ask_community_1797438180664.webp';
+import radarBannerImg from '../assets/images/banner_radar_geeks_1797438177777.webp';
+import forumsBannerImg from '../assets/images/feat_community_forums_1797249775510.webp';
+import nightlifeBannerImg from '../assets/images/feat_music_nightlife_1797249788629.webp';
+import partnersBannerImg from '../assets/images/feat_travel_partners_1797249775437.webp';
+import marketplaceBannerImg from '../assets/images/feat_marketplace_deals_1797249776563.webp';
+import memeBannerImg from '../assets/images/feat_memes_comedy_1797249774593.webp';
+import techBannerImg from '../assets/images/feat_hardware_tech_1797249776648.webp';
+import proudBannerImg from '../assets/images/proud_telaviv_pride_1797079826167.webp';
+import thailandHeroImg from '../assets/images/thailand_portal_hero_1797340556172.webp';
 
 interface PortalHomeHubProps {
   profile: PublicProfile | null;

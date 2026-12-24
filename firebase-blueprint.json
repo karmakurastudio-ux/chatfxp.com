@@ -52,31 +52,15 @@
         "postsCount": {
           "type": "number"
         },
-        "datingActive": {
-          "type": "boolean"
-        },
-        "datingAge": {
-          "type": "number"
-        },
-        "datingLookingFor": {
-          "type": "string",
-          "maxLength": 80
-        },
         "isDiscoverable": {
           "type": "boolean"
         },
+        "isAdult": {
+          "type": "boolean",
+          "description": "True only when server-only /ageStatus/{uid}.status == '18_plus'; minors and unknown accounts must have isAdult=false and isDiscoverable=false"
+        },
         "isOnline": {
           "type": "boolean"
-        },
-        "gender": {
-          "type": "string",
-          "enum": ["unspecified", "female", "male", "other"],
-          "description": "Optional member gender used for girls.chatfxp.com female-only lounge access control"
-        },
-        "ageGroup": {
-          "type": "string",
-          "enum": ["14-18", "18-21", "21-25", "25+"],
-          "description": "Optional youth/army/adult community stage"
         },
         "createdAt": {
           "type": "string",
@@ -97,10 +81,8 @@
         "topics",
         "flowers",
         "postsCount",
-        "datingActive",
-        "datingAge",
-        "datingLookingFor",
         "isDiscoverable",
+        "isAdult",
         "isOnline",
         "createdAt",
         "updatedAt"
@@ -150,6 +132,29 @@
           "maxLength": 60,
           "description": "Short personal mood status synced across sessions"
         },
+        "gender": {
+          "type": "string",
+          "enum": ["unspecified", "female", "male", "other"],
+          "description": "Private optional member gender (strictly owner-only, never exposed on publicProfiles)"
+        },
+        "ageGroup": {
+          "type": "string",
+          "enum": ["14-18", "18-21", "21-25", "25+"],
+          "description": "Private optional age bracket (strictly owner-only, never exposed on publicProfiles)"
+        },
+        "datingActive": {
+          "type": "boolean",
+          "description": "Private dating opt-in flag (adults 18+ only)"
+        },
+        "datingAge": {
+          "type": "number",
+          "description": "Private dating age (18-99, strictly owner-only)"
+        },
+        "datingLookingFor": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Private dating preference note (strictly owner-only)"
+        },
         "consentEssential": {
           "type": "boolean",
           "description": "Essential security and session consent (locked true for active accounts)"
@@ -189,7 +194,7 @@
         "ageAttestation": {
           "type": "string",
           "enum": ["13_17", "18_plus"],
-          "description": "Digital age-consent bracket per GDPR Art. 8 / COPPA / IL standards"
+          "description": "Digital age-consent bracket per GDPR Art. 8 / COPPA / IL standards (immutable once set)"
         },
         "lastExportedAt": {
           "type": "string",
@@ -1078,12 +1083,51 @@
         "provider", "mediaKind", "sourceUrl", "embedUrl",
         "titleHe", "subtitleHe", "isActive", "updatedBy", "updatedAt"
       ]
+    },
+    "AgeStatus": {
+      "title": "AgeStatus",
+      "description": "Server-only age verification record that cannot be written or deleted by clients, preventing delete-and-recreate age resets.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["13_17", "18_plus", "unknown"] },
+        "source": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "status", "source", "updatedAt"]
+    },
+    "DatingCard": {
+      "title": "DatingCard",
+      "description": "Separate opted-in 18+ dating profile card readable and writable strictly by server-verified adults.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "city": { "type": "string", "maxLength": 60 },
+        "bio": { "type": "string", "maxLength": 240 },
+        "topics": { "type": "array", "description": "Up to 8 interest topics" },
+        "datingAge": { "type": "integer", "minimum": 18, "maximum": 99 },
+        "lookingFor": { "type": "string", "maxLength": 80 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "avatarUrl", "city", "bio", "topics", "datingAge", "lookingFor", "isActive", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
+    "/ageStatus/{userId}": {
+      "schema": { "$ref": "#/entities/AgeStatus" },
+      "description": "Server-only age verification record (owner read-only, client writes/deletes denied)."
+    },
+    "/datingCards/{userId}": {
+      "schema": { "$ref": "#/entities/DatingCard" },
+      "description": "Opted-in 18+ dating cards strictly isolated from publicProfiles and readable only by verified adults."
+    },
     "/publicProfiles/{userId}": {
       "schema": { "$ref": "#/entities/PublicProfile" },
-      "description": "Public discoverable profiles for members across all chatfxp.com subsites."
+      "description": "Public discoverable adult profiles (authenticated-only, no PII/sensitive fields, anchored to server-only /ageStatus/{uid})."
     },
     "/handles/{handleId}": {
       "schema": { "$ref": "#/entities/HandleClaim" },

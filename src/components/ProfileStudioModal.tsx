@@ -147,8 +147,8 @@ export function ProfileStudioModal({
   const [city, setCity] = useState(detectedCity);
   const [topics, setTopics] = useState<string[]>([]);
   const [datingActive, setDatingActive] = useState(false);
-  const [datingAge, setDatingAge] = useState(25);
-  const [datingLookingFor, setDatingLookingFor] = useState('חברים לנושאים משותפים והיכרויות');
+  const [datingAge, setDatingAge] = useState('');
+  const [datingLookingFor, setDatingLookingFor] = useState('');
   const [gender, setGender] = useState<MemberGender>('unspecified');
   const [ageGroup, setAgeGroup] = useState<AgeGroup>('18-21');
   const [saving, setSaving] = useState(false);
@@ -178,8 +178,12 @@ export function ProfileStudioModal({
       setCity(profile.city || detectedCity);
       setTopics(profile.topics || []);
       setDatingActive(Boolean(profile.datingActive));
-      setDatingAge(profile.datingAge || 25);
-      setDatingLookingFor(profile.datingLookingFor || 'חברים לנושאים משותפים');
+      setDatingAge(
+        typeof profile.datingAge === 'number' && profile.datingAge >= 18
+          ? String(profile.datingAge)
+          : '',
+      );
+      setDatingLookingFor(profile.datingLookingFor || '');
       setGender(profile.gender || 'unspecified');
       setAgeGroup(profile.ageGroup || '18-21');
     }
@@ -201,6 +205,11 @@ export function ProfileStudioModal({
     setSavedNotice(false);
     setSaveError('');
     try {
+      const parsedAge = datingAge.trim() ? Number(datingAge) : undefined;
+      if (datingActive && (!Number.isInteger(parsedAge) || (parsedAge as number) < 18 || (parsedAge as number) > 99)) {
+        setSaveError('נא להזין גיל מפורש (18–99) כדי להפעיל כרטיס היכרויות.');
+        return;
+      }
       const result = await onSaveProfile({
         displayName: displayName.trim().slice(0, VALIDATION_LIMITS.displayNameMax) || 'חבר chatfxp',
         handle: sanitizeHandle(handle, 'chatfxp_member'),
@@ -209,8 +218,10 @@ export function ProfileStudioModal({
         city: city.slice(0, VALIDATION_LIMITS.cityMax),
         topics: topics.slice(0, VALIDATION_LIMITS.maxTopics),
         datingActive,
-        datingAge: Math.min(99, Math.max(18, Number(datingAge) || 25)),
-        datingLookingFor: datingLookingFor.trim().slice(0, 80) || 'חברים ותחומי עניין',
+        ...(typeof parsedAge === 'number' && Number.isInteger(parsedAge) && parsedAge >= 18 && parsedAge <= 99
+          ? { datingAge: parsedAge }
+          : { datingAge: 0 }),
+        datingLookingFor: datingLookingFor.trim().slice(0, 80),
         gender,
         ageGroup,
       });
@@ -786,7 +797,8 @@ export function ProfileStudioModal({
                         min={18}
                         max={99}
                         value={datingAge}
-                        onChange={(e) => setDatingAge(Number(e.target.value))}
+                        onChange={(e) => setDatingAge(e.target.value)}
+                        placeholder="18+"
                         className="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm tabular-nums text-slate-900 dark:text-slate-100"
                       />
                     </div>

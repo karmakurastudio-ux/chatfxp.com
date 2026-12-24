@@ -33,12 +33,12 @@ import type { PublicProfile } from '../types/portal';
 import { UserAvatar } from './PortalLogo';
 import { VerticalReelsViewerModal, type VerticalReelItem } from './VerticalReelsViewerModal';
 
-import nightlifeImg from '../assets/images/feat_music_nightlife_1797249788629.jpg';
-import thailandImg from '../assets/images/thailand_portal_hero_1797340556172.jpg';
-import comedyImg from '../assets/images/feat_memes_comedy_1797249774593.jpg';
-import techImg from '../assets/images/feat_hardware_tech_1797249776648.jpg';
-import stageImg from '../assets/images/banner_stage_literature_1797438177504.jpg';
-import radarImg from '../assets/images/banner_radar_geeks_1797438177777.jpg';
+import nightlifeImg from '../assets/images/feat_music_nightlife_1797249788629.webp';
+import thailandImg from '../assets/images/thailand_portal_hero_1797340556172.webp';
+import comedyImg from '../assets/images/feat_memes_comedy_1797249774593.webp';
+import techImg from '../assets/images/feat_hardware_tech_1797249776648.webp';
+import stageImg from '../assets/images/banner_stage_literature_1797438177504.webp';
+import radarImg from '../assets/images/banner_radar_geeks_1797438177777.webp';
 
 interface ReelsAndVideoHubProps {
   onShareVideoToFeed: (title: string, url: string, description: string) => void;
