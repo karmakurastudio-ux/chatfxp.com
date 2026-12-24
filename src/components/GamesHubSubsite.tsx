@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Brain,
+  Check,
   CheckCircle2,
   Crown,
+  ExternalLink,
   Flame,
   Gamepad2,
+  Gift,
   Grid2x2,
+  Lightbulb,
   ListChecks,
+  Lock,
   Medal,
   RotateCcw,
+  Share2,
   Sparkles,
   Trophy,
   Users,
@@ -49,7 +55,65 @@ interface TriviaItem {
   optionsHe: string[];
   correctIndex: number;
   funFactHe: string;
+  communityTip?: {
+    labelHe: string;
+    offerId: string;
+  };
 }
+
+interface EarnedPerkOffer {
+  id: string;
+  offerId: string;
+  badgeHe: string;
+  titleHe: string;
+  subtitleHe: string;
+  ctaHe: string;
+  emoji: string;
+  minXp: number;
+}
+
+const EARNED_PERK_OFFERS: readonly EarnedPerkOffer[] = [
+  {
+    id: 'perk-flights',
+    offerId: 'post-army-flights',
+    badgeHe: 'הטבת מטיילים',
+    titleHe: 'דילים שקטים לטיסות אחרי צבא והמזרח',
+    subtitleHe: 'השוואת קונקשנים לתאילנד, וייטנאם ודרום אמריקה עם הטבת קהילה',
+    ctaHe: 'צפה בהטבה',
+    emoji: '✈️',
+    minXp: 50,
+  },
+  {
+    id: 'perk-iherb',
+    offerId: 'iherb-wellness',
+    badgeHe: 'בריאות וכושר',
+    titleHe: 'הנחת חברים ב-iHerb על תוספים וקפה',
+    subtitleHe: 'קופון קהילה פעיל למשלוחים מהירים לישראל',
+    ctaHe: 'פתח קופון',
+    emoji: '🌿',
+    minXp: 50,
+  },
+  {
+    id: 'perk-vpn',
+    offerId: 'travel-vpn-shield',
+    badgeHe: 'גלישה בטוחה',
+    titleHe: 'מגן Wi-Fi ו-VPN לחופשות, עבודה וסטרימינג',
+    subtitleHe: 'הנחה מיוחדת לשחקנים פעילים + חודש מתנה',
+    ctaHe: 'ממש הטבה',
+    emoji: '🛡️',
+    minXp: 80,
+  },
+  {
+    id: 'perk-coffee',
+    offerId: 'coffee-gear-club',
+    badgeHe: 'קפה וציוד',
+    titleHe: 'פינוק קפה ספשלטי וציוד קמפינג',
+    subtitleHe: 'שובר חבר לציוד טיולים, פולי קלייה טריים ומבצעי חמשוש',
+    ctaHe: 'לכספת השובר',
+    emoji: '☕',
+    minXp: 110,
+  },
+];
 
 const BUILTIN_TRIVIA: TriviaItem[] = [
   {
@@ -57,6 +121,30 @@ const BUILTIN_TRIVIA: TriviaItem[] = [
     optionsHe: ['פוקט', 'קופנגן', 'קוסמוי', 'קו צ׳אנג'],
     correctIndex: 1,
     funFactHe: 'חוף האד-רין בקופנגן מארח בכל ירח מלא אלפי מטיילים מכל העולם וקהילה ישראלית חמה.',
+    communityTip: {
+      labelHe: 'מתכננים קפיצה לאיים? בדקו השוואת טיסות ומלונות לקופנגן',
+      offerId: 'thailand-islands-deals',
+    },
+  },
+  {
+    questionHe: 'מהי שיטת החליטה היפנית שהפכה ללהיט בבתי הקפה של תל אביב וברלין?',
+    optionsHe: ['פרנץ׳ פרס', 'V60 פור-אובר', 'מקינטה איטלקית', 'קפה טורקי'],
+    correctIndex: 1,
+    funFactHe: 'קוני ה-V60 של Hario מאפשרים שליטה מדויקת בקצב המזיגה וחושפים טעמים פירותיים נקיים בפולים.',
+    communityTip: {
+      labelHe: 'אוהבים קפה איכותי בבית? קבלו הטבת חברים לציוד ופולי קלייה',
+      offerId: 'coffee-gear-club',
+    },
+  },
+  {
+    questionHe: 'באיזה חודש נערך לרוב פסטיבל המוזיקה הענק Tomorrowland בבלגיה?',
+    optionsHe: ['מרץ', 'יולי', 'אוקטובר', 'דצמבר'],
+    correctIndex: 1,
+    funFactHe: 'הפסטיבל נפרש על שני סופי שבוע בחודש יולי ומארח מאות אלפי חובבי אלקטרוניקה ודיג׳יים מכל העולם.',
+    communityTip: {
+      labelHe: 'טסים לפסטיבלים בחו״ל? טיפים ל-eSIM וביטוח נסיעות משתלם',
+      offerId: 'festival-travel-esim',
+    },
   },
   {
     questionHe: 'מהו האגם המתוק הנמוך ביותר על פני כדור הארץ?',
@@ -81,6 +169,10 @@ const BUILTIN_TRIVIA: TriviaItem[] = [
     optionsHe: ['תודה רבה', 'שלום וברכה', 'איפה החוף?', 'בתיאבון'],
     correctIndex: 1,
     funFactHe: 'זו ברכת השלום והפרידה הנפוצה ביותר בתאילנד — ותמיד מלווה בחיוך חם.',
+    communityTip: {
+      labelHe: 'שומרים על חיבור יציב בדרכים? הטבת VPN וגלישה מאובטחת למטיילים',
+      offerId: 'travel-vpn-shield',
+    },
   },
   {
     questionHe: 'איזה כוכב לכת במערכת השמש שלנו מכונה "כוכב הלכת האדום"?',
@@ -130,6 +222,19 @@ function loadScores(): SavedScores {
   }
 }
 
+function buildWordleEmojiGrid(guesses: string[], secretWord: string): string {
+  return guesses
+    .map((guess) =>
+      Array.from({ length: 5 }, (_, i) => {
+        const ch = guess[i];
+        if (secretWord[i] === ch) return '🟩';
+        if (ch && secretWord.includes(ch)) return '🟨';
+        return '⬜';
+      }).join(''),
+    )
+    .join('\n');
+}
+
 export function GamesHubSubsite({
   onAwardXp,
   liveTriviaQuestion,
@@ -144,6 +249,18 @@ export function GamesHubSubsite({
   const [scores, setScores] = useState<SavedScores>(() => loadScores());
   const [missions, setMissions] = useState<DailyMissionsState>(() => loadDailyMissions());
   const [showAllLeaderboard, setShowAllLeaderboard] = useState(false);
+  const [sessionXpEarned, setSessionXpEarned] = useState(0);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+
+  const awardLocalAndParentXp = useCallback(
+    (amount: number, reasonHe: string) => {
+      if (amount > 0) {
+        setSessionXpEarned((prev) => prev + amount);
+      }
+      onAwardXp?.(amount, reasonHe);
+    },
+    [onAwardXp],
+  );
 
   const trackMission = useCallback((id: DailyMissionId, amount = 1, mode: 'add' | 'max' = 'add') => {
     setMissions(bumpDailyMission(id, amount, mode));
@@ -154,11 +271,36 @@ export function GamesHubSubsite({
       const res = claimDailyMission(id);
       setMissions(res.state);
       if (res.xpAwarded > 0) {
-        onAwardXp?.(res.xpAwarded, 'השלמת משימה יומית!');
+        awardLocalAndParentXp(res.xpAwarded, 'השלמת משימה יומית!');
       }
     },
-    [onAwardXp],
+    [awardLocalAndParentXp],
   );
+
+  const handleWhatsAppShare = useCallback((messageText: string) => {
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(messageText)}`;
+    let copied = false;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(messageText).catch(() => {
+        // ignore clipboard denial
+      });
+      copied = true;
+    }
+    // Use an anchor link click rather than window.open to respect iframe constraints safely
+    try {
+      const a = document.createElement('a');
+      a.href = waUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch {
+      // clipboard fallback already ran
+    }
+    setShareFeedback(copied ? 'האתגר הועתק ונפתח לשיתוף בווטסאפ!' : 'נפתח לשיתוף בווטסאפ!');
+    window.setTimeout(() => setShareFeedback(null), 3200);
+  }, []);
 
   const playerCompositeScore = useMemo(
     () =>
@@ -187,6 +329,21 @@ export function GamesHubSubsite({
     [leaderboard],
   );
 
+  // Motivating Rank Progress Pill (replaces demotivating "#51 / 51" label!)
+  const motivatingRankPill = useMemo(() => {
+    if (myRank > 0 && myRank <= 10) {
+      return `🏆 מקום #${myRank} בטופ 10 · רצף ${currentUserStreak} ימים`;
+    }
+    const targetTier = myRank <= 20 ? 10 : myRank <= 35 ? 20 : 30;
+    const targetEntry = leaderboard[Math.max(0, targetTier - 1)];
+    const gapScore = targetEntry ? Math.max(15, targetEntry.score - playerCompositeScore) : 105;
+    const xpNeeded = Math.max(15, Math.min(95, Math.round(gapScore / 3)));
+    if (currentUserStreak >= 3 && myRank > 30) {
+      return `🔥 ברצף ${currentUserStreak} ימים · עוד ${xpNeeded} XP לטופ ${targetTier}`;
+    }
+    return `🔥 עוד ${xpNeeded} XP לעלייה לטופ ${targetTier}`;
+  }, [myRank, currentUserStreak, leaderboard, playerCompositeScore]);
+
   const claimableMissionsCount = useMemo(
     () =>
       DAILY_MISSION_SPECS.filter(
@@ -194,6 +351,31 @@ export function GamesHubSubsite({
       ).length,
     [missions],
   );
+
+  const completedMissionsCount = useMemo(
+    () =>
+      DAILY_MISSION_SPECS.filter(
+        (m) => (missions.progress[m.id] || 0) >= m.target || Boolean(missions.claimed[m.id]),
+      ).length,
+    [missions],
+  );
+
+  const totalEarnedXp = useMemo(
+    () =>
+      sessionXpEarned +
+      currentUserKarma +
+      scores.wordWins * 40 +
+      Math.round(scores.triviaBest / 10) +
+      Math.round(scores.reflexBest / 5),
+    [sessionXpEarned, currentUserKarma, scores],
+  );
+
+  const perksVaultUnlocked = completedMissionsCount >= 1 || totalEarnedXp >= 50;
+  const activeUnlockedPerks = useMemo(() => {
+    if (!perksVaultUnlocked) return [];
+    const matched = EARNED_PERK_OFFERS.filter((p) => totalEarnedXp >= p.minXp);
+    return matched.length > 0 ? matched.slice(0, 2) : EARNED_PERK_OFFERS.slice(0, 2);
+  }, [perksVaultUnlocked, totalEarnedXp]);
 
   const saveScore = useCallback((patch: Partial<SavedScores>) => {
     setScores((prev) => {
@@ -219,6 +401,7 @@ export function GamesHubSubsite({
   const [triviaIdx, setTriviaIdx] = useState(0);
   const [triviaScore, setTriviaScore] = useState(0);
   const [triviaStreak, setTriviaStreak] = useState(0);
+  const [triviaAnsweredCount, setTriviaAnsweredCount] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
 
   const currentTrivia = triviaDeck[triviaIdx % triviaDeck.length];
@@ -226,6 +409,7 @@ export function GamesHubSubsite({
   const handleTriviaPick = (optIdx: number) => {
     if (selectedOpt !== null) return;
     setSelectedOpt(optIdx);
+    setTriviaAnsweredCount((c) => c + 1);
     const correct = optIdx === currentTrivia.correctIndex;
     if (correct) {
       const nextStreak = triviaStreak + 1;
@@ -235,7 +419,7 @@ export function GamesHubSubsite({
       setTriviaScore(nextScore);
       if (nextScore > scores.triviaBest) saveScore({ triviaBest: nextScore });
       trackMission('trivia_3', 1, 'add');
-      onAwardXp?.(15 + nextStreak * 5, `תשובה נכונה בטריוויה! רצף ${nextStreak}`);
+      awardLocalAndParentXp(15 + nextStreak * 5, `תשובה נכונה בטריוויה! רצף ${nextStreak}`);
     } else {
       setTriviaStreak(0);
     }
@@ -270,13 +454,13 @@ export function GamesHubSubsite({
       }
       if (reflexScore > 0) {
         trackMission('reflex_100', reflexScore, 'max');
-        onAwardXp?.(Math.min(60, Math.round(reflexScore / 15)), 'סיימת סבב בצייד האור!');
+        awardLocalAndParentXp(Math.min(60, Math.round(reflexScore / 15)), 'סיימת סבב בצייד האור!');
       }
       return;
     }
     const id = window.setTimeout(() => setReflexTimeLeft((t) => t - 1), 1000);
     return () => window.clearTimeout(id);
-  }, [reflexRunning, reflexTimeLeft, reflexScore, scores.reflexBest, saveScore, onAwardXp]);
+  }, [reflexRunning, reflexTimeLeft, reflexScore, scores.reflexBest, saveScore, trackMission, awardLocalAndParentXp]);
 
   const startReflex = () => {
     setReflexScore(0);
@@ -348,7 +532,7 @@ export function GamesHubSubsite({
             saveScore({ memoryBestMoves: nextMoves });
           }
           trackMission('memory_win', 1, 'max');
-          onAwardXp?.(35, 'ניצחון במשחק זיכרון הג׳ונגל!');
+          awardLocalAndParentXp(35, 'ניצחון במשחק זיכרון הג׳ונגל!');
         }
       } else {
         window.setTimeout(() => setFlippedIndices([]), 650);
@@ -372,7 +556,7 @@ export function GamesHubSubsite({
     if (currentGuess === secretWord) {
       saveScore({ wordWins: scores.wordWins + 1 });
       trackMission('word_play', 1, 'max');
-      onAwardXp?.(40, 'פיצחת את מילת היום בעברית!');
+      awardLocalAndParentXp(40, 'פיצחת את מילת היום בעברית!');
     } else if (next.length >= 1) {
       trackMission('word_play', 1, 'max');
     }
@@ -392,13 +576,13 @@ export function GamesHubSubsite({
     {
       id: 'leaderboard',
       labelHe: 'טבלת מובילים',
-      subHe: `מקום #${myRank} מתוך ${leaderboard.length}`,
+      subHe: myRank <= 15 ? `מקום #${myRank} · טופ 15` : `בדרך לטופ 30`,
       icon: Trophy,
     },
   ];
 
   return (
-    <div className="space-y-5 max-w-[1600px] mx-auto" dir="rtl">
+    <div className="space-y-5 max-w-[1600px] mx-auto pb-24 md:pb-12" dir="rtl">
       {/* Arcade Hero */}
       <div className="relative rounded-3xl overflow-hidden bg-gradient-to-l from-[#0a3c2b] via-[#0f5e43] to-[#7c4d12] text-white p-5 sm:p-7 shadow-xl border border-amber-300/25">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -411,7 +595,7 @@ export function GamesHubSubsite({
               קחו הפסקה כיפית, שברו שיאים וצברו נקודות
             </h1>
             <p className="text-sm text-emerald-100/90 max-w-2xl">
-              ארבעה משחקים מהירים בעברית שמתעדכנים עם טריוויה חיה, עובדות טבע ממאגר החיות ושיאים אישיים.
+              ארבעה משחקים מהירים בעברית שמתעדכנים עם טריוויה חיה, אתגרים לחבר׳ה וכספת הטבות לשחקנים פעילים.
             </p>
           </div>
 
@@ -432,9 +616,20 @@ export function GamesHubSubsite({
         </div>
       </div>
 
-      {/* Daily Missions Bar */}
-      <div className="rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5 space-y-3 shadow-xs">
-        <div className="flex items-center justify-between gap-2">
+      {/* Share toast feedback */}
+      {shareFeedback && (
+        <div
+          role="status"
+          className="rounded-2xl bg-emerald-600 text-white px-4 py-2.5 text-xs font-bold inline-flex items-center gap-2 shadow-md"
+        >
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{shareFeedback}</span>
+        </div>
+      )}
+
+      {/* Daily Missions Bar + Earned Perks Vault ("כספת ההטבות") */}
+      <div className="rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5 space-y-3.5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ListChecks className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -446,8 +641,8 @@ export function GamesHubSubsite({
               </span>
             )}
           </div>
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-            דירוג נוכחי: #{myRank} / {leaderboard.length}
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-700/50 text-[11px] font-bold text-amber-800 dark:text-amber-200 tabular-nums">
+            {motivatingRankPill}
           </span>
         </div>
 
@@ -513,6 +708,68 @@ export function GamesHubSubsite({
               </div>
             );
           })}
+        </div>
+
+        {/* Earned Perks Vault ("כספת ההטבות") — unlocks gently after 1 quest or 50+ XP */}
+        <div className="pt-3 border-t border-[#e8ebe3] dark:border-[#1c352c]">
+          {perksVaultUnlocked ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                  <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span>🎁 הטבה שנפתחה · כספת ההטבות לשחקנים פעילים</span>
+                </div>
+                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  פתוחה עבורך ({totalEarnedXp} XP)
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {activeUnlockedPerks.map((perk) => (
+                  <a
+                    key={perk.id}
+                    href={`/go/${perk.offerId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group rounded-2xl px-3.5 py-2.5 bg-gradient-to-l from-amber-50/90 via-[#FCF7EE] to-emerald-50/70 dark:from-amber-950/35 dark:via-[#14251e] dark:to-emerald-950/30 border border-amber-300/60 dark:border-amber-600/35 hover:border-amber-500 transition-all flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-amber-500/15 dark:bg-amber-400/15 flex items-center justify-center text-lg shrink-0">
+                        {perk.emoji}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                          {perk.badgeHe}
+                        </div>
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                          {perk.titleHe}
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                          {perk.subtitleHe}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="h-7 px-2.5 rounded-lg bg-[#0f5e43] group-hover:bg-[#0a4632] text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors">
+                      <span>{perk.ctaHe}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl px-3.5 py-2.5 bg-[#f6f4ee]/90 dark:bg-[#132922]/80 border border-dashed border-amber-400/50 dark:border-amber-600/35 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="font-bold">כספת ההטבות:</span>
+                <span className="text-slate-600 dark:text-slate-300">
+                  השלימו משימה אחת או צברו עוד {Math.max(5, 50 - totalEarnedXp)} XP לפתיחת הטבות VIP (טיסות, iHerb, VPN וקפה)
+                </span>
+              </div>
+              <span className="text-[11px] font-mono font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                {Math.min(50, totalEarnedXp)} / 50 XP
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -602,18 +859,53 @@ export function GamesHubSubsite({
             </div>
 
             {selectedOpt !== null && (
-              <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
-                  <span className="font-extrabold text-[#0f5e43] dark:text-emerald-400 ml-1">הידעת?</span>
-                  {currentTrivia.funFactHe}
+              <div className="space-y-2.5">
+                <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
+                    <span className="font-extrabold text-[#0f5e43] dark:text-emerald-400 ml-1">הידעת?</span>
+                    {currentTrivia.funFactHe}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {triviaAnsweredCount >= 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleWhatsAppShare(
+                            `🧠 צברתי ${triviaScore} נקודות${triviaStreak > 1 ? ` (רצף ${triviaStreak}x 🔥)` : ''} בטריוויה החיה של ChatFXP!\nחושבים שתצליחו לעקוף אותי?\nhttps://chatfxp.com`,
+                          )
+                        }
+                        className="px-3 py-2 rounded-xl bg-[#25D366]/15 hover:bg-[#25D366]/25 border border-[#25D366]/40 text-emerald-900 dark:text-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>שתף אתגר בווטסאפ</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={nextTrivia}
+                      className="px-4 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0a4632] text-white text-xs font-extrabold"
+                    >
+                      לשאלה הבאה →
+                    </button>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={nextTrivia}
-                  className="px-4 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0a4632] text-white text-xs font-extrabold shrink-0"
-                >
-                  לשאלה הבאה →
-                </button>
+
+                {/* Subtle 1-line Contextual Community Tip */}
+                {currentTrivia.communityTip && (
+                  <a
+                    href={`/go/${currentTrivia.communityTip.offerId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-amber-50/75 dark:bg-amber-950/25 border border-amber-200/70 dark:border-amber-700/35 text-xs text-amber-950 dark:text-amber-200 hover:border-amber-400 transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span className="font-bold shrink-0">💡 טיפ קהילה:</span>
+                      <span className="truncate">{currentTrivia.communityTip.labelHe}</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" />
+                  </a>
+                )}
               </div>
             )}
           </div>
@@ -663,13 +955,29 @@ export function GamesHubSubsite({
                     {reflexScore > 0 ? `כל הכבוד! צברת ${reflexScore} נקודות` : 'לחצו כמה שיותר מהר על כדורי האור'}
                   </div>
                   <p className="text-xs text-emerald-100/80">כדור זהב מעניק נקודות כפולות!</p>
-                  <button
-                    type="button"
-                    onClick={startReflex}
-                    className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold"
-                  >
-                    שחק עכשיו
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={startReflex}
+                      className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold"
+                    >
+                      {reflexScore > 0 ? 'שחק שוב' : 'שחק עכשיו'}
+                    </button>
+                    {reflexScore > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleWhatsAppShare(
+                            `⚡ שברתי ${reflexScore} נקודות ב-20 שניות ב״צייד האור״ של ChatFXP! (רצף ${reflexCombo}x 🔥)\nנראה אתכם מהירים יותר:\nhttps://chatfxp.com`,
+                          )
+                        }
+                        className="px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>שתף אתגר בווטסאפ</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -734,18 +1042,32 @@ export function GamesHubSubsite({
             </div>
 
             {matchedKeys.size === MEMORY_CARDS_BASE.length && (
-              <div className="rounded-2xl bg-emerald-600 text-white p-4 flex items-center justify-between">
+              <div className="rounded-2xl bg-emerald-600 text-white p-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-2 text-sm font-extrabold">
                   <CheckCircle2 className="w-5 h-5" />
                   <span>אלוף! סיימת ב-{memMoves} מהלכים</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={resetMemory}
-                  className="px-4 py-1.5 rounded-xl bg-white text-[#0f5e43] text-xs font-extrabold"
-                >
-                  סבב נוסף
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleWhatsAppShare(
+                        `🦜 סיימתי את משחק זיכרון הג׳ונגל ב-ChatFXP ב-${memMoves} מהלכים בלבד! תנסו לשבור את השיא:\nhttps://chatfxp.com`,
+                      )
+                    }
+                    className="px-3.5 py-1.5 rounded-xl bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>שתף בווטסאפ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetMemory}
+                    className="px-4 py-1.5 rounded-xl bg-white text-[#0f5e43] text-xs font-extrabold"
+                  >
+                    סבב נוסף
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -807,13 +1129,29 @@ export function GamesHubSubsite({
 
             {(wordSolved || wordLost) && (
               <div
-                className={`rounded-2xl p-3.5 text-center text-xs font-extrabold ${
+                className={`rounded-2xl p-3.5 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs font-extrabold ${
                   wordSolved
                     ? 'bg-emerald-600 text-white'
                     : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
                 }`}
               >
-                {wordSolved ? `בול פגיעה! המילה היא "${secretWord}"` : `המילה הייתה "${secretWord}" — נסו מילה חדשה!`}
+                <span>
+                  {wordSolved ? `בול פגיעה! המילה היא "${secretWord}"` : `המילה הייתה "${secretWord}" — נסו מילה חדשה!`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const grid = buildWordleEmojiGrid(guesses, secretWord);
+                    const headline = wordSolved
+                      ? `✨ פיצחתי את מילת היום בעברית ב-${guesses.length}/6 ניסיונות!`
+                      : `🧩 ניסיתי את מילת היום בעברית ב-ChatFXP — נראה אתכם מצליחים!`;
+                    handleWhatsAppShare(`${headline}\n${grid}\nhttps://chatfxp.com`);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>שתף אתגר בווטסאפ</span>
+                </button>
               </div>
             )}
 

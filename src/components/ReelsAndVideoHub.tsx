@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
@@ -249,10 +249,116 @@ function loadCustomVideos(): TrendingVideoItem[] {
   }
 }
 
+const REELS_API_CATEGORIES = [
+  'הכל',
+  'הומור וסטנדאפ',
+  'טיולים וטבע',
+  'מוזיקה ומגה-מיקס',
+  'טכנולוגיה וגיקים',
+  'במה ויצירה',
+] as const;
+
+const CATEGORY_FALLBACK_THUMB: Record<string, string> = {
+  'הומור וסטנדאפ': comedyImg,
+  'טיולים וטבע': thailandImg,
+  'מוזיקה ומגה-מיקס': nightlifeImg,
+  'טכנולוגיה וגיקים': techImg,
+  'במה ויצירה': stageImg,
+};
+
+function pickFallbackReelThumb(categoryHe: string, idx: number): string {
+  if (CATEGORY_FALLBACK_THUMB[categoryHe]) return CATEGORY_FALLBACK_THUMB[categoryHe];
+  const pool = [comedyImg, thailandImg, nightlifeImg, techImg, stageImg, radarImg];
+  return pool[idx % pool.length];
+}
+
+function normalizeRemoteReelItem(raw: Record<string, unknown>, idx: number, requestedCategory: string): ReelCardItem | null {
+  const mediaUrl =
+    typeof raw.mediaUrl === 'string'
+      ? raw.mediaUrl
+      : typeof raw.url === 'string'
+        ? raw.url
+        : typeof raw.videoUrl === 'string'
+          ? raw.videoUrl
+          : typeof raw.videoId === 'string'
+            ? `https://www.youtube.com/watch?v=${raw.videoId}`
+            : '';
+  if (!mediaUrl) return null;
+
+  const categoryHe =
+    typeof raw.categoryHe === 'string' && raw.categoryHe.trim()
+      ? raw.categoryHe.trim()
+      : typeof raw.category === 'string' && raw.category.trim() && raw.category !== 'all'
+        ? raw.category.trim()
+        : requestedCategory !== 'all' && requestedCategory !== 'הכל'
+          ? requestedCategory
+          : 'מוזיקה ומגה-מיקס';
+
+  const fallbackProfile = SYSTEM_SIMULATED_PROFILES_50[idx % SYSTEM_SIMULATED_PROFILES_50.length];
+  const creatorName =
+    typeof raw.creatorName === 'string' && raw.creatorName.trim()
+      ? raw.creatorName.trim()
+      : typeof raw.channelName === 'string' && raw.channelName.trim()
+        ? raw.channelName.trim()
+        : fallbackProfile.displayName;
+
+  const parsedThumb = parseZeroApiMediaUrl(mediaUrl)?.thumbnailUrl;
+  const posterCandidate =
+    typeof raw.posterImage === 'string' && raw.posterImage.trim()
+      ? raw.posterImage.trim()
+      : typeof raw.thumbnailUrl === 'string' && raw.thumbnailUrl.trim()
+        ? raw.thumbnailUrl.trim()
+        : typeof raw.thumbnail === 'string' && raw.thumbnail.trim()
+          ? raw.thumbnail.trim()
+          : parsedThumb || '';
+
+  return {
+    id:
+      typeof raw.id === 'string' && raw.id.trim()
+        ? raw.id.trim()
+        : `api-reel-${categoryHe}-${idx}`,
+    categoryHe,
+    durationOrLive:
+      typeof raw.durationOrLive === 'string' && raw.durationOrLive.trim()
+        ? raw.durationOrLive.trim()
+        : typeof raw.duration === 'string' && raw.duration.trim()
+          ? raw.duration.trim()
+          : '0:45',
+    isLive: Boolean(raw.isLive),
+    creatorUid:
+      typeof raw.creatorUid === 'string' && raw.creatorUid.trim()
+        ? raw.creatorUid.trim()
+        : fallbackProfile.uid,
+    creatorName,
+    creatorInitials: creatorName.slice(0, 2),
+    viewsLabel:
+      typeof raw.viewsLabel === 'string' && raw.viewsLabel.trim()
+        ? raw.viewsLabel.trim()
+        : typeof raw.views === 'number'
+          ? `${raw.views.toLocaleString('he-IL')} צפיות`
+          : '54 אלף צפיות',
+    titleHe:
+      typeof raw.titleHe === 'string' && raw.titleHe.trim()
+        ? raw.titleHe.trim()
+        : typeof raw.title === 'string' && raw.title.trim()
+          ? raw.title.trim()
+          : 'רילס מומלץ מהקהילה',
+    captionHe:
+      typeof raw.captionHe === 'string' && raw.captionHe.trim()
+        ? raw.captionHe.trim()
+        : typeof raw.description === 'string' && raw.description.trim()
+          ? raw.description.trim()
+          : `${categoryHe} · צפו במסך מלא או נגנו ברקע`,
+    likesBase: typeof raw.likesBase === 'number' ? raw.likesBase : typeof raw.likes === 'number' ? raw.likes : 1240 + idx * 180,
+    mediaUrl,
+    posterImage: posterCandidate || pickFallbackReelThumb(categoryHe, idx),
+  };
+}
+
 /**
  * Dedicated Reels, Podcasts, Megamix & Trending YouTube Hub.
- * - Directly plays every Reel or YouTube video in the single persistent ContextMediaDock
- *   so audio continues uninterrupted when switching tabs with zero duplicate playback.
+ * - Pre-fetches trending reels by category from GET /api/media/reels?category=... with instant cache.
+ * - Harmonically coordinates with the single-slot bottom ContextMediaDock so zero duplicate audio ever plays.
  */
 export function ReelsAndVideoHub({
   onShareVideoToFeed,
@@ -277,6 +383,11 @@ export function ReelsAndVideoHub({
   const [stageVideoId, setStageVideoId] = useState<string>(INITIAL_TRENDING_VIDEOS[0].id);
   const [stagePlayingInline, setStagePlayingInline] = useState<boolean>(true);
 
+  const [reelsCacheByCategory, setReelsCacheByCategory] = useState<Record<string, ReelCardItem[]>>({});
+  const [loadingReels, setLoadingReels] = useState(false);
+  const [brokenThumbIds, setBrokenThumbIds] = useState<Record<string, boolean>>({});
+  const [refreshNonce, setRefreshNonce] = useState(0);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Inline "Add YouTube Video" form state
@@ -285,15 +396,125 @@ export function ReelsAndVideoHub({
   const [ytChannel, setYtChannel] = useState('');
   const [ytError, setYtError] = useState('');
 
-  const reelCategories = useMemo(() => {
-    const uniq = new Set(INITIAL_REELS.map((r) => r.categoryHe));
-    return ['all', 'saved', ...Array.from(uniq)];
-  }, []);
+  const reelCategories = useMemo(
+    () => ['all', 'הומור וסטנדאפ', 'טיולים וטבע', 'מוזיקה ומגה-מיקס', 'טכנולוגיה וגיקים', 'במה ויצירה', 'saved'],
+    [],
+  );
+
+  const fetchReelsForCategory = useCallback(async (categoryKey: string, force = false) => {
+    const apiCat = categoryKey === 'all' || categoryKey === 'saved' ? 'הכל' : categoryKey;
+    if (!force && reelsCacheByCategory[apiCat]) return;
+
+    setLoadingReels(true);
+    try {
+      const res = await fetch(`/api/media/reels?category=${encodeURIComponent(apiCat)}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        reels?: unknown[];
+        items?: unknown[];
+        data?: unknown[];
+      };
+      const rawList = Array.isArray(data.reels)
+        ? data.reels
+        : Array.isArray(data.items)
+          ? data.items
+          : Array.isArray(data.data)
+            ? data.data
+            : Array.isArray(data)
+              ? (data as unknown[])
+              : [];
+
+      const normalized = rawList
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map((item, idx) => normalizeRemoteReelItem(item, idx, apiCat))
+        .filter((item): item is ReelCardItem => Boolean(item));
+
+      if (normalized.length > 0) {
+        setReelsCacheByCategory((prev) => ({ ...prev, [apiCat]: normalized }));
+      }
+    } catch {
+      // Graceful silent fallback to curated local reels
+    } finally {
+      setLoadingReels(false);
+    }
+  }, [reelsCacheByCategory]);
+
+  // Fetch active category on tab switch or refresh
+  useEffect(() => {
+    if (sectionMode !== 'reels') return;
+    void fetchReelsForCategory(reelTopicFilter, refreshNonce > 0);
+  }, [sectionMode, reelTopicFilter, refreshNonce, fetchReelsForCategory]);
+
+  // Pre-fetch remaining categories gently in the background for instant zero-lag switching
+  useEffect(() => {
+    if (sectionMode !== 'reels') return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      REELS_API_CATEGORIES.forEach((cat) => {
+        if (cancelled || reelsCacheByCategory[cat]) return;
+        void fetch(`/api/media/reels?category=${encodeURIComponent(cat)}`, {
+          headers: { Accept: 'application/json' },
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data: { reels?: unknown[]; items?: unknown[]; data?: unknown[] } | null) => {
+            if (cancelled || !data) return;
+            const rawList = Array.isArray(data.reels)
+              ? data.reels
+              : Array.isArray(data.items)
+                ? data.items
+                : Array.isArray(data.data)
+                  ? data.data
+                  : [];
+            const normalized = rawList
+              .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+              .map((item, idx) => normalizeRemoteReelItem(item, idx, cat))
+              .filter((item): item is ReelCardItem => Boolean(item));
+            if (normalized.length > 0) {
+              setReelsCacheByCategory((prev) => (prev[cat] ? prev : { ...prev, [cat]: normalized }));
+            }
+          })
+          .catch(() => {
+            // silent fallback
+          });
+      });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionMode]);
+
+  const activeCategoryReels = useMemo(() => {
+    const apiCat = reelTopicFilter === 'all' || reelTopicFilter === 'saved' ? 'הכל' : reelTopicFilter;
+    const cached = reelsCacheByCategory[apiCat];
+    if (cached && cached.length > 0) {
+      // Merge unique live API items first, keeping curated items as rich backup if fewer than 4
+      if (cached.length >= 4) return cached;
+      const ids = new Set(cached.map((r) => r.id));
+      const fallbackMatches = INITIAL_REELS.filter(
+        (r) => !ids.has(r.id) && (apiCat === 'הכל' || r.categoryHe === apiCat),
+      );
+      return [...cached, ...fallbackMatches];
+    }
+    return [...INITIAL_REELS];
+  }, [reelTopicFilter, reelsCacheByCategory]);
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
   const filteredReels = useMemo(() => {
-    return INITIAL_REELS.filter((r) => {
+    const sourcePool =
+      reelTopicFilter === 'saved'
+        ? Array.from(
+            new Map(
+              [...Object.values(reelsCacheByCategory).flat(), ...INITIAL_REELS].map((r) => [r.id, r]),
+            ).values(),
+          )
+        : activeCategoryReels;
+
+    return sourcePool.filter((r) => {
       if (reelTopicFilter === 'saved' && !savedIds.includes(r.id)) return false;
       if (reelTopicFilter !== 'all' && reelTopicFilter !== 'saved' && r.categoryHe !== reelTopicFilter) {
         return false;
@@ -306,7 +527,7 @@ export function ReelsAndVideoHub({
         r.categoryHe.toLowerCase().includes(normalizedSearch)
       );
     });
-  }, [reelTopicFilter, savedIds, normalizedSearch]);
+  }, [reelTopicFilter, savedIds, normalizedSearch, activeCategoryReels, reelsCacheByCategory]);
 
   const allVideos = useMemo(() => {
     const combined = [...customVideos, ...INITIAL_TRENDING_VIDEOS];
@@ -480,65 +701,64 @@ export function ReelsAndVideoHub({
   };
 
   return (
-    <div dir="rtl" className="max-w-[1680px] mx-auto space-y-5 pb-12">
-      {/* ── EDITORIAL EMERALD & GOLD BANNER ── */}
-      <section className="rounded-2xl overflow-hidden bg-gradient-to-l from-[#0b4733] via-[#0f5e43] to-[#1a7355] text-white p-5 sm:p-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+    <div dir="rtl" className="max-w-[1680px] mx-auto space-y-3.5 pb-28 md:pb-24">
+      {/* ── COMPACT 1-LINE HEADER STRIP (Replaces oversized green banner) ── */}
+      <header className="rounded-2xl bg-white/90 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-[#e2e5dc] dark:border-[#1c352c] px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#0f5e43]/12 dark:bg-emerald-500/15 border border-[#0f5e43]/20 flex items-center justify-center shrink-0">
             {sectionMode === 'reels' ? (
-              <Film className="w-5 h-5 text-[#e2b35b]" />
+              <Film className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
             ) : sectionMode === 'music' ? (
-              <Music2 className="w-5 h-5 text-[#e2b35b]" />
+              <Music2 className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
             ) : (
-              <Youtube className="w-5 h-5 text-[#e2b35b]" />
+              <Youtube className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
             )}
           </div>
-          <div className="space-y-1">
-            <h1 className="font-display text-lg sm:text-2xl font-extrabold tracking-tight">
-              {sectionMode === 'reels'
-                ? 'רילס קצרים בעברית · הומור, טיולים ומוזיקה'
-                : sectionMode === 'music'
-                  ? 'מוזיקה, מגה-מיקס ופודקאסטים ברצף'
-                  : 'וידאו חי, סטנדאפ, פודקאסטים ו-YouTube'}
-            </h1>
-            <p className="text-xs sm:text-sm text-emerald-50/90">
-              צפו מיד במסך מלא או העבירו לנגן הרקע כדי להמשיך לשמוע תוך כדי גלישה בכל הפורטל.
-            </p>
-          </div>
+          <h1 className="font-display text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+            רילס, סטנדאפ ומוזיקה
+          </h1>
+          {loadingReels && (
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" aria-hidden="true" />
+          )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => setViewerReelIndex(0)}
-            className="h-9 px-4 rounded-xl theme-gold-btn text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-xs transition-opacity hover:opacity-95"
+            onClick={() => {
+              if (filteredReels.length > 0) setViewerReelIndex(0);
+            }}
+            className="h-8 px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0a4632] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-xs transition-colors"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            <span>צפה ברילס במסך מלא</span>
+            <span>מסך מלא</span>
           </button>
           {sectionMode === 'youtube' && (
             <button
               type="button"
               onClick={() => setOnlyStandup((v) => !v)}
-              className={`h-9 px-3.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`h-8 px-3 rounded-xl text-xs font-bold transition-colors whitespace-nowrap border ${
                 onlyStandup
-                  ? 'theme-gold-btn'
-                  : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                  ? 'bg-amber-500 text-slate-950 border-amber-500'
+                  : 'bg-[#f4f6f1] dark:bg-[#122820] text-slate-700 dark:text-slate-200 border-[#e2e5dc] dark:border-[#1c352c]'
               }`}
             >
-              {onlyStandup ? 'מציג סטנדאפ ישראלי ✓' : 'סנן סטנדאפ ישראלי'}
+              {onlyStandup ? 'סטנדאפ ✓' : 'סטנדאפ'}
             </button>
           )}
           <button
             type="button"
-            onClick={() => onNotify('תוכן הווידאו והרילס מעודכן לרגע זה')}
-            className="h-9 px-4 rounded-xl bg-white text-[#0f5e43] hover:bg-emerald-50 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-xs transition-colors"
+            onClick={() => {
+              setRefreshNonce((n) => n + 1);
+              onNotify('מרענן רילס ותכנים חמים...');
+            }}
+            className="h-8 px-3 rounded-xl bg-[#f4f6f1] dark:bg-[#122820] hover:bg-[#e8ede5] dark:hover:bg-[#19352b] text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>רענן תכנים חמים</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingReels ? 'animate-spin' : ''}`} />
+            <span>רענן</span>
           </button>
         </div>
-      </section>
+      </header>
 
       {/* ── SEGMENTED SWITCHER + SEARCH + MOBILE FILTER DRAWER TRIGGER ── */}
       <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-2.5 space-y-2.5">
@@ -629,16 +849,16 @@ export function ReelsAndVideoHub({
           </div>
         </div>
 
-        {/* Reels Topic Tabs Strip */}
+        {/* Reels Topic Tabs Strip (Clean — zero keyboard-shortcut clutter) */}
         {sectionMode === 'reels' && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pt-1 border-t border-[#ecefe8] dark:border-[#193028]">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-[#ecefe8] dark:border-[#193028]">
             {reelCategories.map((cat) => {
               const active = reelTopicFilter === cat;
               const label =
                 cat === 'all'
-                  ? `הכל (${INITIAL_REELS.length})`
+                  ? 'הכל'
                   : cat === 'saved'
-                    ? `שמורים (${savedIds.filter((id) => INITIAL_REELS.some((r) => r.id === id)).length})`
+                    ? `שמורים (${savedIds.length})`
                     : cat;
               return (
                 <button
@@ -655,9 +875,6 @@ export function ReelsAndVideoHub({
                 </button>
               );
             })}
-            <span className="hidden lg:inline-flex mr-auto text-[10px] font-mono text-slate-400 px-2 shrink-0">
-              1-3 מצבים · [ / ] נושאים · / חיפוש
-            </span>
           </div>
         )}
       </div>
@@ -682,11 +899,11 @@ export function ReelsAndVideoHub({
               }}
               className="mt-1 h-9 px-4 rounded-xl theme-accent-btn text-xs font-bold"
             >
-              הצג את כל הרילס ({INITIAL_REELS.length})
+              הצג את כל הרילס
             </button>
           </div>
         ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pb-8">
           {filteredReels.map((reel, idx) => {
             const liked = likedIds.includes(reel.id);
             const saved = savedIds.includes(reel.id);
@@ -694,17 +911,24 @@ export function ReelsAndVideoHub({
             const creatorProfile = SYSTEM_SIMULATED_PROFILES_50.find(
               (p) => p.uid === reel.creatorUid,
             );
+            const resolvedThumb =
+              brokenThumbIds[reel.id] || !reel.posterImage
+                ? pickFallbackReelThumb(reel.categoryHe, idx)
+                : reel.posterImage;
             return (
               <article
                 key={reel.id}
                 className="group relative rounded-2xl overflow-hidden bg-[#071310] border border-[#1c352c] shadow-md flex flex-col aspect-[9/15]"
               >
                 <img
-                  src={reel.posterImage}
+                  src={resolvedThumb}
                   alt={`${reel.titleHe} — ${reel.categoryHe} | chatfxp video reel`}
                   loading="lazy"
                   referrerPolicy="no-referrer"
-                  className="absolute inset-0 w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-500"
+                  onError={() =>
+                    setBrokenThumbIds((prev) => (prev[reel.id] ? prev : { ...prev, [reel.id]: true }))
+                  }
+                  className="absolute inset-0 w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-black/45" />
 

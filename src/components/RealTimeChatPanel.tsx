@@ -77,6 +77,10 @@ import {
 import type { CircleChatMessage, CircleTypingIndicator } from '../hooks/useMaslowSocialCircle';
 import { CircleVoiceNoteBubble } from './SocialCircleInviteToast';
 import { isDuplicateConsecutiveMessage } from '../lib/coherentChatReply';
+import {
+  getRoomLiveUserCount,
+  getSeedMessagesForTopicRoom,
+} from '../lib/portalPulseAndDrops';
 
 interface RealTimeChatPanelProps {
   currentUserProfile: PublicProfile | null;
@@ -229,6 +233,9 @@ export function RealTimeChatPanel({
   };
   const [tab, setTab] = useState<'topic' | 'direct' | 'friends'>('topic');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [guestTopicMessagesByRoom, setGuestTopicMessagesByRoom] = useState<
+    Record<string, ChatMessage[]>
+  >({});
   const [msgLimit, setMsgLimit] = useState(30);
   const [roomMembers, setRoomMembers] = useState<RoomMember[]>([]);
   const [membersListOpen, setMembersListOpen] = useState(false);
@@ -321,13 +328,22 @@ export function RealTimeChatPanel({
       return out;
     };
 
-    // Strict Speaker Lock: never inject circle personas into another contact's 1-on-1 DM
+    // Strict Speaker Lock: never inject circle personas or topic seeds into another contact's 1-on-1 DM
     if (isPersonalDm && !lockedCircleUid) return dedupeConsecutive(mappedBase);
     const eligibleCircle = lockedCircleUid
       ? roomScopedCircleMessages.filter((cm) => cm.senderId === lockedCircleUid)
       : roomScopedCircleMessages;
-    if (eligibleCircle.length === 0) return dedupeConsecutive(mappedBase);
     const roomId = activeRoom?.id || 'topic-general';
+    const guestRoomMsgs =
+      !isPersonalDm && activeRoom?.type === 'topic' ? guestTopicMessagesByRoom[roomId] || [] : [];
+    const topicSeedMsgs =
+      !isPersonalDm &&
+      activeRoom?.type === 'topic' &&
+      mappedBase.length === 0 &&
+      guestRoomMsgs.length === 0 &&
+      eligibleCircle.length === 0
+        ? getSeedMessagesForTopicRoom(activeRoom)
+        : [];
     const circleAsChat: ChatMessage[] = eligibleCircle.slice(-20).map((cm) => ({
       id: cm.id,
       roomId,
@@ -348,7 +364,7 @@ export function RealTimeChatPanel({
       }
       return 0;
     };
-    const merged = [...mappedBase, ...circleAsChat].sort(
+    const merged = [...topicSeedMsgs, ...mappedBase, ...guestRoomMsgs, ...circleAsChat].sort(
       (a, b) => toMs(a.createdAt) - toMs(b.createdAt),
     );
     return dedupeConsecutive(merged);
@@ -356,9 +372,10 @@ export function RealTimeChatPanel({
     isSimRoom,
     isPersonalDm,
     lockedCircleUid,
-    activeRoom?.id,
+    activeRoom,
     simMessagesMap,
     messages,
+    guestTopicMessagesByRoom,
     editOverrides,
     roomScopedCircleMessages,
   ]);
@@ -820,6 +837,31 @@ export function RealTimeChatPanel({
     }
 
     if (!currentUid || !currentUserProfile) {
+      if (activeRoom.type === 'topic') {
+        const guestMsg: ChatMessage = {
+          id: `guest-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          roomId: activeRoom.id,
+          senderId: 'guest-local-user',
+          senderName: 'אורח/ת',
+          senderAvatar: '',
+          text: cleanText,
+          createdAt: new Date().toISOString(),
+        };
+        setGuestTopicMessagesByRoom((prev) => {
+          const existing = prev[activeRoom.id] || [];
+          return {
+            ...prev,
+            [activeRoom.id]: [...existing, guestMsg].slice(-50),
+          };
+        });
+        onUserChatInteraction?.(cleanText, buildInteractionMeta());
+        if (!retryId) {
+          setInputText('');
+          setReplyingTo(null);
+          setChatTool('none');
+        }
+        return;
+      }
       onRequireLogin();
       return;
     }
@@ -932,8 +974,19 @@ export function RealTimeChatPanel({
                   : 'text-slate-500 hover:bg-[#eff3ee] dark:hover:bg-[#132922]'
               }`}
             >
-              <Users className="w-3 h-3" />
-              <span>{roomParticipants.length}</span>
+              {activeRoom.type === 'topic' ? (
+                <span
+                  className="inline-block w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Users className="w-3 h-3" />
+              )}
+              <span>
+                {activeRoom.type === 'topic'
+                  ? getRoomLiveUserCount(activeRoom.id, roomParticipants.length)
+                  : roomParticipants.length}
+              </span>
             </button>
           )}
         </div>
@@ -1180,11 +1233,16 @@ export function RealTimeChatPanel({
                 onChange={(e) => onSelectRoom(e.target.value)}
                 className="w-full h-8 px-2.5 rounded-xl bg-[#f8f7f2] dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#0f5e43]"
               >
-                {filteredRooms.map((room) => (
-                  <option key={room.id} value={room.id}>
-                    {room.id === suggestedRoomId && tab === 'topic' ? `★ ${room.name}` : room.name}
-                  </option>
-                ))}
+                {filteredRooms.map((room) => {
+                  const onlineBadge =
+                    tab === 'topic' ? `🟢 ${getRoomLiveUserCount(room.id)} · ` : '';
+                  const prefix = room.id === suggestedRoomId && tab === 'topic' ? '★ ' : '';
+                  return (
+                    <option key={room.id} value={room.id}>
+                      {`${onlineBadge}${prefix}${room.name}`}
+                    </option>
+                  );
+                })}
               </select>
             )}
           </div>
@@ -1375,7 +1433,7 @@ export function RealTimeChatPanel({
                     ? `${simTargetProfile.city} · ${simTargetProfile.bio}`
                     : activeRoom.lastMessageText || 'שלח את ההודעה הראשונה בחדר בזמן אמת!'}
                 </p>
-                {(currentUid || isSimRoom) && (
+                {(currentUid || isSimRoom || activeRoom.type === 'topic') && (
                   <div className="flex flex-wrap justify-center gap-1.5 pt-1">
                     {(simTargetProfile
                       ? buildQuickOpenersForMatch(simTargetProfile)
@@ -1783,7 +1841,9 @@ export function RealTimeChatPanel({
                   ? `כתוב/י הודעה אל ${activeRoom?.name || ''} — יענו לך בעברית תוך שנייה...`
                   : currentUid
                     ? 'הודעה, תיוג @שם או קישור Spotify/YouTube...'
-                    : 'התחבר עם Google כדי לשלוח הודעות'
+                    : activeRoom?.type === 'topic'
+                      ? 'כתוב/י הודעה בחדר — עונים כאן בזמן אמת...'
+                      : 'התחבר עם Google כדי לשלוח הודעות'
               }
               className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400/30"
             />
@@ -1800,7 +1860,11 @@ export function RealTimeChatPanel({
             />
             <button
               type="submit"
-              disabled={sending || ((Boolean(currentUid) || isSimRoom) && !inputText.trim())}
+              disabled={
+                sending ||
+                ((Boolean(currentUid) || isSimRoom || activeRoom?.type === 'topic') &&
+                  !inputText.trim())
+              }
               aria-label="שלח הודעה"
               className="h-9 w-9 rounded-xl bg-slate-900 dark:bg-white hover:opacity-90 disabled:opacity-45 text-white dark:text-slate-900 flex items-center justify-center shrink-0 transition-opacity"
             >

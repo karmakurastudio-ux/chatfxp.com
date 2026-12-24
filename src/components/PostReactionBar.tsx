@@ -29,6 +29,7 @@ import { useSocialContext, type ReactionType } from '../contexts/SocialContext';
 import { SYSTEM_SIMULATED_PROFILES_50 } from '../data/systemProfiles50';
 import type { PortalPost, PublicProfile } from '../types/portal';
 import { UserAvatar } from './PortalLogo';
+import { PostViewStatsPill } from './PostViewStatsPill';
 
 const REACTIONS: ReadonlyArray<{ id: ReactionType; emoji: string; labelHe: string }> = [
   { id: 'like', emoji: '👍', labelHe: 'לייק' },
@@ -426,6 +427,11 @@ export function PostReactionBar({
 
   return (
     <div className="border-t border-[#ecefe8] dark:border-[#193028]">
+      {/* Subtle RTL Per-Post View Count & Country Breakdown Stat Row */}
+      <div className="px-3 pt-1.5 pb-0.5 flex items-center justify-between gap-2">
+        <PostViewStatsPill post={post} />
+      </div>
+
       <div className="px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 relative">
         <div className="flex items-center gap-1">
           {/* Hoverable 5-Reaction Bar */}

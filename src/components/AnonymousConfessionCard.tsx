@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { PortalPost } from '../types/portal';
 import { formatHebrewTimeAgo } from '../utils/formatters';
+import { PostViewStatsPill } from './PostViewStatsPill';
 
 type ConfessionMood = 'confession' | 'dilemma' | 'advice' | 'secret_praise';
 
@@ -259,6 +260,10 @@ export function AnonymousConfessionCard({
             </button>
           )}
         </div>
+      </div>
+      {/* Subtle RTL Per-Post View Count & Country Breakdown */}
+      <div className="pt-1 border-t border-slate-200/50 dark:border-white/10 flex items-center justify-between">
+        <PostViewStatsPill post={post} />
       </div>
     </article>
   );

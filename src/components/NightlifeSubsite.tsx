@@ -13,10 +13,12 @@ import {
   Disc3,
   Heart,
   ImagePlus,
+  LocateFixed,
   MapPin,
   Maximize2,
   MessageCircle,
   Music2,
+  Navigation,
   PartyPopper,
   Plane,
   Play,
@@ -25,6 +27,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Trash2,
   Upload,
   Users,
@@ -52,6 +55,13 @@ import { LailaCitiesDirectory } from './LailaCitiesDirectory';
 import { ResilientMedia, UserAvatar } from './PortalLogo';
 import { GifPickerPopover, LazyGifQuickBar, RichContentRenderer } from './RichContentTools';
 import { NightlifeCardsSkeleton, NightlifeRetryCard } from './nightlife/NightlifeResilienceUI';
+import {
+  FALLBACK_TONIGHT_SPOTS,
+  fetchNightlifeTonight,
+  formatDistanceHe,
+  type NightlifeTonightCategory,
+  type NightlifeTonightSpot,
+} from '../lib/nightlifeTonightClient';
 
 interface NightlifeSubsiteProps {
   posts: PortalPost[];
@@ -88,22 +98,7 @@ type NightlifeSectionFilter =
   | 'saved'
   | 'reminders';
 
-interface CuratedNightlifeSpot {
-  id: string;
-  section: 'parties' | 'dancebars' | 'cafes' | 'thailand';
-  venueName: string;
-  cityHe: string;
-  countryHe: string;
-  scheduleHe: string;
-  musicVibeHe: string;
-  titleHe: string;
-  descriptionHe: string;
-  imageUrl: string;
-  baseGoing: number;
-  vibeTrackUrl: string;
-  vibeTrackLabel: string;
-  dressHintHe: string;
-}
+type CuratedNightlifeSpot = NightlifeTonightSpot;
 
 const NIGHTLIFE_RSVP_KEY = 'chatfxp_nightlife_rsvp_v1';
 const NIGHTLIFE_SAVED_KEY = 'chatfxp_nightlife_saved_v1';
@@ -127,110 +122,13 @@ function loadJsonMap<T>(key: string): Record<string, T> {
   }
 }
 
-const TONIGHT_NIGHTLIFE_PICKS: CuratedNightlifeSpot[] = [
-  {
-    id: 'spot-tlv-rooftop-gold',
-    section: 'parties',
-    venueName: 'גג אברהם · תל אביב',
-    cityHe: 'תל אביב-יפו',
-    countryHe: 'ישראל',
-    scheduleHe: 'הלילה · 22:30 עד הבוקר',
-    musicVibeHe: 'אפרו-האוס · מלודיק טכנו · מיינסטרים',
-    titleHe: 'ליל שישי על הגג: שקיעה, קוקטיילים וסט פתוח מתחת לכוכבים',
-    descriptionHe:
-      'ליין הבית של הקהילה חוזר עם שני עמדות DJ, רחבה פתוחה לאוויר של הים ופינות ישיבה נוחות להכיר חברים חדשים בלי צפיפות.',
-    imageUrl: GENERATED_ASSETS.nightlifeTlvClub,
-    baseGoing: 184,
-    vibeTrackUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
-    vibeTrackLabel: 'סט אפרו-האוס · גג תל אביב',
-    dressHintHe: 'קליל וחגיגי · כניסה חופשית עד 23:30',
-  },
-  {
-    id: 'spot-haifa-dancebar',
-    section: 'dancebars',
-    venueName: 'העיר התחתית · דאנסבר הנמל',
-    cityHe: 'חיפה',
-    countryHe: 'ישראל',
-    scheduleHe: 'חמישי ושישי · 21:00',
-    musicVibeHe: 'ישראלי מקפיץ · היפ-הופ · להיטי 2000',
-    titleHe: 'דאנסבר הנמל: בר ארוך, ריקודים על השולחנות ווייב חיפאי אמיתי',
-    descriptionHe:
-      'המקום שבו כולם מכירים את כולם תוך עשר דקות. תפריט צ׳ייסרים מפתיע, דיג׳יי חי ומדרחוב מלא אנרגיה ממש בחוץ.',
-    imageUrl: GENERATED_ASSETS.proudTelAviv,
-    baseGoing: 132,
-    vibeTrackUrl: 'https://www.youtube.com/watch?v=5qap5aO4i9A',
-    vibeTrackLabel: 'מגה-מיקס דאנסבר חיפה',
-    dressHintHe: 'אווירה משוחררת · מקומות ישיבה ורחבה',
-  },
-  {
-    id: 'spot-jlm-cafe-wine',
-    section: 'cafes',
-    venueName: 'חצר היין והקפה · נחלאות',
-    cityHe: 'ירושלים',
-    countryHe: 'ישראל',
-    scheduleHe: 'כל ערב · 19:30 – 01:30',
-    musicVibeHe: 'אינדי עברי · ג׳אז רך · הופעות אקוסטיות',
-    titleHe: 'ערב יין, אספרסו והופעה אקוסטית חיה בחצר האבן הירושלמית',
-    descriptionHe:
-      'לא תמיד צריך ווליום מטורף כדי ליהנות מיציאה בלתי נשכחת. חצר מוארת בגרילנדות, יין ישראלי מעולה ושיחות עמוקות עד השעות הקטנות.',
-    imageUrl: GENERATED_ASSETS.marketApt,
-    baseGoing: 96,
-    vibeTrackUrl: 'https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO',
-    vibeTrackLabel: 'אקוסטי רגוע · נחלאות ירושלים',
-    dressHintHe: 'סוודר קל לערב הירושלמי · מושלם לדייט או חברים',
-  },
-  {
-    id: 'spot-bangkok-rooftop',
-    section: 'thailand',
-    venueName: 'Skyline Rooftop · סוקומוויט',
-    cityHe: 'בנגקוק',
-    countryHe: 'תאילנד',
-    scheduleHe: 'הלילה · 21:00 שעון בנגקוק',
-    musicVibeHe: 'האוס טרופי · קוקטיילים בקומה 42',
-    titleHe: 'מפגש ישראלים ומטיילים על הגג של בנגקוק עם נוף של 360 מעלות',
-    descriptionHe:
-      'אם נחתתם בבנגקוק או שאתם בדרך לאיים — זה המקום להתחיל בו את הערב. נוף פנורמי עוצר נשימה, חבר׳ה מעולים וטיפים חיים לשאר הטיול.',
-    imageUrl: GENERATED_ASSETS.nightlifeBangkokRooftop,
-    baseGoing: 147,
-    vibeTrackUrl: 'https://www.youtube.com/watch?v=4xDzrJKXOOY',
-    vibeTrackLabel: 'Tropical Rooftop · בנגקוק',
-    dressHintHe: 'קז׳ואל אלגנטי · נוף עירוני פתוח',
-  },
-  {
-    id: 'spot-kohphangan-fullmoon',
-    section: 'thailand',
-    venueName: 'חוף האד-רין · מסיבת ירח וג׳ונגל',
-    cityHe: 'קופנגן',
-    countryHe: 'תאילנד',
-    scheduleHe: 'שבת · 22:00 עד הזריחה',
-    musicVibeHe: 'טראנס מלודי · האוס חופים · אש על החול',
-    titleHe: 'לילה טרופי על החול: פול-מון, מופעי אש ומוזיקה עד הזריחה',
-    descriptionHe:
-      'הלילה שכל מטייל מספר עליו שנים קדימה. רגליים יחפות בחול החם, קהל מכל העולם וחיבור ישראלי חם על קו המים.',
-    imageUrl: GENERATED_ASSETS.nightlifeThailandFullmoon,
-    baseGoing: 229,
-    vibeTrackUrl: 'https://www.youtube.com/watch?v=DWcJFNfaw9c',
-    vibeTrackLabel: 'לילה בקופנגן · Beach Sessions',
-    dressHintHe: 'בגדי חוף זוהרים · כפכפים או יחפים',
-  },
-  {
-    id: 'spot-eilat-beach-lounge',
-    section: 'cafes',
-    venueName: 'לאונג׳ השונית · קו המים',
-    cityHe: 'אילת',
-    countryHe: 'ישראל',
-    scheduleHe: 'כל יום · 17:30 – 02:00',
-    musicVibeHe: 'צ׳יל-אאוט · קפה קר · רגאיי ודיפ האוס',
-    titleHe: 'קפה של שקיעה שהופך למסיבת חוף אינטימית מול הרי אדום',
-    descriptionHe:
-      'פופים על החול, שייקים טריים, קוקטיילים קרים ומוזיקה שמתעוררת לאט ברגע שהשמש נעלמת מעל המפרץ.',
-    imageUrl: GENERATED_ASSETS.partnersThailandBeach,
-    baseGoing: 118,
-    vibeTrackUrl: 'https://www.youtube.com/watch?v=rUxyKA_-grg',
-    vibeTrackLabel: 'שקיעה במפרץ אילת',
-    dressHintHe: 'כפכפים וחיוך · כניסה חופשית',
-  },
-];
+const DYNAMIC_CATEGORIES: ReadonlySet<NightlifeSectionFilter> = new Set([
+  'all',
+  'parties',
+  'dancebars',
+  'cafes',
+  'thailand',
+]);
 
 function loadSavedRsvps(): Record<string, boolean> {
   try {
@@ -287,6 +185,14 @@ export function NightlifeSubsite({
   );
   const [composerOpen, setComposerOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [tonightSpots, setTonightSpots] = useState<NightlifeTonightSpot[]>(() => FALLBACK_TONIGHT_SPOTS);
+  const [detectedCityHe, setDetectedCityHe] = useState<string>('תל אביב-יפו');
+  const [availableCities, setAvailableCities] = useState<string[]>(() =>
+    Array.from(new Set(['הכל', ...FALLBACK_TONIGHT_SPOTS.map((s) => s.cityHe)])),
+  );
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [gpsLocating, setGpsLocating] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toastHe, setToastHe] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -396,22 +302,87 @@ export function NightlifeSubsite({
     });
   };
 
-  const handleRefreshEvents = () => {
+  // Dynamic Tonight Fetch on every sub-category, city, or GPS change
+  useEffect(() => {
+    if (!DYNAMIC_CATEGORIES.has(sectionFilter)) return;
+    const category = sectionFilter as NightlifeTonightCategory;
+    const controller = new AbortController();
+    let active = true;
+
     setLoadError(null);
     setIsRefreshing(true);
-    window.setTimeout(() => {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        setLoadError('אין חיבור לרשת כרגע — לא ניתן לרענן את לוח האירועים.');
-      } else {
-        showToast('לוח האירועים והליינים עודכן');
-      }
-      setIsRefreshing(false);
-    }, 480);
+
+    void fetchNightlifeTonight({
+      category,
+      city: cityFilter,
+      lat: gpsCoords?.lat,
+      lng: gpsCoords?.lng,
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!active) return;
+        setTonightSpots(result.spots);
+        if (result.detectedCityHe) {
+          setDetectedCityHe(result.detectedCityHe);
+        }
+        if (result.availableCities.length > 0) {
+          setAvailableCities(result.availableCities);
+        }
+      })
+      .catch((err) => {
+        if (!active || (err instanceof DOMException && err.name === 'AbortError')) return;
+        setLoadError('לא הצלחנו לטעון את מקומות הבילוי כרגע. נסה לרענן.');
+      })
+      .finally(() => {
+        if (active) setIsRefreshing(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [sectionFilter, cityFilter, gpsCoords, refreshNonce]);
+
+  const handleRequestGpsNearby = () => {
+    if (gpsCoords) {
+      setGpsCoords(null);
+      showToast('מיון לפי מיקום מדויק כובה');
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      showToast('הדפדפן לא תומך בשיתוף מיקום');
+      return;
+    }
+    setGpsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsLocating(false);
+        setGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setCityFilter('הכל');
+        showToast('מציג מקומות קרובים אליך ממוינים לפי מרחק');
+      },
+      () => {
+        setGpsLocating(false);
+        showToast('לא ניתן לאתר מיקום — אפשר לבחור עיר ידנית מהרשימה');
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 },
+    );
+  };
+
+  const handleRefreshEvents = () => {
+    setLoadError(null);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setLoadError('אין חיבור לרשת כרגע — לא ניתן לרענן את לוח האירועים.');
+      return;
+    }
+    setRefreshNonce((n) => n + 1);
+    showToast('לוח הבילויים והליינים עודכן');
   };
 
   const resetAllFilters = () => {
     setSectionFilter('all');
     setCityFilter('הכל');
+    setGpsCoords(null);
     setOnlyGoing(false);
   };
 
@@ -440,27 +411,34 @@ export function NightlifeSubsite({
     ).slice(0, 10);
   }, [clubQuery]);
 
-  const availableCities = useMemo(() => {
-    const cities = Array.from(new Set(TONIGHT_NIGHTLIFE_PICKS.map((s) => s.cityHe)));
-    return ['הכל', ...cities];
-  }, []);
-
   const savedCount = Object.keys(savedSpots).length;
   const remindersCount = Object.keys(reminders).length;
   const activeFilterCount =
-    (sectionFilter !== 'all' ? 1 : 0) + (cityFilter !== 'הכל' ? 1 : 0) + (onlyGoing ? 1 : 0);
+    (sectionFilter !== 'all' ? 1 : 0) +
+    (cityFilter !== 'הכל' ? 1 : 0) +
+    (gpsCoords ? 1 : 0) +
+    (onlyGoing ? 1 : 0);
+
+  const combinedSpotsCatalog = useMemo(() => {
+    const byId = new Map<string, NightlifeTonightSpot>();
+    for (const s of tonightSpots) byId.set(s.id, s);
+    for (const s of FALLBACK_TONIGHT_SPOTS) {
+      if (!byId.has(s.id)) byId.set(s.id, s);
+    }
+    return Array.from(byId.values());
+  }, [tonightSpots]);
 
   const filteredCuratedSpots = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return TONIGHT_NIGHTLIFE_PICKS.filter((spot) => {
-      if (sectionFilter === 'parties' && spot.section !== 'parties') return false;
-      if (sectionFilter === 'dancebars' && spot.section !== 'dancebars') return false;
-      if (sectionFilter === 'cafes' && spot.section !== 'cafes') return false;
-      if (sectionFilter === 'thailand' && spot.section !== 'thailand') return false;
+    const sourcePool =
+      sectionFilter === 'saved' || sectionFilter === 'reminders'
+        ? combinedSpotsCatalog
+        : tonightSpots;
+
+    return sourcePool.filter((spot) => {
       if (sectionFilter === 'saved' && !savedSpots[spot.id]) return false;
       if (sectionFilter === 'reminders' && !reminders[spot.id]) return false;
       if (sectionFilter === 'cities' || sectionFilter === 'galleries') return false;
-      if (cityFilter !== 'הכל' && spot.cityHe !== cityFilter) return false;
       if (onlyGoing && !rsvpMap[spot.id]) return false;
       if (q) {
         const hay = `${spot.titleHe} ${spot.venueName} ${spot.cityHe} ${spot.countryHe} ${spot.musicVibeHe} ${spot.descriptionHe}`.toLowerCase();
@@ -468,7 +446,7 @@ export function NightlifeSubsite({
       }
       return true;
     });
-  }, [sectionFilter, searchQuery, cityFilter, onlyGoing, rsvpMap, savedSpots, reminders]);
+  }, [tonightSpots, combinedSpotsCatalog, sectionFilter, searchQuery, onlyGoing, rsvpMap, savedSpots, reminders]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -590,11 +568,11 @@ export function NightlifeSubsite({
 
   const totalGoingTonight = useMemo(
     () =>
-      TONIGHT_NIGHTLIFE_PICKS.reduce(
+      tonightSpots.reduce(
         (sum, spot) => sum + spot.baseGoing + (rsvpMap[spot.id] ? 1 : 0),
         0,
       ),
-    [rsvpMap],
+    [tonightSpots, rsvpMap],
   );
 
   const filterTabs: Array<{
@@ -614,8 +592,12 @@ export function NightlifeSubsite({
     { id: 'galleries', label: 'גלריות הקהילה', icon: Camera },
   ];
 
+  const activeLocationLabel = gpsCoords
+    ? `📍 ${detectedCityHe} • קרוב אליי`
+    : `📍 ${cityFilter !== 'הכל' ? cityFilter : detectedCityHe} • הלילה`;
+
   return (
-    <div className="space-y-5 max-w-[1720px] mx-auto" dir="rtl">
+    <div className="space-y-5 max-w-[1720px] mx-auto pb-28 md:pb-16" dir="rtl">
       {/* Compact Mobile Hero (~64px) / Widescreen Hero on md+ */}
       <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-l from-[#120b24] via-[#1c1030] to-[#0a231c] border border-fuchsia-400/25 shadow-xl">
         <div
@@ -623,21 +605,20 @@ export function NightlifeSubsite({
           className="absolute inset-0 bg-[radial-gradient(circle_at_85%_20%,rgba(217,70,239,0.22),transparent_48%),radial-gradient(circle_at_15%_80%,rgba(226,179,91,0.24),transparent_45%)] pointer-events-none"
         />
         <div className="relative z-10 px-3.5 py-2.5 sm:p-4 flex items-center justify-between gap-2.5">
-          <div className="space-y-0.5 min-w-0 flex-1">
-            <div className="hidden md:flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-bold text-amber-300">
-              <span className="inline-flex items-center gap-1.5">
-                <PartyPopper className="w-3.5 h-3.5" />
-                <span>חיי לילה · ישראל ותאילנד</span>
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-bold text-amber-300">
+              <span className="inline-flex items-center gap-1 text-emerald-300">
+                <span>{activeLocationLabel}</span>
               </span>
-              <span className="text-slate-300 font-semibold inline-flex items-center gap-1">
+              <span className="hidden md:inline-flex items-center gap-1 text-slate-300 font-semibold">
                 <Users className="w-3 h-3 text-fuchsia-300" />
-                {totalGoingTonight.toLocaleString('he-IL')} יוצאים השבוע
+                {totalGoingTonight.toLocaleString('he-IL')} יוצאים הלילה
               </span>
-              <span className="text-slate-300 font-semibold inline-flex items-center gap-1">
+              <span className="hidden md:inline-flex items-center gap-1 text-slate-300 font-semibold">
                 <Wine className="w-3 h-3 text-amber-300" />
-                {TONIGHT_NIGHTLIFE_PICKS.length} ליינים הלילה
+                {tonightSpots.length} מקומות פעילים
               </span>
-              <span className="text-slate-300 font-semibold inline-flex items-center gap-1">
+              <span className="hidden md:inline-flex items-center gap-1 text-slate-300 font-semibold">
                 <Camera className="w-3 h-3 text-emerald-300" />
                 {posts.length} גלריות
               </span>
@@ -714,30 +695,16 @@ export function NightlifeSubsite({
 
         <button
           type="button"
-          onClick={() => setSectionFilter('saved')}
-          aria-label="אירועים שמורים"
-          className={`h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1 shrink-0 ${
-            sectionFilter === 'saved'
-              ? 'bg-amber-400 text-slate-950 border-amber-400'
-              : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200'
+          onClick={handleRequestGpsNearby}
+          disabled={gpsLocating}
+          className={`h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1 shrink-0 transition-colors ${
+            gpsCoords
+              ? 'bg-emerald-600 text-white border-emerald-600'
+              : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-800 dark:text-slate-100'
           }`}
         >
-          <Bookmark className="w-3.5 h-3.5" />
-          <span className="tabular-nums">{savedCount}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSectionFilter('reminders')}
-          aria-label="תזכורות אירועים"
-          className={`h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1 shrink-0 ${
-            sectionFilter === 'reminders'
-              ? 'bg-emerald-500 text-slate-950 border-emerald-500'
-              : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200'
-          }`}
-        >
-          <Bell className="w-3.5 h-3.5" />
-          <span className="tabular-nums">{remindersCount}</span>
+          <LocateFixed className={`w-3.5 h-3.5 ${gpsLocating ? 'animate-spin' : ''}`} />
+          <span>קרוב אליי</span>
         </button>
 
         <button
@@ -788,15 +755,33 @@ export function NightlifeSubsite({
           <select
             aria-label="סינון לפי עיר"
             value={cityFilter}
-            onChange={(e) => setCityFilter(e.target.value)}
+            onChange={(e) => {
+              setCityFilter(e.target.value);
+              if (e.target.value !== 'הכל') setGpsCoords(null);
+            }}
             className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-semibold text-slate-800 dark:text-slate-100"
           >
             {availableCities.map((c) => (
               <option key={c} value={c}>
-                {c === 'הכל' ? 'כל הערים' : c}
+                {c === 'הכל' ? `כל הערים (${detectedCityHe})` : c}
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={handleRequestGpsNearby}
+            disabled={gpsLocating}
+            aria-pressed={Boolean(gpsCoords)}
+            className={`h-8 px-2.5 rounded-xl border text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              gpsCoords
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200 hover:border-emerald-500'
+            }`}
+          >
+            <LocateFixed className={`w-3.5 h-3.5 shrink-0 ${gpsLocating ? 'animate-spin' : ''}`} />
+            <span>{gpsLocating ? 'מאתר...' : '🎯 קרוב אליי'}</span>
+          </button>
 
           <button
             type="button"
@@ -1229,11 +1214,31 @@ export function NightlifeSubsite({
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
 
                         <div className="absolute top-3 right-3 left-3 flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md text-white text-[11px] font-bold">
-                            <MapPin className="w-3 h-3 text-amber-300" />
-                            {spot.cityHe}
-                          </span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-md text-white text-[11px] font-bold">
+                              <MapPin className="w-3 h-3 text-amber-300 shrink-0" />
+                              <span className="truncate">{spot.cityHe}</span>
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg backdrop-blur-md text-[10.5px] font-bold ${
+                                spot.openNow
+                                  ? 'bg-emerald-500/90 text-white'
+                                  : 'bg-black/65 text-slate-200'
+                              }`}
+                            >
+                              {spot.openNow ? 'פתוח עכשיו' : spot.openingHoursHe}
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-black/65 backdrop-blur-md text-amber-300 text-[10.5px] font-bold tabular-nums">
+                              <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
+                              <span>{spot.rating.toFixed(1)}</span>
+                            </span>
+                            {typeof spot.distanceKm === 'number' && (
+                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/90 backdrop-blur-md text-white text-[10.5px] font-bold tabular-nums">
+                                {formatDistanceHe(spot.distanceKm)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => toggleSaveSpot(spot)}
@@ -1286,6 +1291,9 @@ export function NightlifeSubsite({
                           <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
                             <Clock className="w-3 h-3" />
                             <span>{spot.scheduleHe}</span>
+                            {spot.openNow && (
+                              <span className="text-white/80 font-medium">· {spot.openingHoursHe}</span>
+                            )}
                           </div>
                           <h3 className="text-base font-extrabold text-white leading-snug mt-0.5 line-clamp-2">
                             {spot.venueName}
@@ -1301,9 +1309,33 @@ export function NightlifeSubsite({
                           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                             {spot.descriptionHe}
                           </p>
-                          <div className="text-[11px] font-semibold text-fuchsia-700 dark:text-fuchsia-300 flex items-center gap-1.5">
-                            <Disc3 className="w-3.5 h-3.5 shrink-0" />
-                            <span>{spot.musicVibeHe}</span>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            <div className="font-semibold text-fuchsia-700 dark:text-fuchsia-300 flex items-center gap-1.5 min-w-0">
+                              <Disc3 className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">{spot.musicVibeHe}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <a
+                                href={spot.wazeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 hover:bg-sky-100 dark:hover:bg-sky-900/50 font-bold transition-colors"
+                                title={`ניווט ב-Waze אל ${spot.venueName}`}
+                              >
+                                <Navigation className="w-3 h-3" />
+                                <span>Waze</span>
+                              </a>
+                              <a
+                                href={spot.mapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[#1f3b31] hover:border-emerald-400 font-bold transition-colors"
+                                title={`פתח במפות Google: ${spot.venueName}`}
+                              >
+                                <MapPin className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                <span>מפה</span>
+                              </a>
+                            </div>
                           </div>
 
                           {/* Attending Active Profiles Stack */}

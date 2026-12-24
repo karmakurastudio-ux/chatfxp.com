@@ -16,7 +16,7 @@ import {
 import { useMediaPlayerContext } from '../contexts/MediaPlayerContext';
 import { SYSTEM_SIMULATED_PROFILES_50 } from '../data/systemProfiles50';
 import type { PublicProfile } from '../types/portal';
-import { parseZeroApiMediaUrl } from '../utils/zeroApiMedia';
+import { claimMediaFocus, parseZeroApiMediaUrl } from '../utils/zeroApiMedia';
 import { UserAvatar } from './PortalLogo';
 
 export interface VerticalReelItem {
@@ -172,9 +172,18 @@ export function VerticalReelsViewerModal({
   );
   const [muted, setMuted] = useState(false);
 
-  // Auto-pause global DJ/radio player whenever a Reel is unmuted
+  // Auto-pause ALL background audio (YouTube, 107.5 FM, Spotify, SomaFM, Ambient) when Reels viewer opens
+  useEffect(() => {
+    claimMediaFocus('vertical_reels_viewer_modal', 'youtube');
+    pauseForExternalMedia();
+    return () => {
+      claimMediaFocus('', 'none');
+    };
+  }, [pauseForExternalMedia]);
+
   useEffect(() => {
     if (!muted) {
+      claimMediaFocus('vertical_reels_viewer_modal', 'youtube');
       pauseForExternalMedia();
     }
   }, [muted, pauseForExternalMedia]);

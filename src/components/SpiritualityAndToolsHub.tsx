@@ -103,47 +103,41 @@ export const SpiritualityAndToolsHub: React.FC<SpiritualityAndToolsHubProps> = (
       onTouchEnd={handleTouchEnd}
       className="max-w-5xl mx-auto space-y-4"
     >
-      {/* Centered Luminous Spotlight Carousel Header for the Dedicated "רוחניות וכלים" Tab */}
-      <header className="rounded-3xl bg-white/90 dark:bg-[#0a1922]/90 backdrop-blur-xl border border-white/75 dark:border-sky-500/20 px-4 py-3.5 shadow-sm">
-        <div className="flex flex-col items-center text-center gap-2.5">
-          <div>
-            <h1 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white">
-              רוחניות וכלים · chatfxp
-            </h1>
-            <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
-              הורוסקופ מעמיק, סידור ותהילים, זמני היום ומצפן ירושלים, טארוט, גימטריה וכלים יומיים
-            </p>
-          </div>
+      {/* Compact Frosted-Glass Module Switcher Bar (No Stacked White Boxes) */}
+      <header className="rounded-2xl bg-white/70 dark:bg-[#0c1124]/75 backdrop-blur-md border border-indigo-200/50 dark:border-indigo-400/20 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <Sparkles className="w-4 h-4 text-indigo-600 dark:text-violet-300 shrink-0" />
+          <span className="text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap">
+            רוחניות וכלים
+          </span>
+        </div>
 
-          <div
-            role="tablist"
-            aria-label="תתי-מתחמים ברוחניות וכלים"
-            className="inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-[#0e202c] border border-slate-200/80 dark:border-sky-900/50 overflow-x-auto max-w-full"
-          >
-            {MODULES.map((mod) => {
-              const Icon = mod.icon;
-              const active = activeModule === mod.id;
-              return (
-                <button
-                  key={mod.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveModule(mod.id)}
-                  className={`min-h-[42px] px-3.5 sm:px-5 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
-                    active
-                      ? mod.id === 'horoscope'
-                        ? 'spotlight-tab-purple'
-                        : 'spotlight-tab-crystal'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{mod.labelHe}</span>
-                </button>
-              );
-            })}
-          </div>
+        <div
+          role="tablist"
+          aria-label="תתי-מתחמים ברוחניות וכלים"
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-indigo-950/[0.05] dark:bg-white/[0.06] border border-indigo-200/45 dark:border-indigo-300/15 overflow-x-auto max-w-full no-scrollbar"
+        >
+          {MODULES.map((mod) => {
+            const Icon = mod.icon;
+            const active = activeModule === mod.id;
+            return (
+              <button
+                key={mod.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveModule(mod.id)}
+                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-indigo-700 dark:hover:text-violet-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{mod.labelHe}</span>
+              </button>
+            );
+          })}
         </div>
       </header>
 

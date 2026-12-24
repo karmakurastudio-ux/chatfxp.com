@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AmbianceThemeSpec } from '../config/ambianceThemes';
+import type { SubsiteThemeSpec } from '../config/subsiteThemes';
 import type { SmartAmbientSnapshot } from '../hooks/useSmartAmbientWindow';
 
 type AmbientWindowLayerProps = Pick<
@@ -11,6 +12,7 @@ interface JungleBackdropLayerProps {
   ambiance: AmbianceThemeSpec;
   isDark: boolean;
   ambientWindow?: AmbientWindowLayerProps;
+  subsiteTheme?: SubsiteThemeSpec | null;
 }
 
 interface RainParticle {
@@ -67,8 +69,24 @@ function getDayPhaseOverlay(dayPhase: AmbientWindowLayerProps['dayPhase'], isDar
  * - Only fades in gentle weather diorama cues (rain, frost/snow rim, heat shimmer, transition glow)
  *   temporarily when notable outdoor changes occur.
  */
-export function JungleBackdropLayer({ ambiance, isDark, ambientWindow }: JungleBackdropLayerProps) {
+export function JungleBackdropLayer({
+  ambiance,
+  isDark,
+  ambientWindow,
+  subsiteTheme,
+}: JungleBackdropLayerProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [subsiteImgFailed, setSubsiteImgFailed] = useState(false);
+  const [retainedSubsiteTheme, setRetainedSubsiteTheme] = useState<SubsiteThemeSpec | null>(
+    subsiteTheme ?? null,
+  );
+
+  useEffect(() => {
+    if (subsiteTheme) {
+      setRetainedSubsiteTheme(subsiteTheme);
+      setSubsiteImgFailed(false);
+    }
+  }, [subsiteTheme]);
 
   const rainParticles = useMemo<RainParticle[]>(
     () =>
@@ -119,8 +137,10 @@ export function JungleBackdropLayer({ ambiance, isDark, ambientWindow }: JungleB
   const showTransition = glimpseActive && weatherCue === 'transition';
 
   const dayPhaseOverlay = ambientEnabled ? getDayPhaseOverlay(dayPhase, isDark) : 'none';
+  const activeCustomTheme = subsiteTheme ?? null;
+  const visibleCustomTheme = activeCustomTheme || retainedSubsiteTheme;
 
-  if (!ambiance.backdropImageUrl) {
+  if (!ambiance.backdropImageUrl && !visibleCustomTheme) {
     if (!ambientEnabled) return null;
     return (
       <div
@@ -151,7 +171,7 @@ export function JungleBackdropLayer({ ambiance, isDark, ambientWindow }: JungleB
           : 'radial-gradient(circle at 82% 14%, #b7dec4 0%, #d8ebdc 48%, #c3dfcb 100%)',
       }}
     >
-      {!imgFailed && (
+      {ambiance.backdropImageUrl && !imgFailed && (
         <img
           key={ambiance.backdropImageUrl}
           src={ambiance.backdropImageUrl}
@@ -194,6 +214,48 @@ export function JungleBackdropLayer({ ambiance, isDark, ambientWindow }: JungleB
             : 'radial-gradient(960px 520px at 84% 6%, rgba(255, 248, 224, 0.34), transparent 62%), radial-gradient(860px 500px at 12% 94%, rgba(15, 94, 67, 0.14), transparent 64%)',
         }}
       />
+
+      {/* Subsite Theme Cross-Fade Layer (e.g. Grand Library dark-wood & candlelight immersion for Literature) */}
+      {visibleCustomTheme && (
+        <div
+          className={`absolute inset-0 transition-opacity duration-500 ease-in-out ${
+            activeCustomTheme ? 'opacity-100' : 'opacity-0'
+          }`}
+          style={{
+            background: isDark
+              ? visibleCustomTheme.fallbackGradientDark
+              : visibleCustomTheme.fallbackGradientLight,
+          }}
+        >
+          {!subsiteImgFailed && (
+            <img
+              key={visibleCustomTheme.backdropImageUrl}
+              src={visibleCustomTheme.backdropImageUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              onError={() => setSubsiteImgFailed(true)}
+              className={`w-full h-full object-cover object-center ${visibleCustomTheme.backdropBlurClass}`}
+              style={{
+                filter: isDark
+                  ? 'brightness(0.56) saturate(1.12) contrast(1.06)'
+                  : 'brightness(0.84) saturate(1.06) contrast(1.02)',
+              }}
+            />
+          )}
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage: isDark ? visibleCustomTheme.veilDark : visibleCustomTheme.veilLight,
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage: isDark ? visibleCustomTheme.glowDark : visibleCustomTheme.glowLight,
+            }}
+          />
+        </div>
+      )}
 
       {/* Temporary Rain Glimpse: gentle diagonal streaks & hairline droplets beneath top header edge */}
       <div

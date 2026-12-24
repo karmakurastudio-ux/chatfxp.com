@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { BarChart3, ChevronDown, ChevronUp, Eye, Globe, Users } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronUp, Globe, Users } from 'lucide-react';
 import {
   AGE_META,
   ORIGIN_META,
   type AuthorAnalyticsSummary,
 } from '../hooks/usePostAnalytics';
 import type { PortalPost, PostStat } from '../types/portal';
+import { PostViewStatsPill } from './PostViewStatsPill';
 
 interface PostAnalyticsBadgeProps {
   post: PortalPost;
@@ -44,24 +45,24 @@ export function PostAnalyticsBadge({
   };
 
   return (
-    <div className="inline-flex flex-col items-start">
-      <button
-        type="button"
-        onClick={handleToggle}
-        title="צפיות וסטטיסטיקות פוסט (מאיפה צפו וגילאי הצופים)"
-        className={`inline-flex items-center gap-1.5 text-xs transition-colors whitespace-nowrap ${
-          open
-            ? 'text-blue-600 dark:text-blue-400 font-semibold'
-            : 'text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400'
-        }`}
-      >
-        <Eye className="w-3.5 h-3.5 shrink-0" />
-        <span className="font-mono tabular-nums font-medium">
-          {stat.viewsCount.toLocaleString('he-IL')}
-        </span>
-        {!compact && <span>צפיות</span>}
-        <BarChart3 className="w-3 h-3 opacity-75 shrink-0" />
-      </button>
+    <div className="inline-flex flex-col items-start max-w-full">
+      <div className="inline-flex items-center flex-wrap gap-2">
+        <PostViewStatsPill post={post} />
+        <button
+          type="button"
+          onClick={handleToggle}
+          title="פירוט אזורים וגילאי צופים"
+          aria-expanded={open}
+          className={`inline-flex items-center gap-1 text-[11px] transition-colors whitespace-nowrap ${
+            open
+              ? 'text-blue-600 dark:text-blue-400 font-semibold'
+              : 'text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400'
+          }`}
+        >
+          <BarChart3 className="w-3 h-3 opacity-75 shrink-0" />
+          {!compact && <span>פילוח אזורי</span>}
+        </button>
+      </div>
 
       {open && (
         <div className="mt-2.5 w-full min-w-[270px] sm:min-w-[380px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/90 p-3.5 text-right space-y-3">

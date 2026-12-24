@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Calendar,
   Check,
+  CheckSquare,
   Clock,
-  Flame,
   ScrollText,
   Share2,
 } from 'lucide-react';
@@ -15,12 +15,16 @@ interface ParashaBarMitzvahStudioProps {
   onShareParashaToForum: (parasha: WeeklyParashaInfo) => void;
 }
 
+type StudioTabId = 'parasha' | 'calculator' | 'checklist';
+
 interface ChecklistTask {
   id: string;
   timeframeHe: string;
   titleHe: string;
   detailHe: string;
 }
+
+const TAB_ORDER: readonly StudioTabId[] = ['parasha', 'calculator', 'checklist'];
 
 const BAR_MITZVAH_TASKS: readonly ChecklistTask[] = [
   {
@@ -94,6 +98,9 @@ export function ParashaBarMitzvahStudio({
   parasha,
   onShareParashaToForum,
 }: ParashaBarMitzvahStudioProps) {
+  const [activeTab, setActiveTab] = useState<StudioTabId>('parasha');
+  const [showBlessings, setShowBlessings] = useState(false);
+
   const [dob, setDob] = useState('2014-05-15');
   const [afterSunset, setAfterSunset] = useState(false);
   const [calcLoading, setCalcLoading] = useState(false);
@@ -101,7 +108,7 @@ export function ParashaBarMitzvahStudio({
   const [calcResult, setCalcResult] = useState<BarMitzvahLookupResult | null>(null);
 
   const [checkedIds, setCheckedIds] = useState<Set<string>>(loadCheckedTasks);
-  const [guideTab, setGuideTab] = useState<'blessings' | 'speech'>('blessings');
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     try {
@@ -148,355 +155,415 @@ export function ParashaBarMitzvahStudio({
 
   const completedCount = checkedIds.size;
   const progressPct = Math.round((completedCount / BAR_MITZVAH_TASKS.length) * 100);
+  const activeTabIdx = TAB_ORDER.indexOf(activeTab);
+
+  // Mobile horizontal swipe between the 3 RTL tabs
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    if (!t) return;
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!touchStartRef.current) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - touchStartRef.current.x;
+    const dy = t.clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+
+    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    // In RTL, swiping right advances visually to the next tab on the left; swiping left returns right
+    if (dx > 0 && activeTabIdx < TAB_ORDER.length - 1) {
+      setActiveTab(TAB_ORDER[activeTabIdx + 1]);
+    } else if (dx < 0 && activeTabIdx > 0) {
+      setActiveTab(TAB_ORDER[activeTabIdx - 1]);
+    }
+  };
+
+  const parashaTitle = parasha?.parashaHe || 'פרשת השבוע';
+  const tlvTime = parasha?.candleLightingTlv || '16:22';
+  const jlmTime = parasha?.candleLightingJlm || '16:01';
 
   return (
-    <div className="space-y-5">
-      {/* Weekly Parasha Editorial Hero */}
-      {parasha && (
-        <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div className="space-y-1.5">
-              <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
-                <span className="font-semibold text-indigo-700 dark:text-indigo-400">
-                  {parasha.bookHe}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>שבת {parasha.hebrewDateHe}</span>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{parasha.shabbatDateHe}</span>
-              </div>
-              <h3 className="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight text-balance">
-                {parasha.parashaHe}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                קריאה בתורה: {parasha.torahReadingHe} · הפטרה: {parasha.haftarahHe}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onShareParashaToForum(parasha)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              שתף דבר תורה בפורום
-            </button>
-          </div>
-
-          {/* Shabbat Times Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
-              <span className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                הדלקת נרות · תל אביב
-              </span>
-              <span className="text-sm font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                {parasha.candleLightingTlv}
-              </span>
-            </div>
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
-              <span className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                הדלקת נרות · ירושלים
-              </span>
-              <span className="text-sm font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                {parasha.candleLightingJlm}
-              </span>
-            </div>
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
-              <span className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                צאת שבת (ת״א)
-              </span>
-              <span className="text-sm font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                {parasha.havdalahTlv}
-              </span>
-            </div>
-          </div>
-
-          {/* Dvar Torah & Bar Mitzvah Connection */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-1">
-            <div className="lg:col-span-7 space-y-2">
-              <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                תמצית הפרשה ודבר תורה לשולחן שבת
-              </h4>
-              <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                {parasha.summaryHe}
-              </p>
-              <p className="text-sm font-medium text-indigo-800 dark:text-indigo-300 pt-1 leading-relaxed">
-                מסר מרכזי: {parasha.keyMessageHe}
-              </p>
-            </div>
-            <div className="lg:col-span-5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 p-4 space-y-1.5">
-              <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                <ScrollText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                רעיון לדרשת בר מצווה על הפרשה
-              </h4>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                {parasha.barMitzvahTipHe}
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Bar Mitzvah Calculator + Interactive Checklist */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        {/* Calculator */}
-        <section className="xl:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              מחשבון פרשת בר מצווה לפי תאריך לידה
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              הזינו את תאריך הלידה הלועזי של הנער לקבלת התאריך העברי, שבת העלייה לתורה והפרשה.
-            </p>
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void runBarMitzvahCalc(dob, afterSunset);
-            }}
-            className="space-y-3"
-          >
-            <div className="flex items-center gap-2">
-              <input
-                type="date"
-                value={dob}
-                onChange={(e) => setDob(e.target.value)}
-                min="1960-01-01"
-                max="2026-12-31"
-                className="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600/30"
-              />
-              <button
-                type="submit"
-                disabled={calcLoading}
-                className="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0"
-              >
-                {calcLoading ? 'מחשב...' : 'חשב פרשה'}
-              </button>
-            </div>
-
-            <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={afterSunset}
-                onChange={(e) => setAfterSunset(e.target.checked)}
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-              />
-              נולד לאחר שקיעת החמה (יום עברי הבא)
-            </label>
-          </form>
-
-          {calcError && (
-            <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl px-3 py-2">
-              {calcError}
-            </div>
+    <div
+      dir="rtl"
+      className="h-[calc(100vh-140px)] min-h-[460px] flex flex-col overflow-hidden rounded-3xl bg-white/92 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-[#e2e5dc] dark:border-[#1c352c] shadow-sm"
+    >
+      {/* ── 1. PINNED 1-LINE CONTEXT STRIP ── */}
+      <header className="shrink-0 px-3.5 sm:px-5 py-2.5 border-b border-[#e8ebe3] dark:border-[#1c352c] bg-gradient-to-l from-indigo-50/80 via-white/90 to-amber-50/70 dark:from-indigo-950/35 dark:via-[#0d1e19] dark:to-amber-950/20 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 text-xs sm:text-sm">
+          <span className="font-extrabold text-slate-900 dark:text-white truncate">
+            {parashaTitle}
+          </span>
+          <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">|</span>
+          <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-amber-900 dark:text-amber-200 tabular-nums whitespace-nowrap">
+            <span aria-hidden="true">🕯️</span>
+            <span>ת״א {tlvTime}</span>
+            <span aria-hidden="true">•</span>
+            <span>ירושלים {jlmTime}</span>
+          </span>
+          {parasha?.havdalahTlv && (
+            <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              <Clock className="w-3 h-3" />
+              <span>צאת שבת {parasha.havdalahTlv}</span>
+            </span>
           )}
-
-          {calcResult && (
-            <dl className="divide-y divide-slate-100 dark:divide-slate-800 text-xs pt-1">
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">תאריך לידה עברי</dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100 text-left">
-                  {calcResult.hebrewBirthDateHe}
-                </dd>
-              </div>
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">יום בר המצווה (גיל 13)</dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100 text-left">
-                  {calcResult.barMitzvahHebrewDateHe} · {calcResult.barMitzvahGregorianDateHe}
-                </dd>
-              </div>
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">שבת העלייה לתורה</dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100 text-left">
-                  {calcResult.shabbatDateHe}
-                </dd>
-              </div>
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">פרשת בר המצווה</dt>
-                <dd className="font-bold text-indigo-700 dark:text-indigo-400 text-sm text-left">
-                  {calcResult.parashaHe}
-                </dd>
-              </div>
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">הפטרה משוערת</dt>
-                <dd className="text-slate-700 dark:text-slate-300 text-left">
-                  {calcResult.haftarahHintHe}
-                </dd>
-              </div>
-              <div className="pt-2.5 text-[11px] text-slate-500 dark:text-slate-400">
-                {calcResult.tefillinStartHintHe}
-              </div>
-            </dl>
-          )}
-        </section>
-
-        {/* Interactive Checklist */}
-        <section className="xl:col-span-7 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                צ׳קליסט הכנה לבר מצווה (נשמר אוטומטית)
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                סמנו כל שלב שהושלם כדי לעקוב אחרי ההכנות בלי לחץ.
-              </p>
-            </div>
-            <div className="text-xs font-mono font-semibold text-indigo-700 dark:text-indigo-400 tabular-nums">
-              {completedCount}/{BAR_MITZVAH_TASKS.length} ({progressPct}%)
-            </div>
-          </div>
-
-          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-            <div
-              className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {BAR_MITZVAH_TASKS.map((task) => {
-              const done = checkedIds.has(task.id);
-              return (
-                <button
-                  key={task.id}
-                  type="button"
-                  onClick={() => toggleTask(task.id)}
-                  className="w-full py-2.5 text-right flex items-start gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-900/40 rounded-lg px-2 transition-colors"
-                >
-                  <span
-                    className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                      done
-                        ? 'bg-indigo-600 border-indigo-600 text-white'
-                        : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
-                    }`}
-                  >
-                    {done && <Check className="w-3.5 h-3.5" />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span
-                        className={`text-sm font-medium ${
-                          done
-                            ? 'line-through text-slate-400 dark:text-slate-500'
-                            : 'text-slate-900 dark:text-slate-100'
-                        }`}
-                      >
-                        {task.titleHe}
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 shrink-0">
-                        {task.timeframeHe}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                      {task.detailHe}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      </div>
-
-      {/* Blessings & Speech Template Quick Study */}
-      <section className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            מדריך שינון מהיר לעלייה לתורה
-          </h3>
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
-            <button
-              type="button"
-              onClick={() => setGuideTab('blessings')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                guideTab === 'blessings'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
-            >
-              ברכות התורה (לפני ואחרי)
-            </button>
-            <button
-              type="button"
-              onClick={() => setGuideTab('speech')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                guideTab === 'speech'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
-            >
-              שלד מהיר לדרשת בר מצווה
-            </button>
-          </div>
         </div>
 
-        {guideTab === 'blessings' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 p-4 space-y-2">
-              <div className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">
-                01. ברכה לפני הקריאה בתורה
-              </div>
-              <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-                <strong>העולה אומר:</strong> בָּרְכוּ אֶת יְיָ הַמְבֹרָךְ.
-                <br />
-                <strong>הקהל עונה (והעולה חוזר):</strong> בָּרוּךְ יְיָ הַמְבֹרָךְ לְעוֹלָם וָעֶד.
-                <br />
-                <strong>העולה ממשיך:</strong> בָּרוּךְ אַתָּה יְיָ אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, אֲשֶׁר בָּחַר בָּנוּ מִכָּל הָעַמִּים וְנָתַן לָנוּ אֶת תּוֹרָתוֹ. בָּרוּךְ אַתָּה יְיָ, נוֹתֵן הַתּוֹרָה.
-              </p>
-            </div>
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 p-4 space-y-2">
-              <div className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">
-                02. ברכה לאחר הקריאה בתורה
-              </div>
-              <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-                <strong>העולה אומר:</strong> בָּרוּךְ אַתָּה יְיָ אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, אֲשֶׁר נָתַן לָנוּ תּוֹרַת אֱמֶת, וְחַיֵּי עוֹלָם נָטַע בְּתוֹכֵנוּ. בָּרוּךְ אַתָּה יְיָ, נוֹתֵן הַתּוֹרָה.
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 pt-1">
-                טיפ: אוחזים בידיות עצי החיים של ספר התורה בזמן הברכה ומנשקים עם הטלית לפני ואחרי.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-            {[
-              {
-                step: '01. פתיחה והתרגשות',
-                text: '״שבת שלום לכולם, תודה שהגעתם לחגוג איתי את היום המיוחד שבו אני הופך לבר מצווה...״',
-              },
-              {
-                step: '02. קשר לפרשה',
-                text: `״בפרשה שלי (${parasha?.parashaHe || 'פרשת השבוע'}) לומדים על אחריות, אומץ וערבות הדדית...״`,
-              },
-              {
-                step: '03. חיבור אישי',
-                text: '״בחרתי לקחת איתי מהפרשה את המסר הזה אל גיל 13 — בחטיבה, עם החברים ובמשפחה...״',
-              },
-              {
-                step: '04. תודות חמות',
-                text: '״תודה לאמא ולאבא, לאחים, לסבים ולסבתות ולמורה שלי לבר מצווה שליווה אותי בכל צעד.״',
-              },
-            ].map((part) => (
-              <div
-                key={part.step}
-                className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-1.5"
-              >
-                <div className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">
-                  {part.step}
+        {parasha && (
+          <button
+            type="button"
+            onClick={() => onShareParashaToForum(parasha)}
+            className="h-7 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Share2 className="w-3 h-3" />
+            <span>שתף דבר תורה</span>
+          </button>
+        )}
+      </header>
+
+      {/* ── 2. RTL HORIZONTAL SUB-TABS STRIP ── */}
+      <nav
+        role="tablist"
+        aria-label="מדורי פרשת השבוע ובר מצווה"
+        className="shrink-0 px-3 sm:px-5 py-2 border-b border-[#ecefe8] dark:border-[#193028] bg-[#f8f9f5]/80 dark:bg-[#091814]/60"
+      >
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100/90 dark:bg-[#122820] border border-[#e2e5dc] dark:border-[#1c352c]">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'parasha'}
+            onClick={() => setActiveTab('parasha')}
+            className={`h-9 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all truncate ${
+              activeTab === 'parasha'
+                ? 'bg-white dark:bg-[#0f5e43] text-indigo-800 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+            <span className="truncate">📖 הפרשה ודבר תורה</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'calculator'}
+            onClick={() => setActiveTab('calculator')}
+            className={`h-9 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all truncate ${
+              activeTab === 'calculator'
+                ? 'bg-white dark:bg-[#0f5e43] text-indigo-800 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+            <span className="truncate">📅 מחשבון בר מצווה</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'checklist'}
+            onClick={() => setActiveTab('checklist')}
+            className={`h-9 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all truncate ${
+              activeTab === 'checklist'
+                ? 'bg-white dark:bg-[#0f5e43] text-indigo-800 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <CheckSquare className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+            <span className="truncate tabular-nums">
+              ✅ צ&apos;קליסט הכנה ({completedCount}/{BAR_MITZVAH_TASKS.length})
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      {/* ── 3. VIEWPORT-FITTED SLIDING TAB PANELS ── */}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        className="flex-1 min-h-0 overflow-hidden relative"
+      >
+        {/* TAB 1: PARASHA & DVAR TORAH */}
+        {activeTab === 'parasha' && (
+          <section
+            key="tab-parasha"
+            className="h-full overflow-y-auto px-4 sm:px-6 py-4 pb-8 animate-in fade-in slide-in-from-right-2 duration-200"
+          >
+            <div className="max-w-4xl mx-auto space-y-4">
+              {parasha ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">
+                        {parasha.bookHe} · שבת {parasha.hebrewDateHe} ({parasha.shabbatDateHe})
+                      </div>
+                      <h2 className="font-literary text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white leading-tight">
+                        {parasha.parashaHe}
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        קריאה בתורה: {parasha.torahReadingHe} · הפטרה: {parasha.haftarahHe}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowBlessings((v) => !v)}
+                      className="h-8 px-3 rounded-xl bg-slate-100 dark:bg-[#132922] hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
+                    >
+                      {showBlessings ? 'הסתר ברכות התורה' : 'ברכות העלייה לתורה'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    {/* Summary & Key Message */}
+                    <div className="lg:col-span-7 rounded-2xl bg-[#FCFBF7] dark:bg-[#12241d] border border-[#e5e2d8] dark:border-[#1c352c] p-5 space-y-3">
+                      <h3 className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300 uppercase tracking-wide">
+                        תמצית הפרשה ודבר תורה לשולחן שבת
+                      </h3>
+                      <p className="font-literary text-base sm:text-[17px] text-slate-800 dark:text-slate-100 leading-8">
+                        {parasha.summaryHe}
+                      </p>
+                      <div className="pt-2 border-t border-indigo-200/40 dark:border-slate-800 text-sm font-semibold text-indigo-900 dark:text-indigo-200 leading-relaxed">
+                        מסר מרכזי: {parasha.keyMessageHe}
+                      </div>
+                    </div>
+
+                    {/* Bar Mitzvah Speech Idea ("רעיון לדרשה") */}
+                    <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-indigo-50/85 via-white to-amber-50/75 dark:from-indigo-950/35 dark:via-[#11241d] dark:to-amber-950/25 border border-indigo-200/60 dark:border-indigo-700/35 p-5 flex flex-col justify-between gap-3">
+                      <div className="space-y-2">
+                        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <ScrollText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                          <span>רעיון לדרשה על הפרשה</span>
+                        </h3>
+                        <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                          {parasha.barMitzvahTipHe}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-white/80 dark:bg-black/20 border border-indigo-100 dark:border-white/10 p-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <strong className="text-indigo-700 dark:text-indigo-300 block mb-0.5">
+                          פתיחה מוצעת לדרשה:
+                        </strong>
+                        ״בפרשה שלי ({parasha.parashaHe}) לומדים על אחריות, אומץ וערבות הדדית — את המסר הזה אני לוקח איתי אל גיל 13...״
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Collapsible Blessings Card (keeps default view ultra-airy & scroll-less) */}
+                  {showBlessings && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                      <div className="rounded-2xl bg-slate-50 dark:bg-[#132922] border border-slate-200/70 dark:border-[#1c352c] p-4 space-y-1.5">
+                        <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                          ברכה לפני הקריאה בתורה
+                        </div>
+                        <p className="font-literary text-sm text-slate-800 dark:text-slate-100 leading-7">
+                          בָּרְכוּ אֶת יְיָ הַמְבֹרָךְ · בָּרוּךְ יְיָ הַמְבֹרָךְ לְעוֹלָם וָעֶד · בָּרוּךְ אַתָּה יְיָ אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, אֲשֶׁר בָּחַר בָּנוּ מִכָּל הָעַמִּים וְנָתַן לָנוּ אֶת תּוֹרָתוֹ. בָּרוּךְ אַתָּה יְיָ, נוֹתֵן הַתּוֹרָה.
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-slate-50 dark:bg-[#132922] border border-slate-200/70 dark:border-[#1c352c] p-4 space-y-1.5">
+                        <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                          ברכה לאחר הקריאה בתורה
+                        </div>
+                        <p className="font-literary text-sm text-slate-800 dark:text-slate-100 leading-7">
+                          בָּרוּךְ אַתָּה יְיָ אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, אֲשֶׁר נָתַן לָנוּ תּוֹרַת אֱמֶת, וְחַיֵּי עוֹלָם נָטַע בְּתוֹכֵנוּ. בָּרוּךְ אַתָּה יְיָ, נוֹתֵן הַתּוֹרָה.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
+                  טוען את נתוני פרשת השבוע...
                 </div>
-                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                  {part.text}
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* TAB 2: BAR MITZVAH CALCULATOR (Focused Center View — Zero Scrolling Needed) */}
+        {activeTab === 'calculator' && (
+          <section
+            key="tab-calc"
+            className="h-full overflow-y-auto px-4 sm:px-6 py-4 pb-8 flex items-start sm:items-center justify-center animate-in fade-in slide-in-from-right-2 duration-200"
+          >
+            <div className="w-full max-w-2xl rounded-2xl bg-[#FCFBF7] dark:bg-[#12241d] border border-[#e5e2d8] dark:border-[#1c352c] p-5 sm:p-6 space-y-4 shadow-xs">
+              <div className="space-y-1">
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <span>מחשבון פרשת בר מצווה לפי תאריך לידה</span>
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  בחרו את תאריך הלידה הלועזי לקבלת התאריך העברי, שבת העלייה לתורה ופרשת הבר מצווה מיד.
                 </p>
               </div>
-            ))}
-          </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runBarMitzvahCalc(dob, afterSunset);
+                }}
+                className="space-y-2.5"
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={dob}
+                    onChange={(e) => setDob(e.target.value)}
+                    min="1960-01-01"
+                    max="2026-12-31"
+                    className="flex-1 h-10 px-3 rounded-xl bg-white dark:bg-[#0b1b16] border border-slate-200 dark:border-[#1c352c] text-sm font-mono text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                  <button
+                    type="submit"
+                    disabled={calcLoading}
+                    className="h-10 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-extrabold transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {calcLoading ? 'מחשב...' : 'חשב פרשה'}
+                  </button>
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={afterSunset}
+                    onChange={(e) => setAfterSunset(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>נולד לאחר שקיעת החמה (עובר ליום העברי הבא)</span>
+                </label>
+              </form>
+
+              {calcError && (
+                <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl px-3 py-2">
+                  {calcError}
+                </div>
+              )}
+
+              {calcResult && (
+                <div className="space-y-3 pt-1">
+                  {/* Hero Parasha Result Highlight */}
+                  <div className="rounded-2xl bg-gradient-to-l from-indigo-600 to-indigo-700 text-white px-4 py-3.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+                    <div>
+                      <div className="text-[11px] text-indigo-100 font-semibold">פרשת הבר מצווה</div>
+                      <div className="font-literary text-2xl font-bold">{calcResult.parashaHe}</div>
+                    </div>
+                    <div className="text-left">
+                      <div className="text-[11px] text-indigo-100">תאריך לידה עברי</div>
+                      <div className="text-sm font-bold">{calcResult.hebrewBirthDateHe}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div className="rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e5e2d8] dark:border-[#1c352c] p-3">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">יום בר המצווה (13)</div>
+                      <div className="font-bold text-slate-900 dark:text-white mt-0.5">
+                        {calcResult.barMitzvahHebrewDateHe}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        {calcResult.barMitzvahGregorianDateHe}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e5e2d8] dark:border-[#1c352c] p-3">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">שבת העלייה לתורה</div>
+                      <div className="font-bold text-slate-900 dark:text-white mt-0.5">
+                        {calcResult.shabbatDateHe}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e5e2d8] dark:border-[#1c352c] p-3">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">הפטרה משוערת</div>
+                      <div className="font-bold text-slate-900 dark:text-white mt-0.5">
+                        {calcResult.haftarahHintHe}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                    {calcResult.tefillinStartHintHe}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
         )}
-      </section>
+
+        {/* TAB 3: CHECKLIST WITH PINNED PROGRESS BAR & SMOOTH INTERNAL SCROLL */}
+        {activeTab === 'checklist' && (
+          <section
+            key="tab-checklist"
+            className="h-full flex flex-col overflow-hidden animate-in fade-in slide-in-from-right-2 duration-200"
+          >
+            {/* Pinned Checklist Progress Header */}
+            <div className="shrink-0 px-4 sm:px-6 pt-3.5 pb-3 border-b border-[#ecefe8] dark:border-[#193028] bg-white/75 dark:bg-[#0d1e19]/80 space-y-2">
+              <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    צ׳קליסט הכנה לבר מצווה
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    נשמר אוטומטית בדפדפן — סמנו כל שלב בדרך לעלייה לתורה
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-xs font-mono font-extrabold tabular-nums">
+                  {completedCount}/{BAR_MITZVAH_TASKS.length} ({progressPct}%)
+                </span>
+              </div>
+              <div className="max-w-3xl mx-auto h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-l from-indigo-500 to-emerald-500 transition-all duration-300"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Smooth Internal Scrolling List */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3 pb-8">
+              <div className="max-w-3xl mx-auto divide-y divide-slate-100 dark:divide-[#1c352c]">
+                {BAR_MITZVAH_TASKS.map((task) => {
+                  const done = checkedIds.has(task.id);
+                  return (
+                    <button
+                      key={task.id}
+                      type="button"
+                      onClick={() => toggleTask(task.id)}
+                      className="w-full py-3 text-right flex items-start gap-3 hover:bg-slate-50/80 dark:hover:bg-[#132922]/60 rounded-xl px-2.5 transition-colors"
+                    >
+                      <span
+                        className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                          done
+                            ? 'bg-indigo-600 border-indigo-600 text-white'
+                            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-[#091814]'
+                        }`}
+                      >
+                        {done && <Check className="w-3.5 h-3.5" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span
+                            className={`text-sm font-bold ${
+                              done
+                                ? 'line-through text-slate-400 dark:text-slate-500'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {task.titleHe}
+                          </span>
+                          <span className="text-[11px] font-mono text-indigo-700 dark:text-indigo-300 shrink-0">
+                            {task.timeframeHe}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                          {task.detailHe}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

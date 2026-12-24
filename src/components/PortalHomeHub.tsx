@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronUp,
   Compass,
+  ExternalLink,
   Feather,
   Film,
   Flag,
@@ -58,18 +59,24 @@ import { UserAvatar } from './PortalLogo';
 import { HUB_CASCADE_GROUPS, type HubSubItemAction } from './PortalHubsDrawer';
 import { LiveStoriesStrip } from './LiveStoriesStrip';
 import { PostReactionBar } from './PostReactionBar';
-import { GrowthOnboardingBar } from './GrowthOnboardingBar';
 import { DailyDigestStreakCard } from './DailyDigestStreakCard';
 import { DailyPasukAndRabbiCard, ShabbatQuietBanner } from './DailyPasukAndRabbiCard';
 import { ZeroFriendsDashboard } from './ZeroFriendsDashboard';
 import { RightDrawerConsolidatedTools } from './drawer/RightDrawerConsolidatedTools';
-import {
-  AnonymousConfessionCard,
-  QuickAnonymousConfessionBox,
-} from './AnonymousConfessionCard';
+import { AnonymousConfessionCard } from './AnonymousConfessionCard';
 import type { SemanticMatchResult } from '../config/affiliates';
 import { emitLivingMemorySignal } from '../hooks/useLivingProfile';
 import { observePostInView, sendCoreOsEvent } from '../lib/coreOsClient';
+import {
+  buildMicroDropGoHref,
+  FALLBACK_MICRO_DROPS,
+  fetchMicroDrops,
+  getSideFeedClickScores,
+  prioritizeByClickScores,
+  recordSideFeedClick,
+  SOLDIER_QUICK_POST_PROMPTS,
+  type MicroDropItem,
+} from '../lib/portalPulseAndDrops';
 
 import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.jpg';
 import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.jpg';
@@ -108,7 +115,10 @@ interface PortalHomeHubProps {
   onToggleHobby: (hobbyId: string) => void;
   onOpenPersonalSpace: (tab?: 'avatar' | 'music' | 'videos' | 'hobbies') => void;
   onOpenNewPost: () => void;
-  onOpenQuickPost?: (mode: 'default' | 'photo' | 'video' | 'meme' | 'music' | 'question') => void;
+  onOpenQuickPost?: (
+    mode: 'default' | 'photo' | 'video' | 'meme' | 'music' | 'question',
+    prefill?: { subsite?: SubsiteId; title?: string; body?: string },
+  ) => void;
   onOpenMyPosts: () => void;
   onOpenQuickSetup: () => void;
   onOpenNotification: (notif: PortalNotification) => void;
@@ -344,15 +354,27 @@ const RAIL_SHORTCUTS: ReadonlyArray<{
   image: string;
 }> = [
   {
-    id: 'sc-thailand',
-    labelHe: 'ישראלים בתאילנד ובאסיה',
+    id: 'sc-hamshush',
+    labelHe: 'חמשוש, מסיבות והיכרויות',
+    subsite: 'nightlife',
+    image: nightlifeBannerImg,
+  },
+  {
+    id: 'sc-after-army',
+    labelHe: 'שותפים לטיול אחרי צבא',
     subsite: 'partners',
     zoneId: 'thailand',
     image: thailandHeroImg,
   },
   {
+    id: 'sc-highschool',
+    labelHe: 'חברים מהתיכון ומחזור',
+    subsite: 'hevre',
+    image: forumsBannerImg,
+  },
+  {
     id: 'sc-tech',
-    labelHe: 'הייטק, AI, חלל ורכב חשמלי',
+    labelHe: 'הייטק, טכנולוגיה וגאדג׳טים',
     subsite: 'sector51',
     image: techBannerImg,
   },
@@ -361,12 +383,6 @@ const RAIL_SHORTCUTS: ReadonlyArray<{
     labelHe: 'סטנדאפ, פודקאסטים והומור',
     subsite: 'meme',
     image: memeBannerImg,
-  },
-  {
-    id: 'sc-nightlife',
-    labelHe: 'מסיבות, ברים והופעות חיות',
-    subsite: 'nightlife',
-    image: nightlifeBannerImg,
   },
   {
     id: 'sc-travel',
@@ -403,13 +419,50 @@ interface PortalCommunityGroup {
 
 const COMMUNITY_GROUPS: readonly PortalCommunityGroup[] = [
   {
+    id: 'grp-hamshush-parties',
+    titleHe: 'חמשוש, מסיבות והיכרויות',
+    categoryHe: 'חיי לילה וסופ״ש',
+    membersLabel: '112 אלף חברים',
+    postsPerDay: 118,
+    descHe: 'מסיבות סופ״ש, ברים, ליינים חמים וזרימות ספונטניות לחיילים, סטודנטים וצעירים בכל הארץ.',
+    latestTopicHe: 'מי יוצא הערב בחמשוש? המלצות לליינים חזקים בתל אביב ובצפון',
+    latestAuthorHe: 'דניאל מזרחי',
+    targetSubsite: 'nightlife',
+    image: nightlifeBannerImg,
+  },
+  {
+    id: 'grp-after-army-trip',
+    titleHe: 'שותפים לטיול אחרי צבא · תאילנד, דרום אמריקה ואירופה',
+    categoryHe: 'טיול אחרי צבא',
+    membersLabel: '148 אלף חברים',
+    postsPerDay: 96,
+    descHe: 'מוצאים שותפים לטיול הגדול אחרי השחרור, מסלולים בדרום אמריקה ותאילנד, וטיפים לחיסכון בטיסות.',
+    latestTopicHe: 'משתחרר בחודש הבא — מי טס לתאילנד או פרו באוקטובר?',
+    latestAuthorHe: 'עומר לוי',
+    targetSubsite: 'partners',
+    zoneId: 'thailand',
+    image: thailandHeroImg,
+  },
+  {
+    id: 'grp-highschool-reunion',
+    titleHe: 'חברים מהתיכון ומחזור · חיבורים וזיכרונות',
+    categoryHe: 'תיכון ומחזור',
+    membersLabel: '96 אלף חברים',
+    postsPerDay: 68,
+    descHe: 'מתחברים מחדש עם חברים מהשכבה, מהתיכון ומהשירות, מארגנים פגישות מחזור ומשתפים סיפורים.',
+    latestTopicHe: 'מי כאן מתיכון באזור המרכז או חיפה? כתבו מחזור ובואו נמצא חבר׳ה!',
+    latestAuthorHe: 'נועה כהן',
+    targetSubsite: 'hevre',
+    image: forumsBannerImg,
+  },
+  {
     id: 'grp-ai-hitech',
-    titleHe: 'הייטק, AI, חלל וסטארטאפים בישראל',
+    titleHe: 'הייטק, טכנולוגיה וסטארטאפים בישראל',
     categoryHe: 'טכנולוגיה והייטק',
     membersLabel: '194 אלף חברים',
     postsPerDay: 140,
-    descHe: 'הדיונים החמים ביותר על כלי AI, שיגורי חלל, רכבים חשמליים, משכורות וטיפים לראיונות עבודה.',
-    latestTopicHe: 'איזה כלי AI באמת חסך לכם הכי הרבה זמן השבוע?',
+    descHe: 'הדיונים החמים ביותר על חומרה, שיגורי חלל, רכבים חשמליים, משכורות וטיפים לראיונות עבודה.',
+    latestTopicHe: 'איזה שדרוג חומרה או כלי עבודה באמת חסך לכם זמן השבוע?',
     latestAuthorHe: 'עמית ברקאי',
     targetSubsite: 'sector51',
     image: techBannerImg,
@@ -506,7 +559,7 @@ export function PortalHomeHub({
   userBelonging: _userBelonging,
   streakDays,
   karmaPoints,
-  myOwnPostsCount,
+  myOwnPostsCount: _myOwnPostsCount,
   recentPosts,
   unreadBySubsite,
   communityMembers = [],
@@ -527,7 +580,7 @@ export function PortalHomeHub({
   onOpenReelsVideo,
   onOpenGames,
   onOpenElaboration,
-  onOpenQuickSetup,
+  onOpenQuickSetup: _onOpenQuickSetup,
   liveTrends = [],
   onOpenProfile: _onOpenProfile,
   onRequireLogin,
@@ -541,7 +594,7 @@ export function PortalHomeHub({
   justCelebratedStreak = false,
   onClaimDailyStreak,
   onReportPost,
-  onQuickPublishAnonymous,
+  onQuickPublishAnonymous: _onQuickPublishAnonymous,
   traditionLevel = 'secular',
   shabbatQuietMode = false,
   onToggleShabbatQuietMode,
@@ -571,7 +624,61 @@ export function PortalHomeHub({
   const [requestedShidduchIds, setRequestedShidduchIds] = useState<string[]>([]);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [topicsMenuOpen, setTopicsMenuOpen] = useState(false);
+  const [discoveryPanelOpen, setDiscoveryPanelOpen] = useState(false);
+  const [microDrops, setMicroDrops] = useState<MicroDropItem[]>(() => [...FALLBACK_MICRO_DROPS]);
+  const [sideFeedScores, setSideFeedScores] = useState<Record<string, number>>(
+    getSideFeedClickScores,
+  );
   const topicsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchMicroDrops().then((drops) => {
+      if (active && drops.length > 0) setMicroDrops(drops);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const trackSideFeedClick = (key: string) => {
+    setSideFeedScores(recordSideFeedClick(key));
+  };
+
+  const prioritizedRailShortcuts = useMemo(
+    () =>
+      prioritizeByClickScores(
+        RAIL_SHORTCUTS,
+        (sc) => [sc.subsite, sc.id, ...(sc.zoneId ? [sc.zoneId] : [])],
+        sideFeedScores,
+      ),
+    [sideFeedScores],
+  );
+
+  const prioritizedCommunityGroups = useMemo(
+    () =>
+      prioritizeByClickScores(
+        COMMUNITY_GROUPS,
+        (g) => [g.targetSubsite, g.id, ...(g.zoneId ? [g.zoneId] : [])],
+        sideFeedScores,
+      ),
+    [sideFeedScores],
+  );
+
+  const prioritizedPublicChannels = useMemo(
+    () =>
+      prioritizeByClickScores(
+        DISCOVERY_PUBLIC_CHANNELS,
+        (ch) => [ch.subsiteTarget, ch.id],
+        sideFeedScores,
+      ),
+    [sideFeedScores],
+  );
+
+  const feedMicroDrops = useMemo(
+    () => microDrops.filter((d) => d.slot === 'feed' || d.slot === 'both'),
+    [microDrops],
+  );
 
   const isObservantMode = traditionLevel === 'observant';
   const isTraditionalOrObservant = traditionLevel === 'traditional' || traditionLevel === 'observant';
@@ -704,6 +811,37 @@ export function PortalHomeHub({
         base = localMatches;
       }
     }
+
+    // Default open_feed acts as a live cross-site aggregator: interleave top posts across distinct subsites
+    if (feedView === 'open_feed' && selectedBestOfId === 'all_best' && base.length > 3) {
+      const scored = [...base].sort((a, b) => {
+        const scoreA = a.likesCount + a.commentsCount * 2.2 + (a.imageUrl ? 6 : 0) + (a.pollOptions?.length ? 8 : 0);
+        const scoreB = b.likesCount + b.commentsCount * 2.2 + (b.imageUrl ? 6 : 0) + (b.pollOptions?.length ? 8 : 0);
+        return scoreB - scoreA;
+      });
+      const buckets = new Map<string, PortalPost[]>();
+      for (const post of scored) {
+        const key = post.subsite || 'forum';
+        const list = buckets.get(key) || [];
+        list.push(post);
+        buckets.set(key, list);
+      }
+      const queues = Array.from(buckets.values());
+      const interleaved: PortalPost[] = [];
+      let added = true;
+      while (added) {
+        added = false;
+        for (const q of queues) {
+          const next = q.shift();
+          if (next) {
+            interleaved.push(next);
+            added = true;
+          }
+        }
+      }
+      return interleaved;
+    }
+
     return base;
   }, [recentPosts, feedView, selectedBestOfId, locationScope, detectedCity]);
 
@@ -935,7 +1073,10 @@ export function PortalHomeHub({
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => onSelectSubsite(item.id)}
+                      onClick={() => {
+                        trackSideFeedClick(item.id);
+                        onSelectSubsite(item.id);
+                      }}
                       className="w-full px-2 py-1 rounded-lg text-right text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-[#eaece4] dark:hover:bg-[#11241e] hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
                     >
                       {item.labelHe}
@@ -951,11 +1092,13 @@ export function PortalHomeHub({
               </div>
 
               <div className="space-y-0.5">
-                {RAIL_SHORTCUTS.map((sc) => (
+                {prioritizedRailShortcuts.map((sc) => (
                   <button
                     key={sc.id}
                     type="button"
                     onClick={() => {
+                      trackSideFeedClick(sc.subsite);
+                      trackSideFeedClick(sc.id);
                       if (sc.zoneId && onLaunchTravelGroup) {
                         onLaunchTravelGroup(sc.zoneId, sc.labelHe);
                       } else {
@@ -1009,26 +1152,11 @@ export function PortalHomeHub({
             />
           )}
 
-          {/* Compact Interactive Growth, Onboarding & Invite Checklist (Single Row, Dismissible) */}
-          <GrowthOnboardingBar
-            isSignedIn={isSignedIn}
-            realFriendsCount={realFriendsCount}
-            myOwnPostsCount={myOwnPostsCount}
-            onCompleteProfile={onOpenQuickSetup}
-            onOpenInvite={() => {
-              if (onOpenInviteFriends) onOpenInviteFriends();
-              else onOpenQuickSetup();
-            }}
-            onOpenComposer={onOpenNewPost}
-            onOpenGroupsOrChat={() => {
-              setFeedView('groups');
-              onOpenChat?.();
-            }}
-            onAwardXp={(_amount, labelHe) => onStoryReactionXp?.(labelHe)}
-          />
-
           {/* 1. Compact Single-Row Post Composer (Expands Extra Options on Click/Focus) */}
-          <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs px-2.5 py-2 space-y-2">
+          <div
+            data-bird-perch="composer"
+            className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs px-2.5 py-2 space-y-2"
+          >
             <div className="flex items-center gap-2">
               <UserAvatar
                 src={profile?.avatarUrl || ''}
@@ -1094,65 +1222,95 @@ export function PortalHomeHub({
             </div>
 
             {composerExpanded && (
-              <div className="pt-2 border-t border-[#ecefe8] dark:border-[#193028] flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('photo') : onOpenNewPost())}
-                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                  >
-                    <ImageIcon className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
-                    <span>תמונה</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('video') : onOpenNewPost())}
-                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                  >
-                    <Video className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                    <span>וידאו</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('meme') : onOpenNewPost())}
-                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                  >
-                    <Smile className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    <span>מם</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('music') : onOpenMusicDock?.())}
-                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                  >
-                    <Music2 className="w-3.5 h-3.5 text-[#c79236] dark:text-[#e2b35b]" />
-                    <span>מוזיקה</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => (onOpenQuickPost ? onOpenQuickPost('question') : onOpenNewPost())}
-                    className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                  >
-                    <HelpCircle className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                    <span>שאלה / סקר</span>
-                  </button>
+              <div className="pt-2 border-t border-[#ecefe8] dark:border-[#193028] space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => (onOpenQuickPost ? onOpenQuickPost('photo') : onOpenNewPost())}
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                      <span>תמונה</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (onOpenQuickPost ? onOpenQuickPost('video') : onOpenNewPost())}
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      <Video className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                      <span>וידאו</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (onOpenQuickPost ? onOpenQuickPost('meme') : onOpenNewPost())}
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      <Smile className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      <span>מם</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (onOpenQuickPost ? onOpenQuickPost('music') : onOpenMusicDock?.())}
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      <Music2 className="w-3.5 h-3.5 text-[#c79236] dark:text-[#e2b35b]" />
+                      <span>מוזיקה</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (onOpenQuickPost ? onOpenQuickPost('question') : onOpenNewPost())}
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                      <span>שאלה / סקר</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setComposerExpanded(false)}
+                      className="h-7 px-2 rounded-lg text-[11px] font-medium text-slate-500 hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      כווץ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenNewPost}
+                      className="h-7 px-3 rounded-lg theme-accent-btn text-[11px] font-bold"
+                    >
+                      פתח פוסט מלא
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setComposerExpanded(false)}
-                    className="h-7 px-2 rounded-lg text-[11px] font-medium text-slate-500 hover:bg-black/5 dark:hover:bg-white/10"
-                  >
-                    כווץ
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenNewPost}
-                    className="h-7 px-3 rounded-lg theme-accent-btn text-[11px] font-bold"
-                  >
-                    פתח פוסט מלא
-                  </button>
+                {/* Quick-Post Community Prompts (Hamshush, Post-Army Trip, High School Reunion) */}
+                <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-[#ecefe8]/70 dark:border-[#193028]/70">
+                  <span className="text-[10.5px] font-bold text-slate-400 dark:text-slate-500">
+                    פוסט מהיר:
+                  </span>
+                  {SOLDIER_QUICK_POST_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt.id}
+                      type="button"
+                      onClick={() => {
+                        trackSideFeedClick(prompt.priorityKey);
+                        if (onOpenQuickPost) {
+                          onOpenQuickPost('default', {
+                            subsite: prompt.subsite,
+                            title: prompt.titlePrefill,
+                            body: prompt.bodyPrefill,
+                          });
+                        } else {
+                          onOpenNewPost();
+                        }
+                      }}
+                      className="h-6.5 px-2.5 rounded-lg bg-[#f2f5f0] dark:bg-[#12261f] hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 border border-[#dfe6dc] dark:border-[#1d392f] text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 transition-colors"
+                    >
+                      {prompt.labelHe}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
@@ -1250,6 +1408,21 @@ export function PortalHomeHub({
                   <span>{isObservantMode ? 'שידוכים / היכרויות' : 'היכרויות'}</span>
                 </button>
               )}
+
+              {/* Collapsible Public Discovery, FX Rates & Directory Toggle */}
+              <button
+                type="button"
+                onClick={() => setDiscoveryPanelOpen((v) => !v)}
+                aria-expanded={discoveryPanelOpen}
+                className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border ${
+                  discoveryPanelOpen
+                    ? 'bg-[#0f5e43]/12 dark:bg-emerald-500/20 border-[#0f5e43]/35 text-[#0f5e43] dark:text-emerald-300 font-bold'
+                    : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                }`}
+              >
+                <Compass className="w-3 h-3 shrink-0" />
+                <span>גילוי ומט״ח</span>
+              </button>
 
               {/* Compact Topics & Trending Tags Dropdown */}
               <div ref={topicsMenuRef} className="relative">
@@ -1497,7 +1670,7 @@ export function PortalHomeHub({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {COMMUNITY_GROUPS.map((grp) => {
+                {prioritizedCommunityGroups.map((grp) => {
                   const isJoined = joinedGroupIds.includes(grp.id);
                   return (
                     <article
@@ -1547,7 +1720,10 @@ export function PortalHomeHub({
                       <div className="flex items-center gap-2 pt-1">
                         <button
                           type="button"
-                          onClick={() => toggleJoinGroup(grp.id)}
+                          onClick={() => {
+                            trackSideFeedClick(grp.targetSubsite);
+                            toggleJoinGroup(grp.id);
+                          }}
                           className={`flex-1 h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
                             isJoined
                               ? 'bg-[#eff3ee] dark:bg-[#132922] text-slate-800 dark:text-slate-100 hover:bg-[#e3eae1]'
@@ -1561,6 +1737,7 @@ export function PortalHomeHub({
                         <button
                           type="button"
                           onClick={() => {
+                            trackSideFeedClick(grp.targetSubsite);
                             if (grp.zoneId && onLaunchTravelGroup) {
                               onLaunchTravelGroup(grp.zoneId, grp.titleHe);
                             } else {
@@ -1725,9 +1902,10 @@ export function PortalHomeHub({
                 </>
               )}
 
-              {/* Zero-Friends / Cold-Start Public Discovery Dashboard (Never Empty Wall!) */}
-              {isColdStartZeroFriends && (
+              {/* Tucked Discovery / FX / RSS / Directory Panel (Collapsed by default so Live Feed starts immediately) */}
+              {discoveryPanelOpen && (
                 <ZeroFriendsDashboard
+                  defaultExpanded
                   detectedCity={detectedCity}
                   refreshIntervalSec={liveRefreshIntervalSec}
                   liveRefreshPaused={liveRefreshPaused}
@@ -1743,14 +1921,6 @@ export function PortalHomeHub({
                   onOpenReelsVideo={onOpenReelsVideo}
                   onOpenInviteFriends={onOpenInviteFriends}
                   onNotify={onNotify}
-                />
-              )}
-
-              {onQuickPublishAnonymous && (
-                <QuickAnonymousConfessionBox
-                  detectedCity={detectedCity}
-                  traditionLevel={traditionLevel}
-                  onPublishAnonymous={onQuickPublishAnonymous}
                 />
               )}
 
@@ -1886,25 +2056,83 @@ export function PortalHomeHub({
                   </article>
                 );
               }).flatMap((card, idx, arr) => {
-                const insertAfterIdx = Math.min(1, arr.length - 1);
-                if (idx !== insertAfterIdx) return [card];
-                return [
-                  card,
-                  <div key="inline-stories-strip" className="pt-0.5">
-                    <LiveStoriesStrip
-                      currentUserProfile={profile}
-                      onOpenProfilePeek={(p) => {
-                        if (onOpenProfilePeek) onOpenProfilePeek(p);
-                        else onStartDirectChat?.(p.uid, p.displayName);
-                      }}
-                      onStartDirectChat={(uid, name, prompt) => {
-                        if (onStartDirectChat) onStartDirectChat(uid, name, prompt);
-                        else onOpenChat?.();
-                      }}
-                      onStoryReactionXp={onStoryReactionXp}
-                    />
-                  </div>,
-                ];
+                const items = [card];
+                const insertStoriesIdx = Math.min(1, arr.length - 1);
+                if (idx === insertStoriesIdx) {
+                  items.push(
+                    <div key="inline-stories-strip" className="pt-0.5">
+                      <LiveStoriesStrip
+                        currentUserProfile={profile}
+                        onOpenProfilePeek={(p) => {
+                          if (onOpenProfilePeek) onOpenProfilePeek(p);
+                          else onStartDirectChat?.(p.uid, p.displayName);
+                        }}
+                        onStartDirectChat={(uid, name, prompt) => {
+                          if (onStartDirectChat) onStartDirectChat(uid, name, prompt);
+                          else onOpenChat?.();
+                        }}
+                        onStoryReactionXp={onStoryReactionXp}
+                      />
+                    </div>,
+                  );
+                }
+
+                // Subtle Easter-Egg Micro-Blog Cards (/api/micro-drops -> /go/:offerId) blended natively into the feed
+                const firstDropIdx = Math.min(3, arr.length - 1);
+                const secondDropIdx = arr.length >= 8 ? 7 : -1;
+                const dropToInsert =
+                  idx === firstDropIdx && feedMicroDrops[0]
+                    ? feedMicroDrops[0]
+                    : idx === secondDropIdx && feedMicroDrops[1]
+                      ? feedMicroDrops[1]
+                      : null;
+
+                if (dropToInsert) {
+                  items.push(
+                    <article
+                      key={`micro-drop-${dropToInsert.id}`}
+                      className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs px-4 py-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <UserAvatar
+                            src={dropToInsert.authorAvatar || ''}
+                            name={dropToInsert.authorName}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {dropToInsert.authorName}
+                            </div>
+                            <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                              {dropToInsert.authorCity} · {dropToInsert.topicTagHe}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 text-[10px] font-bold shrink-0">
+                          המלצה
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed">
+                        {dropToInsert.textHe}
+                      </p>
+                      <div className="pt-0.5">
+                        <a
+                          href={buildMicroDropGoHref(dropToInsert.offerId)}
+                          target="_blank"
+                          rel="noopener noreferrer sponsored"
+                          onClick={() => onClickAffiliateOffer?.(dropToInsert.offerId, 24)}
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline"
+                        >
+                          <span>{dropToInsert.linkLabelHe}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
+                        </a>
+                      </div>
+                    </article>,
+                  );
+                }
+
+                return items;
               })}
 
               {feedPosts.length === 0 && (
@@ -2087,7 +2315,7 @@ export function PortalHomeHub({
             {/* Zero-Friends Cold-Start State: Suggested Public Channels + Invite Prompt (No Hardcoded Personal Friends) */}
             {isColdStartZeroFriends ? (
               <div className="space-y-1.5">
-                {DISCOVERY_PUBLIC_CHANNELS.map((ch) => {
+                {prioritizedPublicChannels.map((ch) => {
                   const joined = joinedChannelIds.includes(ch.id);
                   return (
                     <div
@@ -2096,7 +2324,11 @@ export function PortalHomeHub({
                     >
                       <button
                         type="button"
-                        onClick={() => onSelectSubsite(ch.subsiteTarget as SubsiteId)}
+                        onClick={() => {
+                          trackSideFeedClick(ch.subsiteTarget);
+                          trackSideFeedClick(ch.id);
+                          onSelectSubsite(ch.subsiteTarget as SubsiteId);
+                        }}
                         className="min-w-0 flex-1 text-right"
                       >
                         <div className="text-[12px] font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -2108,7 +2340,10 @@ export function PortalHomeHub({
                       </button>
                       <button
                         type="button"
-                        onClick={() => toggleJoinChannel(ch.id, ch.titleHe)}
+                        onClick={() => {
+                          trackSideFeedClick(ch.subsiteTarget);
+                          toggleJoinChannel(ch.id, ch.titleHe);
+                        }}
                         className={`h-6.5 px-2 rounded-lg text-[10.5px] font-extrabold shrink-0 transition-colors ${
                           joined
                             ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300'

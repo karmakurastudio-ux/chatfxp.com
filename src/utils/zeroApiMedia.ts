@@ -203,7 +203,7 @@ export function extractYouTubeMediaRefs(text: string, maxItems = 2): ZeroApiMedi
 const FOCUS_EVENT = 'cfxp:media-focus';
 const DOCK_PLAY_EVENT = 'cfxp:dock-play';
 
-export type MediaFocusProvider = ContextMediaProvider | 'radio1075' | 'somafm' | 'none';
+export type MediaFocusProvider = ContextMediaProvider | 'radio1075' | 'somafm' | 'ambient' | 'none';
 
 export interface MediaFocusDetail {
   ownerId: string;

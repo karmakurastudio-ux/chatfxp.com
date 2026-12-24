@@ -9,8 +9,8 @@ import {
   Hash,
   Heart,
   Link2,
+  MoonStar,
   Sparkles,
-  Star,
   UserCheck,
 } from 'lucide-react';
 import type { HoroscopeCachePayload, HoroscopeSignId } from '../types/portalSuite';
@@ -23,7 +23,7 @@ import { ThreadedTalkbacksSection } from './ThreadedTalkbacksSection';
 
 type HoroscopeSubTab = 'daily_weekly' | 'annual' | 'profile';
 
-const SUB_TABS: { id: HoroscopeSubTab; labelHe: string }[] = [
+const SUB_TABS: readonly { id: HoroscopeSubTab; labelHe: string }[] = [
   { id: 'daily_weekly', labelHe: 'תחזית יומית ושבועית' },
   { id: 'annual', labelHe: 'תחזית שנתית' },
   { id: 'profile', labelHe: 'פרופיל מזל' },
@@ -36,6 +36,68 @@ interface HoroscopeHubProps {
   onBackHome: () => void;
   onNotify: (msg: string) => void;
   onSelectAuthor?: (authorName: string) => void;
+}
+
+function ConstellationAccent() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 180 110"
+      fill="none"
+      className="pointer-events-none select-none absolute top-3 left-3 w-36 h-24 opacity-40 dark:opacity-55 text-indigo-400 dark:text-violet-300"
+    >
+      <path
+        d="M16 74 L56 48 L96 62 L134 26 L164 42"
+        stroke="currentColor"
+        strokeWidth="0.9"
+        strokeDasharray="2.5 3"
+      />
+      <path d="M56 48 L74 18 L134 26" stroke="currentColor" strokeWidth="0.7" opacity="0.6" />
+      <circle cx="16" cy="74" r="2.2" fill="currentColor" />
+      <circle cx="56" cy="48" r="2.8" fill="currentColor" />
+      <circle cx="74" cy="18" r="1.8" fill="currentColor" />
+      <circle cx="96" cy="62" r="2.1" fill="currentColor" />
+      <circle cx="134" cy="26" r="3.2" fill="currentColor" />
+      <circle cx="164" cy="42" r="2" fill="currentColor" />
+      <path
+        d="M134 17 L135.4 24.6 L143 26 L135.4 27.4 L134 35 L132.6 27.4 L125 26 L132.6 24.6 Z"
+        fill="currentColor"
+        opacity="0.75"
+      />
+    </svg>
+  );
+}
+
+function TarotCelestialEmblem({ symbol }: { symbol: string }) {
+  return (
+    <div className="relative mx-auto w-24 h-24 flex items-center justify-center">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 rounded-full bg-gradient-to-tr from-indigo-500/20 via-violet-400/20 to-amber-300/25 blur-md"
+      />
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 100 100"
+        fill="none"
+        className="absolute inset-0 w-full h-full text-amber-500/75 dark:text-amber-300/75"
+      >
+        <circle cx="50" cy="50" r="44" stroke="currentColor" strokeWidth="0.9" strokeDasharray="2 3" />
+        <circle cx="50" cy="50" r="34" stroke="currentColor" strokeWidth="0.8" opacity="0.65" />
+        <path
+          d="M50 4 L52 13 L50 15 L48 13 Z M50 96 L52 87 L50 85 L48 87 Z M4 50 L13 48 L15 50 L13 52 Z M96 50 L87 48 L85 50 L87 52 Z"
+          fill="currentColor"
+          opacity="0.8"
+        />
+        <circle cx="22" cy="22" r="1.4" fill="currentColor" />
+        <circle cx="78" cy="22" r="1.4" fill="currentColor" />
+        <circle cx="22" cy="78" r="1.4" fill="currentColor" />
+        <circle cx="78" cy="78" r="1.4" fill="currentColor" />
+      </svg>
+      <span className="relative text-3xl leading-none text-indigo-900 dark:text-amber-200 drop-shadow-xs">
+        {symbol}
+      </span>
+    </div>
+  );
 }
 
 export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
@@ -80,8 +142,8 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
     touchStartX.current = null;
     if (Math.abs(delta) < 55) return;
     const currentIdx = SUB_TABS.findIndex((t) => t.id === subTab);
-    // RTL swipe direction: swipe right -> next tab, swipe left -> previous tab
-    const nextIdx = delta > 0 ? Math.min(SUB_TABS.length - 1, currentIdx + 1) : Math.max(0, currentIdx - 1);
+    const nextIdx =
+      delta > 0 ? Math.min(SUB_TABS.length - 1, currentIdx + 1) : Math.max(0, currentIdx - 1);
     if (nextIdx !== currentIdx) {
       setSubTab(SUB_TABS[nextIdx].id);
     }
@@ -97,112 +159,126 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
     window.setTimeout(() => setCopiedLink(false), 2200);
   };
 
+  const segmentedTabs = (
+    <div
+      role="tablist"
+      aria-label="סוג תחזית למזל"
+      className="inline-flex items-center gap-1 p-1 rounded-xl bg-indigo-950/[0.05] dark:bg-white/[0.06] border border-indigo-200/50 dark:border-indigo-300/15 max-w-full overflow-x-auto no-scrollbar"
+    >
+      {SUB_TABS.map((t) => {
+        const active = subTab === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => setSubTab(t.id)}
+            className={`h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              active
+                ? 'bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-indigo-700 dark:hover:text-violet-200'
+            }`}
+          >
+            {t.labelHe}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div
       dir="rtl"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="max-w-5xl mx-auto space-y-4"
+      className="max-w-5xl mx-auto space-y-5 pb-28 md:pb-16"
     >
-      {/* Top Compact Header Card */}
-      <section className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-purple-200/70 dark:border-purple-500/25 p-4 sm:p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${signMeta.accentGradient} text-white flex items-center justify-center text-2xl shadow-md shrink-0`}
-            >
-              {signMeta.symbol}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-extrabold text-slate-950 dark:text-white">
-                  הורוסקופ מזל {signMeta.nameHe}
-                </h2>
-                <span className="font-mono text-xs font-bold text-purple-700 dark:text-purple-300">
-                  {signMeta.dateRange}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                יסוד {signMeta.elementHe} · כוכב שליט: {signMeta.rulingPlanetHe} · עודכן ב-05:00 ({catalog.hebrewDateLabel})
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleCopyForecastLink}
-              className={`h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
-                copiedLink
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-purple-50 dark:bg-purple-950/50 text-purple-800 dark:text-purple-200 hover:bg-purple-600 hover:text-white'
-              }`}
-            >
-              {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-              <span>{copiedLink ? 'הקישור הועתק' : 'שתף תחזית'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onBackHome}
-              className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-[#132620] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-[#0f5e43] hover:text-white inline-flex items-center gap-1.5 transition-colors"
-            >
-              <ArrowRight className="w-3.5 h-3.5" />
-              <span>חזרה לפורטל</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 12-Sign RTL Horizontal Switcher Bar */}
+      {/* ── 1. UNIFIED CELESTIAL FROSTED-GLASS HEADER + 12-SIGN RESPONSIVE 2-ROW GRID ── */}
+      <section className="relative overflow-hidden rounded-3xl bg-white/78 dark:bg-[#0c1124]/82 backdrop-blur-md border border-indigo-200/60 dark:border-indigo-400/20 p-4 sm:p-5 shadow-[0_12px_36px_rgba(49,46,129,0.08)] dark:shadow-[0_16px_42px_rgba(6,8,22,0.5)]">
+        {/* Subtle Twilight Indigo-to-Violet Glow */}
         <div
-          role="tablist"
-          aria-label="בחירת מזל מתוך 12 המזלות"
-          className="mt-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
-        >
-          {HOROSCOPE_SIGNS.map((sign) => {
-            const active = sign.id === selectedSign;
-            return (
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -left-16 w-72 h-52 rounded-full bg-gradient-to-br from-indigo-500/18 via-violet-500/15 to-transparent blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -right-12 w-72 h-52 rounded-full bg-gradient-to-tl from-violet-500/14 via-indigo-400/10 to-transparent blur-3xl"
+        />
+
+        <div className="relative space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${signMeta.accentGradient} text-white flex items-center justify-center text-2xl shadow-md ring-1 ring-white/40 shrink-0`}
+              >
+                {signMeta.symbol}
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-baseline gap-2 flex-wrap">
+                  <h1 className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white tracking-tight">
+                    מזל {signMeta.nameHe}
+                  </h1>
+                  <span className="font-mono tabular-nums text-xs text-indigo-700 dark:text-violet-300">
+                    {signMeta.dateRange}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  יסוד {signMeta.elementHe} · שליט: {signMeta.rulingPlanetHe} · {catalog.hebrewDateLabel}
+                </p>
+              </div>
+            </div>
+
+            {/* Subtle Compact Corner Action Pills */}
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
-                key={sign.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSelectedSign(sign.id)}
-                className={`min-h-[44px] px-3 py-1.5 rounded-2xl flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
-                  active
-                    ? 'spotlight-tab-purple font-extrabold'
-                    : 'bg-slate-100/80 dark:bg-[#121f2e] text-slate-700 dark:text-slate-200 hover:bg-purple-500/15'
+                onClick={handleCopyForecastLink}
+                className={`h-8 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+                  copiedLink
+                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                    : 'bg-white/70 dark:bg-white/[0.06] border-indigo-200/70 dark:border-indigo-300/20 text-indigo-800 dark:text-violet-200 hover:bg-indigo-600 hover:text-white hover:border-indigo-600'
                 }`}
               >
-                <span className="text-base leading-none">{sign.symbol}</span>
-                <span className="text-xs font-bold">{sign.nameHe}</span>
+                {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                <span>{copiedLink ? 'הועתק' : 'שתף תחזית'}</span>
               </button>
-            );
-          })}
-        </div>
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="h-8 px-2.5 rounded-full bg-white/70 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/15 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+                <span>חזרה לפורטל</span>
+              </button>
+            </div>
+          </div>
 
-        {/* Centered Luminous Spotlight Carousel Sub-Tabs (Swipeable on Mobile) */}
-        <div className="mt-4 flex justify-center">
+          {/* All 12 Zodiac Signs in a Clean Responsive 2-Row Grid (Zero Clipping — דגים always visible) */}
           <div
             role="tablist"
-            aria-label="סוג תחזית למזל"
-            className="inline-flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100/90 dark:bg-[#101c2a] border border-slate-200/70 dark:border-purple-500/20 overflow-x-auto max-w-full"
+            aria-label="בחירת מזל מתוך 12 המזלות"
+            className="grid grid-cols-3 sm:grid-cols-6 gap-1.5"
           >
-            {SUB_TABS.map((t) => {
-              const active = subTab === t.id;
+            {HOROSCOPE_SIGNS.map((sign) => {
+              const active = sign.id === selectedSign;
               return (
                 <button
-                  key={t.id}
+                  key={sign.id}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setSubTab(t.id)}
-                  className={`min-h-[38px] px-4 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
+                  onClick={() => setSelectedSign(sign.id)}
+                  className={`h-9 px-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs transition-all cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'spotlight-tab-purple'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-purple-700 dark:hover:text-purple-300'
+                      ? 'bg-gradient-to-l from-indigo-600 to-violet-600 text-white font-bold shadow-sm ring-1 ring-indigo-300/50'
+                      : 'bg-white/65 dark:bg-white/[0.04] border border-indigo-200/45 dark:border-indigo-300/12 text-slate-700 dark:text-slate-200 hover:bg-indigo-50/90 dark:hover:bg-indigo-500/15 font-medium'
                   }`}
                 >
-                  {t.labelHe}
+                  <span className="text-sm leading-none" aria-hidden="true">
+                    {sign.symbol}
+                  </span>
+                  <span className="truncate">{sign.nameHe}</span>
                 </button>
               );
             })}
@@ -210,87 +286,142 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
         </div>
       </section>
 
-      {/* TAB 1: DAILY & WEEKLY FORECAST */}
+      {/* ── 2. READING STAGE + FRAMED TAROT & CRYSTAL SHOWCASE ── */}
       {subTab === 'daily_weekly' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <article className="lg:col-span-2 rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-purple-200/60 dark:border-purple-500/20 p-5 space-y-4">
-            <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300 text-xs font-extrabold">
-              <Sparkles className="w-4 h-4" />
-              <span>תחזית יומית · {signMeta.nameHe}</span>
-            </div>
-            <h2 className="text-lg font-extrabold text-slate-950 dark:text-white">
-              {forecast.dailyHeadlineHe}
-            </h2>
-            <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-              {forecast.dailySummaryHe}
-            </p>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Elevated Main Reading Card */}
+          <article className="lg:col-span-8 relative overflow-hidden rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-7 flex flex-col justify-between gap-6 shadow-[0_8px_28px_rgba(30,27,75,0.06)]">
+            <ConstellationAccent />
 
-            <div className="pt-3 border-t border-slate-200/70 dark:border-purple-900/40 space-y-2">
-              <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Calendar className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                <span>מבט שבועי קדימה</span>
+            <div className="relative space-y-6">
+              {/* Integrated Slim Segmented Control directly inside the Reading Card Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-indigo-100/80 dark:border-indigo-400/15">
+                <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700 dark:text-violet-300">
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>תחזית יומית</span>
+                  <span aria-hidden="true">·</span>
+                  <span>מזל {signMeta.nameHe}</span>
+                </div>
+                {segmentedTabs}
               </div>
-              <p className="text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                {forecast.weeklySummaryHe}
-              </p>
+
+              {/* Daily Forecast Section */}
+              <div className="space-y-3 max-w-2xl">
+                <h2 className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white leading-snug text-balance">
+                  {forecast.dailyHeadlineHe}
+                </h2>
+                <p className="text-[15px] leading-[1.8] text-slate-700 dark:text-slate-200">
+                  {forecast.dailySummaryHe}
+                </p>
+              </div>
+
+              {/* Weekly Ahead Section — Clear Visual Separation */}
+              <div className="pt-5 border-t border-indigo-100/80 dark:border-indigo-400/15 space-y-2.5 max-w-2xl">
+                <div className="text-xs font-bold text-indigo-700 dark:text-violet-300 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 shrink-0" />
+                  <span>מבט שבועי קדימה</span>
+                </div>
+                <p className="text-sm leading-[1.75] text-slate-600 dark:text-slate-300">
+                  {forecast.weeklySummaryHe}
+                </p>
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
+            {/* Upgraded 4 Color-Coded Gradient Energy Meters */}
+            <div className="relative pt-5 border-t border-indigo-100/80 dark:border-indigo-400/15 grid grid-cols-2 sm:grid-cols-4 gap-4">
               {(
                 [
-                  ['אהבה', forecast.dailyScores.love, 'bg-rose-500'],
-                  ['קריירה', forecast.dailyScores.career, 'bg-sky-500'],
-                  ['אנרגיה', forecast.dailyScores.energy, 'bg-amber-500'],
-                  ['מזל', forecast.dailyScores.luck, 'bg-purple-500'],
+                  ['אהבה', forecast.dailyScores.love, 'from-rose-500 to-pink-400', 'text-rose-600 dark:text-rose-300'],
+                  ['קריירה', forecast.dailyScores.career, 'from-sky-500 to-indigo-400', 'text-sky-600 dark:text-sky-300'],
+                  ['אנרגיה', forecast.dailyScores.energy, 'from-amber-500 to-orange-400', 'text-amber-600 dark:text-amber-300'],
+                  ['מזל', forecast.dailyScores.luck, 'from-violet-600 to-purple-400', 'text-violet-600 dark:text-violet-300'],
                 ] as const
-              ).map(([label, val, barColor]) => (
-                <div
-                  key={label}
-                  className="p-3 rounded-2xl bg-slate-50/90 dark:bg-[#111e2e] border border-slate-200/60 dark:border-purple-900/40 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-slate-600 dark:text-slate-300">{label}</span>
-                    <span className="font-mono tabular-nums text-slate-950 dark:text-white">{val}%</span>
+              ).map(([label, val, gradient, tone]) => (
+                <div key={label} className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {label}
+                    </span>
+                    <span className={`font-mono tabular-nums text-sm font-bold ${tone}`}>
+                      {val}%
+                    </span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                    <div className={`h-full rounded-full ${barColor}`} style={{ width: `${val}%` }} />
+                  <div className="h-2 rounded-full bg-indigo-950/[0.07] dark:bg-white/[0.08] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-l ${gradient} transition-all duration-300`}
+                      style={{ width: `${val}%` }}
+                    />
                   </div>
                 </div>
               ))}
             </div>
           </article>
 
-          {/* Daily Tarot & Crystal Spotlight Sidebar */}
-          <aside className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-purple-200/60 dark:border-purple-500/20 p-5 space-y-4">
-            <div className="space-y-2">
-              <div className="text-xs font-extrabold text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
-                <Star className="w-4 h-4" />
-                <span>קלף הטארוט המלווה</span>
+          {/* Left Column: Framed Vertical Tarot Card & Glowing Crystal Showcase */}
+          <aside className="lg:col-span-4 flex flex-col gap-4">
+            {/* Emblematic Framed Vertical Tarot Card */}
+            <div className="relative flex-1 rounded-3xl p-[1.5px] bg-gradient-to-b from-amber-300/70 via-violet-400/45 to-indigo-500/60 shadow-[0_12px_32px_rgba(49,46,129,0.12)]">
+              <div className="relative h-full rounded-[22.5px] bg-gradient-to-b from-[#fdfbf5] via-[#faf6ff] to-[#f4f1fc] dark:from-[#121631] dark:via-[#151838] dark:to-[#0f132b] p-5 flex flex-col justify-between gap-4 overflow-hidden">
+                {/* Inner Ornate Hairline Frame */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-2.5 rounded-2xl border border-amber-400/35 dark:border-amber-300/20"
+                />
+
+                <div className="relative space-y-3 text-center pt-1">
+                  <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                    <MoonStar className="w-3.5 h-3.5" />
+                    <span>קלף הטארוט המלווה</span>
+                  </div>
+
+                  <TarotCelestialEmblem symbol={signMeta.symbol} />
+
+                  <div className="space-y-0.5">
+                    <h3 className="text-lg font-bold text-slate-950 dark:text-white">
+                      {forecast.tarotCard.cardNameHe}
+                    </h3>
+                    <div className="text-[11px] font-medium text-indigo-600/80 dark:text-violet-300/80">
+                      {forecast.tarotCard.cardNameEn}
+                    </div>
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 px-1">
+                    {forecast.tarotCard.symbolism}
+                  </p>
+                </div>
+
+                {/* Editorial Pull-Quote Message */}
+                <blockquote className="relative py-3 border-y border-amber-400/35 dark:border-amber-300/20 text-center">
+                  <p className="text-xs sm:text-[13px] font-semibold italic leading-relaxed text-indigo-950 dark:text-amber-100">
+                    ״{forecast.tarotCard.message}״
+                  </p>
+                </blockquote>
               </div>
-              <div className="text-base font-extrabold text-slate-950 dark:text-white">
-                {forecast.tarotCard.cardNameHe}{' '}
-                <span className="text-xs font-normal text-slate-400">({forecast.tarotCard.cardNameEn})</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                {forecast.tarotCard.symbolism}
-              </p>
-              <p className="text-xs font-semibold text-purple-800 dark:text-purple-200 bg-purple-500/10 rounded-xl p-2.5">
-                ״{forecast.tarotCard.message}״
-              </p>
             </div>
 
-            <div className="pt-3 border-t border-slate-200/70 dark:border-purple-900/40 space-y-1.5">
-              <div className="text-xs font-extrabold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
-                <Gem className="w-4 h-4" />
-                <span>קריסטל המזל</span>
+            {/* Crystal Showcase with Soft Glowing Gem Badge */}
+            <div className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-sky-200/60 dark:border-sky-400/20 p-5 space-y-3 shadow-[0_8px_24px_rgba(14,116,144,0.06)]">
+              <div className="flex items-center gap-3">
+                <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400/25 via-indigo-400/20 to-violet-500/25 border border-sky-300/50 dark:border-sky-300/30 flex items-center justify-center shrink-0">
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-1 rounded-xl bg-sky-400/25 dark:bg-sky-400/30 blur-md"
+                  />
+                  <Gem className="relative w-5 h-5 text-sky-600 dark:text-sky-300" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                    קריסטל המזל
+                  </div>
+                  <div className="text-sm font-bold text-slate-950 dark:text-white truncate">
+                    {forecast.crystal.stoneNameHe}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {forecast.crystal.planetLinkHe}
+                  </div>
+                </div>
               </div>
-              <div className="text-sm font-bold text-slate-900 dark:text-white">
-                {forecast.crystal.stoneNameHe}
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {forecast.crystal.planetLinkHe}
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                 {forecast.crystal.properties}
               </p>
             </div>
@@ -298,191 +429,201 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
         </div>
       )}
 
-      {/* TAB 2: ANNUAL FORECAST (ALL MODULAR JSON CARDS) */}
+      {/* ── TAB 2: ANNUAL FORECAST ── */}
       {subTab === 'annual' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* 1. Overview */}
-          <article className="md:col-span-2 rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-purple-200/60 dark:border-purple-500/20 p-5 space-y-2">
-            <h2 className="text-sm font-extrabold text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4" />
-              <span>סקירה שנתית כללית · מזל {signMeta.nameHe}</span>
-            </h2>
-            <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-100">
+        <div className="space-y-4">
+          <article className="relative overflow-hidden rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-7 space-y-5">
+            <ConstellationAccent />
+            <div className="relative flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-indigo-100/80 dark:border-indigo-400/15">
+              <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700 dark:text-violet-300">
+                <Sparkles className="w-4 h-4" />
+                <span>סקירה שנתית כללית · מזל {signMeta.nameHe}</span>
+              </div>
+              {segmentedTabs}
+            </div>
+            <p className="relative text-[15px] leading-[1.8] text-slate-800 dark:text-slate-100 max-w-3xl">
               {forecast.overview}
             </p>
           </article>
 
-          {/* 2. Love (Singles, Couples, Compatible Signs, Best Months) */}
-          <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-rose-200/60 dark:border-rose-500/20 p-5 space-y-3">
-            <h3 className="text-sm font-extrabold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
-              <Heart className="w-4 h-4" />
-              <span>אהבה וזוגיות</span>
-            </h3>
-            <div className="space-y-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-              <div>
-                <span className="font-extrabold text-slate-900 dark:text-white">לפנויים ופנויות: </span>
-                {forecast.love.singles}
-              </div>
-              <div>
-                <span className="font-extrabold text-slate-900 dark:text-white">לנמצאים בזוגיות: </span>
-                {forecast.love.couples}
-              </div>
-            </div>
-            <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px]">
-              <span className="font-bold text-slate-500 dark:text-slate-400">מזלות מתאימים:</span>
-              <span className="font-bold text-rose-700 dark:text-rose-300">
-                {forecast.love.compatibleSigns.join(' · ')}
-              </span>
-            </div>
-            <div className="text-[11.5px]">
-              <span className="font-bold text-slate-500 dark:text-slate-400">חודשי שיא לאהבה: </span>
-              <span className="font-bold text-slate-900 dark:text-white">
-                {forecast.love.bestMonthsForLove.join(', ')}
-              </span>
-            </div>
-          </article>
-
-          {/* 3. Career & Money + Emotional Dilemma */}
-          <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-3">
-            <h3 className="text-sm font-extrabold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
-              <Briefcase className="w-4 h-4" />
-              <span>קריירה, עבודה וכסף</span>
-            </h3>
-            <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-              {forecast.careerAndMoney}
-            </p>
-            <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800 space-y-1">
-              <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300">
-                דילמה רגשית מרכזית ושיעור השנה
-              </div>
-              <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-                {forecast.emotionalDilemma}
-              </p>
-            </div>
-          </article>
-
-          {/* 4. Numerology + Tarot */}
-          <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-indigo-200/60 dark:border-indigo-500/20 p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
-                <Hash className="w-4 h-4" />
-                <span>נומרולוגיה שנתית · {forecast.numerology.titleHe}</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-rose-200/55 dark:border-rose-400/20 p-5 sm:p-6 space-y-3">
+              <h3 className="text-sm font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                <Heart className="w-4 h-4" />
+                <span>אהבה וזוגיות</span>
               </h3>
-              <span className="w-9 h-9 rounded-xl bg-indigo-600 text-white font-mono text-base font-extrabold flex items-center justify-center shrink-0">
-                {forecast.numerology.annualNumber}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-              {forecast.numerology.explanation}
-            </p>
-            <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800 space-y-1">
-              <div className="text-xs font-extrabold text-purple-700 dark:text-purple-300">
-                קלף טארוט שנתי: {forecast.tarotCard.cardNameHe} ({forecast.tarotCard.cardNameEn})
+              <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">
+                <p>
+                  <span className="font-bold text-slate-950 dark:text-white">לפנויים ופנויות: </span>
+                  {forecast.love.singles}
+                </p>
+                <p>
+                  <span className="font-bold text-slate-950 dark:text-white">לנמצאים בזוגיות: </span>
+                  {forecast.love.couples}
+                </p>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300">{forecast.tarotCard.symbolism}</p>
-              <p className="text-xs font-semibold text-slate-900 dark:text-white">
-                מסר: {forecast.tarotCard.message}
-              </p>
-            </div>
-          </article>
+              <div className="pt-3 border-t border-slate-200/70 dark:border-white/10 space-y-1 text-xs">
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400">מזלות מתאימים: </span>
+                  <span className="font-bold text-rose-700 dark:text-rose-300">
+                    {forecast.love.compatibleSigns.join(' · ')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400">חודשי שיא לאהבה: </span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {forecast.love.bestMonthsForLove.join(', ')}
+                  </span>
+                </div>
+              </div>
+            </article>
 
-          {/* 5. Crystal + Timeline (Challenging vs Opportunity Months) */}
-          <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-emerald-200/60 dark:border-emerald-500/20 p-5 space-y-3">
-            <h3 className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-              <Compass className="w-4 h-4" />
-              <span>ציר זמן שנתי וקריסטל מלווה</span>
-            </h3>
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="p-3 rounded-2xl bg-emerald-500/10 space-y-1">
-                <div className="font-extrabold text-emerald-800 dark:text-emerald-300">חודשי הזדמנות</div>
-                <div className="font-semibold text-slate-800 dark:text-slate-100">
-                  {forecast.timeline.opportunityMonths.join(' · ')}
+            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-sky-200/55 dark:border-sky-400/20 p-5 sm:p-6 space-y-3">
+              <h3 className="text-sm font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                <Briefcase className="w-4 h-4" />
+                <span>קריירה, עבודה וכסף</span>
+              </h3>
+              <p className="text-xs sm:text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">
+                {forecast.careerAndMoney}
+              </p>
+              <div className="pt-3 border-t border-slate-200/70 dark:border-white/10 space-y-1">
+                <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                  דילמה רגשית מרכזית ושיעור השנה
+                </div>
+                <p className="text-xs sm:text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">
+                  {forecast.emotionalDilemma}
+                </p>
+              </div>
+            </article>
+
+            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/20 p-5 sm:p-6 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                  <Hash className="w-4 h-4" />
+                  <span>נומרולוגיה שנתית · {forecast.numerology.titleHe}</span>
+                </h3>
+                <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white font-mono tabular-nums text-base font-bold flex items-center justify-center shrink-0">
+                  {forecast.numerology.annualNumber}
+                </span>
+              </div>
+              <p className="text-xs sm:text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">
+                {forecast.numerology.explanation}
+              </p>
+              <div className="pt-3 border-t border-slate-200/70 dark:border-white/10 space-y-1">
+                <div className="text-xs font-bold text-violet-700 dark:text-violet-300">
+                  קלף טארוט שנתי: {forecast.tarotCard.cardNameHe} ({forecast.tarotCard.cardNameEn})
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300">{forecast.tarotCard.symbolism}</p>
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                  מסר: {forecast.tarotCard.message}
+                </p>
+              </div>
+            </article>
+
+            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-emerald-200/55 dark:border-emerald-400/20 p-5 sm:p-6 space-y-3">
+              <h3 className="text-sm font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                <Compass className="w-4 h-4" />
+                <span>ציר זמן שנתי וקריסטל מלווה</span>
+              </h3>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-2xl bg-emerald-500/10 space-y-1">
+                  <div className="font-bold text-emerald-800 dark:text-emerald-300">חודשי הזדמנות</div>
+                  <div className="font-semibold text-slate-800 dark:text-slate-100">
+                    {forecast.timeline.opportunityMonths.join(' · ')}
+                  </div>
+                </div>
+                <div className="p-3 rounded-2xl bg-amber-500/10 space-y-1">
+                  <div className="font-bold text-amber-800 dark:text-amber-300">חודשים מאתגרים</div>
+                  <div className="font-semibold text-slate-800 dark:text-slate-100">
+                    {forecast.timeline.challengingMonths.join(' · ')}
+                  </div>
                 </div>
               </div>
-              <div className="p-3 rounded-2xl bg-amber-500/10 space-y-1">
-                <div className="font-extrabold text-amber-800 dark:text-amber-300">חודשים מאתגרים</div>
-                <div className="font-semibold text-slate-800 dark:text-slate-100">
-                  {forecast.timeline.challengingMonths.join(' · ')}
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {forecast.timeline.peakMonthNoteHe}
+              </p>
+              <div className="pt-3 border-t border-slate-200/70 dark:border-white/10 space-y-1">
+                <div className="text-xs font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                  <Gem className="w-3.5 h-3.5" />
+                  <span>
+                    {forecast.crystal.stoneNameHe} · {forecast.crystal.planetLinkHe}
+                  </span>
                 </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300">{forecast.crystal.properties}</p>
               </div>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {forecast.timeline.peakMonthNoteHe}
-            </p>
-            <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800 space-y-1">
-              <div className="text-xs font-extrabold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
-                <Gem className="w-3.5 h-3.5" />
-                <span>{forecast.crystal.stoneNameHe} · {forecast.crystal.planetLinkHe}</span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300">{forecast.crystal.properties}</p>
-            </div>
-          </article>
+            </article>
+          </div>
         </div>
       )}
 
-      {/* TAB 3: ZODIAC PROFILE & COMPATIBILITY MATRIX */}
+      {/* ── TAB 3: ZODIAC PROFILE & COMPATIBILITY MATRIX ── */}
       {subTab === 'profile' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-purple-200/60 dark:border-purple-500/20 p-5 space-y-4">
-            <h2 className="text-sm font-extrabold text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
-              <UserCheck className="w-4 h-4" />
-              <span>פרופיל אסטרולוגי · מזל {signMeta.nameHe}</span>
-            </h2>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-[#111e2e]">
-                <div className="text-[10.5px] text-slate-500">יסוד</div>
-                <div className="font-extrabold text-slate-900 dark:text-white mt-0.5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <article className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-7 space-y-5">
+            <ConstellationAccent />
+            <div className="relative flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-indigo-100/80 dark:border-indigo-400/15">
+              <h2 className="text-xs font-bold text-indigo-700 dark:text-violet-300 flex items-center gap-1.5">
+                <UserCheck className="w-4 h-4" />
+                <span>פרופיל אסטרולוגי · מזל {signMeta.nameHe}</span>
+              </h2>
+              {segmentedTabs}
+            </div>
+
+            <div className="relative grid grid-cols-3 gap-3 text-center text-xs">
+              <div className="py-3 px-2 rounded-2xl bg-indigo-950/[0.04] dark:bg-white/[0.04]">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">יסוד</div>
+                <div className="font-bold text-slate-950 dark:text-white mt-1">
                   {forecast.profile.elementHe}
                 </div>
               </div>
-              <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-[#111e2e]">
-                <div className="text-[10.5px] text-slate-500">כוכב שליט</div>
-                <div className="font-extrabold text-slate-900 dark:text-white mt-0.5">
+              <div className="py-3 px-2 rounded-2xl bg-indigo-950/[0.04] dark:bg-white/[0.04]">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">כוכב שליט</div>
+                <div className="font-bold text-slate-950 dark:text-white mt-1">
                   {forecast.profile.rulingPlanetHe}
                 </div>
               </div>
-              <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-[#111e2e]">
-                <div className="text-[10.5px] text-slate-500">איכות</div>
-                <div className="font-extrabold text-slate-900 dark:text-white mt-0.5">
+              <div className="py-3 px-2 rounded-2xl bg-indigo-950/[0.04] dark:bg-white/[0.04]">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">איכות</div>
+                <div className="font-bold text-slate-950 dark:text-white mt-1">
                   {forecast.profile.modalityHe}
                 </div>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">חוזקות ליבה</div>
-              <p className="text-xs text-slate-700 dark:text-slate-200">
+            <div className="relative space-y-1.5">
+              <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300">חוזקות ליבה</div>
+              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                 {forecast.profile.coreStrengths.join(' · ')}
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300">אתגרים וצדדי צל</div>
-              <p className="text-xs text-slate-700 dark:text-slate-200">
+            <div className="relative space-y-1.5 pt-3 border-t border-indigo-100/80 dark:border-indigo-400/15">
+              <div className="text-xs font-bold text-amber-700 dark:text-amber-300">אתגרים וצדדי צל</div>
+              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                 {forecast.profile.shadowTraits.join(' · ')}
               </p>
             </div>
           </article>
 
-          <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-purple-200/60 dark:border-purple-500/20 p-5 space-y-3">
-            <h3 className="text-sm font-extrabold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+          <article className="lg:col-span-5 rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-6 space-y-4">
+            <h3 className="text-sm font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
               <Heart className="w-4 h-4" />
               <span>מטריצת התאמה זוגית</span>
             </h3>
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {forecast.profile.compatibilityMatrix.map((row) => (
-                <div key={row.signNameHe} className="space-y-1">
+                <div key={row.signNameHe} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-extrabold text-slate-900 dark:text-white">
+                    <span className="font-bold text-slate-900 dark:text-white">
                       {signMeta.nameHe} + {row.signNameHe}
                     </span>
-                    <span className="font-mono font-bold text-purple-700 dark:text-purple-300">
+                    <span className="font-mono tabular-nums font-bold text-indigo-700 dark:text-violet-300">
                       {row.score}%
                     </span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-2 rounded-full bg-indigo-950/[0.07] dark:bg-white/[0.08] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-l from-purple-600 to-rose-500"
+                      className="h-full rounded-full bg-gradient-to-l from-indigo-500 via-violet-500 to-rose-500"
                       style={{ width: `${row.score}%` }}
                     />
                   </div>
@@ -494,7 +635,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
         </div>
       )}
 
-      {/* Threaded Talkbacks & Typo Feedback on the Horoscope Sign */}
+      {/* Threaded Community Talkbacks */}
       <ThreadedTalkbacksSection
         key={`horoscope-${selectedSign}`}
         contextKey={`horoscope-${selectedSign}`}

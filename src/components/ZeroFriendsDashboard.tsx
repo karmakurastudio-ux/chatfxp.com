@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -17,6 +17,15 @@ import {
 } from 'lucide-react';
 import type { SemanticMatchResult } from '../config/affiliates';
 import { sendCoreOsEvent } from '../lib/coreOsClient';
+import {
+  buildMicroDropGoHref,
+  FALLBACK_MICRO_DROPS,
+  fetchMicroDrops,
+  getSideFeedClickScores,
+  prioritizeByClickScores,
+  recordSideFeedClick,
+  type MicroDropItem,
+} from '../lib/portalPulseAndDrops';
 import type { PublicProfile, SubsiteId } from '../types/portal';
 import {
   DISCOVERY_OPEN_GROUPS,
@@ -46,13 +55,14 @@ interface ZeroFriendsDashboardProps {
   onOpenReelsVideo?: () => void;
   onOpenInviteFriends?: () => void;
   onNotify?: (msg: string) => void;
+  defaultExpanded?: boolean;
 }
 
 export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
   detectedCity,
   refreshIntervalSec,
   liveRefreshPaused,
-  realFriendsCount = 0,
+  realFriendsCount: _realFriendsCount = 0,
   communityMembers = [],
   dealsOffers = [],
   onClickAffiliateOffer,
@@ -64,19 +74,63 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
   onOpenReelsVideo,
   onOpenInviteFriends,
   onNotify,
+  defaultExpanded = false,
 }) => {
   const [joinedIds, setJoinedIds] = useState<string[]>(loadDiscoveryJoinedIds);
   const [dealsOfferIdx, setDealsOfferIdx] = useState(0);
+  const [microDrops, setMicroDrops] = useState<MicroDropItem[]>(() => [...FALLBACK_MICRO_DROPS]);
+  const [clickScores, setClickScores] = useState<Record<string, number>>(getSideFeedClickScores);
   const [headlines, setHeadlines] = useState<LiveRssHeadline[]>([]);
   const [forex, setForex] = useState<ForexSnapshot | null>(null);
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>(() =>
     new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
   );
   const [refreshing, setRefreshing] = useState(false);
-  const [expanded, setExpanded] = useState(() => realFriendsCount === 0);
+  const [expanded, setExpanded] = useState(defaultExpanded);
 
-  const activeDealMatch =
-    dealsOffers.length > 0 ? dealsOffers[dealsOfferIdx % dealsOffers.length] : null;
+  useEffect(() => {
+    let active = true;
+    void fetchMicroDrops().then((drops) => {
+      if (active && drops.length > 0) setMicroDrops(drops);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dealsMicroDrops = useMemo(
+    () => microDrops.filter((d) => d.slot === 'deals' || d.slot === 'both'),
+    [microDrops],
+  );
+
+  const combinedDealsEntries = useMemo(() => {
+    const entries: Array<
+      | { kind: 'micro_drop'; drop: MicroDropItem }
+      | { kind: 'affiliate'; match: SemanticMatchResult }
+    > = [];
+    for (const drop of dealsMicroDrops) {
+      entries.push({ kind: 'micro_drop', drop });
+    }
+    for (const match of dealsOffers) {
+      entries.push({ kind: 'affiliate', match });
+    }
+    return entries;
+  }, [dealsMicroDrops, dealsOffers]);
+
+  const activeDealEntry =
+    combinedDealsEntries.length > 0
+      ? combinedDealsEntries[dealsOfferIdx % combinedDealsEntries.length]
+      : null;
+
+  const orderedOpenGroups = useMemo(
+    () =>
+      prioritizeByClickScores(
+        DISCOVERY_OPEN_GROUPS,
+        (g) => [g.subsiteTarget, g.id],
+        clickScores,
+      ),
+    [clickScores],
+  );
 
   const spotlightMembers =
     communityMembers.length > 0 ? communityMembers.slice(0, 6) : [...SYSTEM_DISCOVERY_PROFILES];
@@ -382,7 +436,7 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {DISCOVERY_OPEN_GROUPS.map((item) => {
+          {orderedOpenGroups.map((item) => {
             const joined = joinedIds.includes(item.id);
             return (
               <article
@@ -400,7 +454,10 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onSelectSubsite(item.subsiteTarget as SubsiteId)}
+                    onClick={() => {
+                      setClickScores(recordSideFeedClick(item.subsiteTarget));
+                      onSelectSubsite(item.subsiteTarget as SubsiteId);
+                    }}
                     className="text-right text-xs font-extrabold text-slate-950 dark:text-white hover:text-[#0f5e43] dark:hover:text-emerald-300 leading-snug block"
                   >
                     {item.titleHe}
@@ -409,14 +466,16 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
                     {item.subtitleHe}
                   </p>
 
-                  {/* Spot B: Native need-matched community tip inside the existing Deals card */}
-                  {item.id === 'disc-grp-deals' && activeDealMatch && (
+                  {/* Spot B: Native community tip & subtle Easter-egg micro-drop inside the existing Deals card */}
+                  {item.id === 'disc-grp-deals' && activeDealEntry && (
                     <div className="mt-1.5 rounded-lg bg-white/90 dark:bg-[#0b1914] border border-[#dce4d9] dark:border-[#1e3a30] p-2 space-y-1">
                       <div className="flex items-center justify-between gap-1 text-[9.5px]">
                         <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 font-bold">
-                          {activeDealMatch.offer.badgeHe}
+                          {activeDealEntry.kind === 'micro_drop'
+                            ? `המלצה · ${activeDealEntry.drop.authorName}`
+                            : activeDealEntry.match.offer.badgeHe}
                         </span>
-                        {dealsOffers.length > 1 && (
+                        {combinedDealsEntries.length > 1 && (
                           <button
                             type="button"
                             onClick={() => setDealsOfferIdx((i) => i + 1)}
@@ -426,23 +485,41 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
                           </button>
                         )}
                       </div>
-                      <a
-                        href={activeDealMatch.offer.url}
-                        target="_blank"
-                        rel="noopener noreferrer sponsored"
-                        onClick={() =>
-                          onClickAffiliateOffer?.(
-                            activeDealMatch.offer.id,
-                            activeDealMatch.offer.cooldownHours,
-                          )
-                        }
-                        className="block text-[11px] font-bold text-slate-900 dark:text-white hover:text-[#0f5e43] dark:hover:text-emerald-300 leading-snug"
-                      >
-                        <span className="inline-flex items-center gap-1">
-                          <span>{activeDealMatch.offer.titleHe}</span>
-                          <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
-                        </span>
-                      </a>
+                      {activeDealEntry.kind === 'micro_drop' ? (
+                        <div className="space-y-1">
+                          <p className="text-[10.5px] text-slate-700 dark:text-slate-200 leading-snug line-clamp-2">
+                            {activeDealEntry.drop.textHe}
+                          </p>
+                          <a
+                            href={buildMicroDropGoHref(activeDealEntry.drop.offerId)}
+                            target="_blank"
+                            rel="noopener noreferrer sponsored"
+                            onClick={() => onClickAffiliateOffer?.(activeDealEntry.drop.offerId, 24)}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline leading-snug"
+                          >
+                            <span>{activeDealEntry.drop.linkLabelHe}</span>
+                            <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-75" />
+                          </a>
+                        </div>
+                      ) : (
+                        <a
+                          href={activeDealEntry.match.offer.url}
+                          target="_blank"
+                          rel="noopener noreferrer sponsored"
+                          onClick={() =>
+                            onClickAffiliateOffer?.(
+                              activeDealEntry.match.offer.id,
+                              activeDealEntry.match.offer.cooldownHours,
+                            )
+                          }
+                          className="block text-[11px] font-bold text-slate-900 dark:text-white hover:text-[#0f5e43] dark:hover:text-emerald-300 leading-snug"
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            <span>{activeDealEntry.match.offer.titleHe}</span>
+                            <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                          </span>
+                        </a>
+                      )}
                     </div>
                   )}
                 </div>

@@ -666,10 +666,10 @@ export function StageSubsite({
 
         {/* Literary Sheet */}
         <article
-          className={`rounded-2xl border p-5 sm:p-8 transition-colors ${
+          className={`rounded-2xl border backdrop-blur-md p-5 sm:p-8 transition-colors shadow-[0_12px_36px_rgba(68,40,12,0.12)] ${
             warmPaper
-              ? 'bg-[#FBF8F1] dark:bg-[#171412] border-amber-200/70 dark:border-amber-900/40'
-              : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800'
+              ? 'bg-[#FCF7EE]/94 dark:bg-[#1a1410]/90 border-amber-900/20 dark:border-amber-400/25'
+              : 'bg-[#FFFDF9]/92 dark:bg-[#151210]/90 border-amber-900/12 dark:border-amber-300/15'
           }`}
         >
           <div className="max-w-2xl mx-auto space-y-6">
@@ -700,7 +700,7 @@ export function StageSubsite({
                 )}
               </div>
 
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 leading-tight">
+              <h1 className="font-literary text-2xl sm:text-3xl font-bold text-[#2b1a0c] dark:text-[#f8ebd2] leading-tight">
                 {readingPost.title}
               </h1>
 
@@ -744,7 +744,7 @@ export function StageSubsite({
 
             {/* Work Body — stanza & line-break preserving + auto-detected Spotify/YouTube embeds */}
             <div
-              className={`whitespace-pre-line font-serif text-slate-800 dark:text-slate-100 ${fontSizeClass}`}
+              className={`whitespace-pre-line font-literary text-[#2c1d11] dark:text-[#efe3ce] ${fontSizeClass}`}
             >
               {readingPost.body}
             </div>
@@ -1068,24 +1068,28 @@ export function StageSubsite({
 
   return (
     <div className="space-y-5">
-      {/* Full-Width Editorial Visual Banner for stage.chatfxp.com */}
-      <section className="relative rounded-3xl overflow-hidden border border-[#e2e5dc] dark:border-[#1c352c] bg-[#071310] text-white shadow-md">
+      {/* Full-Width Editorial Visual Banner for stage.chatfxp.com — Grand Library Antique Gold */}
+      <section className="relative rounded-3xl overflow-hidden border border-amber-500/35 dark:border-amber-400/30 bg-[#1a1008] text-white shadow-[0_14px_36px_rgba(32,16,4,0.34)]">
         <img
           src={stageBannerImg}
           alt="במה · ספרות, שירה ויצירה עברית"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover opacity-55"
+          className="absolute inset-0 w-full h-full object-cover opacity-50"
         />
-        <div className="absolute inset-0 bg-gradient-to-l from-[#06140f]/95 via-[#071a14]/80 to-[#071310]/45" />
+        <div className="absolute inset-0 bg-gradient-to-l from-[#1c1007]/95 via-[#2a170b]/82 to-[#140b05]/60" />
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-l from-transparent via-amber-300/80 to-transparent"
+        />
 
-        <div className="relative z-10 p-3.5 sm:p-4 space-y-2.5">
+        <div className="relative z-10 p-3.5 sm:p-4.5 space-y-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="space-y-0.5 min-w-0">
-              <div className="text-[11px] font-semibold text-[#e2b35b] flex items-center gap-1.5">
-                <Feather className="w-3.5 h-3.5 shrink-0" />
+              <div className="text-[11px] font-semibold text-amber-300 flex items-center gap-1.5">
+                <Feather className="w-3.5 h-3.5 shrink-0 text-amber-300" />
                 <span>מתחם הספרות והיצירה העברית</span>
               </div>
-              <h1 className="font-display text-lg sm:text-xl font-extrabold text-white leading-tight truncate">
+              <h1 className="font-literary text-xl sm:text-2xl font-bold text-[#fef6e4] leading-tight truncate">
                 במה ליצירה, שירה ומשוב אמיתי
               </h1>
             </div>
@@ -1094,7 +1098,7 @@ export function StageSubsite({
               <button
                 type="button"
                 onClick={() => setViewMode('desk')}
-                className="h-9 px-3.5 rounded-xl theme-gold-btn text-xs font-bold inline-flex items-center gap-1.5 transition-opacity hover:opacity-95 shadow-sm whitespace-nowrap"
+                className="h-9 px-3.5 rounded-xl bg-gradient-to-l from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-[#1c1007] text-xs font-extrabold inline-flex items-center gap-1.5 transition-all shadow-sm whitespace-nowrap"
               >
                 <PenTool className="w-3.5 h-3.5" />
                 <span>פרסם יצירה חדשה</span>
@@ -1102,7 +1106,7 @@ export function StageSubsite({
               <button
                 type="button"
                 onClick={openMyHeartStage}
-                className="h-9 px-3 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 backdrop-blur-sm text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="h-9 px-3 rounded-xl bg-amber-100/12 hover:bg-amber-100/20 border border-amber-300/30 backdrop-blur-sm text-amber-50 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <User className="w-3.5 h-3.5" />
                 <span>הבמה האישית שלי</span>
@@ -1111,15 +1115,15 @@ export function StageSubsite({
           </div>
 
           {/* Clean Single-Row Segmented View Tabs */}
-          <div className="pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-xl bg-black/35 backdrop-blur-md border border-white/15">
+          <div className="pt-2.5 border-t border-amber-200/15 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-xl bg-black/35 backdrop-blur-md border border-amber-300/20">
               <button
                 type="button"
                 onClick={() => setViewMode('anthology')}
                 className={`h-8 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                   viewMode === 'anthology'
-                    ? 'bg-white text-slate-950 shadow-xs'
-                    : 'text-emerald-50/85 hover:text-white'
+                    ? 'bg-[#FCF7EE] text-[#2a170b] shadow-xs'
+                    : 'text-amber-100/85 hover:text-white'
                 }`}
               >
                 בימת היצירות ({allStagePosts.length})
@@ -1129,8 +1133,8 @@ export function StageSubsite({
                 onClick={() => setViewMode('desk')}
                 className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap ${
                   viewMode === 'desk'
-                    ? 'bg-white text-slate-950 shadow-xs'
-                    : 'text-emerald-50/85 hover:text-white'
+                    ? 'bg-[#FCF7EE] text-[#2a170b] shadow-xs'
+                    : 'text-amber-100/85 hover:text-white'
                 }`}
               >
                 שולחן הכתיבה
@@ -1140,8 +1144,8 @@ export function StageSubsite({
                 onClick={() => setViewMode('heart-stage')}
                 className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap ${
                   viewMode === 'heart-stage'
-                    ? 'bg-white text-slate-950 shadow-xs'
-                    : 'text-emerald-50/85 hover:text-white'
+                    ? 'bg-[#FCF7EE] text-[#2a170b] shadow-xs'
+                    : 'text-amber-100/85 hover:text-white'
                 }`}
               >
                 דפי יוצרים ({authorDirectory.length})
@@ -1151,8 +1155,8 @@ export function StageSubsite({
                 onClick={() => setViewMode('drawer')}
                 className={`min-h-[38px] px-4 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                   viewMode === 'drawer'
-                    ? 'bg-white text-slate-950 shadow-xs'
-                    : 'text-emerald-50/85 hover:text-white'
+                    ? 'bg-[#FCF7EE] text-[#2a170b] shadow-xs'
+                    : 'text-amber-100/85 hover:text-white'
                 }`}
               >
                 <Archive className="w-3.5 h-3.5" />
@@ -1160,7 +1164,7 @@ export function StageSubsite({
               </button>
             </div>
 
-            <div className="text-xs text-emerald-100/80">
+            <div className="text-xs text-amber-100/80">
               לחץ על כל יצירה לקריאה מלאה וכתיבת משוב עמיתים
             </div>
           </div>
@@ -1182,10 +1186,10 @@ export function StageSubsite({
                     setActiveDepartment(dept.id);
                     onSelectCategory('הכל');
                   }}
-                  className={`min-h-[40px] px-4 sm:px-5 rounded-xl text-xs sm:text-sm font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[40px] px-4 sm:px-5 rounded-xl text-xs sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 backdrop-blur-md ${
                     active
-                      ? 'theme-accent-btn border-transparent shadow-xs'
-                      : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-amber-400'
+                      ? 'bg-gradient-to-l from-amber-700 to-amber-800 dark:from-amber-500 dark:to-amber-600 text-amber-50 dark:text-[#1a1006] border-amber-500/40 shadow-sm'
+                      : 'bg-[#FCF7EE]/88 dark:bg-[#1a1410]/84 text-[#3b2512] dark:text-amber-100/90 border-amber-900/15 dark:border-amber-400/20 hover:border-amber-500/50'
                   }`}
                 >
                   {dept.labelHe}
@@ -1194,15 +1198,15 @@ export function StageSubsite({
             })}
           </div>
 
-          {/* Editors' Picks Spotlight (מומלצי הבמה) */}
+          {/* Editors' Picks Spotlight (מומלצי הבמה) — Parchment Glass + Antique Bookmark Ribbon */}
           {activeDepartment === 'all' && activeCategory === 'הכל' && !activeEmotionTag && editorsPickPosts.length > 0 && (
-            <section className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <section className="rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 backdrop-blur-md border border-amber-900/18 dark:border-amber-400/22 shadow-[0_10px_28px_rgba(68,40,12,0.10)] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                  <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#2f1c0c] dark:text-[#f8e7c7]">
+                  <Feather className="w-4 h-4 text-amber-700 dark:text-amber-400" />
                   <span>מומלצי הבמה · בחירת העורכים</span>
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] font-medium text-amber-900/65 dark:text-amber-200/70">
                   יצירות נבחרות השבוע
                 </span>
               </div>
@@ -1212,15 +1216,21 @@ export function StageSubsite({
                     key={pick.id}
                     type="button"
                     onClick={() => setReadingPostId(pick.id)}
-                    className="text-right p-3 rounded-xl bg-slate-50/90 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 hover:border-amber-400 transition-colors space-y-1"
+                    className="relative overflow-hidden text-right p-3.5 rounded-xl bg-[#FFFDF8]/88 dark:bg-[#231a13]/82 border border-amber-800/15 dark:border-amber-400/20 hover:border-amber-600/55 dark:hover:border-amber-400/50 transition-all space-y-1 shadow-xs"
                   >
-                    <div className="text-[11px] text-amber-700 dark:text-amber-400 font-medium truncate">
+                    {/* Delicate antique gold bookmark ribbon accent */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0 left-3 w-3.5 h-5 bg-gradient-to-b from-amber-600 to-amber-700 dark:from-amber-400 dark:to-amber-600 opacity-85"
+                      style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)' }}
+                    />
+                    <div className="text-[11px] text-amber-800 dark:text-amber-400 font-semibold truncate pl-5">
                       {pick.category}
                     </div>
-                    <div className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-slate-100 line-clamp-2">
+                    <div className="font-literary text-sm sm:text-[15px] font-bold text-[#2b1a0c] dark:text-[#faf0dc] line-clamp-2 leading-snug">
                       {pick.title}
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    <div className="text-[11px] text-amber-950/65 dark:text-amber-100/65 truncate">
                       {pick.authorName} · {pick.likesCount} מהלב
                     </div>
                   </button>
@@ -1236,10 +1246,10 @@ export function StageSubsite({
                 key={cat}
                 type="button"
                 onClick={() => onSelectCategory(cat)}
-                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-medium transition-colors border ${
+                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-medium transition-colors border backdrop-blur-md ${
                   activeCategory === cat
-                    ? 'theme-accent-soft border-current font-semibold'
-                    : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-400'
+                    ? 'bg-amber-700/15 dark:bg-amber-400/20 text-amber-950 dark:text-amber-200 border-amber-700/45 dark:border-amber-400/45 font-bold'
+                    : 'bg-[#FCF7EE]/85 dark:bg-[#1a1410]/82 text-[#3e2815] dark:text-amber-100/80 border-amber-900/15 dark:border-amber-400/18 hover:border-amber-600/45'
                 }`}
               >
                 {cat}
@@ -1248,7 +1258,7 @@ export function StageSubsite({
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs">
-            <span className="text-slate-400 dark:text-slate-500 shrink-0 ml-1">נושא / רגש:</span>
+            <span className="text-amber-100/90 dark:text-amber-200/75 font-semibold shrink-0 ml-1 drop-shadow-xs">נושא / רגש:</span>
             {STAGE_EMOTION_TAGS.map((tag) => {
               const selected = activeEmotionTag === tag;
               return (
@@ -1256,10 +1266,10 @@ export function StageSubsite({
                   key={tag}
                   type="button"
                   onClick={() => setActiveEmotionTag(selected ? '' : tag)}
-                  className={`min-h-[32px] px-2.5 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[32px] px-2.5 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 backdrop-blur-md ${
                     selected
-                      ? 'theme-accent-btn font-semibold'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-amber-700 dark:bg-amber-500 text-white dark:text-[#1a1006] font-bold shadow-xs'
+                      : 'bg-[#FCF7EE]/82 dark:bg-[#1a1410]/78 text-[#3e2815] dark:text-amber-100/85 border border-amber-900/12 dark:border-amber-400/15 hover:border-amber-500/45'
                   }`}
                 >
                   #{tag}
@@ -1270,9 +1280,9 @@ export function StageSubsite({
 
           {/* Literary Works Feed */}
           {stagePosts.length === 0 ? (
-            <div className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-10 text-center space-y-3">
-              <Feather className="w-8 h-8 mx-auto text-amber-600/70" />
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <div className="rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 backdrop-blur-md border border-amber-900/15 dark:border-amber-400/20 p-10 text-center space-y-3 shadow-[0_8px_24px_rgba(68,40,12,0.08)]">
+              <Feather className="w-8 h-8 mx-auto text-amber-700/80 dark:text-amber-400" />
+              <div className="font-literary text-base font-bold text-[#2b1a0c] dark:text-[#faf0dc]">
                 עדיין אין יצירות בקטגוריה הזו
               </div>
               <button
@@ -1296,7 +1306,7 @@ export function StageSubsite({
                 return (
                   <article
                     key={post.id}
-                    className="group rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700/70 p-5 transition-colors space-y-3"
+                    className="group rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 backdrop-blur-md border border-amber-900/16 dark:border-amber-400/20 hover:border-amber-600/50 dark:hover:border-amber-400/45 shadow-[0_8px_28px_rgba(68,40,12,0.09)] p-5 transition-all space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                       <div className="flex items-center gap-2 min-w-0">
@@ -1343,7 +1353,7 @@ export function StageSubsite({
                       onClick={() => setReadingPostId(post.id)}
                       className="block w-full text-right space-y-2.5"
                     >
-                      <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50 group-hover:text-amber-800 dark:group-hover:text-amber-300 transition-colors">
+                      <h2 className="font-literary text-xl sm:text-[22px] font-bold text-[#2b1a0c] dark:text-[#faf0dc] group-hover:text-amber-800 dark:group-hover:text-amber-300 transition-colors leading-snug">
                         {post.title}
                       </h2>
                       {post.imageUrl && (
@@ -1352,10 +1362,10 @@ export function StageSubsite({
                           alt={post.title}
                           loading="lazy"
                           referrerPolicy="no-referrer"
-                          className="w-full max-h-72 object-cover rounded-xl border border-slate-200 dark:border-slate-800"
+                          className="w-full max-h-72 object-cover rounded-xl border border-amber-900/15 dark:border-amber-400/20"
                         />
                       )}
-                      <p className="font-serif text-sm text-slate-600 dark:text-slate-300 leading-7 whitespace-pre-line line-clamp-4">
+                      <p className="font-literary text-[15px] text-[#45301d] dark:text-[#e6d5ba] leading-7 whitespace-pre-line line-clamp-4">
                         {excerptLines}
                       </p>
                     </button>

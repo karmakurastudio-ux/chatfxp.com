@@ -111,6 +111,8 @@ import {
   type PortalUserRecord,
 } from './services/userProfileService';
 import { loadCustomDomainMap } from './config/domains';
+import { getSubsiteTheme } from './config/subsiteThemes';
+import { requestAmbientPresetPlayback } from './utils/ambientSoundSynth';
 import {
   PORTAL_HUBS,
   getPortalHubById,
@@ -4286,15 +4288,21 @@ export function App() {
             setComposerPrefill(null);
             setComposerOpen(true);
           }}
-          onOpenQuickPost={(mode) => {
-            if (mode === 'meme') {
+          onOpenQuickPost={(mode, prefill) => {
+            if (prefill?.subsite) {
+              setActiveSubsite(prefill.subsite);
+            } else if (mode === 'meme') {
               setActiveSubsite('meme');
             } else if (mode === 'question') {
               setActiveSubsite('ask');
             } else if (mode === 'music' || mode === 'video' || mode === 'photo') {
               setActiveSubsite('forum');
             }
-            setComposerPrefill({ focusMode: mode });
+            setComposerPrefill({
+              focusMode: mode,
+              title: prefill?.title,
+              body: prefill?.body,
+            });
             setComposerOpen(true);
           }}
           onOpenMyPosts={() => setMyPostsOpen(true)}
@@ -4959,6 +4967,50 @@ export function App() {
     }
   }, [isEffectivelySignedIn, activeTab, activeSubsite, showHomeHubOverview]);
 
+  const activeSubsiteTheme = useMemo(
+    () => (activeTab === 'home' && !showHomeHubOverview ? getSubsiteTheme(activeSubsite) : null),
+    [activeTab, showHomeHubOverview, activeSubsite],
+  );
+
+  const [ambientPromptVisible, setAmbientPromptVisible] = useState(false);
+
+  const dismissAmbientPrompt = useCallback(
+    (persistSession = true) => {
+      setAmbientPromptVisible(false);
+      const storageKey = activeSubsiteTheme?.ambientSuggestion?.sessionStorageKey;
+      if (persistSession && storageKey && typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.setItem(storageKey, '1');
+        } catch {
+          // ignore
+        }
+      }
+    },
+    [activeSubsiteTheme],
+  );
+
+  // Show non-intrusive 1-tap ambient suggestion pill when entering a themed subsite with idle player
+  useEffect(() => {
+    const suggestion = activeSubsiteTheme?.ambientSuggestion;
+    if (!suggestion || mediaPlayback.isPlaying || jungleAudioOn) {
+      setAmbientPromptVisible(false);
+      return;
+    }
+    try {
+      if (window.sessionStorage.getItem(suggestion.sessionStorageKey) === '1') {
+        setAmbientPromptVisible(false);
+        return;
+      }
+    } catch {
+      // ignore
+    }
+    setAmbientPromptVisible(true);
+    const autoDismissId = window.setTimeout(() => {
+      setAmbientPromptVisible(false);
+    }, 10_000);
+    return () => window.clearTimeout(autoDismissId);
+  }, [activeSubsiteTheme, mediaPlayback.isPlaying, jungleAudioOn]);
+
   const handleStartTopicFromHeadline = useCallback(
     (headline: string, url: string) => {
       setActiveTab('home');
@@ -5028,11 +5080,12 @@ export function App() {
         activeAmbiance.backdropImageUrl ? 'jungle-photo-active' : ''
       } text-slate-900 dark:text-slate-100 selection:bg-slate-900 selection:text-white dark:selection:bg-white dark:selection:text-slate-950 transition-colors duration-200`}
     >
-      {/* ── LAYER -1 LUSH JUNGLE PHOTOGRAPHIC BACKDROP ── */}
+      {/* ── LAYER -1 LUSH JUNGLE PHOTOGRAPHIC BACKDROP + SUBSITE THEME CROSS-FADE ── */}
       <JungleBackdropLayer
         ambiance={activeAmbiance}
         isDark={theme === 'dark'}
         ambientWindow={smartAmbient}
+        subsiteTheme={activeSubsiteTheme}
       />
 
       {/* ── SINGLE PRIMARY TOP HEADER (48px · Duplicate outer date/weather/shortcuts strip removed; max 1 nav bar + 1 date/weather pill) ── */}
@@ -6356,10 +6409,11 @@ export function App() {
         </aside>
       )}
 
-      {/* ── MOBILE FLOATING BOTTOM TAB BAR (< md screens · Refined Touch Spacing & Safe-Area Polish) ── */}
+      {/* ── MOBILE DOCKED BOTTOM TAB BAR (< md screens · Flush bottom-0 with safe-area support) ── */}
       <nav
+        data-bottom-dock="mobile"
         aria-label="ניווט תחתון"
-        className="md:hidden fixed bottom-2.5 inset-x-3 z-30 rounded-2xl bg-white/95 dark:bg-[#0a1915]/95 backdrop-blur-xl border border-[#dce3d6] dark:border-[#1f3b31] shadow-[0_8px_28px_rgba(7,19,16,0.16)] pb-[env(safe-area-inset-bottom)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/96 dark:bg-[#0a1915]/96 backdrop-blur-xl border-t border-[#dce3d6] dark:border-[#1f3b31] shadow-[0_-6px_22px_rgba(7,19,16,0.12)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 items-center h-[64px] px-2 gap-1.5">
           {/* Home */}
@@ -6421,6 +6475,7 @@ export function App() {
           {/* Compact Audio Player Button ('נגן' — zero text clipping, live audio pulse indicator) */}
           <button
             type="button"
+            data-bird-perch="music"
             onClick={() => togglePanel('music')}
             aria-label={
               mediaPlayback.isPlaying && mediaPlayback.titleHe
@@ -6484,9 +6539,10 @@ export function App() {
 
       {/* ── SINGLE BOTTOM NEWS TICKER BAR (38px Total · Sole mounted ticker on screen) ── */}
       <nav
+        data-bottom-dock="desktop"
         data-viewport-widget="single-news-ticker"
         aria-label="סרגל מבזקים וכלים מהירים"
-        className={`hidden md:block fixed bottom-0 inset-x-0 z-30 h-[38px] ${
+        className={`hidden md:block fixed bottom-0 left-0 right-0 z-30 h-[38px] ${
           milkGlassEnabled
             ? 'milk-glass-bar border-t'
             : 'bg-[#fbfaf6]/95 dark:bg-[#071310]/95 backdrop-blur-xl border-t border-[#e2e5dc] dark:border-[#1c352c]'
@@ -6641,6 +6697,7 @@ export function App() {
               </button>
               <button
                 type="button"
+                data-bird-perch="music"
                 onClick={() => togglePanel('music')}
                 aria-pressed={activePanel === 'music'}
                 className={`portal-nav-tab h-7 px-2 rounded-l-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
@@ -6943,6 +7000,39 @@ export function App() {
         </Suspense>
       )}
       <FloatingTtsPill offsetBottomClass="bottom-[88px] md:bottom-[52px]" />
+
+      {/* Non-intrusive 1-tap contextual ambient sound suggestion pill (e.g. Grand Library fireplace + rain) */}
+      {ambientPromptVisible && activeSubsiteTheme?.ambientSuggestion && !mediaPlayback.isPlaying && (
+        <div
+          role="status"
+          dir="rtl"
+          className="fixed bottom-[76px] md:bottom-[50px] left-1/2 -translate-x-1/2 z-[36] max-w-[calc(100vw-24px)] sm:max-w-lg px-3.5 py-2 rounded-2xl bg-[#FCF7EE]/95 dark:bg-[#1c140e]/95 backdrop-blur-md border border-amber-700/30 dark:border-amber-400/30 shadow-[0_12px_32px_rgba(32,16,4,0.28)] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300"
+        >
+          <span className="text-xs font-semibold text-[#2d1a0b] dark:text-[#f8ebd2] truncate">
+            {activeSubsiteTheme.ambientSuggestion.promptHe}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const defaultPreset = activeSubsiteTheme.ambientSuggestion!.defaultPresetId;
+              requestAmbientPresetPlayback(defaultPreset);
+              dismissAmbientPrompt(true);
+            }}
+            className="h-7 px-3 rounded-xl bg-gradient-to-l from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white text-xs font-extrabold inline-flex items-center gap-1 shrink-0 shadow-xs transition-all cursor-pointer"
+          >
+            <Play className="w-3 h-3 fill-current" />
+            <span>נגן</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => dismissAmbientPrompt(true)}
+            aria-label="סגור הצעת אווירה"
+            className="w-6 h-6 rounded-lg text-[#5a3b20] dark:text-amber-200/75 hover:bg-amber-900/10 dark:hover:bg-amber-400/15 inline-flex items-center justify-center shrink-0 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       <ErrorBoundary compact fallbackTitle="שגיאה בנגן המדיה">
         <ContextMediaDock

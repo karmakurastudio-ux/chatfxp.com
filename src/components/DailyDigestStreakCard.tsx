@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  BookOpen,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -14,6 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import type { SemanticMatchResult } from '../config/affiliates';
+import {
+  fetchDailyPulse,
+  getFallbackDailyPulse,
+  type DailyPulseSnapshot,
+} from '../lib/portalPulseAndDrops';
 import { SUBSITES, type PortalPost, type SubsiteId } from '../types/portal';
 
 interface DailyDigestStreakCardProps {
@@ -57,6 +64,17 @@ export function DailyDigestStreakCard({
   onSelectSubsite,
 }: DailyDigestStreakCardProps) {
   const [expanded, setExpanded] = useState(false);
+  const [dailyPulse, setDailyPulse] = useState<DailyPulseSnapshot>(() => getFallbackDailyPulse());
+
+  useEffect(() => {
+    let active = true;
+    void fetchDailyPulse().then((snapshot) => {
+      if (active) setDailyPulse(snapshot);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const nextMilestone = useMemo(
     () => STREAK_MILESTONES.find((m) => streakDays < m.days) || STREAK_MILESTONES[STREAK_MILESTONES.length - 1],
@@ -189,6 +207,34 @@ export function DailyDigestStreakCard({
             {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
         </div>
+      </div>
+
+      {/* Enriched Daily Pulse Bar (Hebrew Calendar, Daily Bible Quote, Horoscope & Markets via /api/daily-pulse) */}
+      <div className="px-3.5 py-1.5 sm:px-4 border-t border-[#e6ece4] dark:border-[#1c352c] bg-[#f8faf7] dark:bg-[#0b1b16] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10.5px] text-slate-600 dark:text-slate-300">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Calendar className="w-3 h-3 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+          <span className="font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+            {dailyPulse.hebrewDateHe}
+          </span>
+          {dailyPulse.holidayOrEventHe && (
+            <span className="text-slate-400 dark:text-slate-500 hidden sm:inline truncate">
+              · {dailyPulse.holidayOrEventHe}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 min-w-0 max-w-full sm:max-w-[60%]">
+          <BookOpen className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span className="truncate" title={`${dailyPulse.bibleQuoteHe} (${dailyPulse.bibleRefHe})`}>
+            {dailyPulse.bibleQuoteHe}{' '}
+            <span className="text-slate-400 dark:text-slate-500">({dailyPulse.bibleRefHe})</span>
+          </span>
+        </div>
+        {expanded && (
+          <div className="w-full pt-1 border-t border-[#e6ece4]/70 dark:border-[#1c352c]/80 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="truncate">✨ הורוסקופ יומי: {dailyPulse.horoscopeSnippetHe}</span>
+            <span className="truncate">📈 {dailyPulse.marketPulseHe}</span>
+          </div>
+        )}
       </div>
 
       {/* Spot C: Single-line Semantic Need-Matched Recommendation Chip (Dismissible for 24h) */}

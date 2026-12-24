@@ -76,6 +76,7 @@ import type { AuthorAnalyticsSummary } from '../hooks/usePostAnalytics';
 import type { VoteDirection } from '../hooks/useUserStreak';
 import type { UnifiedFeedSortMode } from '../config/interestsAndTravel';
 import { PostAnalyticsBadge, UserPostStatsCard } from './PostAnalyticsBadge';
+import { PostViewStatsPill } from './PostViewStatsPill';
 import { NativeCommunityCard } from './NativeCommunityCard';
 import {
   insertMentionIntoText,
@@ -2918,16 +2919,18 @@ export function PostFeedSubsite({
                   )}
                 </div>
 
-                {/* Live Post View Counter & Expandable Audience Stats (Origin & Age) */}
-                {getPostStat && (
-                  <div className="px-5 py-2 border-t border-slate-100/80 dark:border-slate-800/70 bg-slate-50/40 dark:bg-slate-900/20">
+                {/* Live Post View Counter & Country Breakdown Stats */}
+                <div className="px-5 py-2 border-t border-slate-100/80 dark:border-slate-800/70 bg-slate-50/40 dark:bg-slate-900/20">
+                  {getPostStat ? (
                     <PostAnalyticsBadge
                       post={post}
                       stat={getPostStat(post)}
                       onRecordView={onRecordView}
                     />
-                  </div>
-                )}
+                  ) : (
+                    <PostViewStatsPill post={post} />
+                  )}
+                </div>
 
                 {/* Expandable Notebook Reading Page + Prev/Next Flipper + Live "Writing..." Comments */}
                 {isExpanded && (

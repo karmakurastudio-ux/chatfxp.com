@@ -7,13 +7,10 @@ import {
   CheckCheck,
   ChevronLeft,
   Heart,
-  Inbox,
-  Keyboard,
   MessageCircle,
   Reply,
   Search,
   Send,
-  SlidersHorizontal,
   Undo2,
   X,
 } from 'lucide-react';
@@ -40,8 +37,7 @@ interface CrossHubInboxViewProps {
   onRequireLogin: () => void;
 }
 
-type InboxScope = 'all' | 'current';
-type InboxTopicTab = 'all' | 'unread' | 'dms' | 'activity' | 'archived';
+type InboxTab = 'all' | 'dms' | 'activity' | 'archived';
 
 const ARCHIVED_KEY = 'chatfxp-inbox-archived-v1';
 
@@ -64,12 +60,10 @@ function saveArchivedIds(ids: string[]) {
   }
 }
 
-const TOPIC_TABS: Array<{ id: InboxTopicTab; labelHe: string }> = [
+const PRIMARY_TABS: ReadonlyArray<{ id: Exclude<InboxTab, 'archived'>; labelHe: string }> = [
   { id: 'all', labelHe: 'הכל' },
-  { id: 'unread', labelHe: 'לא נקראו' },
   { id: 'dms', labelHe: 'פרטיות' },
   { id: 'activity', labelHe: 'התראות' },
-  { id: 'archived', labelHe: 'ארכיון' },
 ];
 
 interface SwipeRowProps {
@@ -77,7 +71,6 @@ interface SwipeRowProps {
   onSwipeArchive?: () => void;
   archiveLabel?: string;
   isArchived?: boolean;
-  isFocused?: boolean;
   className?: string;
   children: React.ReactNode;
 }
@@ -87,7 +80,6 @@ function SwipeTriageRow({
   onSwipeArchive,
   archiveLabel = 'ארכיון',
   isArchived = false,
-  isFocused = false,
   className = '',
   children,
 }: SwipeRowProps) {
@@ -137,20 +129,19 @@ function SwipeTriageRow({
 
   return (
     <div className="relative overflow-hidden">
-      {/* Revealed background actions */}
       {offsetX > 6 && onSwipeRead && (
         <div
           aria-hidden="true"
-          className="absolute inset-y-0 left-0 right-0 bg-[#0f5e43] text-white flex items-center justify-end px-5 text-xs font-bold gap-1.5"
+          className="absolute inset-y-0 left-0 right-0 bg-[#0f5e43] text-white flex items-center justify-end px-4 text-xs font-bold gap-1.5"
         >
           <Check className="w-4 h-4" />
-          <span>סמן כנקרא</span>
+          <span>נקרא</span>
         </div>
       )}
       {offsetX < -6 && onSwipeArchive && (
         <div
           aria-hidden="true"
-          className={`absolute inset-y-0 left-0 right-0 text-white flex items-center justify-start px-5 text-xs font-bold gap-1.5 ${
+          className={`absolute inset-y-0 left-0 right-0 text-white flex items-center justify-start px-4 text-xs font-bold gap-1.5 ${
             isArchived ? 'bg-sky-600' : 'bg-amber-600'
           }`}
         >
@@ -168,9 +159,7 @@ function SwipeTriageRow({
           transform: offsetX !== 0 ? `translate3d(${offsetX}px, 0, 0)` : undefined,
           transition: dragging ? 'none' : 'transform 180ms ease-out',
         }}
-        className={`relative bg-white dark:bg-slate-900 ${
-          isFocused ? 'ring-2 ring-inset ring-[#0f5e43]/70 dark:ring-emerald-400/70' : ''
-        } ${className}`}
+        className={`relative bg-white dark:bg-[#0d1e19] ${className}`}
       >
         {children}
       </div>
@@ -179,12 +168,14 @@ function SwipeTriageRow({
 }
 
 /**
- * Focused Cross-Subdomain Inbox View (accessible from the Floating Bottom Tab Bar).
- * Includes slide-out mobile filters, topic tabs, swipe triage (read / archive),
- * inline quick reply, and full keyboard navigation (J/K, Enter, R, E, A, /, [, ], ?).
+ * Compact Message-First Cross-Hub Inbox View:
+ * - Ultra-slim single-row header (Title + Unread badge + Search toggle icon + Mark-all-read icon)
+ * - Clean 3-tab strip (`הכל` | `פרטיות` | `התראות`), always defaulting to `הכל`
+ * - Subtle archive link tucked at the bottom of the list
+ * - Immediate messages & notifications above the fold with comfortable bottom dock clearance
  */
 export function CrossHubInboxView({
-  activeSubsite,
+  activeSubsite: _activeSubsite,
   currentUid,
   notifications,
   directRooms,
@@ -199,32 +190,38 @@ export function CrossHubInboxView({
   onQuickReplyToPost,
   onRequireLogin,
 }: CrossHubInboxViewProps) {
-  const [scope, setScope] = useState<InboxScope>('all');
-  const [topicTab, setTopicTab] = useState<InboxTopicTab>('all');
+  const [activeTab, setActiveTab] = useState<InboxTab>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [archivedIds, setArchivedIds] = useState<string[]>(loadArchivedIds);
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [focusedIndex, setFocusedIndex] = useState<number>(-1);
   const [replyingRoomId, setReplyingRoomId] = useState<string | null>(null);
   const [roomReplyDraft, setRoomReplyDraft] = useState('');
   const [replyingNotifId, setReplyingNotifId] = useState<string | null>(null);
   const [notifReplyDraft, setNotifReplyDraft] = useState('');
   const [justSentKey, setJustSentKey] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ text: string; undoId?: string; undoAction?: 'unarchive' | 'archive' } | null>(null);
+  const [toast, setToast] = useState<{
+    text: string;
+    undoId?: string;
+    undoAction?: 'unarchive' | 'archive';
+  } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  const activeHub = useMemo(() => getPortalHubById(activeSubsite), [activeSubsite]);
   const archivedSet = useMemo(() => new Set(archivedIds), [archivedIds]);
   const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  useEffect(() => {
+    if (searchOpen) {
+      window.setTimeout(() => searchInputRef.current?.focus(), 30);
+    }
+  }, [searchOpen]);
 
   const showToast = useCallback(
     (text: string, undoId?: string, undoAction?: 'unarchive' | 'archive') => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       setToast({ text, undoId, undoAction });
-      toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+      toastTimerRef.current = window.setTimeout(() => setToast(null), 3000);
     },
     [],
   );
@@ -252,8 +249,12 @@ export function CrossHubInboxView({
     [showToast],
   );
 
-  const scopedNotifications = useMemo(() => {
-    const base = scope === 'all' ? notifications : notifications.filter((n) => n.subsite === activeSubsite);
+  const filteredNotifications = useMemo(() => {
+    if (activeTab === 'dms') return [];
+    const base =
+      activeTab === 'archived'
+        ? notifications.filter((n) => archivedSet.has(n.id))
+        : notifications.filter((n) => !archivedSet.has(n.id));
     if (!normalizedQuery) return base;
     return base.filter(
       (n) =>
@@ -261,40 +262,18 @@ export function CrossHubInboxView({
         n.authorName.toLowerCase().includes(normalizedQuery) ||
         n.previewText.toLowerCase().includes(normalizedQuery),
     );
-  }, [notifications, scope, activeSubsite, normalizedQuery]);
-
-  const filteredNotifications = useMemo(() => {
-    if (topicTab === 'dms') return [];
-    if (topicTab === 'archived') return scopedNotifications.filter((n) => archivedSet.has(n.id));
-    const nonArchived = scopedNotifications.filter((n) => !archivedSet.has(n.id));
-    if (topicTab === 'unread') return nonArchived.filter((n) => !n.read);
-    return nonArchived;
-  }, [scopedNotifications, topicTab, archivedSet]);
+  }, [notifications, activeTab, archivedSet, normalizedQuery]);
 
   const filteredDirectRooms = useMemo(() => {
-    if (topicTab === 'activity' || topicTab === 'archived') return [];
-    const base = scope === 'all' ? directRooms : [];
-    const unreadFiltered =
-      topicTab === 'unread' ? base.filter((r) => Math.max(0, unreadCountByRoom[r.id] || 0) > 0) : base;
-    if (!normalizedQuery) return unreadFiltered;
-    return unreadFiltered.filter(
+    if (activeTab === 'activity' || activeTab === 'archived') return [];
+    if (!normalizedQuery) return directRooms;
+    return directRooms.filter(
       (r) =>
         r.name.toLowerCase().includes(normalizedQuery) ||
         (r.lastMessageText || '').toLowerCase().includes(normalizedQuery),
     );
-  }, [directRooms, scope, topicTab, unreadCountByRoom, normalizedQuery]);
+  }, [directRooms, activeTab, normalizedQuery]);
 
-  const showDatingMatches =
-    topicTab === 'all' &&
-    (scope === 'all' ||
-      activeSubsite === 'dating' ||
-      activeSubsite === 'shlish' ||
-      activeSubsite === 'babylee');
-
-  const currentHubUnreadCount = useMemo(
-    () => notifications.filter((n) => !n.read && !archivedSet.has(n.id) && n.subsite === activeSubsite).length,
-    [notifications, activeSubsite, archivedSet],
-  );
   const notifUnreadCount = useMemo(
     () => notifications.filter((n) => !n.read && !archivedSet.has(n.id)).length,
     [notifications, archivedSet],
@@ -309,129 +288,11 @@ export function CrossHubInboxView({
   );
   const totalUnread = notifUnreadCount + dmUnreadTotal;
 
-  // Keep focusedIndex in bounds when list changes
-  useEffect(() => {
-    setFocusedIndex((prev) => {
-      if (filteredNotifications.length === 0) return -1;
-      if (prev >= filteredNotifications.length) return filteredNotifications.length - 1;
-      return prev;
-    });
-  }, [filteredNotifications.length]);
-
-  // Full keyboard navigation & shortcuts
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isTyping =
-        !!target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
-
-      if (e.key === 'Escape') {
-        if (shortcutsOpen) {
-          setShortcutsOpen(false);
-          return;
-        }
-        if (mobileFilterOpen) {
-          setMobileFilterOpen(false);
-          return;
-        }
-        if (replyingRoomId || replyingNotifId) {
-          setReplyingRoomId(null);
-          setReplyingNotifId(null);
-          return;
-        }
-        if (isTyping && target) {
-          target.blur();
-          return;
-        }
-        if (searchQuery) {
-          setSearchQuery('');
-        }
-        return;
-      }
-
-      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
-
-      if (e.key === '/') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        return;
-      }
-      if (e.key === '?') {
-        e.preventDefault();
-        setShortcutsOpen((v) => !v);
-        return;
-      }
-      if (e.key === '[' || e.key === ']') {
-        e.preventDefault();
-        const idx = TOPIC_TABS.findIndex((t) => t.id === topicTab);
-        const nextIdx =
-          e.key === ']'
-            ? (idx + 1) % TOPIC_TABS.length
-            : (idx - 1 + TOPIC_TABS.length) % TOPIC_TABS.length;
-        setTopicTab(TOPIC_TABS[nextIdx].id);
-        setFocusedIndex(-1);
-        return;
-      }
-      if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown') {
-        if (filteredNotifications.length === 0) return;
-        e.preventDefault();
-        setFocusedIndex((prev) => (prev < 0 ? 0 : Math.min(filteredNotifications.length - 1, prev + 1)));
-        return;
-      }
-      if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp') {
-        if (filteredNotifications.length === 0) return;
-        e.preventDefault();
-        setFocusedIndex((prev) => (prev <= 0 ? 0 : prev - 1));
-        return;
-      }
-
-      const activeNotif = focusedIndex >= 0 ? filteredNotifications[focusedIndex] : undefined;
-      if (!activeNotif) return;
-
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        onMarkNotificationRead?.(activeNotif.id);
-        onOpenNotification(activeNotif);
-      } else if (e.key === 'e' || e.key === 'E') {
-        e.preventDefault();
-        if (!activeNotif.read) {
-          onMarkNotificationRead?.(activeNotif.id);
-          showToast('סומן כנקרא');
-        }
-      } else if (e.key === 'a' || e.key === 'A') {
-        e.preventDefault();
-        toggleArchive(activeNotif.id);
-      } else if ((e.key === 'r' || e.key === 'R') && onQuickReplyToPost && activeNotif.reason !== 'like-on-my-post') {
-        e.preventDefault();
-        setReplyingNotifId(activeNotif.id);
-        setNotifReplyDraft('');
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    shortcutsOpen,
-    mobileFilterOpen,
-    replyingRoomId,
-    replyingNotifId,
-    searchQuery,
-    topicTab,
-    filteredNotifications,
-    focusedIndex,
-    onMarkNotificationRead,
-    onOpenNotification,
-    onQuickReplyToPost,
-    showToast,
-    toggleArchive,
-  ]);
-
   const reasonLabel = (reason: PortalNotification['reason']) => {
     if (reason === 'like-on-my-post') return 'אהב/ה את הפוסט שלך';
     if (reason === 'reply-to-my-post') return 'תגובה לפוסט שלך';
     if (reason === 'reply-to-followed') return 'תגובה בדיון במעקב';
-    return 'פעילות בנושא במעקב';
+    return 'פעילות חדשה';
   };
 
   const flashSent = (key: string) => {
@@ -460,89 +321,88 @@ export function CrossHubInboxView({
     flashSent(`notif:${notif.id}`);
   };
 
-  const activeFiltersCount =
-    (scope === 'current' ? 1 : 0) + (topicTab !== 'all' ? 1 : 0) + (searchQuery.trim() ? 1 : 0);
+  const isEmptyAll =
+    activeTab === 'all' &&
+    filteredDirectRooms.length === 0 &&
+    filteredNotifications.length === 0 &&
+    matchedProfiles.length === 0;
+  const isEmptyDms = activeTab === 'dms' && filteredDirectRooms.length === 0;
+  const isEmptyActivity = activeTab === 'activity' && filteredNotifications.length === 0;
+  const isEmptyArchived = activeTab === 'archived' && filteredNotifications.length === 0;
 
   return (
     <section
       dir="rtl"
-      aria-label="תיבת דואר והתראות"
-      className="space-y-4 pb-24"
+      aria-label="תיבת דואר"
+      className="max-w-3xl mx-auto space-y-2.5 pb-28 md:pb-16"
     >
-      {/* Header, Search & Topic Tabs */}
-      <div className="rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 space-y-3.5">
-        <div className="flex items-center justify-between gap-2.5 flex-wrap">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white tracking-tight">
-                תיבת דואר והתראות
-              </h1>
-              {totalUnread > 0 && (
-                <span
-                  aria-label={`${totalUnread} פריטים שלא נקראו`}
-                  className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#0f5e43] text-white text-[11px] font-bold tabular-nums"
-                >
-                  {totalUnread > 99 ? '99+' : totalUnread}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              החלק ימינה לסימון כנקרא · שמאלה לארכיון · <span className="hidden sm:inline">מקשי J/K, / ו-? לקיצורים</span>
-              <span className="sm:hidden">או לחץ לסינון מהיר</span>
-            </p>
+      {/* ── Ultra-Slim Single-Row Header + Simplified 3-Tab Strip ── */}
+      <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] px-3.5 py-2.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          {/* Right: Title + Unread Badge */}
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="text-base sm:text-lg font-bold text-slate-950 dark:text-white tracking-tight truncate">
+              {activeTab === 'archived' ? 'ארכיון דואר' : 'תיבת דואר'}
+            </h1>
+            {activeTab !== 'archived' && totalUnread > 0 && (
+              <span
+                aria-label={`${totalUnread} פריטים שלא נקראו`}
+                className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#0f5e43] text-white text-[11px] font-bold tabular-nums shrink-0"
+              >
+                {totalUnread > 99 ? '99+' : totalUnread}
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Left: Minimal Icon Buttons (Search toggle + Mark all read) */}
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => setMobileFilterOpen(true)}
-              className="sm:hidden min-h-[38px] px-3 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+              onClick={() => {
+                setSearchOpen((prev) => {
+                  if (prev) setSearchQuery('');
+                  return !prev;
+                });
+              }}
+              aria-label="חיפוש בתיבת הדואר"
+              aria-expanded={searchOpen}
+              title="חיפוש"
+              className={`w-9 h-9 rounded-xl inline-flex items-center justify-center transition-colors cursor-pointer ${
+                searchOpen || searchQuery
+                  ? 'bg-[#0f5e43]/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132922]'
+              }`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>סינון</span>
-              {activeFiltersCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0f5e43] text-white text-[10px] font-bold inline-flex items-center justify-center">
-                  {activeFiltersCount}
-                </span>
-              )}
+              <Search className="w-4 h-4" />
             </button>
 
             <button
               type="button"
-              onClick={() => setShortcutsOpen(true)}
-              title="קיצורי מקלדת (?)"
-              aria-label="הצג קיצורי מקלדת"
-              className="hidden sm:inline-flex min-h-[38px] px-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 items-center gap-1.5 cursor-pointer"
+              onClick={() => {
+                onMarkAllRead();
+                showToast('כל ההודעות סומנו כנקראו');
+              }}
+              disabled={totalUnread === 0}
+              aria-label="סמן הכל כנקרא"
+              title="סמן הכל כנקרא"
+              className="w-9 h-9 rounded-xl inline-flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132922] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
             >
-              <Keyboard className="w-4 h-4" />
-              <span className="font-mono text-[11px]">?</span>
+              <CheckCheck className="w-4 h-4" />
             </button>
-
-            {totalUnread > 0 && (
-              <button
-                type="button"
-                onClick={onMarkAllRead}
-                className="min-h-[38px] px-3 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-              >
-                <CheckCheck className="w-4 h-4" />
-                <span className="hidden sm:inline">סמן הכל כנקרא</span>
-                <span className="sm:hidden">נקרא</span>
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Desktop Search + Scope Switch */}
-        <div className="hidden sm:grid sm:grid-cols-[1fr_auto] gap-2.5 items-center">
+        {/* Collapsible Search Input (Only shown when Search icon is clicked) */}
+        {searchOpen && (
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="חפש בהודעות ובהתראות... (לחץ / לחיפוש)"
-              className="w-full h-10 pr-9 pl-8 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-transparent focus:border-[#0f5e43] dark:focus:border-emerald-400 focus:bg-white dark:focus:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none transition-colors"
+              placeholder="חיפוש בהודעות ובהתראות..."
+              className="w-full h-9 pr-8.5 pl-8 rounded-xl bg-[#f3f5f0] dark:bg-[#132922] border border-transparent focus:border-[#0f5e43] dark:focus:border-emerald-400 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none transition-colors"
             />
             {searchQuery && (
               <button
@@ -551,95 +411,39 @@ export function CrossHubInboxView({
                 aria-label="נקה חיפוש"
                 className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
+        )}
 
-          <div
-            role="tablist"
-            aria-label="סינון תיבת דואר לפי מתחם"
-            className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scope === 'all'}
-              onClick={() => setScope('all')}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                scope === 'all'
-                  ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <span>כל המתחמים</span>
-              {totalUnread > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0f5e43] text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center">
-                  {totalUnread > 99 ? '99+' : totalUnread}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scope === 'current'}
-              onClick={() => setScope('current')}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                scope === 'current'
-                  ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <span className="truncate max-w-[110px]">{activeHub.labelHe}</span>
-              {currentHubUnreadCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center">
-                  {currentHubUnreadCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Topic Tabs */}
+        {/* Single Slim 3-Tab Strip: הכל | פרטיות | התראות */}
         <div
           role="tablist"
-          aria-label="נושאי תיבת דואר"
-          className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+          aria-label="סינון תיבת דואר"
+          className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#f2f4ef] dark:bg-[#10241d]"
         >
-          {TOPIC_TABS.map((tab) => {
-            const active = topicTab === tab.id;
-            const badge =
-              tab.id === 'unread'
-                ? totalUnread
-                : tab.id === 'dms'
-                  ? dmUnreadTotal
-                  : tab.id === 'archived'
-                    ? archivedCount
-                    : 0;
+          {PRIMARY_TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            const count =
+              tab.id === 'dms' ? dmUnreadTotal : tab.id === 'activity' ? notifUnreadCount : 0;
             return (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => {
-                  setTopicTab(tab.id);
-                  setFocusedIndex(-1);
-                }}
-                className={`min-h-[36px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                onClick={() => setActiveTab(tab.id)}
+                className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#0f5e43] text-white'
-                    : 'bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#0b1a15] text-[#0f5e43] dark:text-emerald-300 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 <span>{tab.labelHe}</span>
-                {badge > 0 && (
-                  <span
-                    className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold tabular-nums inline-flex items-center justify-center ${
-                      active ? 'bg-white/20 text-white' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    {badge > 99 ? '99+' : badge}
+                {count > 0 && (
+                  <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#0f5e43] text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center">
+                    {count > 99 ? '99+' : count}
                   </span>
                 )}
               </button>
@@ -648,47 +452,55 @@ export function CrossHubInboxView({
         </div>
       </div>
 
-      {/* Guest Sign-In Prompt */}
-      {!currentUid && (
-        <div className="rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="text-sm font-semibold text-slate-900 dark:text-white">
-              התחבר עם Google לסנכרון מלא בין מכשירים
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              כאורח תוכל עדיין לקבל תגובות וצ׳אט חי מהקהילה ולהשיב ישירות מכאן.
-            </p>
-          </div>
+      {/* Slim Archive Banner when viewing archived items */}
+      {activeTab === 'archived' && (
+        <div className="flex items-center justify-between px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <Archive className="w-3.5 h-3.5 text-amber-600" />
+            <span>פריטים בארכיון ({filteredNotifications.length})</span>
+          </span>
           <button
             type="button"
-            onClick={onRequireLogin}
-            className="min-h-[42px] px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => setActiveTab('all')}
+            className="font-bold text-[#0f5e43] dark:text-emerald-400 hover:underline cursor-pointer"
           >
-            התחבר עם Google
+            חזרה להודעות פעילות
           </button>
         </div>
       )}
 
-      {/* Mutual Matches Strip */}
-      {showDatingMatches && matchedProfiles.length > 0 && (
-        <div className="rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80 p-4 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-            <Heart className="w-4 h-4 text-rose-500" />
-            <span>התאמות הדדיות חדשות ({matchedProfiles.length})</span>
-          </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-            {matchedProfiles.map((profile) => (
+      {/* ── Immediate Message List Above the Fold ── */}
+      {isEmptyAll || isEmptyDms || isEmptyActivity || isEmptyArchived ? (
+        <div className="rounded-2xl bg-white/90 dark:bg-[#0d1e19]/90 border border-[#e2e5dc] dark:border-[#1c352c] px-4 py-6 text-center">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            {searchQuery.trim()
+              ? 'לא נמצאו הודעות התואמות לחיפוש.'
+              : activeTab === 'archived'
+                ? 'אין פריטים בארכיון כרגע.'
+                : activeTab === 'dms'
+                  ? 'אין הודעות פרטיות כרגע.'
+                  : activeTab === 'activity'
+                    ? 'אין התראות חדשות כרגע.'
+                    : 'תיבת הדואר שלך נקייה כרגע.'}
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] overflow-hidden divide-y divide-slate-100 dark:divide-[#1a332a]">
+          {/* Mutual Matches (only in הכל, compact inline rows) */}
+          {activeTab === 'all' &&
+            matchedProfiles.map((profile) => (
               <div
-                key={profile.uid}
-                className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                key={`match-${profile.uid}`}
+                className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 bg-rose-50/35 dark:bg-rose-950/15"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <UserAvatar src={profile.avatarUrl} name={profile.displayName} size="sm" />
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      {profile.displayName}
+                    <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+                      <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500 shrink-0" />
+                      <span>{profile.displayName}</span>
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                       התאמה הדדית · {profile.city}
                     </div>
                   </div>
@@ -702,566 +514,348 @@ export function CrossHubInboxView({
                       'היי! איזה כיף שיש לנו התאמה ב-chatfxp 👋',
                     )
                   }
-                  className="min-h-[38px] px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  className="h-8 px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   שלח הודעה
                 </button>
               </div>
             ))}
-          </div>
-        </div>
-      )}
 
-      {/* Direct Chat Threads */}
-      {filteredDirectRooms.length > 0 && (
-        <div className="rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-              <MessageCircle className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
-              <span>הודעות פרטיות ({filteredDirectRooms.length})</span>
-            </div>
-            {dmUnreadTotal > 0 && (
-              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#0f5e43] text-white text-[11px] font-bold tabular-nums">
-                {dmUnreadTotal} חדש
-              </span>
-            )}
-          </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-            {filteredDirectRooms.map((room) => {
-              const unread = Math.max(0, unreadCountByRoom[room.id] || 0);
-              const isReplying = replyingRoomId === room.id;
-              const sentOk = justSentKey === `dm:${room.id}`;
+          {/* Direct Message Threads */}
+          {filteredDirectRooms.map((room) => {
+            const unread = Math.max(0, unreadCountByRoom[room.id] || 0);
+            const isReplying = replyingRoomId === room.id;
+            const sentOk = justSentKey === `dm:${room.id}`;
 
-              return (
-                <SwipeTriageRow
-                  key={room.id}
-                  onSwipeRead={() => {
-                    onOpenDirectRoom(room.id);
-                    showToast(`נפתחה שיחה עם ${room.name}`);
-                  }}
-                  className={unread > 0 ? 'bg-emerald-50/55 dark:bg-emerald-950/20' : ''}
-                >
-                  <div className="px-4 py-3 flex items-center justify-between gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onOpenDirectRoom(room.id)}
-                      className="flex-1 min-w-0 text-right flex items-center gap-2.5 cursor-pointer group"
-                    >
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                          unread > 0 ? 'bg-[#0f5e43]' : 'bg-transparent'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`text-sm truncate ${
-                              unread > 0
-                                ? 'font-bold text-slate-950 dark:text-white'
-                                : 'font-semibold text-slate-900 dark:text-slate-100'
-                            }`}
-                          >
-                            {room.name}
-                          </span>
-                          {unread > 0 && (
-                            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0f5e43] text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center shrink-0">
-                              {unread}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {room.lastMessageText || 'שיחה פרטית פעילה'}
-                        </div>
-                      </div>
-                    </button>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {room.lastMessageAt && (
-                        <span className="hidden sm:inline text-[11px] text-slate-400 tabular-nums">
-                          {formatHebrewTimeAgo(room.lastMessageAt)}
-                        </span>
-                      )}
-                      {onQuickReplyDirectRoom && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isReplying) {
-                              setReplyingRoomId(null);
-                            } else {
-                              setReplyingRoomId(room.id);
-                              setRoomReplyDraft('');
-                            }
-                          }}
-                          className="min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                        >
-                          {sentOk ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-[#0f5e43]" />
-                              <span>נשלח</span>
-                            </>
-                          ) : (
-                            <>
-                              <Reply className="w-3.5 h-3.5" />
-                              <span>השב</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onOpenDirectRoom(room.id)}
-                        aria-label={`פתח שיחה עם ${room.name}`}
-                        className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {isReplying && onQuickReplyDirectRoom && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        submitRoomReply(room.id);
-                      }}
-                      className="px-4 pb-3 flex items-center gap-2"
-                    >
-                      <input
-                        type="text"
-                        value={roomReplyDraft}
-                        onChange={(e) => setRoomReplyDraft(e.target.value)}
-                        placeholder={`תגובה מהירה ל${room.name}...`}
-                        autoFocus
-                        className="flex-1 min-h-[38px] px-3 rounded-xl bg-white dark:bg-slate-950 border border-emerald-300/80 dark:border-emerald-700/80 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/30"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!roomReplyDraft.trim()}
-                        className="min-h-[38px] px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>שלח</span>
-                      </button>
-                    </form>
-                  )}
-                </SwipeTriageRow>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Notifications List with Swipe Triage & Keyboard Navigation */}
-      {topicTab !== 'dms' && (
-        <div className="rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-              {topicTab === 'archived' ? (
-                <Archive className="w-4 h-4 text-amber-600" />
-              ) : (
-                <Bell className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
-              )}
-              <span>
-                {topicTab === 'archived'
-                  ? 'ארכיון התראות'
-                  : scope === 'all'
-                    ? 'התראות מכל המתחמים'
-                    : `התראות במתחם ${activeHub.labelHe}`}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {topicTab !== 'archived' && (scope === 'all' ? notifUnreadCount : currentHubUnreadCount) > 0 && (
-                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold tabular-nums">
-                  {scope === 'all' ? notifUnreadCount : currentHubUnreadCount} לא נקראו
-                </span>
-              )}
-              <span className="text-xs font-mono tabular-nums text-slate-400">
-                {filteredNotifications.length}
-              </span>
-            </div>
-          </div>
-
-          {filteredNotifications.length === 0 ? (
-            <div className="px-6 py-12 text-center space-y-2">
-              <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800 mx-auto flex items-center justify-center text-slate-400">
-                <Inbox className="w-5 h-5" />
-              </div>
-              <div className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                {topicTab === 'archived'
-                  ? 'הארכיון ריק'
-                  : topicTab === 'unread'
-                    ? 'קראת הכל! אין התראות שלא נקראו'
-                    : searchQuery.trim()
-                      ? 'לא נמצאו התראות התואמות לחיפוש'
-                      : scope === 'all'
-                        ? 'תיבת ההתראות שלך נקייה כרגע'
-                        : `אין התראות חדשות במתחם ${activeHub.labelHe}`}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-                {searchQuery.trim()
-                  ? 'נסה מילת חיפוש אחרת או נקה את הסינון.'
-                  : 'החלק על כל התראה כדי לסמן כנקראת או להעביר לארכיון.'}
-              </p>
-              {(scope === 'current' || topicTab !== 'all' || searchQuery.trim()) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScope('all');
-                    setTopicTab('all');
-                    setSearchQuery('');
-                  }}
-                  className="mt-2 min-h-[38px] px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-                >
-                  אפס סינונים והצג הכל
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {filteredNotifications.map((notif, idx) => {
-                const hub = getPortalHubById(notif.subsite);
-                const HubIcon = hub.icon;
-                const isLike = notif.reason === 'like-on-my-post';
-                const isReplying = replyingNotifId === notif.id;
-                const isArchived = archivedSet.has(notif.id);
-                const sentOk = justSentKey === `notif:${notif.id}`;
-
-                return (
-                  <SwipeTriageRow
-                    key={notif.id}
-                    isArchived={isArchived}
-                    isFocused={focusedIndex === idx}
-                    archiveLabel={isArchived ? 'שחזר' : 'ארכיון'}
-                    onSwipeRead={() => {
-                      if (!notif.read) {
-                        onMarkNotificationRead?.(notif.id);
-                        showToast('סומן כנקרא');
-                      }
-                    }}
-                    onSwipeArchive={() => toggleArchive(notif.id)}
-                    className={`transition-colors ${
-                      notif.read
-                        ? 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
-                        : 'bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-50/80 dark:hover:bg-emerald-950/35'
-                    }`}
+            return (
+              <SwipeTriageRow
+                key={room.id}
+                onSwipeRead={() => {
+                  onOpenDirectRoom(room.id);
+                  showToast(`נפתחה שיחה עם ${room.name}`);
+                }}
+                className={unread > 0 ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : ''}
+              >
+                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenDirectRoom(room.id)}
+                    className="flex-1 min-w-0 text-right flex items-center gap-2.5 cursor-pointer"
                   >
-                    <div
-                      onMouseEnter={() => setFocusedIndex(idx)}
-                      className="px-4 py-3 flex items-start justify-between gap-2.5"
-                    >
+                    <div className="relative w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <MessageCircle className="w-4 h-4" />
+                      {unread > 0 && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#0f5e43] ring-2 ring-white dark:ring-[#0d1e19]"
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`text-sm truncate ${
+                            unread > 0
+                              ? 'font-bold text-slate-950 dark:text-white'
+                              : 'font-semibold text-slate-900 dark:text-slate-100'
+                          }`}
+                        >
+                          {room.name}
+                        </span>
+                        {unread > 0 && (
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0f5e43] text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center shrink-0">
+                            {unread}
+                          </span>
+                        )}
+                        {room.lastMessageAt && (
+                          <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                            · {formatHebrewTimeAgo(room.lastMessageAt)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {room.lastMessageText || 'שיחה פרטית פעילה'}
+                      </div>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {onQuickReplyDirectRoom && (
                       <button
                         type="button"
                         onClick={() => {
-                          onMarkNotificationRead?.(notif.id);
-                          onOpenNotification(notif);
+                          if (isReplying) {
+                            setReplyingRoomId(null);
+                          } else {
+                            setReplyingRoomId(room.id);
+                            setRoomReplyDraft('');
+                          }
                         }}
-                        className="flex-1 min-w-0 text-right flex items-start gap-3 cursor-pointer"
+                        className="h-8 px-2.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-[#132922] hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
                       >
-                        <div
-                          className={`relative w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                            isLike
-                              ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300'
-                              : notif.read
-                                ? 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-                                : 'bg-[#0f5e43] text-white'
-                          }`}
-                        >
-                          {isLike ? (
-                            <Heart className="w-4 h-4 fill-current" />
-                          ) : (
-                            <HubIcon className="w-4 h-4" />
-                          )}
-                          {!notif.read && (
-                            <span
-                              aria-hidden="true"
-                              className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"
-                            />
-                          )}
-                        </div>
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="font-semibold text-slate-700 dark:text-slate-200">
-                              {hub.labelHe}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className={isLike ? 'text-rose-600 dark:text-rose-300 font-medium' : ''}>
-                              {reasonLabel(notif.reason)}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">
-                              {formatHebrewTimeAgo(new Date(notif.createdAtMs).toISOString())}
-                            </span>
-                          </div>
-                          <div
-                            className={`text-sm line-clamp-1 ${
-                              notif.read
-                                ? 'font-medium text-slate-800 dark:text-slate-200'
-                                : 'font-bold text-slate-950 dark:text-white'
-                            }`}
-                          >
-                            {notif.postTitle}
-                          </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-                            <span className="font-semibold">{notif.authorName}:</span>{' '}
-                            {notif.previewText}
-                          </p>
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-1 shrink-0 pt-1">
-                        {onQuickReplyToPost && !isLike && !isArchived && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isReplying) {
-                                setReplyingNotifId(null);
-                              } else {
-                                setReplyingNotifId(notif.id);
-                                setNotifReplyDraft('');
-                              }
-                            }}
-                            className="min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:border-emerald-400 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                          >
-                            {sentOk ? (
-                              <>
-                                <Check className="w-3 h-3 text-[#0f5e43]" />
-                                <span>נשלח</span>
-                              </>
-                            ) : (
-                              <>
-                                <Reply className="w-3 h-3" />
-                                <span className="hidden sm:inline">הגב מהיר</span>
-                              </>
-                            )}
-                          </button>
+                        {sentOk ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-[#0f5e43]" />
+                            <span>נשלח</span>
+                          </>
+                        ) : (
+                          <>
+                            <Reply className="w-3.5 h-3.5" />
+                            <span>השב</span>
+                          </>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => toggleArchive(notif.id)}
-                          title={isArchived ? 'שחזר מהארכיון (A)' : 'העבר לארכיון (A)'}
-                          aria-label={isArchived ? 'שחזר מהארכיון' : 'העבר לארכיון'}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
-                        >
-                          {isArchived ? <ArchiveRestore className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onMarkNotificationRead?.(notif.id);
-                            onOpenNotification(notif);
-                          }}
-                          aria-label="פתח פוסט"
-                          className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                        >
-                          <ChevronLeft className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {isReplying && onQuickReplyToPost && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          submitNotifReply(notif);
-                        }}
-                        className="px-4 pb-3 pr-16 flex items-center gap-2"
-                      >
-                        <input
-                          type="text"
-                          value={notifReplyDraft}
-                          onChange={(e) => setNotifReplyDraft(e.target.value)}
-                          placeholder={`הגב ל${notif.authorName} על הפוסט...`}
-                          autoFocus
-                          className="flex-1 min-h-[38px] px-3 rounded-xl bg-white dark:bg-slate-950 border border-emerald-300/80 dark:border-emerald-700/80 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/30"
-                        />
-                        <button
-                          type="submit"
-                          disabled={!notifReplyDraft.trim()}
-                          className="min-h-[38px] px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>פרסם</span>
-                        </button>
-                      </form>
+                      </button>
                     )}
-                  </SwipeTriageRow>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Slide-out Mobile Filter Drawer */}
-      {mobileFilterOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="סינון תיבת דואר"
-          className="fixed inset-0 z-50 sm:hidden bg-black/50 flex justify-end"
-          onClick={() => setMobileFilterOpen(false)}
-        >
-          <aside
-            dir="rtl"
-            onClick={(e) => e.stopPropagation()}
-            className="w-[86vw] max-w-[340px] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between shadow-2xl"
-          >
-            <div className="p-4 space-y-5 overflow-y-auto">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h2 className="text-base font-bold text-slate-950 dark:text-white">סינון וחיפוש</h2>
-                <button
-                  type="button"
-                  onClick={() => setMobileFilterOpen(false)}
-                  aria-label="סגור סינון"
-                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-300">חיפוש מהיר</label>
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="שם, כותרת או הודעה..."
-                  className="w-full h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/40"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-600 dark:text-slate-300">טווח מתחמים</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setScope('all')}
-                    className={`min-h-[40px] rounded-xl text-xs font-bold border ${
-                      scope === 'all'
-                        ? 'bg-[#0f5e43] text-white border-[#0f5e43]'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    כל המתחמים
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setScope('current')}
-                    className={`min-h-[40px] px-2 rounded-xl text-xs font-bold border truncate ${
-                      scope === 'current'
-                        ? 'bg-[#0f5e43] text-white border-[#0f5e43]'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    {activeHub.labelHe}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-600 dark:text-slate-300">סוג פריטים</div>
-                <div className="flex flex-col gap-1.5">
-                  {TOPIC_TABS.map((t) => (
                     <button
-                      key={t.id}
                       type="button"
-                      onClick={() => setTopicTab(t.id)}
-                      className={`min-h-[42px] px-3 rounded-xl text-xs font-bold text-right flex items-center justify-between border ${
-                        topicTab === t.id
-                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#0f5e43] dark:text-emerald-300 border-[#0f5e43]/40'
-                          : 'border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+                      onClick={() => onOpenDirectRoom(room.id)}
+                      aria-label={`פתח שיחה עם ${room.name}`}
+                      className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {isReplying && onQuickReplyDirectRoom && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      submitRoomReply(room.id);
+                    }}
+                    className="px-3.5 pb-2.5 flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={roomReplyDraft}
+                      onChange={(e) => setRoomReplyDraft(e.target.value)}
+                      placeholder={`תגובה מהירה ל${room.name}...`}
+                      autoFocus
+                      className="flex-1 h-9 px-3 rounded-xl bg-[#f3f5f0] dark:bg-[#132922] border border-emerald-300/70 dark:border-emerald-700/70 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/30"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!roomReplyDraft.trim()}
+                      className="h-9 px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>שלח</span>
+                    </button>
+                  </form>
+                )}
+              </SwipeTriageRow>
+            );
+          })}
+
+          {/* Notifications */}
+          {filteredNotifications.map((notif) => {
+            const hub = getPortalHubById(notif.subsite);
+            const HubIcon = hub.icon;
+            const isLike = notif.reason === 'like-on-my-post';
+            const isReplying = replyingNotifId === notif.id;
+            const isArchived = archivedSet.has(notif.id);
+            const sentOk = justSentKey === `notif:${notif.id}`;
+
+            return (
+              <SwipeTriageRow
+                key={notif.id}
+                isArchived={isArchived}
+                archiveLabel={isArchived ? 'שחזר' : 'ארכיון'}
+                onSwipeRead={() => {
+                  if (!notif.read) {
+                    onMarkNotificationRead?.(notif.id);
+                    showToast('סומן כנקרא');
+                  }
+                }}
+                onSwipeArchive={() => toggleArchive(notif.id)}
+                className={
+                  notif.read
+                    ? 'hover:bg-slate-50/70 dark:hover:bg-[#11261f]/60'
+                    : 'bg-emerald-50/45 dark:bg-emerald-950/20 hover:bg-emerald-50/75 dark:hover:bg-emerald-950/35'
+                }
+              >
+                <div className="px-3.5 py-2.5 flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onMarkNotificationRead?.(notif.id);
+                      onOpenNotification(notif);
+                    }}
+                    className="flex-1 min-w-0 text-right flex items-start gap-2.5 cursor-pointer"
+                  >
+                    <div
+                      className={`relative w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                        isLike
+                          ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300'
+                          : notif.read
+                            ? 'bg-slate-100 dark:bg-[#132922] text-slate-500 dark:text-slate-400'
+                            : 'bg-[#0f5e43] text-white'
                       }`}
                     >
-                      <span>{t.labelHe}</span>
-                      {topicTab === t.id && <Check className="w-4 h-4" />}
+                      {isLike ? (
+                        <Heart className="w-4 h-4 fill-current" />
+                      ) : HubIcon ? (
+                        <HubIcon className="w-4 h-4" />
+                      ) : (
+                        <Bell className="w-4 h-4" />
+                      )}
+                      {!notif.read && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#0d1e19]"
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          {hub.labelHe}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className={isLike ? 'text-rose-600 dark:text-rose-300 font-medium' : ''}>
+                          {reasonLabel(notif.reason)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          {formatHebrewTimeAgo(new Date(notif.createdAtMs).toISOString())}
+                        </span>
+                      </div>
+                      <div
+                        className={`text-sm line-clamp-1 ${
+                          notif.read
+                            ? 'font-medium text-slate-800 dark:text-slate-200'
+                            : 'font-bold text-slate-950 dark:text-white'
+                        }`}
+                      >
+                        {notif.postTitle}
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
+                        <span className="font-semibold">{notif.authorName}:</span>{' '}
+                        {notif.previewText}
+                      </p>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                    {onQuickReplyToPost && !isLike && !isArchived && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isReplying) {
+                            setReplyingNotifId(null);
+                          } else {
+                            setReplyingNotifId(notif.id);
+                            setNotifReplyDraft('');
+                          }
+                        }}
+                        className="h-8 px-2 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-[#132922] hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        {sentOk ? (
+                          <>
+                            <Check className="w-3 h-3 text-[#0f5e43]" />
+                            <span>נשלח</span>
+                          </>
+                        ) : (
+                          <>
+                            <Reply className="w-3 h-3" />
+                            <span className="hidden sm:inline">הגב</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => toggleArchive(notif.id)}
+                      title={isArchived ? 'שחזר מהארכיון' : 'העבר לארכיון'}
+                      aria-label={isArchived ? 'שחזר מהארכיון' : 'העבר לארכיון'}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
+                    >
+                      {isArchived ? <ArchiveRestore className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onMarkNotificationRead?.(notif.id);
+                        onOpenNotification(notif);
+                      }}
+                      aria-label="פתח פוסט"
+                      className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setScope('all');
-                  setTopicTab('all');
-                  setSearchQuery('');
-                }}
-                className="min-h-[42px] px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
-              >
-                אפס
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileFilterOpen(false)}
-                className="flex-1 min-h-[42px] rounded-xl bg-[#0f5e43] text-white text-xs font-bold"
-              >
-                הצג תוצאות ({filteredNotifications.length + filteredDirectRooms.length})
-              </button>
-            </div>
-          </aside>
+                {isReplying && onQuickReplyToPost && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      submitNotifReply(notif);
+                    }}
+                    className="px-3.5 pb-2.5 pr-14 flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={notifReplyDraft}
+                      onChange={(e) => setNotifReplyDraft(e.target.value)}
+                      placeholder={`הגב ל${notif.authorName}...`}
+                      autoFocus
+                      className="flex-1 h-9 px-3 rounded-xl bg-[#f3f5f0] dark:bg-[#132922] border border-emerald-300/70 dark:border-emerald-700/70 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/30"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!notifReplyDraft.trim()}
+                      className="h-9 px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>פרסם</span>
+                    </button>
+                  </form>
+                )}
+              </SwipeTriageRow>
+            );
+          })}
         </div>
       )}
 
-      {/* Keyboard Shortcuts Reference Modal */}
-      {shortcutsOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="קיצורי מקלדת"
-          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
-          onClick={() => setShortcutsOpen(false)}
-        >
-          <div
-            dir="rtl"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-2xl"
+      {/* Subtle Footer Row: Compact Archive Link + Lightweight Guest Sign-In */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-1 text-xs text-slate-500 dark:text-slate-400">
+        {activeTab === 'archived' ? (
+          <button
+            type="button"
+            onClick={() => setActiveTab('all')}
+            className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-950 dark:text-white inline-flex items-center gap-2">
-                <Keyboard className="w-4 h-4 text-[#0f5e43]" />
-                <span>קיצורי מקלדת בתיבת הדואר</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShortcutsOpen(false)}
-                aria-label="סגור"
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <dl className="space-y-2 text-xs">
-              {[
-                ['J / ↓ · K / ↑', 'מעבר בין התראות'],
-                ['Enter', 'פתח התראה מסומנת'],
-                ['R', 'תגובה מהירה'],
-                ['E', 'סמן כנקרא'],
-                ['A', 'העבר לארכיון / שחזר'],
-                ['[ / ]', 'החלף לשונית נושא'],
-                ['/', 'פוקוס על חיפוש'],
-                ['Esc', 'סגור חלון / נקה חיפוש'],
-              ].map(([keys, desc]) => (
-                <div key={keys} className="flex items-center justify-between gap-3">
-                  <dt className="text-slate-600 dark:text-slate-300">{desc}</dt>
-                  <dd dir="ltr" className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                    {keys}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </div>
-      )}
+            <span>חזרה לכל ההודעות</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActiveTab('archived')}
+            className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+          >
+            <Archive className="w-3.5 h-3.5" />
+            <span>ארכיון{archivedCount > 0 ? ` (${archivedCount})` : ''}</span>
+          </button>
+        )}
 
-      {/* Triage Toast with Undo */}
+        {!currentUid && (
+          <button
+            type="button"
+            onClick={onRequireLogin}
+            className="font-semibold text-[#0f5e43] dark:text-emerald-400 hover:underline cursor-pointer"
+          >
+            התחבר לסנכרון הודעות בין מכשירים
+          </button>
+        )}
+      </div>
+
+      {/* Undo Toast */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-bold shadow-xl flex items-center gap-3"
+          className="fixed bottom-20 md:bottom-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-bold shadow-xl flex items-center gap-3"
         >
           <span>{toast.text}</span>
           {toast.undoId && (
