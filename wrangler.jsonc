@@ -2,7 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "chatfxp-portal",
   "main": "./worker/index.ts",
-  "compatibility_date": "2026-12-22",
+  "compatibility_date": "2026-12-24",
   "workers_dev": true,
   "observability": {
     "enabled": true,
@@ -44,6 +44,7 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": [
       "/api/*",
+      "/go/*",
       "/sitemap.xml",
       "/sitemap-forums.xml",
       "/sitemap-articles.xml",
@@ -66,7 +67,8 @@
     { "binding": "API_SERVICE", "service": "chatfxp-api" },
     { "binding": "SEO_SERVICE", "service": "chatfxp-seo" },
     { "binding": "INGEST_SERVICE", "service": "chatfxp-ingest" },
-    { "binding": "CONTENT_SERVICE", "service": "chatfxp-content" }
+    { "binding": "CONTENT_SERVICE", "service": "chatfxp-content" },
+    { "binding": "CORE_OS_SERVICE", "service": "chatfxp-core-os" }
   ],
   "vars": {
     "AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",

@@ -9,7 +9,7 @@ export default {
   worker: {
     name: 'chatfxp-portal',
     entrypoint: './worker/index.ts',
-    compatibilityDate: '2026-12-22',
+    compatibilityDate: '2026-12-24',
     workersDev: true,
     domains: [
       'chatfxp.com',
@@ -38,6 +38,7 @@ export default {
       notFoundHandling: 'single-page-application',
       runWorkerFirst: [
         '/api/*',
+        '/go/*',
         '/sitemap.xml',
         '/sitemap-forums.xml',
         '/sitemap-articles.xml',
@@ -60,6 +61,7 @@ export default {
       SEO_SERVICE: { type: 'service', service: 'chatfxp-seo' },
       INGEST_SERVICE: { type: 'service', service: 'chatfxp-ingest' },
       CONTENT_SERVICE: { type: 'service', service: 'chatfxp-content' },
+      CORE_OS_SERVICE: { type: 'service', service: 'chatfxp-core-os' },
       AI_MODEL: { type: 'text', value: '@cf/meta/llama-3.1-8b-instruct-fp8-fast' },
       ROOT_DOMAIN: { type: 'text', value: 'chatfxp.com' },
     },

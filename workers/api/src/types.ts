@@ -3,6 +3,7 @@ declare global {
   interface Env {
     SESSION_SECRET?: string;
     TURNSTILE_SECRET_KEY?: string;
+    GOOGLE_PLACES_API_KEY?: string;
   }
 }
 
@@ -51,12 +52,16 @@ export interface MarketQuote {
   price: number;
   currency: 'USD' | 'ILS' | 'PTS';
   changePct24h: number;
+  changePct?: number;
+  source?: string;
   kind: 'crypto' | 'stock';
   updatedAt: number;
 }
 
 export interface MarketsSnapshot {
   updatedAt: string;
+  quotes?: MarketQuote[];
+  items?: MarketQuote[];
   crypto: MarketQuote[];
   stocks: MarketQuote[];
   headlines: FeedSnapshotItem[];

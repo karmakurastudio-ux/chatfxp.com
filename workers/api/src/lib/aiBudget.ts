@@ -22,19 +22,56 @@ export function getNextUtcResetIso(date = new Date()): string {
   return next.toISOString();
 }
 
+// Exact Cloudflare Workers AI Neuron rates per 1,000 tokens (input / output)
+export const NEURON_RATES_PER_1K: Record<AiModelId, { input: number; output: number }> = {
+  '@cf/meta/llama-3.2-1b-instruct': { input: 2.45, output: 18.2 },
+  '@cf/meta/llama-3.1-8b-instruct-fp8-fast': { input: 4.09, output: 34.9 },
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast': { input: 26.6, output: 204.8 },
+};
+
+export function estimateTokensFromText(text: string): number {
+  const clean = (text || '').trim();
+  if (!clean) return 0;
+  // Hebrew UTF-8 averages ~3.2 chars per token on Llama 3 tokenizer
+  return Math.max(1, Math.ceil(clean.length / 3.2));
+}
+
+export function calculateExactNeurons(model: AiModelId, inputTokens: number, outputTokens: number): number {
+  const rates = NEURON_RATES_PER_1K[model] || NEURON_RATES_PER_1K[AI_MODELS.fast];
+  const raw = (Math.max(0, inputTokens) / 1000) * rates.input + (Math.max(0, outputTokens) / 1000) * rates.output;
+  return Math.max(1, Math.ceil(raw));
+}
+
 /**
- * Conservative Neuron estimate per request (input + output tokens) based on model class.
+ * Conservative Neuron pre-flight estimate before calling Workers AI.
  */
-export function estimateRequestNeurons(model: AiModelId, maxTokens: number): number {
-  const clampedTokens = Math.max(64, Math.min(700, maxTokens));
-  if (model === AI_MODELS.light) {
-    return Math.max(4, Math.round(clampedTokens * 0.018));
-  }
-  if (model === AI_MODELS.quality) {
-    return Math.max(45, Math.round(clampedTokens * 0.14));
-  }
-  // llama-3.1-8b-instruct-fp8-fast
-  return Math.max(12, Math.round(clampedTokens * 0.036));
+export function estimateRequestNeurons(model: AiModelId, maxTokens: number, estInputTokens = 240): number {
+  const clampedOutput = Math.max(64, Math.min(700, maxTokens));
+  return calculateExactNeurons(model, estInputTokens, clampedOutput);
+}
+
+export async function checkGlobalCircuitBreaker(env: Env): Promise<{
+  tripped: boolean;
+  globalUsed: number;
+  globalLimit: number;
+  globalRemaining: number;
+  resetUtc: string;
+}> {
+  const usageDate = getUtcDateKey();
+  const row = await env.DB.prepare(
+    'SELECT COALESCE(SUM(est_neurons), 0) AS total_neurons FROM ai_usage_daily WHERE usage_date = ?',
+  )
+    .bind(usageDate)
+    .first<{ total_neurons: number }>();
+  const globalUsed = Number(row?.total_neurons ?? 0);
+  const globalRemaining = Math.max(0, GLOBAL_DAILY_NEURON_LIMIT - globalUsed);
+  return {
+    tripped: globalUsed >= GLOBAL_DAILY_NEURON_LIMIT,
+    globalUsed,
+    globalLimit: GLOBAL_DAILY_NEURON_LIMIT,
+    globalRemaining,
+    resetUtc: getNextUtcResetIso(),
+  };
 }
 
 export async function getAiQuotaSnapshot(env: Env, userId: string): Promise<AiQuotaSnapshot> {

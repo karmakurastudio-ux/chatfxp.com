@@ -1,0 +1,88 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "chatfxp-core-os",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "USER_WORLD",
+        "class_name": "UserWorldActor"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UserWorldActor"]
+    }
+  ],
+  "workflows": [
+    {
+      "name": "chatfxp-data-aggregation",
+      "binding": "DATA_AGGREGATION_WORKFLOW",
+      "class_name": "DataAggregationWorkflow"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "SITE_CONFIG",
+      "id": "f88f11ca5fd9463e8846dc1b9593dbcf"
+    },
+    {
+      "binding": "SNAPSHOTS",
+      "id": "ee3bfb99e95a429eb1e3678e10873a20"
+    },
+    {
+      "binding": "AFFILIATES",
+      "id": "650cb4f5d10e41559ea80ad9b2c79b39"
+    },
+    {
+      "binding": "MICRO_REACTIONS",
+      "id": "b3cb899d1e9b498f9efd0ea0cf386bee"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "chatfxp_portal_db",
+      "database_id": "b2aa0599-32c0-40d3-b121-b0b1f2c1d642",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "AUDIO_BUCKET",
+      "bucket_name": "chatfxp-audio-cache"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/20 * * * *",
+      "0 5,17 * * *"
+    ]
+  },
+  "vars": {
+    "ENV": "production",
+    "AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+    "AI_TTS_MODEL": "@cf/myshell-ai/melotts",
+    "AI_GATEWAY_ID": "",
+    "DEFAULT_SITE_ID": "chatfxp.com"
+  }
+}

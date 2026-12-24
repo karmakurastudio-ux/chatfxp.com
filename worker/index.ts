@@ -62,6 +62,7 @@ export interface WorkerEnv {
   SEO_SERVICE?: ServiceBinding;
   INGEST_SERVICE?: ServiceBinding;
   CONTENT_SERVICE?: ServiceBinding;
+  CORE_OS_SERVICE?: ServiceBinding;
   AI_MODEL?: string;
   ROOT_DOMAIN?: string;
   CUSTOM_DOMAINS_JSON?: string;
@@ -154,6 +155,7 @@ function isApiServiceRoute(path: string): boolean {
     path === '/api/health' ||
     path === '/api/feeds' ||
     path === '/api/markets' ||
+    path === '/api/location/context' ||
     path === '/api/bootstrap' ||
     path === '/api/users/me' ||
     path === '/api/profile' ||
@@ -161,6 +163,7 @@ function isApiServiceRoute(path: string): boolean {
     path === '/api/friendships' ||
     path === '/api/messages' ||
     path === '/api/events' ||
+    path === '/api/nightlife/tonight' ||
     path.startsWith('/api/auth/') ||
     path === '/api/posts' ||
     path.startsWith('/api/posts/') ||
@@ -170,6 +173,11 @@ function isApiServiceRoute(path: string): boolean {
 
 function isIngestServiceRoute(path: string): boolean {
   return (
+    path === '/api/media/megamixes' ||
+    path === '/api/media/stream' ||
+    path === '/api/daily-pulse' ||
+    path === '/api/micro-drops' ||
+    /^\/go\/[^/]+\/?$/.test(path) ||
     path === '/api/rss' ||
     path.startsWith('/api/rss/') ||
     path === '/api/israel-pulse' ||
@@ -184,7 +192,7 @@ function isIngestServiceRoute(path: string): boolean {
     path === '/api/link-preview' ||
     path === '/api/youtube/safe-resolve' ||
     path.startsWith('/api/broker/') ||
-    path.startsWith('/api/nightlife/') ||
+    (path.startsWith('/api/nightlife/') && path !== '/api/nightlife/tonight') ||
     path.startsWith('/api/schoolsux/') ||
     path.startsWith('/api/audio/') ||
     path.startsWith('/api/ingest/')
@@ -192,7 +200,34 @@ function isIngestServiceRoute(path: string): boolean {
 }
 
 function isContentServiceRoute(path: string): boolean {
-  return path.startsWith('/api/feed/ai-workers') || path === '/api/cron/persona-feed' || path.startsWith('/api/ai/');
+  return (
+    path.startsWith('/api/feed/ai-workers') ||
+    path === '/api/cron/persona-feed' ||
+    path === '/api/cron/meme-remix' ||
+    path.startsWith('/api/ai/')
+  );
+}
+
+function isCoreOsRoute(path: string): boolean {
+  return (
+    /^\/go\/[^/]+\/[^/]+\/?$/.test(path) ||
+    path.startsWith('/api/core/') ||
+    path.startsWith('/api/site/') ||
+    path.startsWith('/api/tools/') ||
+    path.startsWith('/api/data/') ||
+    (path.startsWith('/api/media/') && path !== '/api/media/megamixes' && path !== '/api/media/stream') ||
+    path.startsWith('/api/digest/') ||
+    path === '/api/living-profile' ||
+    path === '/api/social-state' ||
+    path.startsWith('/api/social-state/') ||
+    path === '/api/groups' ||
+    path.startsWith('/api/groups/') ||
+    path.startsWith('/api/affiliates/') ||
+    path.startsWith('/api/workflows/') ||
+    path === '/api/ai/digest' ||
+    path === '/api/ai/compose' ||
+    path === '/api/ai/reply'
+  );
 }
 
 function buildCardUrl(params: { title: string; caption: string; emoji: string; theme: GifTheme; tag?: string }): string {
@@ -290,13 +325,95 @@ function applyHtmlRewriter(response: Response, url: URL, rootDomain: string, met
   return new Response(transformed.body, { status: transformed.status, headers });
 }
 
+interface EdgeCachePolicy {
+  maxAge: number;
+  swr: number;
+}
+
+function getPublicEdgeCachePolicy(path: string, method: string): EdgeCachePolicy | null {
+  if (method !== 'GET') return null;
+  if (path === '/api/media/megamixes') return { maxAge: 1800, swr: 7200 };
+  if (path === '/api/nightlife/tonight') return { maxAge: 300, swr: 1800 };
+  if (path === '/api/location/context') return { maxAge: 300, swr: 900 };
+  if (path === '/api/posts/stats' || /^\/api\/posts\/[^/]+\/stats$/.test(path)) return { maxAge: 60, swr: 300 };
+  if (path === '/api/daily-pulse' || path === '/api/micro-drops') return { maxAge: 300, swr: 3600 };
+  if (path === '/api/link-preview') return { maxAge: 1800, swr: 3600 };
+  if (path === '/api/feed/ai-workers') return { maxAge: 180, swr: 600 };
+  if (
+    path === '/api/feeds' ||
+    path === '/api/israel-pulse' ||
+    path === '/api/markets' ||
+    path === '/api/markets/trending' ||
+    path === '/api/stocks/quotes' ||
+    path === '/api/rss' ||
+    path.startsWith('/api/rss/') ||
+    path === '/api/horoscope' ||
+    path === '/api/cloudflare/domains'
+  ) {
+    return { maxAge: 300, swr: 600 };
+  }
+  return null;
+}
+
+function buildNormalizedCacheRequest(url: URL, cf?: CfProperties): Request {
+  const sorted = new URLSearchParams();
+  const keys = Array.from(url.searchParams.keys()).sort();
+  for (const k of keys) {
+    for (const v of url.searchParams.getAll(k)) sorted.append(k, v);
+  }
+  if (url.pathname === '/api/nightlife/tonight' && !url.searchParams.has('city') && !url.searchParams.has('lat')) {
+    const geo = `${(cf?.country || 'IL').toUpperCase()}:${(cf?.city || 'default').toLowerCase()}`;
+    sorted.set('__cf_geo', geo);
+  }
+  if (url.pathname === '/api/location/context') {
+    const hasCityAndCoords = Boolean(cf?.city && cf?.latitude && cf?.longitude);
+    const geo = hasCityAndCoords
+      ? `${(cf?.country || 'IL').toUpperCase()}:${String(cf?.city).toLowerCase()}:${Number(cf?.latitude).toFixed(1)},${Number(cf?.longitude).toFixed(1)}`
+      : `${(cf?.country || 'IL').toUpperCase()}:country`;
+    sorted.set('__cf_geo', geo);
+  }
+  const qs = sorted.toString();
+  const normalizedUrl = `${url.origin}${url.pathname}${qs ? `?${qs}` : ''}`;
+  return new Request(normalizedUrl, { method: 'GET' });
+}
+
+interface CfExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
 export default {
-  async fetch(request: CfRequest, env: WorkerEnv): Promise<Response> {
+  async fetch(request: CfRequest, env: WorkerEnv, ctx?: CfExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const rootDomain = env.ROOT_DOMAIN || 'chatfxp.com';
     const meta = resolveDomainMeta(url.hostname);
     const cf = request.cf || {};
+
+    // 0. Edge Cache (caches.default) in front of all public read endpoints to protect Worker/KV/D1 budgets
+    const cachePolicy = getPublicEdgeCachePolicy(path, request.method);
+    const edgeCache = (caches as EdgeCacheStorage).default;
+    const cacheKey = cachePolicy ? buildNormalizedCacheRequest(url, cf) : null;
+    if (cachePolicy && cacheKey) {
+      const hit = await edgeCache.match(cacheKey);
+      if (hit) {
+        const hitHeaders = new Headers(hit.headers);
+        hitHeaders.set('X-Edge-Cache', 'HIT');
+        return new Response(hit.body, { status: hit.status, headers: hitHeaders });
+      }
+    }
+
+    const finalizePublicResponse = (res: Response): Response => {
+      if (!cachePolicy || !cacheKey || res.status !== 200) return res;
+      const headers = new Headers(res.headers);
+      if (!headers.has('Cache-Control') || headers.get('Cache-Control')?.includes('no-store')) {
+        headers.set('Cache-Control', `public, max-age=${cachePolicy.maxAge}, stale-while-revalidate=${cachePolicy.swr}`);
+      }
+      headers.set('X-Edge-Cache', 'MISS');
+      const wrapped = new Response(res.body, { status: res.status, headers });
+      const putPromise = edgeCache.put(cacheKey, wrapped.clone()).catch(() => undefined);
+      if (ctx) ctx.waitUntil(putPromise);
+      return wrapped;
+    };
 
     // 1. SEO & AI Directory files -> dedicated chatfxp-seo Service Binding
     if (SEO_PATHS.has(path) && env.SEO_SERVICE) {
@@ -305,26 +422,40 @@ export default {
       return env.SEO_SERVICE.fetch(new Request(seoUrl.toString(), request));
     }
 
-    // 2. Service-Binding dispatch to chatfxp-api (Auth, D1 CRUD, Admin Zero Trust AI)
+    // 1b. Service-Binding dispatch to chatfxp-core-os (Durable Object UserWorldActor, Workflows, Tools, Data, /go/*)
+    if (isCoreOsRoute(path) && env.CORE_OS_SERVICE) {
+      return env.CORE_OS_SERVICE.fetch(request);
+    }
+
+    // 2. Service-Binding dispatch to chatfxp-api (Auth, D1 CRUD, Admin Zero Trust AI, Geo Nightlife & Location Context)
     if (isApiServiceRoute(path) && env.API_SERVICE) {
-      return env.API_SERVICE.fetch(request);
+      if (path === '/api/nightlife/tonight' || path === '/api/location/context') {
+        const h = new Headers(request.headers);
+        if (cf.city) h.set('X-CF-City', String(cf.city));
+        if (cf.country) h.set('X-CF-Country', String(cf.country));
+        if (cf.latitude) h.set('X-CF-Lat', String(cf.latitude));
+        if (cf.longitude) h.set('X-CF-Lng', String(cf.longitude));
+        if (cf.timezone) h.set('X-CF-Timezone', String(cf.timezone));
+        return finalizePublicResponse(await env.API_SERVICE.fetch(new Request(request, { headers: h })));
+      }
+      return finalizePublicResponse(await env.API_SERVICE.fetch(request));
     }
 
     // 3. Service-Binding dispatch to chatfxp-ingest (RSS, Markets, Broker, Horoscope, Catalogs)
     if (isIngestServiceRoute(path) && env.INGEST_SERVICE) {
-      return env.INGEST_SERVICE.fetch(request);
+      return finalizePublicResponse(await env.INGEST_SERVICE.fetch(request));
     }
 
-    // 4. Service-Binding dispatch to chatfxp-content (Persona-feed cron, Hebrew AI helpers)
+    // 4. Service-Binding dispatch to chatfxp-content (Persona-feed cron, Hebrew AI helpers, /api/ai/persona-reply)
     if (isContentServiceRoute(path) && env.CONTENT_SERVICE) {
-      return env.CONTENT_SERVICE.fetch(request);
+      return finalizePublicResponse(await env.CONTENT_SERVICE.fetch(request));
     }
 
     // 5. Direct edge utility endpoints
     if (path === '/api/cloudflare/status') {
       return Response.json({
         connected: Boolean(env.AI),
-        mode: '4-worker-service-bindings',
+        mode: '5-worker-core-os-bindings',
         model: env.AI_MODEL || '@cf/meta/llama-3.1-8b-instruct-fp8-fast',
         workerHost: url.hostname,
         matchedSubsite: meta.subsite,
@@ -335,6 +466,7 @@ export default {
           seo: Boolean(env.SEO_SERVICE),
           ingest: Boolean(env.INGEST_SERVICE),
           content: Boolean(env.CONTENT_SERVICE),
+          coreOs: Boolean(env.CORE_OS_SERVICE),
         },
         r2Enabled: false,
       }, { headers: { 'Cache-Control': 'no-store' } });

@@ -8,6 +8,9 @@ import {
 } from './lib/feeds';
 import { errorResponse, handleOptions, jsonResponse, logError, logInfo } from './lib/http';
 import { handleAdminAiRoutes } from './routes/adminAi';
+import { handleLocationContextRoute } from './routes/locationContext';
+import { handleNightlifeRoutes } from './routes/nightlife';
+import { handlePostViewRoutes } from './routes/postViews';
 import { handleSocialAndAuthRoutes } from './routes/social';
 
 export default {
@@ -31,6 +34,10 @@ export default {
         });
       }
 
+      // Unified geo-localized context (city/country accuracy, Open-Meteo 15m cache, dual holidays)
+      const locationContextResponse = await handleLocationContextRoute(request, url, env, ctx);
+      if (locationContextResponse) return locationContextResponse;
+
       // Public edge-cached data exchange proxy endpoints (5-min Cache API -> KV snapshot)
       if (path === '/api/feeds' && request.method === 'GET') {
         const region = url.searchParams.get('region') === 'global' ? 'global' : 'il';
@@ -43,7 +50,7 @@ export default {
       if (path === '/api/markets' && request.method === 'GET') {
         const snapshot = await getCachedMarketsSnapshot(env, ctx);
         return jsonResponse(request, env, { ok: true, ...snapshot }, {
-          cacheControl: 'public, max-age=300',
+          cacheControl: 'public, max-age=300, stale-while-revalidate=1800',
         });
       }
 
@@ -75,6 +82,14 @@ export default {
         }
         return errorResponse(request, env, `הנתיב ${path} לא נמצא.`, 404);
       }
+
+      // Geo-aware Tonight & Nearby Nightlife feed
+      const nightlifeResponse = await handleNightlifeRoutes(request, url, env, ctx);
+      if (nightlifeResponse) return nightlifeResponse;
+
+      // Per-post view tracking & country breakdown stats
+      const postViewsResponse = await handlePostViewRoutes(request, url, env, ctx);
+      if (postViewsResponse) return postViewsResponse;
 
       // Social, Auth, Search, Bootstrap & Calendar CRUD routes
       const socialResponse = await handleSocialAndAuthRoutes(request, url, env);

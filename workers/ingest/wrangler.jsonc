@@ -21,6 +21,10 @@
     {
       "binding": "FEED_CACHE",
       "id": "ee3bfb99e95a429eb1e3678e10873a20"
+    },
+    {
+      "binding": "AFFILIATES",
+      "id": "650cb4f5d10e41559ea80ad9b2c79b39"
     }
   ],
   "triggers": {

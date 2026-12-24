@@ -24,6 +24,31 @@ const VALID_FRIEND_STATUSES = new Set([
   'blocked',
 ]);
 
+async function enforceRateLimit(
+  request: Request,
+  env: Env,
+  keys: string[],
+  errorMsgHe: string,
+): Promise<Response | null> {
+  if (!env.USER_LIMITER) return null;
+  for (const key of keys) {
+    try {
+      const res = await env.USER_LIMITER.limit({ key });
+      if (!res.success) {
+        return jsonResponse(
+          request,
+          env,
+          { ok: false, error: errorMsgHe, retryAfterSec: 60 },
+          { status: 429, headers: { 'Retry-After': '60' } },
+        );
+      }
+    } catch {
+      // Allow gracefully if local wrangler dev shim is unavailable
+    }
+  }
+  return null;
+}
+
 export async function handleSocialAndAuthRoutes(
   request: Request,
   url: URL,
@@ -32,6 +57,7 @@ export async function handleSocialAndAuthRoutes(
   const path = url.pathname;
   const method = request.method;
   const isProd = (env.ENV as string) === 'production';
+  const clientIp = (request.headers.get('CF-Connecting-IP') || 'unknown').slice(0, 64);
 
   // ── 1. Bootstrap endpoint (single lean round-trip) ─────────────────────────
   if (path === '/api/bootstrap' && method === 'GET') {
@@ -83,6 +109,14 @@ export async function handleSocialAndAuthRoutes(
   }
 
   if (path === '/api/auth/register' && method === 'POST') {
+    const rl = await enforceRateLimit(
+      request,
+      env,
+      [`signup:ip:${clientIp}`],
+      'יותר מדי ניסיונות הרשמה בדקה. נסה שוב בעוד דקה.',
+    );
+    if (rl) return rl;
+
     const body = await readJsonBody<{
       email?: string;
       password?: string;
@@ -143,6 +177,14 @@ export async function handleSocialAndAuthRoutes(
   }
 
   if (path === '/api/auth/login' && method === 'POST') {
+    const rl = await enforceRateLimit(
+      request,
+      env,
+      [`login:ip:${clientIp}`],
+      'יותר מדי ניסיונות התחברות בדקה. נסה שוב בעוד דקה.',
+    );
+    if (rl) return rl;
+
     const body = await readJsonBody<{ email?: string; password?: string }>(request);
     const email = (body?.email || '').trim().toLowerCase();
     const password = body?.password || '';
@@ -331,7 +373,7 @@ export async function handleSocialAndAuthRoutes(
 
   // ── 3. Posts (list, create, delete) ────────────────────────────────────────
   if (path === '/api/posts' && method === 'GET') {
-    const vertical = url.searchParams.get('vertical')?.trim();
+    const vertical = (url.searchParams.get('vertical') || url.searchParams.get('subsite') || '').trim();
     const city = url.searchParams.get('city')?.trim();
     const sort = url.searchParams.get('sort')?.trim() || 'new';
     const limitVal = Math.max(1, Math.min(50, Number(url.searchParams.get('limit')) || 25));
@@ -360,8 +402,13 @@ export async function handleSocialAndAuthRoutes(
        ${orderSql}
        LIMIT ?`,
     );
-    const { results } = await stmt.bind(...params, limitVal).all();
-    return jsonResponse(request, env, { ok: true, posts: results || [] });
+    const { results } = await stmt.bind(...params, limitVal).all<Record<string, unknown>>();
+    const posts = (results || []).map((row) => ({
+      ...row,
+      subsite: row.vertical,
+      imageUrl: row.media_url || '',
+    }));
+    return jsonResponse(request, env, { ok: true, posts });
   }
 
   if (path === '/api/posts' && method === 'POST') {
@@ -491,6 +538,13 @@ export async function handleSocialAndAuthRoutes(
   if (commentsMatch && method === 'POST') {
     const user = await getSessionUser(request, env);
     if (!user) return errorResponse(request, env, 'נדרשת התחברות כדי להגיב.', 401);
+    const rl = await enforceRateLimit(
+      request,
+      env,
+      [`write:user:${user.id}`],
+      'שלחת יותר מדי תגובות בדקה. המתן מספר שניות ונסה שוב.',
+    );
+    if (rl) return rl;
     const postId = commentsMatch[1];
     const body = await readJsonBody<{ body?: string; parentId?: string | null; isAnonymous?: boolean }>(request);
     const text = (body?.body || '').trim();
@@ -601,6 +655,13 @@ export async function handleSocialAndAuthRoutes(
   if (path === '/api/messages' && method === 'POST') {
     const user = await getSessionUser(request, env);
     if (!user) return errorResponse(request, env, 'נדרשת התחברות לשליחת הודעה.', 401);
+    const rl = await enforceRateLimit(
+      request,
+      env,
+      [`msg:user:${user.id}`, `msg:ip:${clientIp}`],
+      'שלחת יותר מדי הודעות צ׳אט בדקה. המתן מספר שניות ונסה שוב.',
+    );
+    if (rl) return rl;
     const body = await readJsonBody<{
       threadId?: string;
       roomType?: 'dm' | 'vertical';
