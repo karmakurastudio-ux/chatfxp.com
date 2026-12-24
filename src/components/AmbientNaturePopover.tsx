@@ -4,7 +4,7 @@ import { Bird, Droplets, VolumeX, Waves, X } from 'lucide-react';
 
 const STORAGE_KEY = 'chatfxp-ambient-nature-v1';
 
-interface AmbientPrefs {
+export interface AmbientPrefs {
   waterfallOn: boolean;
   waterfallVol: number;
   birdsOn: boolean;
@@ -51,13 +51,7 @@ function savePrefs(prefs: AmbientPrefs): void {
   }
 }
 
-/**
- * Independent Background Nature Soundscape Layer ("קולות רקע").
- * Synthesizes gentle looping Waterfall (filtered pink/brown noise) and Birds (soft dual-tone chirps)
- * via Web Audio API with zero copyrighted assets, zero network failures, and zero coupling to the music deck.
- */
-export function AmbientNaturePopover() {
-  const [open, setOpen] = useState(false);
+export function useAmbientNatureAudio() {
   const [prefs, setPrefs] = useState<AmbientPrefs>(loadPrefs);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -65,10 +59,6 @@ export function AmbientNaturePopover() {
   const waterfallSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const birdsGainRef = useRef<GainNode | null>(null);
   const birdTimerRef = useRef<number | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
-  const [popoverPos, setPopoverPos] = useState<{ bottom: number; left: number } | null>(null);
 
   const ensureAudioContext = (): AudioContext | null => {
     if (typeof window === 'undefined') return null;
@@ -251,6 +241,133 @@ export function AmbientNaturePopover() {
     };
   }, []);
 
+  const updatePrefs = (patch: Partial<AmbientPrefs>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefs(next);
+      return next;
+    });
+  };
+
+  return {
+    prefs,
+    updatePrefs,
+    anyActive: prefs.waterfallOn || prefs.birdsOn,
+  };
+}
+
+export function AmbientNatureInlineControls({
+  prefs,
+  updatePrefs,
+}: {
+  prefs: AmbientPrefs;
+  updatePrefs: (patch: Partial<AmbientPrefs>) => void;
+}) {
+  const anyActive = prefs.waterfallOn || prefs.birdsOn;
+  return (
+    <div className="space-y-2.5 pt-2">
+      {/* Waterfall (מפל) */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-[#eef5ee]">
+            <Droplets className="w-3.5 h-3.5 text-sky-500" />
+            <span>מפל</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => updatePrefs({ waterfallOn: !prefs.waterfallOn })}
+            aria-pressed={prefs.waterfallOn}
+            className={`h-6 px-2.5 rounded-lg text-[10.5px] font-bold transition-colors ${
+              prefs.waterfallOn
+                ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
+                : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            {prefs.waterfallOn ? 'פעיל' : 'כבוי'}
+          </button>
+        </div>
+        <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={prefs.waterfallVol}
+            onChange={(e) => updatePrefs({ waterfallVol: Number(e.target.value) })}
+            aria-label="עוצמת קול מפל"
+            className="flex-1 h-1 accent-sky-500 cursor-pointer"
+          />
+          <span className="font-mono tabular-nums w-8 text-left">
+            {Math.round(prefs.waterfallVol * 100)}%
+          </span>
+        </div>
+      </div>
+
+      {/* Birds (ציפורים) */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-[#eef5ee]">
+            <Bird className="w-3.5 h-3.5 text-emerald-500" />
+            <span>ציפורים</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => updatePrefs({ birdsOn: !prefs.birdsOn })}
+            aria-pressed={prefs.birdsOn}
+            className={`h-6 px-2.5 rounded-lg text-[10.5px] font-bold transition-colors ${
+              prefs.birdsOn
+                ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40'
+                : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            {prefs.birdsOn ? 'פעיל' : 'כבוי'}
+          </button>
+        </div>
+        <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={prefs.birdsVol}
+            onChange={(e) => updatePrefs({ birdsVol: Number(e.target.value) })}
+            aria-label="עוצמת ציוץ ציפורים"
+            className="flex-1 h-1 accent-emerald-500 cursor-pointer"
+          />
+          <span className="font-mono tabular-nums w-8 text-left">
+            {Math.round(prefs.birdsVol * 100)}%
+          </span>
+        </div>
+      </div>
+
+      {anyActive && (
+        <button
+          type="button"
+          onClick={() => updatePrefs({ waterfallOn: false, birdsOn: false })}
+          className="w-full h-7 rounded-lg bg-slate-100 dark:bg-[#132922] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-slate-200 hover:text-rose-500 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+        >
+          <VolumeX className="w-3 h-3" />
+          <span>כבה קולות רקע</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Independent Background Nature Soundscape Layer ("קולות רקע").
+ * Synthesizes gentle looping Waterfall (filtered pink/brown noise) and Birds (soft dual-tone chirps)
+ * via Web Audio API with zero copyrighted assets, zero network failures, and zero coupling to the music deck.
+ */
+export function AmbientNaturePopover() {
+  const [open, setOpen] = useState(false);
+  const { prefs, updatePrefs, anyActive } = useAmbientNatureAudio();
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const [popoverPos, setPopoverPos] = useState<{ bottom: number; left: number } | null>(null);
+
   // Close popover on outside click (ignore clicks inside the portaled dialog)
   useEffect(() => {
     if (!open) return;
@@ -279,16 +396,6 @@ export function AmbientNaturePopover() {
       window.removeEventListener('resize', updatePosition);
     };
   }, [open]);
-
-  const updatePrefs = (patch: Partial<AmbientPrefs>) => {
-    setPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      savePrefs(next);
-      return next;
-    });
-  };
-
-  const anyActive = prefs.waterfallOn || prefs.birdsOn;
 
   return (
     <div ref={containerRef} className="relative shrink-0">
@@ -321,110 +428,27 @@ export function AmbientNaturePopover() {
             role="dialog"
             aria-label="הגדרות קולות רקע"
             style={{ bottom: `${popoverPos.bottom}px`, left: `${popoverPos.left}px` }}
-            className="fixed z-[80] w-64 rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl p-3 space-y-3"
+            className="fixed z-[80] w-64 rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] border border-[#c3dac0] dark:border-emerald-700/45 shadow-2xl p-3 space-y-2"
           >
-          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#e5ebe3] dark:border-[#1c352c]">
-            <div className="text-xs font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
-              <Waves className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-300" />
-              <span>קולות רקע (עצמאי מהנגן)</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="סגור קולות רקע"
-              className="w-6 h-6 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-[#132922] flex items-center justify-center"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {/* Waterfall (מפל) */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
-                <Droplets className="w-3.5 h-3.5 text-sky-500" />
-                <span>מפל</span>
-              </span>
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#e5ebe3] dark:border-[#1c352c]">
+              <div className="text-xs font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                <Waves className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-300" />
+                <span>קולות רקע (עצמאי מהנגן)</span>
+              </div>
               <button
                 type="button"
-                onClick={() => updatePrefs({ waterfallOn: !prefs.waterfallOn })}
-                aria-pressed={prefs.waterfallOn}
-                className={`h-6 px-2.5 rounded-lg text-[10.5px] font-bold transition-colors ${
-                  prefs.waterfallOn
-                    ? 'bg-[#0f5e43] text-white'
-                    : 'bg-slate-100 dark:bg-[#132922] text-slate-600 dark:text-slate-300'
-                }`}
+                onClick={() => setOpen(false)}
+                aria-label="סגור קולות רקע"
+                className="w-6 h-6 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-[#132922] flex items-center justify-center"
               >
-                {prefs.waterfallOn ? 'פעיל' : 'כבוי'}
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={prefs.waterfallVol}
-                onChange={(e) => updatePrefs({ waterfallVol: Number(e.target.value) })}
-                aria-label="עוצמת קול מפל"
-                className="flex-1 h-1 accent-sky-500 cursor-pointer"
-              />
-              <span className="font-mono tabular-nums w-8 text-left">
-                {Math.round(prefs.waterfallVol * 100)}%
-              </span>
-            </div>
-          </div>
-
-          {/* Birds (ציפורים) */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
-                <Bird className="w-3.5 h-3.5 text-emerald-500" />
-                <span>ציפורים</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => updatePrefs({ birdsOn: !prefs.birdsOn })}
-                aria-pressed={prefs.birdsOn}
-                className={`h-6 px-2.5 rounded-lg text-[10.5px] font-bold transition-colors ${
-                  prefs.birdsOn
-                    ? 'bg-[#0f5e43] text-white'
-                    : 'bg-slate-100 dark:bg-[#132922] text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {prefs.birdsOn ? 'פעיל' : 'כבוי'}
-              </button>
-            </div>
-            <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={prefs.birdsVol}
-                onChange={(e) => updatePrefs({ birdsVol: Number(e.target.value) })}
-                aria-label="עוצמת ציוץ ציפורים"
-                className="flex-1 h-1 accent-emerald-500 cursor-pointer"
-              />
-              <span className="font-mono tabular-nums w-8 text-left">
-                {Math.round(prefs.birdsVol * 100)}%
-              </span>
-            </div>
-          </div>
-
-          {anyActive && (
-            <button
-              type="button"
-              onClick={() => updatePrefs({ waterfallOn: false, birdsOn: false })}
-              className="w-full h-7 rounded-lg bg-slate-100 dark:bg-[#132922] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-slate-200 hover:text-rose-600 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <VolumeX className="w-3 h-3" />
-              <span>כבה קולות רקע</span>
-            </button>
-          )}
+            <AmbientNatureInlineControls prefs={prefs} updatePrefs={updatePrefs} />
           </div>,
           document.body,
         )}
     </div>
   );
 }
+

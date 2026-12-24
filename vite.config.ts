@@ -150,7 +150,24 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id: string) {
+            if (
+              id.includes('/src/data/portalSeed') ||
+              id.includes('/src/data/systemProfiles50') ||
+              id.includes('/src/data/prayers') ||
+              id.includes('/src/data/hevreMekusharimSectorSeed') ||
+              id.includes('/src/data/stageSeed') ||
+              id.includes('/src/data/newSubsitesSeed') ||
+              id.includes('/src/data/schoolSuxSnapshot') ||
+              id.includes('/src/data/lailaCitiesSnapshot') ||
+              id.includes('/src/data/discoveryShowcaseSeed') ||
+              id.includes('/src/data/subsiteMediaCatalog')
+            ) {
+              return 'data-seeds';
+            }
             if (!id.includes('node_modules')) return undefined;
+            if (id.includes('node_modules/three')) {
+              return 'vendor-three';
+            }
             if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
               return 'vendor-firebase';
             }

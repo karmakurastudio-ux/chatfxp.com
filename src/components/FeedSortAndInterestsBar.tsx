@@ -90,111 +90,121 @@ export function FeedSortAndInterestsBar({
       aria-label="מיון פיד, נושאים חמים וחסימת תגיות"
       className="relative mb-2.5"
     >
-      {/* Single Compact Horizontal Scrollable Strip: Sort Dropdown + Mute Tags + Active Interest + Hashtag Pills */}
-      <div className="flex items-center overflow-x-auto no-scrollbar gap-2 py-2">
-        {/* Sort Dropdown Trigger */}
-        <button
-          type="button"
-          onClick={() => {
-            setBlockManagerOpen(false);
-            setDropdownOpen((v) => !v);
-          }}
-          aria-expanded={dropdownOpen}
-          className="h-9 px-3 rounded-xl bg-white/92 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-white/65 dark:border-[#1c352c] shadow-2xs text-xs font-bold text-[#0f5e43] dark:text-emerald-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-        >
-          <CurrentSortIcon className="w-3.5 h-3.5 shrink-0" />
-          <span>מיין לפי: {currentSort.shortHe}</span>
-          <ChevronDown
-            className={`w-3.5 h-3.5 opacity-75 shrink-0 transition-transform ${
-              dropdownOpen ? 'rotate-180' : ''
+      {/* Single Compact Horizontal Scrollable Strip with subtle fade masks — never wraps into multiple rows */}
+      <div className="relative">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-4 z-10 bg-gradient-to-l from-[#f6f4ee] dark:from-[#071310] to-transparent opacity-85"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 w-6 z-10 bg-gradient-to-r from-[#f6f4ee] dark:from-[#071310] to-transparent"
+        />
+        <div className="flex flex-nowrap items-center overflow-x-auto no-scrollbar whitespace-nowrap gap-1.5 sm:gap-2 py-1.5 px-1 scroll-fade-x">
+          {/* Sort Dropdown Trigger */}
+          <button
+            type="button"
+            onClick={() => {
+              setBlockManagerOpen(false);
+              setDropdownOpen((v) => !v);
+            }}
+            aria-expanded={dropdownOpen}
+            className="min-h-[44px] sm:min-h-[36px] px-3 rounded-xl bg-white/95 dark:bg-[#0d1e19]/95 backdrop-blur-md border border-[#d6ddd3] dark:border-[#1c352c] shadow-2xs text-xs font-bold text-[#0b4f38] dark:text-emerald-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <CurrentSortIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>מיין לפי: {currentSort.shortHe}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 opacity-75 shrink-0 transition-transform ${
+                dropdownOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {/* Mute / Block Tags Trigger */}
+          <button
+            type="button"
+            onClick={() => {
+              setDropdownOpen(false);
+              setBlockManagerOpen((v) => !v);
+            }}
+            aria-expanded={blockManagerOpen}
+            className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-xl backdrop-blur-md text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors ${
+              blockedTags.length > 0
+                ? 'bg-amber-50/95 dark:bg-amber-950/75 text-amber-900 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/60'
+                : 'bg-white/95 dark:bg-[#0d1e19]/95 border-[#d6ddd3] dark:border-[#1c352c] text-slate-800 dark:text-slate-100 hover:border-[#0f5e43]/40'
             }`}
-          />
-        </button>
-
-        {/* Mute / Block Tags Trigger */}
-        <button
-          type="button"
-          onClick={() => {
-            setDropdownOpen(false);
-            setBlockManagerOpen((v) => !v);
-          }}
-          aria-expanded={blockManagerOpen}
-          className={`h-9 px-3 rounded-xl backdrop-blur-md text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors ${
-            blockedTags.length > 0
-              ? 'bg-amber-50/95 dark:bg-amber-950/75 text-amber-800 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/60'
-              : 'bg-white/90 dark:bg-[#0d1e19]/90 border-white/65 dark:border-[#1c352c] text-slate-700 dark:text-slate-200 hover:border-[#0f5e43]/40'
-          }`}
-        >
-          <Ban className="w-3.5 h-3.5 shrink-0" />
-          <span>
-            חסום תגיות{blockedTags.length > 0 ? ` (${blockedTags.length})` : ''}
-          </span>
-        </button>
-
-        {/* Active Interest Chip */}
-        {activeInterest && (
-          <button
-            type="button"
-            onClick={onClearInterest}
-            className="h-9 px-3 rounded-xl theme-gold-soft text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            title="נקה סינון תחום עניין"
           >
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: activeInterest.accentHex }}
-            />
-            <span>תחום: {activeInterest.labelHe}</span>
-            <X className="w-3.5 h-3.5 shrink-0" />
+            <Ban className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              חסום תגיות{blockedTags.length > 0 ? ` (${blockedTags.length})` : ''}
+            </span>
           </button>
-        )}
 
-        {/* Active Search / Tag Filter Chip (1-click clearable & synced with Global Search) */}
-        {activeTagQuery.trim() && (
-          <button
-            type="button"
-            onClick={() => onSelectQuickTag('')}
-            className="h-9 px-3 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs"
-            title="נקה חיפוש פעיל"
-          >
-            <Hash className="w-3.5 h-3.5 shrink-0" />
-            <span>סינון: {activeTagQuery.trim()}</span>
-            <X className="w-3.5 h-3.5 shrink-0" />
-          </button>
-        )}
+          {/* Active Interest Chip */}
+          {activeInterest && (
+            <button
+              type="button"
+              onClick={onClearInterest}
+              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-xl theme-gold-soft text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              title="נקה סינון תחום עניין"
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: activeInterest.accentHex }}
+              />
+              <span>תחום: {activeInterest.labelHe}</span>
+              <X className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          )}
 
-        {/* Broad multi-topic hashtag strip ONLY in Discovery / Search / Forums / Groups — NEVER in Reader views */}
-        {tagContext !== 'reader' && (
-          <>
-            <span
-              aria-hidden="true"
-              className="h-5 w-px bg-slate-300/65 dark:bg-emerald-800/70 shrink-0"
-            />
+          {/* Active Search / Tag Filter Chip (1-click clearable & synced with Global Search) */}
+          {activeTagQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => onSelectQuickTag('')}
+              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs"
+              title="נקה חיפוש פעיל"
+            >
+              <Hash className="w-3.5 h-3.5 shrink-0" />
+              <span>סינון: {activeTagQuery.trim()}</span>
+              <X className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          )}
 
-            {/* Inline Scrollable Hashtag Pills */}
-            {TRENDING_QUICK_TAGS.map((tag) => {
-              const isSelected = activeTagQuery.trim().toLowerCase() === tag.toLowerCase();
-              const isBlocked = blockedTags.some(
-                (b) => b.toLowerCase() === tag.toLowerCase(),
-              );
-              if (isBlocked) return null;
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => onSelectQuickTag(isSelected ? '' : tag)}
-                  className={`h-9 px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 border backdrop-blur-md transition-colors ${
-                    isSelected
-                      ? 'theme-accent-btn border-transparent font-bold shadow-xs'
-                      : 'bg-white/88 dark:bg-[#0d1e19]/88 border-white/65 dark:border-[#1c352c] text-slate-700 dark:text-slate-200 hover:border-[#0f5e43]/50'
-                  }`}
-                >
-                  <Hash className="w-3 h-3 opacity-65 shrink-0" />
-                  <span>{tag}</span>
-                </button>
-              );
-            })}
-          </>
-        )}
+          {/* Broad multi-topic hashtag strip ONLY in Discovery / Search / Forums / Groups — NEVER in Reader views */}
+          {tagContext !== 'reader' && (
+            <>
+              <span
+                aria-hidden="true"
+                className="h-5 w-px bg-slate-300/70 dark:bg-emerald-800/70 shrink-0"
+              />
+
+              {/* Inline Scrollable Hashtag Pills */}
+              {TRENDING_QUICK_TAGS.map((tag) => {
+                const isSelected = activeTagQuery.trim().toLowerCase() === tag.toLowerCase();
+                const isBlocked = blockedTags.some(
+                  (b) => b.toLowerCase() === tag.toLowerCase(),
+                );
+                if (isBlocked) return null;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => onSelectQuickTag(isSelected ? '' : tag)}
+                    className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 border backdrop-blur-md transition-colors ${
+                      isSelected
+                        ? 'theme-accent-btn border-transparent font-bold shadow-xs'
+                        : 'bg-white/92 dark:bg-[#0d1e19]/92 border-[#d6ddd3] dark:border-[#1c352c] text-slate-800 dark:text-slate-100 hover:border-[#0f5e43]/50'
+                    }`}
+                  >
+                    <Hash className="w-3 h-3 opacity-70 shrink-0" />
+                    <span>{tag}</span>
+                  </button>
+                );
+              })}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Sort Dropdown Popover (Rendered Outside overflow-x-auto so it is never clipped) */}

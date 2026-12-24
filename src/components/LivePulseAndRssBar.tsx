@@ -145,7 +145,9 @@ export function HeaderCompactPulseChip({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const prevTempRef = useRef<number | null>(null);
 
-  const effectiveCity = location.city || city || 'תל אביב-יפו';
+  const effectiveCity = location.city || city || location.country || 'ישראל';
+  const effectiveDisplayLabel =
+    location.displayLabel || location.city || city || location.country || 'ישראל';
   const effectiveCountry = location.country || countryLabel || 'ישראל';
   const effectiveTz = location.timeZone || userTimeZone || 'Asia/Jerusalem';
   const effectiveLocale = location.locale || userLocale || 'he-IL';
@@ -235,15 +237,40 @@ export function HeaderCompactPulseChip({
     prevTempRef.current = tempRounded;
   }, [tempRounded]);
 
-  // Build interactive month calendar grid (Gregorian + Hebrew dates)
+  // Build interactive month calendar grid (Gregorian + Hebrew dates) in user's local timezone
   const calendarModel = useMemo(() => {
     const base = new Date(clock.nowMs);
-    const target = new Date(base.getFullYear(), base.getMonth() + calMonthOffset, 1, 12, 0, 0);
+    let todayY = base.getFullYear();
+    let todayM = base.getMonth();
+    let todayD = base.getDate();
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: effectiveTz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(base);
+      const y = Number(parts.find((p) => p.type === 'year')?.value);
+      const m = Number(parts.find((p) => p.type === 'month')?.value);
+      const d = Number(parts.find((p) => p.type === 'day')?.value);
+      if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)) {
+        todayY = y;
+        todayM = m - 1;
+        todayD = d;
+      }
+    } catch {
+      // keep browser date fallback
+    }
+    const target = new Date(todayY, todayM + calMonthOffset, 1, 12, 0, 0);
     const year = target.getFullYear();
     const month = target.getMonth();
     const firstWeekday = target.getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const monthTitle = new Intl.DateTimeFormat('he-IL', { month: 'long', year: 'numeric' }).format(target);
+    const monthTitle = new Intl.DateTimeFormat('he-IL', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: effectiveTz,
+    }).format(target);
     const hebrewRange = formatHebrewMonthYear(target, effectiveTz);
 
     const cells: Array<{
@@ -256,9 +283,6 @@ export function HeaderCompactPulseChip({
     for (let i = 0; i < firstWeekday; i += 1) {
       cells.push({ key: `e-${i}`, day: null, hebrewDay: '', isToday: false, isWeekend: false });
     }
-    const todayY = base.getFullYear();
-    const todayM = base.getMonth();
-    const todayD = base.getDate();
     for (let d = 1; d <= daysInMonth; d += 1) {
       const cellDate = new Date(year, month, d, 12, 0, 0);
       const wd = cellDate.getDay();
@@ -337,7 +361,7 @@ export function HeaderCompactPulseChip({
         <button
           type="button"
           onClick={() => setPopoverMode((m) => (m === 'weather' ? 'closed' : 'weather'))}
-          title={`מזג אוויר חי ב${effectiveCity} · לחץ לתחזית 3 ימים`}
+          title={`מזג אוויר חי · ${effectiveDisplayLabel} · לחץ לתחזית 3 ימים`}
           key={`w-${tempDelta.key}`}
           className={`h-6 px-1.5 rounded-lg inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums transition-colors ${
             popoverMode === 'weather'
@@ -426,7 +450,7 @@ export function HeaderCompactPulseChip({
               <div className="font-extrabold text-slate-950 dark:text-white flex items-center gap-1.5">
                 <Bell className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
                 <span>
-                  זמן {prayerAlert.labelHe} · {effectiveCity}
+                  זמן {prayerAlert.labelHe} · {effectiveDisplayLabel}
                 </span>
               </div>
               <div className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold mt-0.5">
@@ -510,15 +534,19 @@ export function HeaderCompactPulseChip({
               <div className="font-bold text-slate-950 dark:text-white inline-flex items-center gap-1 truncate">
                 <MapPin className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
                 <span className="truncate">
-                  {effectiveCity}
-                  {effectiveCountry && effectiveCountry !== 'ישראל' ? ` · ${effectiveCountry}` : ''}
+                  {effectiveDisplayLabel}
+                  {effectiveCountry &&
+                  effectiveCountry !== 'ישראל' &&
+                  effectiveDisplayLabel !== effectiveCountry
+                    ? ` · ${effectiveCountry}`
+                    : ''}
                 </span>
               </div>
               <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
                 <span>
                   {location.source === 'manual' ? 'מיקום נבחר ידנית' : location.source === 'gps' ? 'מיקום GPS מזוהה' : 'מיקום נוכחי מזוהה'}
                 </span>
-                {profileCity && profileCity !== effectiveCity && (
+                {profileCity && profileCity !== effectiveDisplayLabel && (
                   <span className="px-1.5 py-0.2 rounded bg-emerald-500/10 text-[#0f5e43] dark:text-emerald-300 font-semibold">
                     עיר בפרופיל: {profileCity}
                   </span>
@@ -639,7 +667,7 @@ export function HeaderCompactPulseChip({
                 {dualDateInfo.formattedStripHe}
               </div>
               <div className="text-[11px] text-[#0f5e43] dark:text-emerald-300 font-medium">
-                {effectiveCity} · {clock.hebrewDateStr || dualDateInfo.hebrewDateHe}
+                {effectiveDisplayLabel} · {clock.hebrewDateStr || dualDateInfo.hebrewDateHe}
               </div>
             </div>
             <div className="font-mono text-sm font-extrabold tabular-nums px-2 py-1 rounded-lg bg-[#0f5e43]/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 shrink-0">
@@ -828,23 +856,25 @@ export function ContextRssAutoFlipBar({
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [headlinesPopoverOpen, setHeadlinesPopoverOpen] = useState(false);
 
   const activeArticles: RssArticle[] = tab === 'culture' ? cultureArticles : newsArticles;
   const activeMarkets = tab === 'crypto' ? cryptoQuotes : stockQuotes;
   const isMarketTab = tab === 'stocks' || tab === 'crypto';
   const listLength = isMarketTab ? activeMarkets.length : activeArticles.length;
+  const topHeadlines = activeArticles.slice(0, 8);
 
   useEffect(() => {
     setIndex(0);
   }, [tab]);
 
   useEffect(() => {
-    if (paused || listLength <= 1) return;
+    if (paused || headlinesPopoverOpen || listLength <= 1) return;
     const id = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % listLength);
-    }, isMarketTab ? 4500 : 6200);
+    }, isMarketTab ? 4500 : 6500);
     return () => window.clearInterval(id);
-  }, [paused, listLength, isMarketTab]);
+  }, [paused, headlinesPopoverOpen, listLength, isMarketTab]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -859,135 +889,264 @@ export function ContextRssAutoFlipBar({
   const currentQuote = isMarketTab && activeMarkets.length > 0 ? activeMarkets[index % activeMarkets.length] : null;
 
   return (
-    <div
-      dir="rtl"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      className={`flex items-center justify-between gap-2 min-w-0 overflow-hidden ${
-        inlineBottom
-          ? 'flex-1 h-8 px-1.5'
-          : compact
-            ? 'px-3 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80'
-            : 'px-3 sm:px-6 lg:px-8 h-9 border-b border-[#e2e5dc]/80 dark:border-[#1c352c]/80 bg-[#f8f7f2]/95 dark:bg-[#0a1915]/95'
-      }`}
-    >
-      {/* Compact Category Switcher */}
-      <div className="hidden sm:flex items-center gap-0.5 shrink-0 bg-black/[0.04] dark:bg-white/[0.06] rounded-lg p-0.5">
-        {TICKER_TABS.map((t) => {
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`h-6 px-2 rounded-md text-[10px] font-bold whitespace-nowrap transition-colors ${
-                active
-                  ? 'bg-white dark:bg-[#143027] text-[#0f5e43] dark:text-emerald-300 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {t.labelHe}
-            </button>
-          );
-        })}
-      </div>
+    <>
+      <div
+        dir="rtl"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        className={`group/ticker relative flex items-center gap-2 min-w-0 overflow-hidden ${
+          inlineBottom
+            ? 'flex-1 h-9 px-1'
+            : compact
+              ? 'px-3 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80'
+              : 'px-3 sm:px-6 lg:px-8 h-10 border-b border-[#e2e5dc]/80 dark:border-[#1c352c]/80 bg-[#f8f7f2]/95 dark:bg-[#0a1915]/95'
+        }`}
+      >
+        {/* Compact Category Switcher */}
+        <div className="hidden sm:flex items-center gap-0.5 shrink-0 bg-emerald-950/[0.06] dark:bg-white/[0.06] rounded-lg p-0.5 border border-emerald-900/[0.08] dark:border-emerald-300/10">
+          {TICKER_TABS.map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`h-6.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-white dark:bg-[#143027] text-[#0b4f38] dark:text-emerald-300 shadow-xs'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                {t.labelHe}
+              </button>
+            );
+          })}
+        </div>
 
-      {/* Main Content Slot */}
-      <div className="flex items-center gap-2 min-w-0 flex-1">
-        {isMarketTab ? (
-          <div className="flex items-center gap-2.5 min-w-0 overflow-x-auto no-scrollbar">
-            {activeMarkets.map((q) => {
-              const up = q.changePct24h >= 0;
-              return (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={onOpenNewsHub}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white/75 dark:bg-[#10241e]/80 border border-black/5 dark:border-white/10 text-[11px] whitespace-nowrap shrink-0 hover:border-[#0f5e43] transition-colors"
-                >
-                  <span className="font-bold text-slate-900 dark:text-white">{q.symbol}</span>
-                  <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
-                    {formatMarketPrice(q)}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-0.5 font-mono font-bold tabular-nums text-[10px] px-1 rounded ${
-                      up
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                    }`}
+        {/* Main Content Slot — gets 100% of remaining horizontal space at rest */}
+        <div className="relative flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+          {isMarketTab ? (
+            <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar px-1">
+              {activeMarkets.map((q) => {
+                const up = q.changePct24h >= 0;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={onOpenNewsHub}
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white/85 dark:bg-[#10241e]/85 border border-black/10 dark:border-white/10 text-[11px] whitespace-nowrap shrink-0 hover:border-[#0f5e43] transition-colors"
                   >
-                    {up ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
-                    {up ? '+' : ''}
-                    {q.changePct24h.toFixed(2)}%
-                  </span>
-                </button>
-              );
-            })}
-            {!currentQuote && (
-              <span className="text-xs text-slate-500">טוען נתוני שוק...</span>
+                    <span className="font-bold text-slate-950 dark:text-white">{q.symbol}</span>
+                    <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100">
+                      {formatMarketPrice(q)}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-0.5 font-mono font-bold tabular-nums text-[10px] px-1 rounded ${
+                        up
+                          ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-rose-500/15 text-rose-800 dark:text-rose-300'
+                      }`}
+                    >
+                      {up ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
+                      {up ? '+' : ''}
+                      {q.changePct24h.toFixed(2)}%
+                    </span>
+                  </button>
+                );
+              })}
+              {!currentQuote && (
+                <span className="text-xs text-slate-600 dark:text-slate-300">טוען נתוני שוק...</span>
+              )}
+            </div>
+          ) : currentArticle ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setHeadlinesPopoverOpen((v) => !v)}
+                aria-expanded={headlinesPopoverOpen}
+                title="הצג רשימת הכותרות האחרונות"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 h-6.5 rounded-md text-[11px] font-bold text-[#0b4f38] dark:text-emerald-300 bg-emerald-500/14 hover:bg-emerald-500/24 border border-emerald-600/20 dark:border-emerald-400/20 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              >
+                <Flame className="w-3 h-3 shrink-0" />
+                <span>{currentArticle.sourceName}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeadlinesPopoverOpen((v) => !v)}
+                aria-expanded={headlinesPopoverOpen}
+                className="flex-1 min-w-0 text-right py-1 px-1 cursor-pointer group/hl"
+                title={`${currentArticle.title} — לחץ לרשימת הכותרות האחרונות`}
+              >
+                <span
+                  key={`${tab}-${currentArticle.id || index}`}
+                  className="block w-full truncate text-[12.5px] sm:text-[13px] font-semibold leading-snug text-slate-900 dark:text-[#eef5ee] group-hover/hl:text-[#0b4f38] dark:group-hover/hl:text-emerald-300 transition-colors"
+                >
+                  {currentArticle.title}
+                </span>
+              </button>
+            </>
+          ) : (
+            <span className="text-xs text-slate-500 dark:text-slate-400 px-1">
+              טוען מבזקים חיים...
+            </span>
+          )}
+
+          {/* Hover-only floating controls pill — occupies zero horizontal space at rest */}
+          <div className="absolute left-0 inset-y-0 flex items-center gap-0.5 pl-0.5 pr-4 opacity-0 pointer-events-none group-hover/ticker:opacity-100 group-hover/ticker:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity duration-150 bg-gradient-to-r from-[#fbfaf6] via-[#fbfaf6]/95 to-transparent dark:from-[#071310] dark:via-[#071310]/95 dark:to-transparent">
+            {currentArticle && !compactOnScroll && (
+              <button
+                type="button"
+                onClick={() => onStartTopicFromHeadline(currentArticle.title, currentArticle.link || '')}
+                className="hidden lg:inline-flex items-center gap-1 h-6.5 px-2 rounded-md text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:text-[#0b4f38] dark:hover:text-emerald-300 hover:bg-emerald-500/12 whitespace-nowrap transition-colors"
+                title="פתח דיון בקהילה על מבזק זה"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
+                <span>דיון</span>
+              </button>
             )}
+            <button
+              type="button"
+              onClick={() => listLength > 0 && setIndex((prev) => (prev - 1 + listLength) % listLength)}
+              aria-label="כותרת קודמת"
+              title="כותרת קודמת"
+              className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-emerald-500/12 transition-colors"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => listLength > 0 && setIndex((prev) => (prev + 1) % listLength)}
+              aria-label="כותרת הבאה"
+              title="כותרת הבאה"
+              className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-emerald-500/12 transition-colors"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRefresh()}
+              aria-label="רענן מבזקים ושווקים"
+              title="רענן מבזקים"
+              className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-emerald-500/12 transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
-        ) : currentArticle ? (
-          <>
-            <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]" />
-            <button
-              type="button"
-              onClick={onOpenNewsHub}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold text-[#0f5e43] dark:text-emerald-300 bg-emerald-500/10 whitespace-nowrap shrink-0"
-            >
-              <Flame className="w-3 h-3 shrink-0" />
-              <span>{currentArticle.sourceName}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openArticleReader(currentArticle)}
-              className="text-xs font-medium text-slate-900 dark:text-slate-100 hover:underline truncate text-right min-w-0 flex-1"
-              title={currentArticle.title}
-            >
-              {currentArticle.title}
-            </button>
-          </>
-        ) : null}
+        </div>
       </div>
 
-      {/* Controls */}
-      <div className="flex items-center gap-0.5 shrink-0">
-        {currentArticle && !compactOnScroll && (
-          <button
-            type="button"
-            onClick={() => onStartTopicFromHeadline(currentArticle.title, currentArticle.link || '')}
-            className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:bg-[#eff3ee] dark:hover:bg-[#132922] whitespace-nowrap transition-colors"
-            title="פתח דיון בקהילה על מבזק זה"
+      {/* Viewport-Safe Latest Headlines Preview List */}
+      {headlinesPopoverOpen && (
+        <div
+          dir="rtl"
+          className="fixed inset-0 z-[70] bg-slate-950/35 backdrop-blur-[1px] flex items-end sm:items-end justify-center sm:justify-start sm:p-4 sm:pb-14"
+          onClick={() => setHeadlinesPopoverOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="רשימת הכותרות האחרונות"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:w-[460px] max-h-[82dvh] sm:max-h-[76dvh] rounded-t-3xl sm:rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_22px_54px_rgba(2,12,9,0.58)] flex flex-col overflow-hidden"
           >
-            <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden 2xl:inline">דיון</span>
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => listLength > 0 && setIndex((prev) => (prev - 1 + listLength) % listLength)}
-          aria-label="קודם"
-          className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
-        >
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => listLength > 0 && setIndex((prev) => (prev + 1) % listLength)}
-          aria-label="הבא"
-          className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
-        >
-          <ChevronLeft className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleRefresh()}
-          aria-label="רענן מבזקים ושווקים"
-          className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-[#eff3ee] dark:hover:bg-[#132922] transition-colors"
-        >
-          <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
-    </div>
+            <div className="px-4 py-3 border-b border-[#dde6da] dark:border-emerald-900/60 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Flame className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                <h3 className="text-sm font-extrabold text-slate-950 dark:text-[#eef5ee] truncate">
+                  {tab === 'culture' ? 'כותרות תרבות אחרונות' : 'הכותרות האחרונות'}
+                </h3>
+                <span className="text-[10.5px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[#0b4f38] dark:text-emerald-300 tabular-nums">
+                  {topHeadlines.length}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleRefresh()}
+                  aria-label="רענן כותרות"
+                  title="רענן כותרות"
+                  className="w-8 h-8 rounded-xl text-slate-600 dark:text-emerald-200 hover:bg-emerald-500/12 flex items-center justify-center transition-colors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHeadlinesPopoverOpen(false)}
+                  aria-label="סגור חלון כותרות"
+                  className="min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] rounded-xl bg-black/[0.05] dark:bg-emerald-900/40 text-slate-700 dark:text-emerald-100 flex items-center justify-center shrink-0"
+                >
+                  <span aria-hidden="true" className="text-base leading-none">×</span>
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-[#e3ebe0] dark:divide-emerald-900/50">
+              {topHeadlines.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-600 dark:text-slate-300">
+                  אין כותרות זמינות כרגע — נסה לרענן בעוד רגע.
+                </div>
+              ) : (
+                topHeadlines.map((art, i) => (
+                  <div
+                    key={art.id || `${art.title}-${i}`}
+                    className="px-4 py-2.5 hover:bg-emerald-500/10 dark:hover:bg-emerald-400/10 flex items-start gap-2.5 transition-colors group/row"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHeadlinesPopoverOpen(false);
+                        openArticleReader(art);
+                      }}
+                      className="flex items-start gap-2.5 min-w-0 flex-1 text-right cursor-pointer"
+                    >
+                      <span className="w-6 h-6 rounded-lg bg-emerald-500/12 dark:bg-emerald-500/18 text-[#0b4f38] dark:text-emerald-300 text-[11px] font-mono font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
+                        {i + 1}
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-[13px] font-semibold text-slate-950 dark:text-[#f2f7f2] leading-snug">
+                          {art.title}
+                        </p>
+                        {art.summary && (
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300/85 line-clamp-1">
+                            {art.summary}
+                          </p>
+                        )}
+                        <p className="text-[10.5px] font-bold text-[#0f5e43] dark:text-emerald-400/90">
+                          {art.sourceName}
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHeadlinesPopoverOpen(false);
+                        onStartTopicFromHeadline(art.title, art.link || '');
+                      }}
+                      title="פתח דיון בקהילה על כתבה זו"
+                      aria-label="פתח דיון בקהילה"
+                      className="w-7 h-7 rounded-lg opacity-70 group-hover/row:opacity-100 hover:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5 transition-all"
+                    >
+                      <MessageSquarePlus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="p-3 border-t border-[#dde6da] dark:border-emerald-900/60 bg-[#ebf2e8]/80 dark:bg-[#061510] flex items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setHeadlinesPopoverOpen(false);
+                  onOpenNewsHub();
+                }}
+                className="flex-1 min-h-[40px] sm:min-h-[36px] rounded-xl theme-accent-btn text-xs font-bold"
+              >
+                לכל המבזקים והשווקים
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
+

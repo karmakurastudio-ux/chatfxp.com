@@ -54,6 +54,7 @@ import { formatHebrewTimeAgo } from '../utils/formatters';
 import { UserAvatar } from './PortalLogo';
 import { FounderTriageBoard, LiveSecurityAuditPanel } from './FounderTriageAndSecurityPanel';
 import { FounderAbExperimentsPanel, FounderEditorialAndAffiliatePanel } from './FounderEditorialAndGrowthPanel';
+import { FounderGrowthMetricsCard } from './FounderGrowthMetricsCard';
 import { ContextMediaManagerPanel } from './ContextMediaManagerPanel';
 import { AdminSimulationOrchestratorPanel } from './AdminSimulationOrchestratorPanel';
 import { AdminAiTaskPlannerPanel } from './AdminAiTaskPlannerPanel';
@@ -562,7 +563,7 @@ export function GovernanceConsoleModal({
       aria-modal="true"
       aria-label="לוח ממשל, תפקידים ובקרת מערכת"
     >
-      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-w-5xl w-full max-h-[85dvh] sm:max-h-[80dvh] flex flex-col overflow-hidden shadow-2xl">
         {/* Top bar + Role-View Switcher ("תצוגה בתור") + One-Click Security Audit Button */}
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -839,15 +840,18 @@ export function GovernanceConsoleModal({
 
           {/* TAB: EDITORIAL & AFFILIATE /go/ STUDIO */}
           {tab === 'editorial' && isFounder && (
-            <FounderEditorialAndAffiliatePanel
-              currentUid={currentUid}
-              isFounder={isFounder}
-              systemPersonas={systemPersonas}
-              editorialArticles={editorialArticles}
-              affiliateLinks={affiliateLinks}
-              onWriteAuditLog={writeAuditLog}
-              onToast={showToast}
-            />
+            <div className="space-y-6">
+              <FounderGrowthMetricsCard />
+              <FounderEditorialAndAffiliatePanel
+                currentUid={currentUid}
+                isFounder={isFounder}
+                systemPersonas={systemPersonas}
+                editorialArticles={editorialArticles}
+                affiliateLinks={affiliateLinks}
+                onWriteAuditLog={writeAuditLog}
+                onToast={showToast}
+              />
+            </div>
           )}
 
           {/* TAB: CONTEXT MEDIA PER SECTION & ROOM (ZERO-API EMBEDS) */}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { auth } from '../firebase';
 import {
   Check,
   Cloud,
@@ -138,11 +139,15 @@ export function CloudflareDomainsPanel({
   const handleTestCloudflare = async () => {
     setCfTestLoading(true);
     try {
+      const idToken = await auth.currentUser?.getIdToken().catch(() => null);
       const [domRes, aiRes] = await Promise.all([
         fetch('/api/cloudflare/domains').then((r) => r.json()).catch(() => null),
         fetch('/api/cloudflare/ai', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+          },
           body: JSON.stringify({ mode: 'ping', prompt: `בדיקת חיבור Cloudflare לכל ${SUBSITE_DOMAINS.length} הדומיינים` }),
         }).then((r) => r.json()),
       ]);

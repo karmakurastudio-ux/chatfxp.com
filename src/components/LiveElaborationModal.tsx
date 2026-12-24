@@ -52,12 +52,19 @@ import {
   type NextLaunchInfo,
 } from '../services/liveSnapshotCache';
 
+import { useLocationContext } from '../contexts/LocationContext';
+import type { HolidayInfo, LocationHolidays } from '../services/locationService';
+
 export type ElaborationTabId = 'calendar' | 'weather' | 'markets' | 'radar' | 'broker';
 
 interface LiveElaborationModalProps {
   open: boolean;
   initialTab: ElaborationTabId;
   cityHe: string;
+  displayLabel?: string;
+  countryCode?: string;
+  timeZone?: string;
+  holidays?: LocationHolidays;
   coords: { lat: number; lng: number } | null;
   destLabelHe: string;
   destCoords: { lat: number; lng: number };
@@ -87,25 +94,50 @@ const BEAM_DOT: Record<'red' | 'yellow' | 'blue' | 'emerald', string> = {
   emerald: 'bg-emerald-500',
 };
 
-function buildCalendarMonthDays(year: number, monthIndex: number) {
-  const firstDay = new Date(year, monthIndex, 1);
-  const startDow = firstDay.getDay(); // 0 = Sun
-  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+function getDatePartsInTimeZone(date: Date, timeZone: string): {
+  year: number;
+  monthIndex: number;
+  day: number;
+} {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timeZone || 'Asia/Jerusalem',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const year = Number(parts.find((p) => p.type === 'year')?.value ?? date.getFullYear());
+    const month = Number(parts.find((p) => p.type === 'month')?.value ?? date.getMonth() + 1);
+    const day = Number(parts.find((p) => p.type === 'day')?.value ?? date.getDate());
+    return {
+      year: Number.isFinite(year) ? year : date.getFullYear(),
+      monthIndex: Number.isFinite(month) ? Math.max(0, Math.min(11, month - 1)) : date.getMonth(),
+      day: Number.isFinite(day) ? day : date.getDate(),
+    };
+  } catch {
+    return {
+      year: date.getFullYear(),
+      monthIndex: date.getMonth(),
+      day: date.getDate(),
+    };
+  }
+}
+
+function buildCalendarMonthDays(year: number, monthIndex: number, todayDay: number) {
+  const firstDay = new Date(Date.UTC(year, monthIndex, 1, 12, 0, 0));
+  const startDow = firstDay.getUTCDay(); // 0 = Sun
+  const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0, 12, 0, 0)).getUTCDate();
   const cells: Array<{ day: number | null; isToday: boolean; isShabbat: boolean }> = [];
-  const today = new Date();
 
   for (let i = 0; i < startDow; i += 1) {
     cells.push({ day: null, isToday: false, isShabbat: false });
   }
   for (let d = 1; d <= daysInMonth; d += 1) {
-    const dt = new Date(year, monthIndex, d);
+    const dt = new Date(Date.UTC(year, monthIndex, d, 12, 0, 0));
     cells.push({
       day: d,
-      isToday:
-        dt.getDate() === today.getDate() &&
-        dt.getMonth() === today.getMonth() &&
-        dt.getFullYear() === today.getFullYear(),
-      isShabbat: dt.getDay() === 6,
+      isToday: d === todayDay,
+      isShabbat: dt.getUTCDay() === 6,
     });
   }
   return cells;
@@ -121,10 +153,65 @@ function formatMetricDisplay(value: number | undefined | null, suffix: string): 
   return `${Math.round(value)}${suffix}`;
 }
 
+function formatHolidayCountdownHe(daysUntil: number | undefined | null): string {
+  if (typeof daysUntil !== 'number' || !Number.isFinite(daysUntil)) return 'בקרוב';
+  const rounded = Math.round(daysUntil);
+  if (rounded <= 0) return 'היום!';
+  if (rounded === 1) return 'בעוד יום';
+  return `בעוד ${rounded} ימים`;
+}
+
+function renderMarketQuoteCard(q: BrokerMarketQuote, idx: number) {
+  const pct =
+    typeof q?.changePct === 'number' && Number.isFinite(q.changePct) ? q.changePct : 0;
+  const up = pct >= 0;
+  return (
+    <div
+      key={q?.symbol || `quote-${idx}`}
+      className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-3.5 flex items-center justify-between gap-3 transition-colors"
+    >
+      <div className="min-w-0">
+        <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+          {q?.nameHe || q?.symbol || '--'}
+        </div>
+        <div className="text-[11px] font-mono text-slate-400 truncate">
+          {q?.symbol || ''}
+        </div>
+      </div>
+      <div className="text-left shrink-0 space-y-1">
+        <div className="text-sm sm:text-base font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
+          {q?.priceDisplay || '--'}
+        </div>
+        <div
+          className={`text-[11px] font-mono font-bold tabular-nums inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg ${
+            up
+              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+          }`}
+        >
+          {up ? (
+            <TrendingUp className="w-3 h-3" />
+          ) : (
+            <TrendingDown className="w-3 h-3" />
+          )}
+          <span>
+            {up ? '+' : ''}
+            {pct.toFixed(2)}%
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function LiveElaborationModal({
   open,
   initialTab,
   cityHe,
+  displayLabel,
+  countryCode,
+  timeZone,
+  holidays,
   coords,
   destLabelHe,
   destCoords,
@@ -132,6 +219,19 @@ export function LiveElaborationModal({
   onStartTopicFromHeadline,
   onJumpToFullHub,
 }: LiveElaborationModalProps) {
+  const {
+    location: ctxLocation,
+    weather: locationWeather,
+    clock,
+  } = useLocationContext();
+
+  const effectiveDisplayLabel =
+    (displayLabel || ctxLocation.displayLabel || cityHe || ctxLocation.country || 'ישראל').trim();
+  const effectiveCountryCode = (countryCode || ctxLocation.countryCode || 'IL').toUpperCase();
+  const effectiveTimeZone = timeZone || ctxLocation.timeZone || 'Asia/Jerusalem';
+  const effectiveHolidays: LocationHolidays = holidays || ctxLocation.holidays || {};
+  const effectiveCoords = coords || ctxLocation.coords;
+
   const [activeTab, setActiveTab] = useState<ElaborationTabId>(initialTab);
   const [radarMode, setRadarMode] = useState<'flight' | 'naval' | 'satellite' | 'spacex'>('flight');
   const [selectedAirport, setSelectedAirport] = useState<AirportIataCode>('TLV');
@@ -212,24 +312,24 @@ export function LiveElaborationModal({
       setForecastError(null);
       try {
         const entry = await prefetchForecastSnapshot(
-          { cityHe, coords, destLabelHe, destCoords },
+          { cityHe: effectiveDisplayLabel, coords: effectiveCoords, destLabelHe, destCoords },
           force,
         );
         if (entry?.data) {
           setForecast(entry.data);
           setForecastUpdatedAt(entry.updatedAt);
-        } else if (!getCachedForecast(cityHe)?.data) {
+        } else if (!getCachedForecast(effectiveDisplayLabel)?.data) {
           setForecastError('נתוני התחזית אינם זמינים כרגע.');
         }
       } catch {
-        if (!getCachedForecast(cityHe)?.data) {
+        if (!getCachedForecast(effectiveDisplayLabel)?.data) {
           setForecastError('שגיאת חיבור בטעינת התחזית המלאה.');
         }
       } finally {
         setLoadingForecast(false);
       }
     },
-    [cityHe, coords, destCoords, destLabelHe],
+    [effectiveDisplayLabel, effectiveCoords, destCoords, destLabelHe],
   );
 
   const loadMarkets = useCallback(async (force = false) => {
@@ -292,14 +392,14 @@ export function LiveElaborationModal({
     }
   }, []);
 
-  // Re-hydrate city-scoped forecast synchronously when city changes
+  // Re-hydrate city-scoped forecast synchronously when location changes
   useEffect(() => {
-    const cachedForecast = getCachedForecast(cityHe);
+    const cachedForecast = getCachedForecast(effectiveDisplayLabel);
     if (cachedForecast?.data) {
       setForecast(cachedForecast.data);
       setForecastUpdatedAt(cachedForecast.updatedAt);
     }
-  }, [cityHe]);
+  }, [effectiveDisplayLabel]);
 
   // Silent non-blocking refresh on open / tab change (instant cached render first!)
   useEffect(() => {
@@ -347,20 +447,53 @@ export function LiveElaborationModal({
     return () => window.clearInterval(id);
   }, [open, activeTab, nextLaunch.netIso]);
 
-  const now = useMemo(() => new Date(), []);
+  const nowDate = useMemo(() => new Date(clock.nowMs), [clock.nowMs]);
+  const todayInZone = useMemo(
+    () => getDatePartsInTimeZone(nowDate, effectiveTimeZone),
+    [nowDate, effectiveTimeZone],
+  );
   const monthLabelHe = useMemo(
     () =>
       new Intl.DateTimeFormat('he-IL', {
         month: 'long',
         year: 'numeric',
-        timeZone: 'Asia/Jerusalem',
-      }).format(now),
-    [now],
+        timeZone: effectiveTimeZone,
+      }).format(nowDate),
+    [nowDate, effectiveTimeZone],
   );
   const calendarCells = useMemo(
-    () => buildCalendarMonthDays(now.getFullYear(), now.getMonth()),
-    [now],
+    () => buildCalendarMonthDays(todayInZone.year, todayInZone.monthIndex, todayInZone.day),
+    [todayInZone.year, todayInZone.monthIndex, todayInZone.day],
   );
+
+  const nextHebrewHoliday: HolidayInfo | null = useMemo(() => {
+    if (effectiveHolidays?.nextHebrew?.titleHe) {
+      return effectiveHolidays.nextHebrew;
+    }
+    const firstUpcoming = forecast?.calendar?.upcomingHolidays?.[0];
+    if (firstUpcoming?.titleHe) {
+      return {
+        titleHe: firstUpcoming.titleHe,
+        dateHe: firstUpcoming.dateHe,
+        daysUntil: firstUpcoming.daysUntil,
+      };
+    }
+    return null;
+  }, [effectiveHolidays?.nextHebrew, forecast?.calendar?.upcomingHolidays]);
+
+  const nextLocalHoliday: HolidayInfo | null = useMemo(() => {
+    if (effectiveCountryCode === 'IL') return null;
+    return effectiveHolidays?.nextLocal?.titleHe ? effectiveHolidays.nextLocal : null;
+  }, [effectiveCountryCode, effectiveHolidays?.nextLocal]);
+
+  const groupedMarkets = useMemo(() => {
+    const indicesAndStocks = markets.filter(
+      (q) => q?.group === 'indices' || q?.group === 'stocks' || (!q?.group && q?.symbol),
+    );
+    const fx = markets.filter((q) => q?.group === 'fx');
+    const crypto = markets.filter((q) => q?.group === 'crypto');
+    return { indicesAndStocks, fx, crypto };
+  }, [markets]);
 
   if (!open) return null;
 
@@ -436,10 +569,10 @@ export function LiveElaborationModal({
               </div>
               <div className="min-w-0">
                 <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-tight truncate">
-                  מרכז מידע חי ומורחב · {cityHe} והעולם
+                  מרכז מידע חי • {effectiveDisplayLabel}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  מעוגן לסרגל התחתון · החלק מטה או לחץ שוב על כפתור הסרגל לסגירה
+                  שעה מקומית <span className="font-mono font-bold tabular-nums">{clock.time}</span> · החלק מטה או לחץ שוב על כפתור הסרגל לסגירה
                 </p>
               </div>
             </div>
@@ -460,8 +593,8 @@ export function LiveElaborationModal({
                 const isAct = activeTab === tab.id;
                 const handleIntent = () =>
                   prefetchTabSnapshotOnIntent(tab.id, {
-                    cityHe,
-                    coords,
+                    cityHe: effectiveDisplayLabel,
+                    coords: effectiveCoords,
                     destLabelHe,
                     destCoords,
                     airportIata: selectedAirport,
@@ -511,76 +644,121 @@ export function LiveElaborationModal({
           {/* 1. CALENDAR & HOLIDAYS */}
           {activeTab === 'calendar' && (
             <ErrorBoundary key="tab-calendar" compact fallbackTitle="שגיאה זמנית בטעינת לוח השנה והחגים">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-base font-extrabold text-slate-900 dark:text-white">
-                      {monthLabelHe}
+            <div className="space-y-4">
+              {/* Highlighted Next Hebrew Holiday (+ Secondary Local Holiday if abroad) */}
+              {(nextHebrewHoliday || nextLocalHoliday) && (
+                <div className={`grid grid-cols-1 ${nextLocalHoliday ? 'sm:grid-cols-2' : ''} gap-3`}>
+                  {nextHebrewHoliday && (
+                    <div className="rounded-2xl bg-gradient-to-l from-[#0f5e43] to-[#0b4430] text-white p-4 flex items-center justify-between gap-3 shadow-sm">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1">
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                          <span>החג העברי הקרוב</span>
+                        </div>
+                        <div className="text-base font-extrabold truncate">
+                          {nextHebrewHoliday.titleHe}
+                        </div>
+                        <div className="text-xs text-emerald-100/90 truncate">
+                          {nextHebrewHoliday.dateHe}
+                        </div>
+                      </div>
+                      <span className="px-3 py-1.5 rounded-xl bg-white/15 border border-white/20 text-xs font-extrabold font-mono whitespace-nowrap shrink-0">
+                        {formatHolidayCountdownHe(nextHebrewHoliday.daysUntil)}
+                      </span>
                     </div>
-                    {forecast?.calendar?.todayHebrewHe && (
+                  )}
+
+                  {nextLocalHoliday && (
+                    <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#dce4d8] dark:border-[#1c352c] p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-400 inline-flex items-center gap-1">
+                          <Globe className="w-3.5 h-3.5 shrink-0" />
+                          <span>חג מקומי קרוב · {ctxLocation.country}</span>
+                        </div>
+                        <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                          {nextLocalHoliday.titleHe}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          {nextLocalHoliday.dateHe}
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-xl bg-emerald-500/12 text-[#0f5e43] dark:text-emerald-300 text-xs font-bold font-mono whitespace-nowrap shrink-0">
+                        {formatHolidayCountdownHe(nextLocalHoliday.daysUntil)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                        {monthLabelHe}
+                      </div>
                       <div className="text-xs font-semibold text-[#0f5e43] dark:text-emerald-400">
-                        היום: {forecast?.calendar?.todayHebrewHe ?? '--'}
+                        היום: {clock.hebrewDateStr || forecast?.calendar?.todayHebrewHe || clock.dateStr}
+                      </div>
+                    </div>
+                    <Calendar className="w-5 h-5 text-[#c79236]" />
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-400 pb-1">
+                    {['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'].map((d) => (
+                      <div key={d}>{d}</div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1.5 text-center">
+                    {calendarCells.map((cell, i) => (
+                      <div
+                        key={i}
+                        className={`h-10 rounded-xl flex items-center justify-center text-xs font-bold font-mono tabular-nums ${
+                          cell.day === null
+                            ? 'bg-transparent'
+                            : cell.isToday
+                              ? 'bg-gradient-to-br from-[#0f5e43] to-[#c79236] text-white shadow-md'
+                              : cell.isShabbat
+                                ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/40'
+                                : 'bg-slate-50 dark:bg-[#132922] text-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        {cell.day ?? ''}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-3">
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#c79236]" />
+                    <span>חגים ומועדים קרובים</span>
+                  </h3>
+                  <div className="space-y-2">
+                    {(forecast?.calendar?.upcomingHolidays ?? []).map((hol, idx) => (
+                      <div
+                        key={hol?.titleHe || `hol-${idx}`}
+                        className="rounded-xl bg-[#f6f4ee] dark:bg-[#132922] px-3.5 py-2.5 flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                            {hol?.titleHe || '--'}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {hol?.dateHe || ''}
+                          </div>
+                        </div>
+                        <span className="text-xs font-mono font-bold text-[#0f5e43] dark:text-emerald-400 shrink-0">
+                          {formatHolidayCountdownHe(hol?.daysUntil)}
+                        </span>
+                      </div>
+                    ))}
+                    {(forecast?.calendar?.upcomingHolidays ?? []).length === 0 && !nextHebrewHoliday && (
+                      <div className="text-xs text-slate-500 py-3 text-center">
+                        {loadingForecast ? 'מרענן מועדים ברקע...' : 'מוצגים נתוני לוח השנה המקומיים.'}
                       </div>
                     )}
                   </div>
-                  <Calendar className="w-5 h-5 text-[#c79236]" />
-                </div>
-
-                <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-400 pb-1">
-                  {['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'].map((d) => (
-                    <div key={d}>{d}</div>
-                  ))}
-                </div>
-                <div className="grid grid-cols-7 gap-1.5 text-center">
-                  {calendarCells.map((cell, i) => (
-                    <div
-                      key={i}
-                      className={`h-10 rounded-xl flex items-center justify-center text-xs font-bold font-mono tabular-nums ${
-                        cell.day === null
-                          ? 'bg-transparent'
-                          : cell.isToday
-                            ? 'bg-gradient-to-br from-[#0f5e43] to-[#c79236] text-white shadow-md'
-                            : cell.isShabbat
-                              ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/40'
-                              : 'bg-slate-50 dark:bg-[#132922] text-slate-800 dark:text-slate-200'
-                      }`}
-                    >
-                      {cell.day ?? ''}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-3">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#c79236]" />
-                  <span>חגים ומועדים קרובים בישראל</span>
-                </h3>
-                <div className="space-y-2">
-                  {(forecast?.calendar?.upcomingHolidays ?? []).map((hol) => (
-                    <div
-                      key={hol.titleHe}
-                      className="rounded-xl bg-[#f6f4ee] dark:bg-[#132922] px-3.5 py-2.5 flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                          {hol.titleHe}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {hol.dateHe}
-                        </div>
-                      </div>
-                      <span className="text-xs font-mono font-bold text-[#0f5e43] dark:text-emerald-400 shrink-0">
-                        {hol.daysUntil <= 0 ? 'עכשיו!' : `עוד ${hol.daysUntil} ימים`}
-                      </span>
-                    </div>
-                  ))}
-                  {(forecast?.calendar?.upcomingHolidays ?? []).length === 0 && (
-                    <div className="text-xs text-slate-500 py-3 text-center">
-                      {loadingForecast ? 'מרענן מועדים ברקע...' : 'מוצגים נתוני לוח השנה המקומיים.'}
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -591,134 +769,203 @@ export function LiveElaborationModal({
           {activeTab === 'weather' && (
             <ErrorBoundary key="tab-weather" compact fallbackTitle="שגיאה זמנית בטעינת תחזית מזג האוויר">
             <div className="space-y-4">
-              {forecast?.current ? (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="md:col-span-2 rounded-2xl bg-gradient-to-l from-[#0f5e43] to-[#0a3c2b] text-white p-5 flex items-center justify-between gap-4 shadow-md">
-                      <div className="space-y-1">
-                        <div className="text-xs font-semibold text-emerald-200">
-                          {forecast?.cityHe || cityHe || 'ישראל'} · עכשיו
-                        </div>
-                        <div className="text-4xl font-extrabold font-mono tabular-nums">
-                          {formatTempDisplay(forecast?.current?.tempC, true)}
-                        </div>
-                        <div className="text-sm font-bold text-amber-300">
-                          {forecast?.current?.conditionHe || 'בהיר ונעים'}
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 text-xs bg-white/10 rounded-2xl p-3.5">
-                        <div className="flex items-center gap-1.5">
-                          <Droplets className="w-4 h-4 text-sky-300" />
-                          <span>לחות {formatMetricDisplay(forecast?.current?.humidity, '%')}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <Wind className="w-4 h-4 text-emerald-200" />
-                          <span>רוח {formatMetricDisplay(forecast?.current?.windKmh, ' קמ״ש')}</span>
-                        </div>
-                        <div className="col-span-2 text-emerald-100/90">
-                          מרגיש כמו {formatTempDisplay(forecast?.current?.feelsLikeC, true)}
-                        </div>
+              {(() => {
+                const currentTemp =
+                  typeof forecast?.current?.tempC === 'number' && Number.isFinite(forecast.current.tempC)
+                    ? forecast.current.tempC
+                    : typeof locationWeather?.tempC === 'number' && Number.isFinite(locationWeather.tempC)
+                      ? locationWeather.tempC
+                      : null;
+                const currentFeelsLike =
+                  typeof forecast?.current?.feelsLikeC === 'number' && Number.isFinite(forecast.current.feelsLikeC)
+                    ? forecast.current.feelsLikeC
+                    : currentTemp;
+                const currentHumidity =
+                  typeof forecast?.current?.humidity === 'number' && Number.isFinite(forecast.current.humidity)
+                    ? forecast.current.humidity
+                    : typeof locationWeather?.humidity === 'number' && Number.isFinite(locationWeather.humidity)
+                      ? locationWeather.humidity
+                      : null;
+                const currentWind =
+                  typeof forecast?.current?.windKmh === 'number' && Number.isFinite(forecast.current.windKmh)
+                    ? forecast.current.windKmh
+                    : typeof locationWeather?.windKmh === 'number' && Number.isFinite(locationWeather.windKmh)
+                      ? locationWeather.windKmh
+                      : null;
+                const currentCondition =
+                  forecast?.current?.conditionHe || locationWeather?.conditionHe || 'בהיר ונעים';
+                const hasWeatherData =
+                  Boolean(forecast?.current) || currentTemp !== null;
+
+                if (loadingForecast && !hasWeatherData) {
+                  return (
+                    <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-8 text-center space-y-3">
+                      <RefreshCw className="w-7 h-7 mx-auto text-[#0f5e43] dark:text-emerald-400 animate-spin" />
+                      <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                        טוען תחזית חיה עבור {effectiveDisplayLabel}...
                       </div>
                     </div>
+                  );
+                }
 
-                    {forecast?.destCurrent && (
-                      <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-                          <span className="inline-flex items-center gap-1">
-                            <Globe className="w-3.5 h-3.5 text-[#c79236]" />
-                            {forecast?.destCurrent?.labelHe || 'יעד טיול'}
-                          </span>
-                          <span>יעד טיול</span>
+                if (!hasWeatherData) {
+                  return (
+                    <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-6 text-center space-y-3">
+                      <CloudSun className="w-8 h-8 mx-auto text-amber-500" />
+                      <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                        {forecastError || 'נתוני התחזית המלאה אינם זמינים כרגע'}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        ייתכן ששרת מזג האוויר עמוס או שאין חיבור רגעי — אפשר לנסות שוב בלחיצה אחת.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void loadForecast(true)}
+                        disabled={loadingForecast}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0b4934] text-white text-xs font-bold transition-colors disabled:opacity-60"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingForecast ? 'animate-spin' : ''}`} />
+                        <span>רענן תחזית</span>
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="md:col-span-2 rounded-2xl bg-gradient-to-l from-[#0f5e43] to-[#0a3c2b] text-white p-5 flex items-center justify-between gap-4 shadow-md">
+                        <div className="space-y-1">
+                          <div className="text-xs font-semibold text-emerald-200">
+                            {effectiveDisplayLabel} · עכשיו ({clock.time})
+                          </div>
+                          <div className="text-4xl font-extrabold font-mono tabular-nums">
+                            {formatTempDisplay(currentTemp, true)}
+                          </div>
+                          <div className="text-sm font-bold text-amber-300">
+                            {currentCondition}
+                          </div>
                         </div>
-                        <div className="text-3xl font-extrabold font-mono text-slate-900 dark:text-white my-2">
-                          {formatTempDisplay(forecast?.destCurrent?.tempC, true)}
+                        <div className="grid grid-cols-2 gap-3 text-xs bg-white/10 rounded-2xl p-3.5">
+                          <div className="flex items-center gap-1.5">
+                            <Droplets className="w-4 h-4 text-sky-300" />
+                            <span>לחות {formatMetricDisplay(currentHumidity, '%')}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Wind className="w-4 h-4 text-emerald-200" />
+                            <span>רוח {formatMetricDisplay(currentWind, ' קמ״ש')}</span>
+                          </div>
+                          <div className="col-span-2 text-emerald-100/90">
+                            מרגיש כמו {formatTempDisplay(currentFeelsLike, true)}
+                          </div>
                         </div>
-                        <div className="text-xs font-semibold text-[#0f5e43] dark:text-emerald-400">
-                          {forecast?.destCurrent?.conditionHe || '--'}
+                      </div>
+
+                      {forecast?.destCurrent && (
+                        <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-5 flex flex-col justify-between">
+                          <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+                            <span className="inline-flex items-center gap-1">
+                              <Globe className="w-3.5 h-3.5 text-[#c79236]" />
+                              {forecast?.destCurrent?.labelHe || 'יעד טיול'}
+                            </span>
+                            <span>יעד טיול</span>
+                          </div>
+                          <div className="text-3xl font-extrabold font-mono text-slate-900 dark:text-white my-2">
+                            {formatTempDisplay(forecast?.destCurrent?.tempC, true)}
+                          </div>
+                          <div className="text-xs font-semibold text-[#0f5e43] dark:text-emerald-400">
+                            {forecast?.destCurrent?.conditionHe || '--'}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Hourly strip */}
+                    {(forecast?.hourly ?? []).length > 0 && (
+                      <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2.5">
+                        <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                          תחזית שעתית להמשך היום
+                        </h3>
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                          {(forecast?.hourly ?? []).map((h, idx) => (
+                            <div
+                              key={`${h?.hour ?? idx}-${idx}`}
+                              className="rounded-xl bg-[#f6f4ee] dark:bg-[#132922] p-2.5 text-center space-y-1"
+                            >
+                              <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                                {h?.hour || '--:--'}
+                              </div>
+                              <div className="text-base font-extrabold font-mono text-slate-900 dark:text-white">
+                                {formatTempDisplay(h?.tempC)}
+                              </div>
+                              <div className="text-[10px] text-sky-600 dark:text-sky-400 inline-flex items-center gap-0.5">
+                                <CloudRain className="w-3 h-3" />
+                                <span>{formatMetricDisplay(h?.rainProb, '%')}</span>
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}
-                  </div>
 
-                  {/* Hourly strip */}
-                  {(forecast?.hourly ?? []).length > 0 && (
-                    <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2.5">
-                      <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                        תחזית שעתית להמשך היום
-                      </h3>
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                        {(forecast?.hourly ?? []).map((h, idx) => (
-                          <div
-                            key={`${h?.hour ?? idx}-${idx}`}
-                            className="rounded-xl bg-[#f6f4ee] dark:bg-[#132922] p-2.5 text-center space-y-1"
-                          >
-                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                              {h?.hour || '--:--'}
+                    {/* 7-day forecast */}
+                    {(forecast?.daily ?? []).length > 0 ? (
+                      <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2">
+                        <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                          תחזית ל-7 ימים קרובים
+                        </h3>
+                        <div className="divide-y divide-slate-100 dark:divide-[#1c352c]">
+                          {(forecast?.daily ?? []).map((d, idx) => (
+                            <div
+                              key={`${d?.dateIso ?? idx}-${idx}`}
+                              className="py-2.5 flex items-center justify-between text-xs gap-3"
+                            >
+                              <div className="font-bold text-slate-900 dark:text-white w-28">
+                                {d?.dayNameHe || '--'}
+                              </div>
+                              <div className="text-slate-500 dark:text-slate-400 flex-1">
+                                {d?.conditionHe || '--'}
+                              </div>
+                              <div className="text-sky-600 dark:text-sky-400 font-mono w-12 text-center">
+                                {formatMetricDisplay(d?.rainProb, '%')}
+                              </div>
+                              <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-white w-20 text-left">
+                                {formatTempDisplay(d?.maxC)} /{' '}
+                                <span className="text-slate-400">{formatTempDisplay(d?.minC)}</span>
+                              </div>
                             </div>
-                            <div className="text-base font-extrabold font-mono text-slate-900 dark:text-white">
-                              {formatTempDisplay(h?.tempC)}
-                            </div>
-                            <div className="text-[10px] text-sky-600 dark:text-sky-400 inline-flex items-center gap-0.5">
-                              <CloudRain className="w-3 h-3" />
-                              <span>{formatMetricDisplay(h?.rainProb, '%')}</span>
-                            </div>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
-
-                  {/* 7-day forecast */}
-                  {(forecast?.daily ?? []).length > 0 && (
-                    <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2">
-                      <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                        תחזית ל-7 ימים קרובים
-                      </h3>
-                      <div className="divide-y divide-slate-100 dark:divide-[#1c352c]">
-                        {(forecast?.daily ?? []).map((d, idx) => (
-                          <div
-                            key={`${d?.dateIso ?? idx}-${idx}`}
-                            className="py-2.5 flex items-center justify-between text-xs gap-3"
-                          >
-                            <div className="font-bold text-slate-900 dark:text-white w-28">
-                              {d?.dayNameHe || '--'}
+                    ) : Array.isArray(locationWeather?.daily) && locationWeather.daily.length > 0 ? (
+                      <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2">
+                        <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                          תחזית לימים הקרובים · {effectiveDisplayLabel}
+                        </h3>
+                        <div className="divide-y divide-slate-100 dark:divide-[#1c352c]">
+                          {locationWeather.daily.map((d, idx) => (
+                            <div
+                              key={d?.date || `lw-${idx}`}
+                              className="py-2.5 flex items-center justify-between text-xs gap-3"
+                            >
+                              <div className="font-bold text-slate-900 dark:text-white w-28">
+                                {d?.dayLabelHe || '--'}
+                              </div>
+                              <div className="text-slate-500 dark:text-slate-400 flex-1">
+                                {d?.conditionHe || '--'}
+                              </div>
+                              <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-white w-20 text-left">
+                                {formatTempDisplay(d?.tempMax)} /{' '}
+                                <span className="text-slate-400">{formatTempDisplay(d?.tempMin)}</span>
+                              </div>
                             </div>
-                            <div className="text-slate-500 dark:text-slate-400 flex-1">
-                              {d?.conditionHe || '--'}
-                            </div>
-                            <div className="text-sky-600 dark:text-sky-400 font-mono w-12 text-center">
-                              {formatMetricDisplay(d?.rainProb, '%')}
-                            </div>
-                            <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-white w-20 text-left">
-                              {formatTempDisplay(d?.maxC)} /{' '}
-                              <span className="text-slate-400">{formatTempDisplay(d?.minC)}</span>
-                            </div>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-6 text-center space-y-3">
-                  <CloudSun className="w-8 h-8 mx-auto text-amber-500" />
-                  <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                    {forecastError || 'נתוני התחזית המלאה אינם זמינים כרגע'}
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">
-                    ייתכן ששרת מזג האוויר עמוס או שאין חיבור רגעי — אפשר לנסות שוב בלחיצה אחת.
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadForecast(true)}
-                    disabled={loadingForecast}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0b4934] text-white text-xs font-bold transition-colors disabled:opacity-60"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingForecast ? 'animate-spin' : ''}`} />
-                    <span>רענן תחזית</span>
-                  </button>
-                </div>
-              )}
+                    ) : null}
+                  </>
+                );
+              })()}
             </div>
             </ErrorBoundary>
           )}
@@ -727,73 +974,66 @@ export function LiveElaborationModal({
           {activeTab === 'markets' && (
             <ErrorBoundary key="tab-markets" compact fallbackTitle="שגיאה זמנית בטעינת נתוני השווקים">
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs text-slate-500 dark:text-slate-400">{marketsNote}</div>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  {marketsNote || 'מדדים מישראל ומהעולם, מט״ח וקריפטו'}
+                </div>
                 <button
                   type="button"
                   onClick={() => void loadMarkets(true)}
                   disabled={loadingMarkets}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-blue-400"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0f5e43] transition-colors disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingMarkets ? 'animate-spin' : ''}`} />
                   <span>רענן שערים</span>
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {markets.length === 0 ? (
-                  <div className="col-span-full rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                    {loadingMarkets
-                      ? 'אוסף נתוני שווקים ברקע — הערכים יופיעו מיד עם קבלתם.'
-                      : 'אין ציטוטי שוק זמינים כרגע. אפשר ללחוץ על רענן שערים.'}
-                  </div>
-                ) : (
-                  markets.map((q, idx) => {
-                    const pct =
-                      typeof q?.changePct === 'number' && Number.isFinite(q.changePct)
-                        ? q.changePct
-                        : 0;
-                    const up = pct >= 0;
-                    return (
-                      <div
-                        key={q?.symbol || `quote-${idx}`}
-                        className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 flex items-center justify-between gap-3 transition-colors"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                            {q?.nameHe || q?.symbol || '--'}
-                          </div>
-                          <div className="text-[11px] font-mono text-slate-400 truncate">
-                            {q?.symbol || ''}
-                          </div>
-                        </div>
-                        <div className="text-left shrink-0">
-                          <div className="text-base font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
-                            {q?.priceDisplay || '--'}
-                          </div>
-                          <div
-                            className={`text-xs font-mono font-bold tabular-nums inline-flex items-center gap-0.5 ${
-                              up
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {up ? (
-                              <TrendingUp className="w-3 h-3" />
-                            ) : (
-                              <TrendingDown className="w-3 h-3" />
-                            )}
-                            <span>
-                              {up ? '+' : ''}
-                              {pct.toFixed(2)}%
-                            </span>
-                          </div>
-                        </div>
+              {markets.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {loadingMarkets
+                    ? 'טוען שערי שוק ומדדים...'
+                    : 'אין ציטוטי שוק זמינים כרגע. אפשר ללחוץ על רענן שערים.'}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {groupedMarkets.indicesAndStocks.length > 0 && (
+                    <section className="space-y-2.5">
+                      <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <TrendingUp className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                        <span>מדדים ומניות · ישראל וגלובלי</span>
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {groupedMarkets.indicesAndStocks.map((q, idx) => renderMarketQuoteCard(q, idx))}
                       </div>
-                    );
-                  })
-                )}
-              </div>
+                    </section>
+                  )}
+
+                  {groupedMarkets.fx.length > 0 && (
+                    <section className="space-y-2.5">
+                      <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <Globe className="w-3.5 h-3.5 text-[#c79236]" />
+                        <span>מט״ח ושערי חליפין</span>
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {groupedMarkets.fx.map((q, idx) => renderMarketQuoteCard(q, idx))}
+                      </div>
+                    </section>
+                  )}
+
+                  {groupedMarkets.crypto.length > 0 && (
+                    <section className="space-y-2.5">
+                      <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-sky-500" />
+                        <span>קריפטו</span>
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {groupedMarkets.crypto.map((q, idx) => renderMarketQuoteCard(q, idx))}
+                      </div>
+                    </section>
+                  )}
+                </div>
+              )}
             </div>
             </ErrorBoundary>
           )}

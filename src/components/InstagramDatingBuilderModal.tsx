@@ -295,7 +295,7 @@ export function InstagramDatingBuilderModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl max-h-[92vh] rounded-3xl bg-white dark:bg-[#0d1e19] border border-rose-200 dark:border-rose-500/30 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-4xl max-h-[85dvh] sm:max-h-[80dvh] rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0d1e19] border border-rose-200 dark:border-rose-500/30 shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

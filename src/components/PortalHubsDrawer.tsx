@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
@@ -256,11 +256,13 @@ export function PortalHubsDrawer({
   const [expandedGroupId, setExpandedGroupId] = useState<string | null>(initialExpanded);
   const [selectedSubItemId, setSelectedSubItemId] = useState<string | null>(null);
   const [interestsExpanded, setInterestsExpanded] = useState(false);
+  const swipeStartXRef = useRef<number | null>(null);
+  const swipeStartYRef = useRef<number | null>(null);
 
   const activeItemGlow =
-    'bg-gradient-to-l from-emerald-500/20 via-emerald-500/10 to-transparent dark:from-emerald-400/22 dark:via-emerald-500/10 border-r-[3px] border-[#0f5e43] dark:border-emerald-400 text-[#0b4a34] dark:text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.22)] font-extrabold';
+    "relative overflow-hidden bg-emerald-500/20 border border-emerald-500/45 dark:border-emerald-400/35 text-emerald-950 dark:text-white font-semibold shadow-[0_0_16px_rgba(16,185,129,0.26)] before:content-[''] before:absolute before:right-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-l-full before:bg-emerald-500 dark:before:bg-emerald-400 before:shadow-[0_0_10px_rgba(52,211,153,0.95)]";
   const hoverItemGlow =
-    'border-r-[3px] border-transparent hover:bg-emerald-500/10 dark:hover:bg-emerald-400/12 hover:text-[#0f5e43] dark:hover:text-emerald-200 hover:shadow-[0_0_12px_rgba(16,185,129,0.16)] transition-all duration-150';
+    'relative border border-transparent hover:bg-emerald-500/10 dark:hover:bg-emerald-400/12 hover:text-[#0f5e43] dark:hover:text-emerald-200 hover:shadow-[0_0_12px_rgba(16,185,129,0.16)] transition-all duration-150';
 
   if (!open) return null;
 
@@ -284,10 +286,29 @@ export function PortalHubsDrawer({
         onClick={(e) => e.stopPropagation()}
         onMouseEnter={onDrawerMouseEnter}
         onMouseLeave={onDrawerMouseLeave}
-        className="pointer-events-auto rtl-drawer-slide-in milk-glass-drawer bg-white/75 dark:bg-[#071813]/82 backdrop-blur-md border-l border-white/40 dark:border-emerald-200/18 w-[320px] max-w-[88vw] h-full flex flex-col overflow-hidden"
+        onTouchStart={(e) => {
+          swipeStartXRef.current = e.touches[0]?.clientX ?? null;
+          swipeStartYRef.current = e.touches[0]?.clientY ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const sx = swipeStartXRef.current;
+          const sy = swipeStartYRef.current;
+          swipeStartXRef.current = null;
+          swipeStartYRef.current = null;
+          if (sx === null || sy === null) return;
+          const ex = e.changedTouches[0]?.clientX ?? sx;
+          const ey = e.changedTouches[0]?.clientY ?? sy;
+          const dx = ex - sx;
+          const dy = Math.abs(ey - sy);
+          // In RTL, drawer sits on the right edge — swiping rightward closes it
+          if (dx > 56 && dy < 48) {
+            onClose();
+          }
+        }}
+        className="pointer-events-auto rtl-drawer-slide-in milk-glass-drawer bg-white/85 dark:bg-[#071813]/90 backdrop-blur-md border-l border-white/40 dark:border-emerald-200/18 w-[320px] max-w-[88vw] h-dvh max-h-dvh flex flex-col overflow-hidden"
       >
         {/* Crisp Single-Row Drawer Header */}
-        <div className="px-4 h-12 border-b border-emerald-950/10 dark:border-emerald-200/12 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 h-14 sm:h-12 border-b border-emerald-950/10 dark:border-emerald-200/12 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Compass className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
             <span className="font-display font-bold text-sm tracking-tight text-slate-950 dark:text-white truncate">
@@ -301,10 +322,10 @@ export function PortalHubsDrawer({
                 onClick={onTogglePin}
                 title={pinned ? 'שחרר נעיצה (פתיחה בריחוף)' : 'נעץ מגירה פתוחה'}
                 aria-label={pinned ? 'שחרר נעיצה' : 'נעץ מגירה'}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                className={`min-w-[44px] min-h-[44px] sm:min-w-[32px] sm:min-h-[32px] rounded-lg flex items-center justify-center transition-colors ${
                   pinned
                     ? 'text-[#0f5e43] dark:text-emerald-300 bg-[#0f5e43]/12'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10'
                 }`}
               >
                 <Pin className={`w-3.5 h-3.5 ${pinned ? 'fill-current' : ''}`} />
@@ -314,7 +335,7 @@ export function PortalHubsDrawer({
               type="button"
               onClick={onClose}
               aria-label="סגור מגירת מתחמים"
-              className="w-8 h-8 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 flex items-center justify-center transition-colors"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[32px] sm:min-h-[32px] rounded-lg text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 flex items-center justify-center transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -322,7 +343,7 @@ export function PortalHubsDrawer({
         </div>
 
         {/* Scrollable Cascading Hubs Body (overflow-x-hidden + touch-friendly vertical scroll) */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar px-2.5 py-2.5 space-y-2">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar px-2.5 py-2.5 space-y-2 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
           {/* Portal Main Page */}
           <button
             type="button"
@@ -332,10 +353,10 @@ export function PortalHubsDrawer({
               onClose();
             }}
             aria-current={isHomeHubOpen && !activeSpiritualityModule ? 'page' : undefined}
-            className={`w-full flex items-center justify-between gap-2.5 min-h-[40px] px-3 py-1.5 rounded-xl text-xs text-right ${
+            className={`w-full flex items-center justify-between gap-2.5 min-h-[44px] sm:min-h-[40px] px-3 py-1.5 rounded-xl text-xs text-right ${
               isHomeHubOpen && !activeSpiritualityModule
                 ? activeItemGlow
-                : `text-slate-700 dark:text-slate-200 font-semibold ${hoverItemGlow}`
+                : `text-slate-800 dark:text-slate-100 font-semibold ${hoverItemGlow}`
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -499,9 +520,9 @@ export function PortalHubsDrawer({
                         onSelectHub(hub.id);
                         onClose();
                       }}
-                      className={`min-h-[34px] px-2.5 rounded-xl text-[11px] flex items-center gap-1.5 truncate transition-all duration-150 ${
+                      className={`relative overflow-hidden min-h-[34px] px-2.5 rounded-xl text-[11px] flex items-center gap-1.5 truncate transition-all duration-150 ${
                         active
-                          ? 'bg-emerald-500/18 dark:bg-emerald-400/20 border border-emerald-500/50 text-[#0b4a34] dark:text-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.24)] font-extrabold'
+                          ? "bg-emerald-500/20 border border-emerald-500/45 dark:border-emerald-400/35 text-emerald-950 dark:text-white shadow-[0_0_14px_rgba(16,185,129,0.26)] font-semibold before:content-[''] before:absolute before:right-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-l-full before:bg-emerald-500 dark:before:bg-emerald-400 before:shadow-[0_0_10px_rgba(52,211,153,0.95)]"
                           : 'bg-white/70 dark:bg-[#0f261f]/70 border border-white/60 dark:border-emerald-200/12 text-slate-800 dark:text-slate-100 font-semibold hover:bg-emerald-500/10 hover:border-emerald-500/35 hover:shadow-[0_0_10px_rgba(16,185,129,0.16)]'
                       }`}
                     >

@@ -2,19 +2,23 @@ import { useCallback } from 'react';
 import { useLocationContext } from '../contexts/LocationContext';
 import {
   LOCATION_PRESETS,
+  type LocationHolidays,
   type LocationPreset,
 } from '../services/locationService';
 
-export { LOCATION_PRESETS, type LocationPreset };
+export { LOCATION_PRESETS, type LocationPreset, type LocationHolidays };
 
 export interface UserLocationState {
   city: string;
+  displayLabel: string;
+  cityAccurate?: boolean;
   region: string;
   country: string;
   countryCode: string;
   timeZone: string;
   locale: string;
   coords: { lat: number; lng: number };
+  holidays?: LocationHolidays;
   source: 'default' | 'ip' | 'gps' | 'manual';
   loading: boolean;
   gpsBusy: boolean;

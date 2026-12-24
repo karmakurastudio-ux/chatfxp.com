@@ -96,7 +96,7 @@ export function QuickSetupWizardModal({
   onSaveBelonging,
 }: QuickSetupWizardModalProps) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [city, setCity] = useState(initialBelonging?.city || detectedCity || 'פתח תקווה');
+  const [city, setCity] = useState(initialBelonging?.city || detectedCity || '');
   const [highSchool, setHighSchool] = useState(initialBelonging?.highSchool || '');
   const [university, setUniversity] = useState(initialBelonging?.university || '');
   const [primaryGoal, setPrimaryGoal] = useState<UserPrimaryGoal>(
@@ -117,7 +117,7 @@ export function QuickSetupWizardModal({
   useEffect(() => {
     if (!open) return;
     setStep(1);
-    setCity(initialBelonging?.city || detectedCity || 'פתח תקווה');
+    setCity(initialBelonging?.city || detectedCity || '');
     setHighSchool(initialBelonging?.highSchool || '');
     setUniversity(initialBelonging?.university || '');
     setPrimaryGoal(initialBelonging?.primaryGoal || 'travel-partners');

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
@@ -3060,10 +3061,15 @@ export async function createApp(options: CreateAppOptions = {}) {
       }
     }
 
-    if (IS_PROD) {
+    const allowDevOtpPreview =
+      process.env.ALLOW_DEV_OTP_PREVIEW === 'true' &&
+      process.env.NODE_ENV !== 'production' &&
+      !IS_PROD;
+
+    if (!allowDevOtpPreview) {
       res.status(503).json({
         ok: false,
-        error: 'שליחת קוד לאימייל טרם הוגדרה בסביבת הייצור (RESEND_API_KEY). התחבר עם Google.',
+        error: 'שליחת קוד לאימייל טרם הוגדרה בסביבה זו (RESEND_API_KEY). ניתן להתחבר עם Google.',
       });
       return;
     }
@@ -3073,7 +3079,7 @@ export async function createApp(options: CreateAppOptions = {}) {
       deliveryChannel: 'preview',
       previewCode: code,
       expiresInSec: Math.round(OTP_TTL_MS / 1000),
-      messageHe: 'מצב תצוגה מקדימה: הקוד החד-פעמי מוצג בחלון ההתחברות (בייצור יישלח לאימייל).',
+      messageHe: 'מצב פיתוח מקומי (ALLOW_DEV_OTP_PREVIEW=true): הקוד מוצג בחלון ההתחברות.',
     });
   });
 
@@ -5046,7 +5052,27 @@ export async function createApp(options: CreateAppOptions = {}) {
     });
   });
 
-  app.post('/api/cloudflare/ai', async (req, res) => {
+  const aiRateLimitMap = new Map<string, { count: number; resetAt: number }>();
+  const AI_RATE_LIMIT_MAX = 20;
+  const AI_RATE_LIMIT_WINDOW_MS = 60_000;
+
+  app.post('/api/cloudflare/ai', guards.requireAuth, async (req: AuthenticatedRequest, res) => {
+    const uid = req.actor?.uid || '';
+    const nowMs = Date.now();
+    const bucket = aiRateLimitMap.get(uid);
+    if (bucket && bucket.resetAt > nowMs) {
+      if (bucket.count >= AI_RATE_LIMIT_MAX) {
+        res.status(429).json({
+          ok: false,
+          error: 'חרגת ממגבלת הבקשות לדקה. נסה שוב בעוד רגע.',
+        });
+        return;
+      }
+      bucket.count += 1;
+    } else {
+      aiRateLimitMap.set(uid, { count: 1, resetAt: nowMs + AI_RATE_LIMIT_WINDOW_MS });
+    }
+
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
       mode?: unknown;
       prompt?: unknown;
@@ -6709,10 +6735,14 @@ export async function createApp(options: CreateAppOptions = {}) {
   const hasValidHebrew = (text: string) => /[\u0590-\u05FF]{2,}/.test(text);
 
   const verifyCronSecret = (req: express.Request): boolean => {
-    const secret = process.env.CLOUDFLARE_WORKER_SECRET?.trim();
-    if (!secret) return true;
+    const secret = process.env.CLOUDFLARE_WORKER_SECRET?.trim() || '';
+    if (!secret) return false;
     const auth = req.header('authorization') || '';
-    return auth === `Bearer ${secret}`;
+    const expected = `Bearer ${secret}`;
+    const authBuf = Buffer.from(auth, 'utf8');
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    if (authBuf.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(authBuf, expectedBuf);
   };
 
   const RSS_DISCUSSION_PERSONAS: ReadonlyArray<{ authorId: string; authorName: string }> = [
@@ -7195,10 +7225,52 @@ export async function createApp(options: CreateAppOptions = {}) {
       .filter(Boolean),
   ]);
 
-  const moderationReports: ServerModerationReport[] = [];
-  const moderationRemovedPostIds = new Set<string>();
-  const moderationSuspendedAuthorIds = new Set<string>();
+  const moderationStorePath =
+    process.env.MODERATION_STORE_PATH?.trim() ||
+    path.resolve(process.cwd(), 'data', 'moderation-store.json');
+
+  interface PersistedModerationState {
+    reports: ServerModerationReport[];
+    removedPostIds: string[];
+    suspendedAuthorIds: string[];
+  }
+
+  const loadModerationState = (): PersistedModerationState => {
+    try {
+      const raw = readFileSync(moderationStorePath, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<PersistedModerationState>;
+      return {
+        reports: Array.isArray(parsed.reports) ? parsed.reports.slice(0, 300) : [],
+        removedPostIds: Array.isArray(parsed.removedPostIds) ? parsed.removedPostIds : [],
+        suspendedAuthorIds: Array.isArray(parsed.suspendedAuthorIds) ? parsed.suspendedAuthorIds : [],
+      };
+    } catch {
+      return { reports: [], removedPostIds: [], suspendedAuthorIds: [] };
+    }
+  };
+
+  const initialModerationState = loadModerationState();
+  const moderationReports: ServerModerationReport[] = initialModerationState.reports;
+  const moderationRemovedPostIds = new Set<string>(initialModerationState.removedPostIds);
+  const moderationSuspendedAuthorIds = new Set<string>(initialModerationState.suspendedAuthorIds);
   const reportRateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+  const persistModerationState = async () => {
+    try {
+      const dir = path.dirname(moderationStorePath);
+      await fs.mkdir(dir, { recursive: true });
+      const tmpPath = `${moderationStorePath}.tmp`;
+      const payload: PersistedModerationState = {
+        reports: moderationReports.slice(0, 300),
+        removedPostIds: Array.from(moderationRemovedPostIds),
+        suspendedAuthorIds: Array.from(moderationSuspendedAuthorIds),
+      };
+      await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), 'utf8');
+      await fs.rename(tmpPath, moderationStorePath);
+    } catch {
+      // keep running safely if filesystem is read-only
+    }
+  };
 
   async function verifyAdminModerationCaller(
     req: express.Request,
@@ -7290,6 +7362,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     if (moderationReports.length > 300) {
       moderationReports.length = 300;
     }
+    await persistModerationState();
 
     res.status(201).json({
       ok: true,
@@ -7350,6 +7423,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
     report.resolvedAt = new Date().toISOString();
     report.resolvedBy = admin.email;
+    await persistModerationState();
 
     res.json({
       ok: true,

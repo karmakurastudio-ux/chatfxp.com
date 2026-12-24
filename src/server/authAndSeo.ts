@@ -21,6 +21,10 @@ import {
   SEO_IMAGE_CATALOG,
   SEO_SUBSITES,
 } from '../data/seoCatalog.ts';
+import {
+  getPublicLiveSnapshotSync,
+  serializeSnapshotForHtml,
+} from './publicLiveCache.ts';
 
 export const FIREBASE_PROJECT_ID = 'rosy-bonbon-bvc14';
 export const FOUNDER_EMAIL = 'karmakurastudio@gmail.com';
@@ -792,13 +796,18 @@ export function injectHebrewSeoIntoHtml(rawHtml: string, req: Request, origin: s
     authParam !== 'signup';
 
   if (shouldServerRenderPublicPage) {
+    const liveSnapshot = getPublicLiveSnapshotSync();
     const ssrMarkup = renderToString(
       createElement(PublicHomePage, {
         activePath: reqPath,
         selectedSectionId: matchedPublicSection?.id || null,
         selectedPostId: matchedApprovedPost?.id || null,
+        liveNewsItems: liveSnapshot.newsItems,
+        liveShabbat: liveSnapshot.shabbat,
       }),
     );
+    const snapshotScript = `<script id="cfxp-ssr-snapshot" type="application/json">${serializeSnapshotForHtml(liveSnapshot)}</script>`;
+    html = html.replace('</head>', `    ${snapshotScript}\n  </head>`);
     html = html.replace('<div id="root"></div>', `<div id="root">${ssrMarkup}</div>`);
   }
 

@@ -87,10 +87,13 @@ service cloud.firestore {
 
     function isFemaleOrAdmin() {
       return isAdmin() || (
-        isVerifiedUser() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        'gender' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gender == 'female'
+        isVerifiedUser() && (
+          request.auth.token.girlsVerified == true ||
+          (hasUserRoleDoc() && (
+            userRoleDoc().role == 'girls_verified' ||
+            ('assignedSubsites' in userRoleDoc() && 'girls' in userRoleDoc().assignedSubsites)
+          ))
+        )
       );
     }
 
@@ -508,7 +511,7 @@ service cloud.firestore {
           'uid', 'role', 'assignedSubsites', 'assignedBy', 'assignedByEmail', 'note', 'updatedAt'
         ]) &&
         isValidId(data.uid) && data.uid == targetUid &&
-        data.role is string && data.role in ['founder', 'admin', 'sub_admin', 'system_user', 'user'] &&
+        data.role is string && data.role in ['founder', 'admin', 'sub_admin', 'system_user', 'girls_verified', 'user'] &&
         isValidStringList(data.assignedSubsites, 20) &&
         isValidId(data.assignedBy) &&
         data.assignedByEmail is string && data.assignedByEmail.size() <= 160 &&

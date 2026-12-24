@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ISRAEL_CITIES } from '../types/portal';
 import type { DailyUtilitySectionId, LocalizedWeatherInfo } from '../types/portalSuite';
+import { useLocationContext } from '../contexts/LocationContext';
 import { fetchLocalizedWeather, getDualDateInfo } from '../services/portalUtilitiesService';
 
 interface PortalTopDateWeatherStripProps {
@@ -50,21 +51,28 @@ export const PortalTopDateWeatherStrip: React.FC<PortalTopDateWeatherStripProps>
   onOpenUtilities,
   onOpenNews,
 }) => {
+  const { location } = useLocationContext();
   const dualDate = useMemo(() => getDualDateInfo(), []);
   const [weather, setWeather] = useState<LocalizedWeatherInfo | null>(null);
   const [cityPickerOpen, setCityPickerOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
-    void fetchLocalizedWeather(selectedCity).then((data) => {
+    void fetchLocalizedWeather(selectedCity || location.displayLabel).then((data) => {
       if (active) setWeather(data);
     });
     return () => {
       active = false;
     };
-  }, [selectedCity]);
+  }, [selectedCity, location.displayLabel]);
 
-  const shortCityLabel = (weather?.city || selectedCity || 'תל אביב-יפו').split('-')[0];
+  const shortCityLabel = (
+    location.displayLabel ||
+    weather?.city ||
+    selectedCity ||
+    location.country ||
+    'ישראל'
+  ).split('-')[0];
 
   return (
     <div

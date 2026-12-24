@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { auth } from '../firebase';
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 import {
   Bold,
@@ -203,9 +204,13 @@ export function GifPickerPopover({
   const handleGenerateCloudflareAiGif = async () => {
     setAiGenerating(true);
     try {
+      const idToken = await auth.currentUser?.getIdToken().catch(() => null);
       const res = await fetch('/api/cloudflare/ai', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
         body: JSON.stringify({
           mode: 'gif-caption',
           prompt: searchTerm.trim() || 'תגובה מצחיקה לקהילה בעברית',

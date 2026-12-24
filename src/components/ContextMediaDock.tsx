@@ -1075,7 +1075,9 @@ export function ContextMediaDock({
 
   const isExpanded = mode === 'expanded';
   const isSlotMounted = mode !== 'closed';
-  const expandedBottomClass = chromeHidden ? 'bottom-3' : 'bottom-[80px] md:bottom-[44px]';
+  const expandedBottomClass = chromeHidden
+    ? 'bottom-3'
+    : 'bottom-[calc(env(safe-area-inset-bottom)+56px)] md:bottom-[48px]';
 
   const activeSpotifyShelfItems = SPOTIFY_SHELF_ITEMS[spotifyShelf];
   const ytPickStations = useMemo(
@@ -1141,7 +1143,7 @@ export function ContextMediaDock({
           aria-hidden={!isExpanded}
           className={
             isExpanded
-              ? `fixed ${expandedBottomClass} inset-x-2.5 sm:inset-x-auto sm:left-4 z-40 sm:w-[440px] max-h-[78dvh] flex flex-col rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl overflow-hidden`
+              ? `fixed ${expandedBottomClass} inset-x-0 sm:inset-x-auto sm:left-4 z-40 sm:w-[440px] max-h-[85dvh] sm:max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl overflow-hidden`
               : 'fixed -left-[9999px] -top-[9999px] w-[360px] h-[200px] opacity-0 pointer-events-none overflow-hidden'
           }
         >

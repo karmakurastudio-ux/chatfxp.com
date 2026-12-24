@@ -1,4 +1,9 @@
 import { useState } from 'react';
+import {
+  BUILTIN_AVATAR_BY_URL,
+  getDefaultAvatarPackUrl,
+  type BuiltInIllustratedAvatar,
+} from '../data/illustratedAvatars';
 import { ILLUSTRATED_AVATARS } from '../types/portal';
 import { isSafeMediaUrl } from '../utils/formatters';
 
@@ -48,8 +53,45 @@ const EMOJI_SIZE_CLASSES: Record<NonNullable<UserAvatarProps['size']>, string> =
   lg: 'text-2xl',
 };
 
+function IllustratedPackSvg({
+  avatar,
+  name,
+  size,
+  className,
+}: {
+  avatar: BuiltInIllustratedAvatar;
+  name: string;
+  size: NonNullable<UserAvatarProps['size']>;
+  className: string;
+}) {
+  return (
+    <div
+      role="img"
+      aria-label={name}
+      title={avatar.labelHe}
+      style={{ backgroundColor: avatar.bg }}
+      className={`${SIZE_CLASSES[size]} rounded-full shrink-0 overflow-hidden border border-white/25 shadow-xs select-none flex items-center justify-center ${className}`}
+    >
+      <svg
+        viewBox="0 0 64 64"
+        className="w-full h-full block"
+        aria-hidden="true"
+        // Safe static trusted SVG markup defined in src/data/illustratedAvatars.ts
+        dangerouslySetInnerHTML={{ __html: avatar.svgInner }}
+      />
+    </div>
+  );
+}
+
 export function UserAvatar({ src, name, size = 'sm', className = '' }: UserAvatarProps) {
   const [failed, setFailed] = useState(false);
+
+  if (src && src.startsWith('avatar-pack:')) {
+    const preset = BUILTIN_AVATAR_BY_URL.get(src);
+    if (preset) {
+      return <IllustratedPackSvg avatar={preset} name={name} size={size} className={className} />;
+    }
+  }
 
   if (src && src.startsWith('avatar-svg:')) {
     const preset = ILLUSTRATED_AVATARS.find((item) => item.url === src);
@@ -70,7 +112,6 @@ export function UserAvatar({ src, name, size = 'sm', className = '' }: UserAvata
   }
 
   const validSrc = src && !failed && isSafeMediaUrl(src) ? src : '';
-  const initial = (name || 'ח').trim().slice(0, 1).toUpperCase();
 
   if (validSrc) {
     return (
@@ -86,10 +127,18 @@ export function UserAvatar({ src, name, size = 'sm', className = '' }: UserAvata
     );
   }
 
+  // Automatic consistent illustrated SVG avatar fallback instead of plain single-letter circle
+  const defaultPackUrl = getDefaultAvatarPackUrl(name || 'chatfxp');
+  const defaultPreset = BUILTIN_AVATAR_BY_URL.get(defaultPackUrl);
+  if (defaultPreset) {
+    return <IllustratedPackSvg avatar={defaultPreset} name={name} size={size} className={className} />;
+  }
+
+  const initial = (name || 'ח').trim().slice(0, 1).toUpperCase();
   return (
     <div
       aria-label={name}
-      className={`${SIZE_CLASSES[size]} rounded-full shrink-0 flex items-center justify-center font-semibold bg-blue-600/12 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/70 ${className}`}
+      className={`${SIZE_CLASSES[size]} rounded-full shrink-0 flex items-center justify-center font-semibold bg-emerald-600/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70 ${className}`}
     >
       {initial}
     </div>

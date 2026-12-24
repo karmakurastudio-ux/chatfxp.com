@@ -237,10 +237,10 @@ export const RightDrawerConsolidatedTools: React.FC<RightDrawerConsolidatedTools
                 type="button"
                 onClick={item.onClick}
                 aria-current={isActiveItem ? 'page' : undefined}
-                className={`w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs flex items-center justify-between gap-1.5 transition-all duration-150 ${
+                className={`relative overflow-hidden w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs flex items-center justify-between gap-1.5 transition-all duration-150 ${
                   isActiveItem
-                    ? 'bg-gradient-to-l from-emerald-500/20 via-emerald-500/10 to-transparent dark:from-emerald-400/22 dark:via-emerald-500/10 border-r-[3px] border-[#0f5e43] dark:border-emerald-400 text-[#0b4a34] dark:text-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.22)] font-extrabold'
-                    : 'border-r-[3px] border-transparent font-medium text-slate-800 dark:text-slate-100 hover:bg-emerald-500/10 dark:hover:bg-emerald-400/12 hover:text-[#0f5e43] dark:hover:text-emerald-200 hover:shadow-[0_0_10px_rgba(16,185,129,0.16)]'
+                    ? "bg-emerald-500/20 border border-emerald-500/45 dark:border-emerald-400/35 text-emerald-950 dark:text-white shadow-[0_0_14px_rgba(16,185,129,0.24)] font-semibold before:content-[''] before:absolute before:right-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-l-full before:bg-emerald-500 dark:before:bg-emerald-400 before:shadow-[0_0_10px_rgba(52,211,153,0.95)]"
+                    : 'border border-transparent font-medium text-slate-800 dark:text-slate-100 hover:bg-emerald-500/10 dark:hover:bg-emerald-400/12 hover:text-[#0f5e43] dark:hover:text-emerald-200 hover:shadow-[0_0_10px_rgba(16,185,129,0.16)]'
                 }`}
               >
                 <span className="truncate">{item.labelHe}</span>

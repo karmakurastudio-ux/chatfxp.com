@@ -9,6 +9,10 @@ import {
   type AirportBoardResponse,
   type AirportIataCode,
 } from './airportBoardService';
+import {
+  FALLBACK_CRYPTO_QUOTES,
+  FALLBACK_STOCK_QUOTES,
+} from './marketsService';
 
 export interface SnapshotEntry<T> {
   data: T;
@@ -146,6 +150,15 @@ export function formatFreshnessHe(updatedAtMs?: number | null): string {
   return 'עודכן לאחרונה';
 }
 
+function toSafeRounded(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.round(value);
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return Math.round(parsed);
+  }
+  return null;
+}
+
 export function normalizeForecastPayload(
   raw: unknown,
   fallbackCityHe: string,
@@ -160,10 +173,7 @@ export function normalizeForecastPayload(
     currentRaw?.temperature_2m ??
     currentRaw?.temperature ??
     obj.tempC;
-  const parsedTemp =
-    typeof currentTempSource === 'number' && Number.isFinite(currentTempSource)
-      ? Math.round(currentTempSource)
-      : undefined;
+  const parsedTemp = toSafeRounded(currentTempSource);
   const hourlyRaw = Array.isArray(obj.hourly) ? obj.hourly : [];
   const dailyRaw = Array.isArray(obj.daily)
     ? obj.daily
@@ -179,54 +189,40 @@ export function normalizeForecastPayload(
       ? (obj.calendar as Record<string, unknown>)
       : null;
 
-  if (parsedTemp === undefined && hourlyRaw.length === 0 && dailyRaw.length === 0 && !calRaw) {
+  if (parsedTemp === null && hourlyRaw.length === 0 && dailyRaw.length === 0 && !calRaw) {
     return null;
   }
 
-  const destTemp =
-    typeof destRaw?.tempC === 'number' && Number.isFinite(destRaw.tempC)
-      ? Math.round(destRaw.tempC)
-      : undefined;
+  const destTemp = toSafeRounded(destRaw?.tempC);
+  const feelsLikeVal = toSafeRounded(currentRaw?.feelsLikeC ?? currentRaw?.apparent_temperature);
+  const humidityVal = toSafeRounded(
+    currentRaw?.humidity ?? currentRaw?.humidityPct ?? currentRaw?.relative_humidity_2m,
+  );
+  const windVal = toSafeRounded(currentRaw?.windKmh ?? currentRaw?.wind_speed_10m);
 
   return {
     ok: true,
     cityHe: typeof obj.cityHe === 'string' && obj.cityHe.trim() ? obj.cityHe : fallbackCityHe,
     updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : new Date().toISOString(),
     current: {
-      tempC: parsedTemp ?? Number.NaN,
-      feelsLikeC:
-        typeof (currentRaw?.feelsLikeC ?? currentRaw?.apparent_temperature) === 'number' &&
-        Number.isFinite((currentRaw?.feelsLikeC ?? currentRaw?.apparent_temperature) as number)
-          ? Math.round((currentRaw?.feelsLikeC ?? currentRaw?.apparent_temperature) as number)
-          : (parsedTemp ?? Number.NaN),
-      humidity:
-        typeof (currentRaw?.humidity ?? currentRaw?.humidityPct ?? currentRaw?.relative_humidity_2m) === 'number' &&
-        Number.isFinite(
-          (currentRaw?.humidity ?? currentRaw?.humidityPct ?? currentRaw?.relative_humidity_2m) as number,
-        )
-          ? Math.round(
-              (currentRaw?.humidity ?? currentRaw?.humidityPct ?? currentRaw?.relative_humidity_2m) as number,
-            )
-          : Number.NaN,
-      windKmh:
-        typeof (currentRaw?.windKmh ?? currentRaw?.wind_speed_10m) === 'number' &&
-        Number.isFinite((currentRaw?.windKmh ?? currentRaw?.wind_speed_10m) as number)
-          ? Math.round((currentRaw?.windKmh ?? currentRaw?.wind_speed_10m) as number)
-          : Number.NaN,
+      tempC: (parsedTemp ?? null) as unknown as number,
+      feelsLikeC: (feelsLikeVal ?? parsedTemp ?? null) as unknown as number,
+      humidity: (humidityVal ?? null) as unknown as number,
+      windKmh: (windVal ?? null) as unknown as number,
       conditionHe:
         typeof currentRaw?.conditionHe === 'string' && currentRaw.conditionHe.trim()
           ? currentRaw.conditionHe
-          : 'נתונים חלקיים',
+          : parsedTemp === null
+            ? 'נתונים חלקיים'
+            : 'מעודכן',
       isDay: currentRaw?.isDay !== false,
     },
     hourly: hourlyRaw
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
       .map((h, i) => ({
         hour: typeof h.hour === 'string' ? h.hour : `${String(i).padStart(2, '0')}:00`,
-        tempC:
-          typeof h.tempC === 'number' && Number.isFinite(h.tempC) ? Math.round(h.tempC) : Number.NaN,
-        rainProb:
-          typeof h.rainProb === 'number' && Number.isFinite(h.rainProb) ? Math.round(h.rainProb) : 0,
+        tempC: (toSafeRounded(h.tempC) ?? null) as unknown as number,
+        rainProb: toSafeRounded(h.rainProb) ?? 0,
         conditionHe: typeof h.conditionHe === 'string' ? h.conditionHe : '',
       })),
     daily: dailyRaw
@@ -239,20 +235,13 @@ export function normalizeForecastPayload(
             : typeof d.dayHe === 'string'
               ? d.dayHe
               : `יום ${i + 1}`,
-        minC:
-          typeof (d.minC ?? d.lowC) === 'number' && Number.isFinite(d.minC ?? d.lowC)
-            ? Math.round((d.minC ?? d.lowC) as number)
-            : Number.NaN,
-        maxC:
-          typeof (d.maxC ?? d.highC) === 'number' && Number.isFinite(d.maxC ?? d.highC)
-            ? Math.round((d.maxC ?? d.highC) as number)
-            : Number.NaN,
-        rainProb:
-          typeof d.rainProb === 'number' && Number.isFinite(d.rainProb) ? Math.round(d.rainProb) : 0,
+        minC: (toSafeRounded(d.minC ?? d.lowC) ?? null) as unknown as number,
+        maxC: (toSafeRounded(d.maxC ?? d.highC) ?? null) as unknown as number,
+        rainProb: toSafeRounded(d.rainProb) ?? 0,
         conditionHe: typeof d.conditionHe === 'string' ? d.conditionHe : '',
       })),
     destCurrent:
-      destRaw && destTemp !== undefined
+      destRaw && destTemp !== null
         ? {
             labelHe: typeof destRaw.labelHe === 'string' ? destRaw.labelHe : 'יעד טיול',
             tempC: destTemp,
@@ -334,34 +323,190 @@ export async function prefetchForecastSnapshot(
   });
 }
 
+function formatMarketPriceRaw(price: unknown, currency: string): string {
+  const num = typeof price === 'number' ? price : Number(price);
+  if (!Number.isFinite(num)) return '--';
+  const cur = (currency || 'USD').toUpperCase();
+  if (cur === 'USD') {
+    const digits = num >= 100 ? 0 : num >= 10 ? 2 : 3;
+    return `$${num.toLocaleString('en-US', { maximumFractionDigits: digits })}`;
+  }
+  if (cur === 'ILS') {
+    return `₪${num.toFixed(num >= 10 ? 2 : 3)}`;
+  }
+  return num.toLocaleString('en-US', { maximumFractionDigits: 1 });
+}
+
+function classifyMarketGroup(
+  symbol: string,
+  hint?: string,
+): BrokerMarketQuote['group'] {
+  const h = (hint || '').toLowerCase();
+  if (h === 'crypto' || h === 'fx' || h === 'indices' || h === 'stocks') {
+    return h;
+  }
+  const s = symbol.toUpperCase();
+  if (/(BTC|ETH|SOL|XRP|DOGE|ADA|BNB|AVAX|USDT)/.test(s)) return 'crypto';
+  if (/(USD\/ILS|EUR\/ILS|GBP\/ILS|USDILS|EURILS|GBPILS|EUR\/USD|USD\/JPY)/.test(s)) return 'fx';
+  if (/(TA-?35|TA-?125|TA-?90|S&P|SPX|NDX|NASDAQ|DJI|DOW|DAX|VIX|FTSE)/.test(s)) return 'indices';
+  return 'stocks';
+}
+
+function normalizeGenericQuote(
+  raw: unknown,
+  defaultGroup: BrokerMarketQuote['group'],
+  isLive: boolean,
+): BrokerMarketQuote | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const symbol = typeof obj.symbol === 'string' ? obj.symbol.trim() : '';
+  if (!symbol) return null;
+  const nameHe =
+    (typeof obj.nameHe === 'string' && obj.nameHe.trim()) ||
+    (typeof obj.name === 'string' && obj.name.trim()) ||
+    symbol;
+  const group = classifyMarketGroup(
+    symbol,
+    typeof obj.group === 'string' ? obj.group : typeof obj.kind === 'string' ? obj.kind : defaultGroup,
+  );
+  const priceDisplay =
+    (typeof obj.priceDisplay === 'string' && obj.priceDisplay.trim()) ||
+    formatMarketPriceRaw(obj.price, typeof obj.currency === 'string' ? obj.currency : 'USD');
+  const changeRaw = obj.changePct ?? obj.changePct24h ?? obj.change_pct ?? 0;
+  const changePct = Number.isFinite(Number(changeRaw)) ? Number(changeRaw) : 0;
+  return {
+    symbol,
+    nameHe,
+    group,
+    priceDisplay,
+    changePct,
+    isLive: typeof obj.isLive === 'boolean' ? obj.isLive : isLive,
+  };
+}
+
+function buildFallbackBrokerQuotes(): BrokerMarketQuote[] {
+  const fromStocks = FALLBACK_STOCK_QUOTES.map((item) =>
+    normalizeGenericQuote(item, classifyMarketGroup(item.symbol), false),
+  ).filter((q): q is BrokerMarketQuote => q !== null);
+  const fromCrypto = FALLBACK_CRYPTO_QUOTES.map((item) =>
+    normalizeGenericQuote(item, 'crypto', false),
+  ).filter((q): q is BrokerMarketQuote => q !== null);
+  const extraFx: BrokerMarketQuote[] = fromStocks.some((q) => q.symbol.toUpperCase().includes('EUR/ILS'))
+    ? []
+    : [{ symbol: 'EUR/ILS', nameHe: 'אירו/שקל', group: 'fx', priceDisplay: '₪3.92', changePct: 0.14, isLive: false }];
+  return [...fromStocks, ...extraFx, ...fromCrypto];
+}
+
+function normalizeMarketsApiPayload(raw: unknown): {
+  quotes: BrokerMarketQuote[];
+  noteHe: string;
+} {
+  if (!raw || typeof raw !== 'object') return { quotes: [], noteHe: '' };
+  const data = raw as Record<string, unknown>;
+  const collected: BrokerMarketQuote[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (q: BrokerMarketQuote | null) => {
+    if (!q) return;
+    const key = q.symbol.toUpperCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    collected.push(q);
+  };
+
+  if (Array.isArray(data.quotes)) {
+    data.quotes.forEach((item) => pushUnique(normalizeGenericQuote(item, 'stocks', true)));
+  }
+  if (Array.isArray(data.indices)) {
+    data.indices.forEach((item) => pushUnique(normalizeGenericQuote(item, 'indices', true)));
+  }
+  if (Array.isArray(data.stocks)) {
+    data.stocks.forEach((item) => pushUnique(normalizeGenericQuote(item, 'stocks', true)));
+  }
+  if (Array.isArray(data.fx)) {
+    data.fx.forEach((item) => pushUnique(normalizeGenericQuote(item, 'fx', true)));
+  }
+  if (Array.isArray(data.crypto)) {
+    data.crypto.forEach((item) => pushUnique(normalizeGenericQuote(item, 'crypto', true)));
+  }
+  if (Array.isArray(data.items)) {
+    data.items.forEach((item) => pushUnique(normalizeGenericQuote(item, 'stocks', true)));
+  }
+
+  return {
+    quotes: collected,
+    noteHe: typeof data.noteHe === 'string' ? data.noteHe : '',
+  };
+}
+
 export async function prefetchMarketsSnapshot(
   force = false,
 ): Promise<SnapshotEntry<MarketsSnapshotData> | null> {
   const key = marketsCacheKey();
   const cached = readSnapshot<MarketsSnapshotData>(key);
-  if (!force && !isSnapshotStale(cached, MARKETS_STALE_MS)) {
+  if (!force && cached?.data?.quotes?.length && !isSnapshotStale(cached, MARKETS_STALE_MS)) {
     return cached;
   }
   return dedupFetch(key, async () => {
+    // Tier 1: Direct GET /api/markets
     try {
-      const res = await fetch(`/api/broker/markets${force ? '?refresh=1' : ''}`);
-      if (!res.ok) return cached;
-      const data = (await res.json()) as {
-        ok?: boolean;
-        quotes?: BrokerMarketQuote[];
-        noteHe?: string;
-      };
-      const quotes = Array.isArray(data?.quotes)
-        ? data.quotes.filter((q): q is BrokerMarketQuote => Boolean(q && typeof q === 'object' && q.symbol))
-        : [];
-      if (quotes.length === 0 && cached) return cached;
-      return writeSnapshot<MarketsSnapshotData>(key, {
-        quotes,
-        noteHe: typeof data?.noteHe === 'string' ? data.noteHe : cached?.data?.noteHe || '',
-      });
+      const res = await fetch(`/api/markets${force ? '?refresh=1' : ''}`);
+      if (res.ok) {
+        const raw = (await res.json()) as unknown;
+        const { quotes, noteHe } = normalizeMarketsApiPayload(raw);
+        if (quotes.length > 0) {
+          return writeSnapshot<MarketsSnapshotData>(key, {
+            quotes,
+            noteHe: noteHe || 'מדדים, מט״ח וקריפטו חיים',
+          });
+        }
+      }
     } catch {
+      // Fallback to /api/stocks/quotes below
+    }
+
+    // Tier 2: Graceful fallback to GET /api/stocks/quotes
+    try {
+      const res = await fetch('/api/stocks/quotes');
+      if (res.ok) {
+        const raw = (await res.json()) as unknown;
+        const { quotes, noteHe } = normalizeMarketsApiPayload(raw);
+        if (quotes.length > 0) {
+          // Ensure crypto/FX categories are never left empty when only stocks endpoint responded
+          const hasCrypto = quotes.some((q) => q.group === 'crypto');
+          const hasFx = quotes.some((q) => q.group === 'fx');
+          const merged = [
+            ...quotes,
+            ...(hasFx
+              ? []
+              : [
+                  { symbol: 'USD/ILS', nameHe: 'דולר/שקל', group: 'fx' as const, priceDisplay: '₪3.62', changePct: -0.18, isLive: false },
+                  { symbol: 'EUR/ILS', nameHe: 'אירו/שקל', group: 'fx' as const, priceDisplay: '₪3.92', changePct: 0.14, isLive: false },
+                ]),
+            ...(hasCrypto
+              ? []
+              : FALLBACK_CRYPTO_QUOTES.map((c) => normalizeGenericQuote(c, 'crypto', false)).filter(
+                  (q): q is BrokerMarketQuote => q !== null,
+                )),
+          ];
+          return writeSnapshot<MarketsSnapshotData>(key, {
+            quotes: merged,
+            noteHe: noteHe || 'שערי מדדים ומניות מעודכנים',
+          });
+        }
+      }
+    } catch {
+      // Fallback to cached / local snapshot below
+    }
+
+    if (cached?.data?.quotes?.length) {
       return cached;
     }
+
+    const fallbackQuotes = buildFallbackBrokerQuotes();
+    return writeSnapshot<MarketsSnapshotData>(key, {
+      quotes: fallbackQuotes,
+      noteHe: 'מוצגים שערי ייחוס מקומיים · אפשר לרענן בכל רגע',
+    });
   });
 }
 

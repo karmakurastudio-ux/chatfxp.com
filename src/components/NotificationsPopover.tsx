@@ -42,7 +42,7 @@ export function NotificationsPopover({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[75dvh]"
+        className="w-full max-w-sm bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85dvh] sm:max-h-[80dvh]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="התראות ותגובות"

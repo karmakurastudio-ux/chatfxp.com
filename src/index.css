@@ -106,13 +106,72 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Subtle horizontal fade masks for single-row tag strips and tickers */
+.scroll-fade-x {
+  -webkit-mask-image: linear-gradient(
+    to left,
+    transparent 0%,
+    #000 18px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to left,
+    transparent 0%,
+    #000 18px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+}
+
+/* Smooth RSS ticker fade + subtle scroll marquee when paused/hovered it freezes */
+.ticker-fade-mask {
+  -webkit-mask-image: linear-gradient(
+    to left,
+    transparent 0%,
+    #000 16px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to left,
+    transparent 0%,
+    #000 16px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+}
+
+@keyframes ticker-slide-rtl {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(50%, 0, 0);
+  }
+}
+
+.ticker-marquee-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5rem;
+  white-space: nowrap;
+  will-change: transform;
+  animation: ticker-slide-rtl 26s linear infinite;
+}
+
+.ticker-marquee-track.is-paused,
+.ticker-marquee-track:hover {
+  animation-play-state: paused;
+}
+
 /* Compact sticky bars automatically in short mobile & tablet landscape orientation */
 @media (max-height: 540px) and (orientation: landscape) {
   .portal-top-header {
-    height: 2.65rem;
+    height: 2.75rem;
   }
   .mobile-thumb-nav {
-    height: 2.75rem;
+    height: 2.85rem;
   }
   .mobile-thumb-nav span {
     display: none;

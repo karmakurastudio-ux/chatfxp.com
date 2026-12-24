@@ -28,12 +28,11 @@ import {
   type PersonalVideoItem,
 } from '../data/ageAndPersonalSpace';
 import {
-  ENRICHED_AVATARS,
-  ILLUSTRATED_AVATARS,
   ISRAEL_CITIES,
   type MemberGender,
   type PublicProfile,
 } from '../types/portal';
+import { AvatarPicker } from './AvatarPicker';
 import { UserAvatar } from './PortalLogo';
 
 interface MyPersonalSpaceModalProps {
@@ -337,82 +336,14 @@ export function MyPersonalSpaceModal({
                 </div>
               </div>
 
-              {/* 1-Click Self-Avatar Gallery */}
-              <div className="space-y-2.5">
-                <div className="text-xs font-bold text-slate-900 dark:text-white">
-                  בחר אווטאר אישי בקליק
-                </div>
-                <div className="grid grid-cols-5 sm:grid-cols-7 gap-2">
-                  {googlePhotoUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAvatar(googlePhotoUrl)}
-                      title="תמונת Google שלי"
-                      className={`p-1 rounded-xl border flex flex-col items-center gap-1 transition-all ${
-                        selectedAvatar === googlePhotoUrl
-                          ? 'border-blue-600 ring-2 ring-blue-500/30 bg-blue-50/60 dark:bg-blue-950/40'
-                          : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
-                      }`}
-                    >
-                      <img
-                        src={googlePhotoUrl}
-                        alt="Google"
-                        referrerPolicy="no-referrer"
-                        className="w-11 h-11 rounded-full object-cover"
-                      />
-                      <span className="text-[10px] text-slate-600 dark:text-slate-300 truncate w-full text-center">
-                        Google
-                      </span>
-                    </button>
-                  )}
-                  {SELF_AVATAR_PRESETS.map((av) => (
-                    <button
-                      key={av.id}
-                      type="button"
-                      onClick={() => setSelectedAvatar(av.dataUrl)}
-                      title={av.labelHe}
-                      className={`p-1 rounded-xl border flex flex-col items-center gap-1 transition-all ${
-                        selectedAvatar === av.dataUrl
-                          ? 'border-blue-600 ring-2 ring-blue-500/30 bg-blue-50/60 dark:bg-blue-950/40'
-                          : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
-                      }`}
-                    >
-                      <img
-                        src={av.dataUrl}
-                        alt={av.labelHe}
-                        className="w-11 h-11 rounded-full object-cover"
-                      />
-                      <span className="text-[10px] text-slate-600 dark:text-slate-300 truncate w-full text-center">
-                        {av.labelHe}
-                      </span>
-                    </button>
-                  ))}
-                  {[...ENRICHED_AVATARS.slice(0, 4), ...ILLUSTRATED_AVATARS.slice(0, 3)].map(
-                    (av) => (
-                      <button
-                        key={av.id}
-                        type="button"
-                        onClick={() => setSelectedAvatar(av.url)}
-                        title={av.label}
-                        className={`p-1 rounded-xl border flex flex-col items-center gap-1 transition-all ${
-                          selectedAvatar === av.url
-                            ? 'border-blue-600 ring-2 ring-blue-500/30 bg-blue-50/60 dark:bg-blue-950/40'
-                            : 'border-slate-200 dark:border-slate-800 hover:border-slate-300'
-                        }`}
-                      >
-                        <img
-                          src={av.url}
-                          alt={av.label}
-                          referrerPolicy="no-referrer"
-                          className="w-11 h-11 rounded-full object-cover"
-                        />
-                        <span className="text-[10px] text-slate-600 dark:text-slate-300 truncate w-full text-center">
-                          {av.label}
-                        </span>
-                      </button>
-                    ),
-                  )}
-                </div>
+              {/* Reusable Avatar Picker (16 illustrated SVG avatars + custom square upload) */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 bg-slate-50/70 dark:bg-slate-900/50 space-y-3">
+                <AvatarPicker
+                  value={selectedAvatar}
+                  userName={profile?.displayName || 'חבר'}
+                  googlePhotoUrl={googlePhotoUrl}
+                  onChange={setSelectedAvatar}
+                />
               </div>
 
               {/* 1-Click City & Mood */}

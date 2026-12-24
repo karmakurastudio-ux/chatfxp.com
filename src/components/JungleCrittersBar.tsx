@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AmbientWeatherCue, DayPhase } from '../hooks/useSmartAmbientWindow';
+import {
+  COMPANION_PET_BY_ID,
+  subscribePetHappyHop,
+  subscribePetPlayToss,
+  type CompanionMoodId,
+  type CompanionPetId,
+} from '../utils/petCompanion';
 
 export interface AmbientCritterContext {
   dayPhase: DayPhase;
@@ -9,158 +16,46 @@ export interface AmbientCritterContext {
   reducedMotion: boolean;
 }
 
-type TopBirdSpecies = 'bird_blue' | 'bird_goldfinch';
-type GroundPetSpecies = 'dog_golden' | 'dog_sleeping_pup' | 'cat_calico' | 'cat_tuxedo';
-type GroundPetBehavior = 'walk' | 'pause' | 'sit_blink' | 'sleep' | 'happy';
-
-interface PerchTarget {
-  id: string;
-  xPx: number;
-  yPx: number;
+interface ThrownTreatState {
+  id: number;
+  treat: 'mango' | 'toy';
+  startX: number;
+  targetX: number;
+  x: number;
+  y: number;
+  startTime: number;
+  durationMs: number;
+  rotDeg: number;
 }
 
-interface CalmBirdSpec {
-  id: string;
-  species: TopBirdSpecies;
-  initialOffsetMs: number;
-}
-
-interface CalmBirdRuntime {
-  xPx: number;
-  yPx: number;
-  dir: 1 | -1;
-  phase: number;
-  mode: 'perch' | 'glide';
-  perchId: string | null;
-  stateEndsAt: number;
-  glideStartAt: number;
-  glideDurationMs: number;
-  fromX: number;
-  fromY: number;
-  ctrlX: number;
-  ctrlY: number;
-  toX: number;
-  toY: number;
-  tiltDeg: number;
-}
-
-interface GroundPetSpec {
-  id: string;
-  species: GroundPetSpecies;
-  group: 'dog' | 'cat';
-  nameHe: string;
-  defaultBehavior: GroundPetBehavior;
-  anchorX: number;
-  baseSpeed: number;
-  mostlyStationary?: boolean;
-}
-
-interface GroundPetRuntime {
-  xPct: number;
-  dir: 1 | -1;
-  behavior: GroundPetBehavior;
-  stateEndsAt: number;
-  phase: number;
-  hopY: number;
+interface SparkleParticle {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
   vy: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  size: number;
 }
 
-const GROUND_GRAVITY = 260;
-
-// ── Strictly 1–2 Calm Perching Birds (Slow Glides, 15–30s Perches on UI Buttons & Edges) ──
-const CALM_PERCHING_BIRDS: readonly CalmBirdSpec[] = [
-  { id: 'sky-bluebird', species: 'bird_blue', initialOffsetMs: 17000 },
-  { id: 'sky-goldfinch', species: 'bird_goldfinch', initialOffsetMs: 25500 },
-];
-
-// ── Calm Emotional Support Pets Resting Flush ON TOP of the Docked Bottom Bar's Upper Edge ──
-const BOTTOM_GROUND_PETS: readonly GroundPetSpec[] = [
-  {
-    id: 'pet-dog-golden',
-    species: 'dog_golden',
-    group: 'dog',
-    nameHe: 'גולדי · גור גולדן',
-    defaultBehavior: 'pause',
-    anchorX: 16,
-    baseSpeed: 0.78,
-  },
-  {
-    id: 'pet-dog-sleep',
-    species: 'dog_sleeping_pup',
-    group: 'dog',
-    nameHe: 'חלומי · גור ישנוני',
-    defaultBehavior: 'sleep',
-    anchorX: 30,
-    baseSpeed: 0,
-    mostlyStationary: true,
-  },
-  {
-    id: 'pet-cat-calico',
-    species: 'cat_calico',
-    group: 'cat',
-    nameHe: 'לולה · חתולת טריקולור',
-    defaultBehavior: 'sit_blink',
-    anchorX: 68,
-    baseSpeed: 0,
-    mostlyStationary: true,
-  },
-  {
-    id: 'pet-cat-tuxedo-sleep',
-    species: 'cat_tuxedo',
-    group: 'cat',
-    nameHe: 'טוקסי · חתול נמנם',
-    defaultBehavior: 'sleep',
-    anchorX: 84,
-    baseSpeed: 0,
-    mostlyStationary: true,
-  },
-];
-
-function collectVisiblePerchTargets(): PerchTarget[] {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return [
-      { id: 'fallback-left', xPx: 96, yPx: 36 },
-      { id: 'fallback-right', xPx: 820, yPx: 36 },
-    ];
-  }
-
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const found: PerchTarget[] = [];
-
-  const nodes = document.querySelectorAll<HTMLElement>('[data-bird-perch]');
-  nodes.forEach((el, idx) => {
-    const rect = el.getBoundingClientRect();
-    if (rect.width < 18 || rect.height < 14) return;
-    if (rect.top < 26 || rect.top > vh - 16) return;
-    if (rect.left < 16 || rect.right > vw - 16) return;
-
-    const tag = el.getAttribute('data-bird-perch') || `node-${idx}`;
-    // Sit gently right on the top edge of the button/card (bird feet rest at yPx)
-    const xOffset = tag === 'composer' ? Math.min(rect.width - 36, Math.max(36, rect.width * 0.14)) : rect.width * 0.5;
-    found.push({
-      id: `${tag}-${idx}`,
-      xPx: Math.max(28, Math.min(vw - 28, rect.left + xOffset)),
-      yPx: Math.max(18, rect.top - 13),
-    });
-
-    if (tag === 'composer' && rect.width > 300) {
-      found.push({
-        id: `${tag}-far-${idx}`,
-        xPx: Math.max(28, Math.min(vw - 28, rect.right - Math.min(48, rect.width * 0.14))),
-        yPx: Math.max(18, rect.top - 13),
-      });
-    }
-  });
-
-  // Always include calm header-edge perches as gentle fallbacks so birds always have serene resting spots
-  found.push(
-    { id: 'header-edge-left', xPx: Math.max(42, Math.min(132, vw * 0.08)), yPx: 31 },
-    { id: 'header-edge-right', xPx: Math.max(vw - 132, vw * 0.92), yPx: 31 },
-  );
-
-  return found;
+interface FloatingBadge {
+  id: number;
+  x: number;
+  y: number;
+  text: string;
+  life: number;
 }
+
+interface MailAnchor {
+  xPx: number;
+  bottomPx: number;
+  visible: boolean;
+}
+
+const GRAVITY = 280;
+const COMBO_RESET_MS = 12_000;
 
 function measureActiveBottomDockHeight(): number {
   if (typeof window === 'undefined' || typeof document === 'undefined') return 38;
@@ -171,90 +66,85 @@ function measureActiveBottomDockHeight(): number {
       return Math.round(rect.height);
     }
   }
-  return window.innerWidth < 768 ? 64 : 38;
+  return window.innerWidth < 768 ? 60 : 38;
 }
 
-function createInitialBirds(): Record<string, CalmBirdRuntime> {
-  const now = performance.now();
-  const targets = collectVisiblePerchTargets();
-  const map: Record<string, CalmBirdRuntime> = {};
-  CALM_PERCHING_BIRDS.forEach((spec, idx) => {
-    const anchor = targets[idx % targets.length] || {
-      id: `init-${idx}`,
-      xPx: idx === 0 ? 96 : 240,
-      yPx: 31,
-    };
-    map[spec.id] = {
-      xPx: anchor.xPx,
-      yPx: anchor.yPx,
-      dir: idx % 2 === 0 ? 1 : -1,
-      phase: idx * 2.3,
-      mode: 'perch',
-      perchId: anchor.id,
-      stateEndsAt: now + spec.initialOffsetMs,
-      glideStartAt: now,
-      glideDurationMs: 4200,
-      fromX: anchor.xPx,
-      fromY: anchor.yPx,
-      ctrlX: anchor.xPx,
-      ctrlY: anchor.yPx,
-      toX: anchor.xPx,
-      toY: anchor.yPx,
-      tiltDeg: 0,
-    };
-  });
-  return map;
+function measureMailAnchor(dockHeight: number): MailAnchor {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return { xPx: 0, bottomPx: dockHeight, visible: false };
+  }
+  const selectors =
+    window.innerWidth < 768
+      ? ['[data-mail-mobile-btn]', '[data-mail-dock-btn]']
+      : ['[data-mail-dock-btn]', '[data-mail-mobile-btn]'];
+
+  for (const sel of selectors) {
+    const el = document.querySelector<HTMLElement>(sel);
+    if (!el) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 8 && rect.height > 8) {
+      const clampedX = Math.max(24, Math.min(window.innerWidth - 24, rect.left + rect.width * 0.5));
+      return {
+        xPx: clampedX,
+        bottomPx: Math.max(dockHeight - 2, window.innerHeight - rect.top - 4),
+        visible: true,
+      };
+    }
+  }
+  return { xPx: 0, bottomPx: dockHeight, visible: false };
 }
 
-function createInitialPets(): Record<string, GroundPetRuntime> {
-  const now = performance.now();
-  const map: Record<string, GroundPetRuntime> = {};
-  BOTTOM_GROUND_PETS.forEach((pet, idx) => {
-    map[pet.id] = {
-      xPct: pet.anchorX,
-      dir: idx % 2 === 0 ? 1 : -1,
-      behavior: pet.defaultBehavior,
-      stateEndsAt: now + 9000 + idx * 3200,
-      phase: idx * 1.6,
-      hopY: 0,
-      vy: 0,
-    };
-  });
-  return map;
-}
-
-function FloatingZzz({ phase, offsetX = 16, offsetY = 3 }: { phase: number; offsetX?: number; offsetY?: number }) {
-  const t1 = (phase * 0.2) % 1;
-  const t2 = (phase * 0.2 + 0.5) % 1;
-  const y1 = offsetY - t1 * 7.5;
-  const x1 = offsetX + Math.sin(t1 * Math.PI * 2) * 1.2;
-  const o1 = Math.sin(t1 * Math.PI) * 0.8;
-
-  const y2 = offsetY - 1.5 - t2 * 8.5;
-  const x2 = offsetX + 2.2 + Math.cos(t2 * Math.PI * 2) * 1.2;
-  const o2 = Math.sin(t2 * Math.PI) * 0.68;
-
+function FloatingNotesSvg({ phase }: { phase: number }) {
+  const t1 = (phase * 0.28) % 1;
+  const t2 = (phase * 0.28 + 0.52) % 1;
   return (
     <g aria-hidden="true">
       <text
-        x={x1}
-        y={y1}
-        fontSize="5.2"
+        x={19 + Math.sin(t1 * Math.PI * 2) * 1.4}
+        y={8 - t1 * 7}
+        fontSize="6.5"
         fontWeight="700"
-        fill="#64748B"
-        opacity={o1.toFixed(2)}
-        style={{ fontFamily: 'system-ui, sans-serif' }}
+        fill="#34d399"
+        opacity={Math.sin(t1 * Math.PI).toFixed(2)}
+      >
+        ♪
+      </text>
+      <text
+        x={23 + Math.cos(t2 * Math.PI * 2) * 1.3}
+        y={7 - t2 * 6.5}
+        fontSize="5.8"
+        fontWeight="700"
+        fill="#f59e0b"
+        opacity={Math.sin(t2 * Math.PI).toFixed(2)}
+      >
+        ♫
+      </text>
+    </g>
+  );
+}
+
+function FloatingZzzSvg({ phase }: { phase: number }) {
+  const t1 = (phase * 0.22) % 1;
+  const t2 = (phase * 0.22 + 0.5) % 1;
+  return (
+    <g aria-hidden="true">
+      <text
+        x={18 + Math.sin(t1 * Math.PI * 2) * 1.2}
+        y={9 - t1 * 6.5}
+        fontSize="5.4"
+        fontWeight="700"
+        fill="#94a3b8"
+        opacity={(Math.sin(t1 * Math.PI) * 0.85).toFixed(2)}
       >
         z
       </text>
       <text
-        x={x2}
-        y={y2}
+        x={21 + Math.cos(t2 * Math.PI * 2) * 1.2}
+        y={7 - t2 * 7.5}
         fontSize="6.4"
         fontWeight="700"
-        fill="#475569"
-        opacity={o2.toFixed(2)}
-        style={{ fontFamily: 'system-ui, sans-serif' }}
+        fill="#cbd5e1"
+        opacity={(Math.sin(t2 * Math.PI) * 0.72).toFixed(2)}
       >
         Z
       </text>
@@ -262,212 +152,326 @@ function FloatingZzz({ phase, offsetX = 16, offsetY = 3 }: { phase: number; offs
   );
 }
 
-function TopSkyBirdSvg({
-  species,
-  phase,
-  gliding,
-  perched = false,
+function MoodAccessory({
+  mood,
+  eyeX,
+  eyeY,
 }: {
-  species: TopBirdSpecies;
-  phase: number;
-  gliding: boolean;
-  perched?: boolean;
+  mood: CompanionMoodId;
+  eyeX: number;
+  eyeY: number;
 }) {
-  const wingFlap = perched ? -3.4 : gliding ? Math.sin(phase * 1.2) * 2.1 - 0.6 : Math.sin(phase * 1.6) * 4.8;
-  const farWing = perched ? -2.8 : gliding ? Math.sin(phase * 1.2 + 0.3) * 1.7 - 0.4 : Math.sin(phase * 1.6 + 0.35) * 4.1;
-  const headBob = perched ? Math.sin(phase * 0.55) * 0.45 : 0;
-
-  const palette =
-    species === 'bird_blue'
-      ? { body: '#0EA5E9', belly: '#E0F2FE', wing: '#0369A1', far: '#0284C7', head: '#38BDF8', accent: '#7DD3FC' }
-      : { body: '#EAB308', belly: '#FEF9C3', wing: '#854D0E', far: '#A16207', head: '#FACC15', accent: '#FEF08A' };
-
-  return (
-    <svg width="21" height="18" viewBox="0 0 28 24" fill="none" aria-hidden="true">
-      {perched && (
-        <g stroke="#92400E" strokeWidth="1" strokeLinecap="round" opacity="0.85">
-          <line x1="12.6" y1="15.4" x2="12.2" y2="19.5" />
-          <line x1="15.2" y1="15.4" x2="15.4" y2="19.5" />
-        </g>
-      )}
-      <path
-        d={`M12 11.8 Q15.2 ${6 - farWing} 19 ${9.4 - farWing * 0.7} Q15.4 11.4 12 11.8 Z`}
-        fill={palette.far}
-        opacity="0.86"
-      />
-      <path d="M8 12.6 L1.8 10.4 L3.5 13.6 L2 15 L8.2 14 Z" fill={palette.wing} />
-      <ellipse cx="13.5" cy="13" rx="5.5" ry="2.9" fill={palette.body} />
-      <ellipse cx="14.5" cy="14.2" rx="3.4" ry="1.3" fill={palette.belly} />
-      <path
-        d={`M10.2 12.4 Q12.6 ${5.2 - wingFlap} 17.4 ${8.6 - wingFlap * 0.8} Q13.8 13.4 10.2 12.4 Z`}
-        fill={palette.wing}
-      />
-      <path
-        d={`M11.2 12.2 Q13.1 ${7 - wingFlap * 0.7} 16.3 ${9.4 - wingFlap * 0.6}`}
-        stroke={palette.accent}
-        strokeWidth="0.9"
-        strokeLinecap="round"
-      />
-      <g transform={`translate(0, ${headBob.toFixed(2)})`}>
-        <circle cx="19" cy="11.2" r="2.4" fill={palette.head} />
-        <polygon points="21.2,10.7 24.8,11.4 21.2,12.2" fill="#F59E0B" />
-        <circle cx="19.7" cy="10.8" r="0.6" fill="#0F172A" />
+  if (mood === 'nightlife') {
+    return (
+      <g aria-hidden="true">
+        <rect x={eyeX - 2.6} y={eyeY - 1.1} width="2.4" height="1.7" rx="0.4" fill="#0f172a" />
+        <rect x={eyeX + 0.3} y={eyeY - 1.1} width="2.4" height="1.7" rx="0.4" fill="#0f172a" />
+        <line x1={eyeX - 0.2} y1={eyeY - 0.5} x2={eyeX + 0.3} y2={eyeY - 0.5} stroke="#f59e0b" strokeWidth="0.6" />
+        <line x1={eyeX - 2.1} y1={eyeY - 0.7} x2={eyeX - 1.3} y2={eyeY - 0.1} stroke="#fde68a" strokeWidth="0.35" opacity="0.7" />
       </g>
-    </svg>
-  );
+    );
+  }
+  if (mood === 'cozy') {
+    return (
+      <g aria-hidden="true">
+        <circle cx={eyeX - 1.1} cy={eyeY} r="1.25" fill="none" stroke="#b45309" strokeWidth="0.55" />
+        <circle cx={eyeX + 1.5} cy={eyeY} r="1.25" fill="none" stroke="#b45309" strokeWidth="0.55" />
+        <line x1={eyeX + 0.15} y1={eyeY} x2={eyeX + 0.25} y2={eyeY} stroke="#b45309" strokeWidth="0.55" />
+      </g>
+    );
+  }
+  return null;
 }
 
-function GroundPetSvg({
-  species,
+function SinglePetSvg({
+  petId,
   phase,
-  behavior,
+  mood,
+  moving,
 }: {
-  species: GroundPetSpecies;
+  petId: CompanionPetId;
   phase: number;
-  behavior: GroundPetBehavior;
+  mood: CompanionMoodId;
+  moving: boolean;
 }) {
-  const isWalking = behavior === 'walk' || behavior === 'happy';
-  const isSleeping = behavior === 'sleep';
-  const legA = isWalking ? Math.sin(phase) * 1.7 : 0;
-  const legB = isWalking ? Math.sin(phase + Math.PI) * 1.7 : 0;
-  const tailWag = Math.sin(phase * 1.1) * (behavior === 'happy' ? 2.6 : 1.1);
-  const headBob = isWalking ? Math.abs(Math.sin(phase)) * 0.55 : 0;
-  const breathScale = isSleeping ? 1 + Math.sin(phase * 0.75) * 0.04 : 1;
-  const isBlinking = behavior === 'sit_blink' && Math.sin(phase * 0.65) > 0.94;
+  const isSleeping = mood === 'sleepy' && !moving;
+  const isMusic = mood === 'music';
+  const bob = isMusic
+    ? Math.abs(Math.sin(phase * 1.4)) * 1.3
+    : moving
+      ? Math.abs(Math.sin(phase * 1.3)) * 0.7
+      : 0;
+  const legA = moving ? Math.sin(phase * 1.6) * 1.9 : 0;
+  const legB = moving ? Math.sin(phase * 1.6 + Math.PI) * 1.9 : 0;
+  const tailWag = Math.sin(phase * (mood === 'happy' ? 2.4 : 1.15)) * (mood === 'happy' ? 2.8 : 1.3);
+  const breath = isSleeping ? 1 + Math.sin(phase * 0.85) * 0.04 : 1;
+  const blinking = !isSleeping && mood !== 'nightlife' && Math.sin(phase * 0.6) > 0.95;
 
-  // ── Curled-Up Sleeping Puppy (breathing + gentle Zzz) ──
-  if (species === 'dog_sleeping_pup' || (species === 'dog_golden' && isSleeping)) {
+  if (petId === 'dog') {
+    if (isSleeping) {
+      return (
+        <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+          <FloatingZzzSvg phase={phase} />
+          <g transform={`translate(15, 20) scale(${breath.toFixed(3)}, ${(2 - breath).toFixed(3)}) translate(-15, -20)`}>
+            <ellipse cx="15" cy="22.8" rx="9.5" ry="1.5" fill="#062018" opacity="0.22" />
+            <ellipse cx="14.2" cy="19.2" rx="7.8" ry="3.8" fill="#d97706" />
+            <ellipse cx="13.5" cy="20.2" rx="5.1" ry="2" fill="#fcd34d" opacity="0.72" />
+            <path d="M7 20 Q9 22 13 21.5" stroke="#92400e" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="19.8" cy="19" r="3.3" fill="#d97706" />
+            <ellipse cx="22.4" cy="19.9" rx="1.7" ry="1.1" fill="#fcd34d" />
+            <ellipse cx="18" cy="19.7" rx="1.3" ry="2.2" fill="#92400e" />
+            <path d="M19.8 18.7 Q20.8 19.4 21.8 18.7" stroke="#1c1917" strokeWidth="0.8" strokeLinecap="round" />
+            <circle cx="23.7" cy="19.8" r="0.65" fill="#1c1917" />
+          </g>
+        </svg>
+      );
+    }
     return (
-      <svg width="28" height="24" viewBox="0 0 28 24" fill="none" aria-hidden="true">
-        <FloatingZzz phase={phase} offsetX={18} offsetY={8} />
-        <g transform={`translate(14, 18.5) scale(${breathScale.toFixed(3)}, ${(2 - breathScale).toFixed(3)}) translate(-14, -18.5)`}>
-          <ellipse cx="13.5" cy="20.6" rx="9.2" ry="1.5" fill="#0F172A" opacity="0.14" />
-          <ellipse cx="13" cy="17.3" rx="7.6" ry="3.7" fill="#D97706" />
-          <ellipse cx="12.5" cy="18.3" rx="5" ry="2" fill="#FCD34D" opacity="0.7" />
-          <path d="M5.8 18.4 Q8 20.6 12.2 19.8" stroke="#92400E" strokeWidth="2.1" strokeLinecap="round" />
-          <circle cx="18.2" cy="17.2" r="3.2" fill="#D97706" />
-          <ellipse cx="20.8" cy="18.1" rx="1.6" ry="1.1" fill="#FCD34D" />
-          <ellipse cx="16.5" cy="17.9" rx="1.3" ry="2.2" fill="#92400E" />
-          <path d="M18.4 16.9 Q19.3 17.6 20.2 16.9" stroke="#1C1917" strokeWidth="0.8" strokeLinecap="round" />
-          <circle cx="22.1" cy="18" r="0.65" fill="#1C1917" />
-          <ellipse cx="19.6" cy="19.7" rx="1.5" ry="0.9" fill="#FCD34D" />
+      <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        {isMusic && <FloatingNotesSvg phase={phase} />}
+        <ellipse cx="15" cy="23.6" rx="8.4" ry="1.3" fill="#062018" opacity="0.2" />
+        <path
+          d={`M7.5 15 Q${4.3 + tailWag * 0.45} ${10.5 - Math.abs(tailWag) * 0.25} ${6.2 + tailWag * 0.6} 8.4`}
+          stroke="#d97706"
+          strokeWidth="2.3"
+          strokeLinecap="round"
+        />
+        <ellipse cx="14.6" cy="16.4" rx="6.6" ry="3.7" fill="#f59e0b" />
+        <ellipse cx="14.6" cy="17.3" rx="4.4" ry="2" fill="#fcd34d" opacity="0.68" />
+        <line x1={10.5 + legA * 0.35} y1="18.8" x2={10 + legA} y2="23.2" stroke="#b45309" strokeWidth="1.8" strokeLinecap="round" />
+        <line x1={12.6 + legB * 0.35} y1="19" x2={12.6 + legB} y2="23.2" stroke="#d97706" strokeWidth="1.8" strokeLinecap="round" />
+        <line x1={17 + legB * 0.35} y1="19" x2={17 + legB} y2="23.2" stroke="#b45309" strokeWidth="1.8" strokeLinecap="round" />
+        <line x1={19 + legA * 0.35} y1="18.8" x2={19.4 + legA} y2="23.2" stroke="#d97706" strokeWidth="1.8" strokeLinecap="round" />
+        <g transform={`translate(0, ${-bob.toFixed(2)})`}>
+          <circle cx="21.5" cy="12.2" r="3.7" fill="#f59e0b" />
+          <ellipse cx="24.8" cy="12.9" rx="1.9" ry="1.35" fill="#fde68a" />
+          <ellipse cx="19.6" cy="13" rx="1.35" ry="2.4" fill="#b45309" />
+          {blinking ? (
+            <path d="M22.2 11.6 Q23 12.2 23.7 11.6" stroke="#1c1917" strokeWidth="0.7" strokeLinecap="round" />
+          ) : (
+            <circle cx="22.8" cy="11.6" r="0.7" fill="#1c1917" />
+          )}
+          <circle cx="26.2" cy="12.6" r="0.65" fill="#1c1917" />
+          <path d="M18.6 15 Q20.9 16.2 22.8 15" stroke="#10b981" strokeWidth="1.35" strokeLinecap="round" />
+          <MoodAccessory mood={mood} eyeX={22.9} eyeY={11.6} />
         </g>
       </svg>
     );
   }
 
-  // ── Gently Strolling / Resting Golden Puppy ──
-  if (species === 'dog_golden') {
+  if (petId === 'cat') {
+    if (isSleeping) {
+      return (
+        <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+          <FloatingZzzSvg phase={phase} />
+          <g transform={`translate(15, 20) scale(${breath.toFixed(3)}, ${(2 - breath).toFixed(3)}) translate(-15, -20)`}>
+            <ellipse cx="15" cy="22.8" rx="8.6" ry="1.4" fill="#062018" opacity="0.22" />
+            <ellipse cx="14.5" cy="19.2" rx="7.1" ry="3.6" fill="#1e293b" />
+            <ellipse cx="16.5" cy="20.2" rx="2.6" ry="1.4" fill="#f8fafc" />
+            <path d="M7.5 19.6 Q11 22 16 21.3" stroke="#0f172a" strokeWidth="2" strokeLinecap="round" />
+            <path d="M17.2 16 L16.7 13.1 L19.2 15.1 Z" fill="#0f172a" />
+            <path d="M19.8 15.1 L21.8 13.1 L21.6 16.1 Z" fill="#1e293b" />
+            <circle cx="19.3" cy="18.1" r="3" fill="#0f172a" />
+            <ellipse cx="20.6" cy="19" rx="1.25" ry="0.85" fill="#f8fafc" />
+            <path d="M19 17.8 Q19.9 18.4 20.8 17.8" stroke="#34d399" strokeWidth="0.8" strokeLinecap="round" />
+          </g>
+        </svg>
+      );
+    }
     return (
-      <svg width="26" height="21" viewBox="0 0 28 22" fill="none" aria-hidden="true">
+      <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        {isMusic && <FloatingNotesSvg phase={phase} />}
+        <ellipse cx="15.5" cy="23.6" rx="7.6" ry="1.3" fill="#062018" opacity="0.2" />
         <path
-          d={`M6 12 Q${2.8 + tailWag * 0.4} ${7.8 - Math.abs(tailWag) * 0.25} ${4.8 + tailWag * 0.55} 5.8`}
-          stroke="#D97706"
-          strokeWidth="2.2"
+          d={`M8.6 20 C4.5 19.5 4.2 ${14.2 + tailWag * 0.4} ${6.6 + tailWag * 0.45} 12`}
+          stroke="#1e293b"
+          strokeWidth="2"
           strokeLinecap="round"
         />
-        <ellipse cx="13" cy="13.6" rx="6.4" ry="3.5" fill="#F59E0B" />
-        <ellipse cx="13" cy="14.5" rx="4.3" ry="1.9" fill="#FCD34D" opacity="0.65" />
-        <line x1={9 + legA * 0.4} y1="16" x2={8.6 + legA} y2="20.4" stroke="#B45309" strokeWidth="1.7" strokeLinecap="round" />
-        <line x1={11 + legB * 0.4} y1="16.2" x2={11 + legB} y2="20.4" stroke="#D97706" strokeWidth="1.7" strokeLinecap="round" />
-        <line x1={15.5 + legB * 0.4} y1="16.2" x2={15.5 + legB} y2="20.4" stroke="#B45309" strokeWidth="1.7" strokeLinecap="round" />
-        <line x1={17.5 + legA * 0.4} y1="16" x2={18 + legA} y2="20.4" stroke="#D97706" strokeWidth="1.7" strokeLinecap="round" />
-        <g transform={`translate(0, ${-headBob})`}>
-          <circle cx="20" cy="9.6" r="3.5" fill="#F59E0B" />
-          <ellipse cx="23.1" cy="10.3" rx="1.8" ry="1.3" fill="#FDE68A" />
-          <ellipse cx="18.2" cy="10.3" rx="1.3" ry="2.3" fill="#B45309" />
-          <circle cx="21.4" cy="9" r="0.65" fill="#1C1917" />
-          <circle cx="24.4" cy="10" r="0.65" fill="#1C1917" />
-          <path d="M17.3 12.2 Q19.5 13.3 21.2 12.2" stroke="#EF4444" strokeWidth="1.2" strokeLinecap="round" />
+        <ellipse cx="15.5" cy="17.2" rx="5.4" ry="4.4" fill="#fffbeb" />
+        <path d="M11.6 14.8 Q14.3 13.8 14.8 17 Q12.4 18.2 11 16.2 Z" fill="#f97316" />
+        <path d="M17.6 16.2 Q19.8 16.5 19.4 19.5 Q17.4 19.4 17 17.6 Z" fill="#334155" />
+        <line x1={13 + legA * 0.35} y1="20.2" x2={13 + legA} y2="23.4" stroke="#fffbeb" strokeWidth="1.9" strokeLinecap="round" />
+        <line x1={17.8 + legB * 0.35} y1="20.2" x2={17.8 + legB} y2="23.4" stroke="#fffbeb" strokeWidth="1.9" strokeLinecap="round" />
+        <g transform={`translate(0, ${-bob.toFixed(2)})`}>
+          <path d="M12.2 10.6 L11.4 6.6 L14.6 9.1 Z" fill="#f97316" />
+          <path d="M16.6 9.1 L19.6 6.6 L19 10.6 Z" fill="#334155" />
+          <circle cx="15.6" cy="11.6" r="3.6" fill="#fffbeb" />
+          <path d="M12.9 9.5 Q15 8.6 15.2 10.9 Q13.3 11.6 12.6 10.5 Z" fill="#f97316" opacity="0.9" />
+          {blinking ? (
+            <>
+              <path d="M13.6 11.6 Q14.3 12.2 15 11.6" stroke="#0f172a" strokeWidth="0.75" strokeLinecap="round" />
+              <path d="M16.4 11.6 Q17.1 12.2 17.8 11.6" stroke="#0f172a" strokeWidth="0.75" strokeLinecap="round" />
+            </>
+          ) : (
+            <>
+              <circle cx="14.3" cy="11.5" r="0.7" fill="#059669" />
+              <circle cx="17.1" cy="11.5" r="0.7" fill="#059669" />
+            </>
+          )}
+          <polygon points="15.2,12.5 16.1,12.5 15.65,13" fill="#fb7185" />
+          <MoodAccessory mood={mood} eyeX={15.7} eyeY={11.5} />
         </g>
       </svg>
     );
   }
 
-  // ── Sitting & Slow-Blinking Calico Cat ──
-  if (species === 'cat_calico') {
-    const tailSweep = Math.sin(phase * 0.85) * 1.1;
-    return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <ellipse cx="12" cy="21.4" rx="6.5" ry="1.2" fill="#0F172A" opacity="0.14" />
-        <path
-          d={`M6.8 19.6 C3.2 19.2 3 ${15.2 + tailSweep * 0.4} ${5.2 + tailSweep * 0.35} 14`}
-          stroke="#1E293B"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-        />
-        <ellipse cx="12" cy="16.4" rx="4.7" ry="4.9" fill="#FFFBEB" />
-        <path d="M8.5 14.2 Q11.2 13 11.6 16.2 Q9.4 17.5 8 15.6 Z" fill="#F97316" />
-        <path d="M14 15.5 Q16.3 15.8 15.8 18.8 Q13.8 18.8 13.5 17 Z" fill="#334155" />
-        <ellipse cx="10.6" cy="20.6" rx="1.2" ry="0.85" fill="#FFFBEB" />
-        <ellipse cx="13.4" cy="20.6" rx="1.2" ry="0.85" fill="#FFFBEB" />
-        <path d="M8.8 9.2 L8 5.4 L11.1 7.8 Z" fill="#F97316" />
-        <path d="M13 7.8 L15.8 5.4 L15.3 9.2 Z" fill="#334155" />
-        <circle cx="12" cy="10.2" r="3.4" fill="#FFFBEB" />
-        <path d="M9.4 8.2 Q11.4 7.4 11.6 9.5 Q9.8 10.2 9.1 9.1 Z" fill="#F97316" opacity="0.9" />
-        {isBlinking ? (
-          <>
-            <path d="M10.1 10.2 Q10.7 10.8 11.3 10.2" stroke="#0F172A" strokeWidth="0.75" strokeLinecap="round" />
-            <path d="M12.7 10.2 Q13.3 10.8 13.9 10.2" stroke="#0F172A" strokeWidth="0.75" strokeLinecap="round" />
-          </>
-        ) : (
-          <>
-            <circle cx="10.7" cy="10.1" r="0.65" fill="#065F46" />
-            <circle cx="13.3" cy="10.1" r="0.65" fill="#065F46" />
-          </>
-        )}
-        <polygon points="11.6,11.1 12.4,11.1 12,11.6" fill="#FB7185" />
-      </svg>
-    );
-  }
-
-  // ── Curled-Up Sleeping Tuxedo Cat ──
+  // Tropical emerald-gold jungle bird (`צוף`)
+  const wingFlap = moving ? Math.sin(phase * 3.4) * 5.2 : isMusic ? Math.sin(phase * 2) * 2 : -2.8;
   return (
-    <svg width="26" height="23" viewBox="0 0 26 23" fill="none" aria-hidden="true">
-      <FloatingZzz phase={phase + 1.8} offsetX={16} offsetY={8} />
-      <g transform={`translate(13, 18) scale(${breathScale.toFixed(3)}, ${(2 - breathScale).toFixed(3)}) translate(-13, -18)`}>
-        <ellipse cx="13" cy="20.4" rx="8.2" ry="1.3" fill="#0F172A" opacity="0.16" />
-        <ellipse cx="12.5" cy="17.2" rx="6.8" ry="3.4" fill="#0F172A" />
-        <ellipse cx="14.5" cy="18.2" rx="2.5" ry="1.4" fill="#F8FAFC" />
-        <path d="M6.2 18 Q9.5 20.4 14.5 19.6" stroke="#1E293B" strokeWidth="1.9" strokeLinecap="round" />
-        <path d="M15.4 14.2 L14.9 11.4 L17.3 13.4 Z" fill="#0F172A" />
-        <path d="M17.8 13.4 L19.8 11.5 L19.6 14.4 Z" fill="#1E293B" />
-        <circle cx="17.4" cy="16.2" r="2.9" fill="#0F172A" />
-        <ellipse cx="18.6" cy="17.1" rx="1.2" ry="0.85" fill="#F8FAFC" />
-        <path d="M17.2 15.9 Q18 16.5 18.8 15.9" stroke="#FACC15" strokeWidth="0.75" strokeLinecap="round" />
+    <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+      {isMusic && <FloatingNotesSvg phase={phase} />}
+      {isSleeping && <FloatingZzzSvg phase={phase} />}
+      <ellipse cx="15.5" cy="23.4" rx="5.8" ry="1.1" fill="#062018" opacity="0.18" />
+      {!moving && (
+        <g stroke="#92400e" strokeWidth="1.1" strokeLinecap="round">
+          <line x1="14.4" y1="18.6" x2="14" y2="23.2" />
+          <line x1="17.2" y1="18.6" x2="17.4" y2="23.2" />
+        </g>
+      )}
+      <path d="M9.5 16.6 L2.4 13.8 L4.6 17.5 L2.8 19.3 L9.8 18 Z" fill="#059669" />
+      <g transform={`translate(0, ${-bob.toFixed(2)})`}>
+        <ellipse cx="15.5" cy="16.2" rx="6.2" ry="3.6" fill="#10b981" />
+        <ellipse cx="16.6" cy="17.6" rx="3.8" ry="1.6" fill="#fef3c7" />
+        <path
+          d={`M11.6 15.6 Q14.4 ${7.8 - wingFlap} 19.8 ${11.4 - wingFlap * 0.75} Q15.6 16.6 11.6 15.6 Z`}
+          fill="#047857"
+        />
+        <path
+          d={`M12.6 15.4 Q14.8 ${9.8 - wingFlap * 0.7} 18.6 ${12.2 - wingFlap * 0.6}`}
+          stroke="#facc15"
+          strokeWidth="1"
+          strokeLinecap="round"
+        />
+        <circle cx="21.4" cy="13.4" r="2.9" fill="#34d399" />
+        <polygon points="24.1,12.7 28,13.6 24.1,14.6" fill="#f59e0b" />
+        {isSleeping || blinking ? (
+          <path d="M21.4 13.1 Q22.2 13.7 23 13.1" stroke="#0f172a" strokeWidth="0.7" strokeLinecap="round" />
+        ) : (
+          <circle cx="22.3" cy="12.9" r="0.68" fill="#0f172a" />
+        )}
+        <MoodAccessory mood={mood} eyeX={21.9} eyeY={12.9} />
       </g>
     </svg>
   );
 }
 
 /**
- * Calm emotional support wildlife overlay:
- * 1. Resting & gently strolling dogs/cats sitting flush ON TOP of the docked bottom bar's upper edge (never hidden behind it).
- * 2. 2 gentle birds that glide slowly along curved paths and perch quietly on UI buttons/composer edges for 15–30 seconds.
- * Strictly `pointer-events-none` so clicks and reading are never obstructed.
+ * Helpful Blue Mail Bird carrying a crisp envelope beside `דואר` when unreadCount > 0.
+ * Tapping the bird directly opens the Inbox right away.
+ */
+function MailBirdSvg({ phase }: { phase: number }) {
+  const wing = Math.sin(phase * 3.8) * 2.2 - 1.2;
+  const bob = Math.sin(phase * 2.2) * 0.6;
+  return (
+    <svg width="28" height="24" viewBox="0 0 32 28" fill="none" aria-hidden="true">
+      <g transform={`translate(0, ${bob.toFixed(2)})`}>
+        {/* Tail */}
+        <path d="M8.5 14 L2 11.4 L4 15 L2.4 16.5 L9 15.4 Z" fill="#0284c7" />
+        {/* Body */}
+        <ellipse cx="15" cy="14.2" rx="6" ry="3.6" fill="#0ea5e9" />
+        <ellipse cx="16.2" cy="15.5" rx="3.4" ry="1.6" fill="#e0f2fe" />
+        {/* Wing */}
+        <path
+          d={`M11.6 13.4 Q14.2 ${6.8 - wing} 19 ${10.5 - wing * 0.65} Q15 14.2 11.6 13.4 Z`}
+          fill="#0369a1"
+        />
+        {/* Head */}
+        <circle cx="21" cy="11.6" r="2.8" fill="#38bdf8" />
+        <circle cx="21.9" cy="11.1" r="0.65" fill="#0f172a" />
+        {/* Beak */}
+        <polygon points="23.5,11 26.8,11.8 23.5,12.6" fill="#f59e0b" />
+        {/* Crisp envelope carried gently in beak */}
+        <g transform="translate(21.5, 13.2) rotate(-6)">
+          <rect x="0" y="0" width="9.5" height="6.8" rx="1.2" fill="#fefce8" stroke="#0f5e43" strokeWidth="0.9" />
+          <path d="M0.6 0.8 L4.75 4 L8.9 0.8" stroke="#0f5e43" strokeWidth="0.85" fill="none" />
+          <circle cx="4.75" cy="3.6" r="1.15" fill="#f43f5e" />
+        </g>
+        {/* Perched feet */}
+        <g stroke="#92400e" strokeWidth="1" strokeLinecap="round">
+          <line x1="13.8" y1="17.6" x2="13.4" y2="21.5" />
+          <line x1="16.4" y1="17.6" x2="16.6" y2="21.5" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+export interface JungleCrittersBarProps {
+  visible?: boolean;
+  petId?: CompanionPetId;
+  feedSignal?: number;
+  audioPlaying?: boolean;
+  subsiteMood?: 'cozy' | 'nightlife' | 'default';
+  unreadCount?: number;
+  onOpenInbox?: () => void;
+  onCatchReward?: (petNameHe: string, treatLabelHe: string, xpAmount: number, combo: number) => void;
+  ambientContext?: AmbientCritterContext;
+  onAnimalInteract?: (animalNameHe: string, action: 'pet' | 'feed', xpAmount: number) => void;
+}
+
+/**
+ * Unified single-companion dock overlay:
+ * - Strictly ONE chosen companion (dog, cat, or bird) walking neatly along the open edge above the bottom dock.
+ * - Passive moods react to music/audio, subsite (Literature cozy / Nightlife shades), late night sleepy, and likes/tasks happy hops.
+ * - Helpful clickable blue Mail Bird lands neatly beside `דואר` carrying an envelope whenever unreadCount > 0.
+ * - Active Play Toss lets users throw a mango or ball for the pet to chase, jump/swoop after, with sparkles, combo & XP.
  */
 export function JungleCrittersBar({
   visible = true,
+  petId = 'dog',
   feedSignal = 0,
+  audioPlaying = false,
+  subsiteMood = 'default',
+  unreadCount = 0,
+  onOpenInbox,
+  onCatchReward,
   ambientContext,
-}: {
-  visible?: boolean;
-  feedSignal?: number;
-  ambientContext?: AmbientCritterContext;
-  onAnimalInteract?: (animalNameHe: string, action: 'pet' | 'feed', xpAmount: number) => void;
-}) {
-  const [birds, setBirds] = useState<Record<string, CalmBirdRuntime>>(() => createInitialBirds());
-  const [pets, setPets] = useState<Record<string, GroundPetRuntime>>(() => createInitialPets());
+}: JungleCrittersBarProps) {
   const [dockHeight, setDockHeight] = useState<number>(() => measureActiveBottomDockHeight());
+  const [mailAnchor, setMailAnchor] = useState<MailAnchor>(() => measureMailAnchor(measureActiveBottomDockHeight()));
   const [reducedMotion, setReducedMotion] = useState(false);
 
-  const birdsRef = useRef<Record<string, CalmBirdRuntime>>(birds);
-  const petsRef = useRef<Record<string, GroundPetRuntime>>(pets);
-  const ambientRef = useRef<AmbientCritterContext | undefined>(ambientContext);
+  // Pet physics & animation state
+  const [petRender, setPetRender] = useState({
+    xPct: 22,
+    dir: 1 as 1 | -1,
+    hopY: 0,
+    phase: 0,
+    moving: false,
+    happy: false,
+  });
+  const [thrown, setThrown] = useState<ThrownTreatState | null>(null);
+  const [sparkles, setSparkles] = useState<SparkleParticle[]>([]);
+  const [badges, setBadges] = useState<FloatingBadge[]>([]);
+  const [mailPhase, setMailPhase] = useState(0);
+
+  const petRef = useRef({
+    xPct: 22,
+    dir: 1 as 1 | -1,
+    hopY: 0,
+    vy: 0,
+    phase: 0,
+    mode: 'pause' as 'walk' | 'pause' | 'chase' | 'happy',
+    modeEndsAt: performance.now() + 6500,
+    happyEndsAt: 0,
+    combo: 0,
+    lastCatchAt: 0,
+  });
+  const thrownRef = useRef<ThrownTreatState | null>(null);
+  const sparklesRef = useRef<SparkleParticle[]>([]);
+  const badgesRef = useRef<FloatingBadge[]>([]);
+  const idCounterRef = useRef(1);
+  const ambientRef = useRef(ambientContext);
+  const petIdRef = useRef(petId);
+  const onCatchRef = useRef(onCatchReward);
   ambientRef.current = ambientContext;
+  petIdRef.current = petId;
+  onCatchRef.current = onCatchReward;
 
   const isReducedMotion = reducedMotion || Boolean(ambientContext?.reducedMotion);
 
+  // Detect reduced motion
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -477,34 +481,127 @@ export function JungleCrittersBar({
     return () => mq.removeEventListener?.('change', sync);
   }, []);
 
-  // Measure the active docked bottom bar dynamically so pets always rest cleanly ON TOP of its upper rim
+  // Dynamically measure bottom dock height & `דואר` button position
   useEffect(() => {
-    if (!visible || typeof window === 'undefined') return;
-    const updateDock = () => setDockHeight(measureActiveBottomDockHeight());
-    updateDock();
-    window.addEventListener('resize', updateDock, { passive: true });
+    if (typeof window === 'undefined') return;
+    const updateLayout = () => {
+      const dh = measureActiveBottomDockHeight();
+      setDockHeight(dh);
+      setMailAnchor(measureMailAnchor(dh));
+    };
+    updateLayout();
+    window.addEventListener('resize', updateLayout, { passive: true });
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(updateDock);
+      observer = new ResizeObserver(updateLayout);
       document.querySelectorAll<HTMLElement>('[data-bottom-dock]').forEach((el) => observer?.observe(el));
     }
+    const timer = window.setInterval(updateLayout, 2500);
     return () => {
-      window.removeEventListener('resize', updateDock);
+      window.removeEventListener('resize', updateLayout);
       observer?.disconnect();
+      window.clearInterval(timer);
     };
+  }, [visible, unreadCount]);
+
+  const spawnBurst = (xPct: number, yPx: number, label?: string) => {
+    const colors = ['#34d399', '#f59e0b', '#fde68a', '#10b981', '#ffffff'];
+    for (let i = 0; i < 9; i += 1) {
+      const angle = (Math.PI * 2 * i) / 9 + (Math.random() - 0.5) * 0.4;
+      const speed = 32 + Math.random() * 44;
+      sparklesRef.current.push({
+        id: idCounterRef.current++,
+        x: xPct,
+        y: yPx,
+        vx: Math.cos(angle) * speed * 0.14,
+        vy: Math.sin(angle) * speed + 24,
+        color: colors[i % colors.length],
+        life: 0,
+        maxLife: 0.72 + Math.random() * 0.28,
+        size: 3 + Math.random() * 2.5,
+      });
+    }
+    if (label) {
+      badgesRef.current.push({
+        id: idCounterRef.current++,
+        x: xPct,
+        y: yPx + 20,
+        text: label,
+        life: 0,
+      });
+    }
+  };
+
+  const triggerHappyHop = () => {
+    const p = petRef.current;
+    p.happyEndsAt = performance.now() + 2100;
+    p.mode = 'happy';
+    p.modeEndsAt = p.happyEndsAt;
+    p.vy = Math.max(p.vy, 72);
+    spawnBurst(p.xPct, Math.max(10, p.hopY + 12));
+  };
+
+  const launchPlayToss = (treat: 'mango' | 'toy') => {
+    const p = petRef.current;
+    const minX = 12;
+    const maxX = window.innerWidth < 768 ? 72 : 42;
+    const startX = Math.max(minX, Math.min(maxX, p.xPct < (minX + maxX) / 2 ? maxX - 2 : minX + 2));
+    let targetX = minX + Math.random() * (maxX - minX);
+    if (Math.abs(targetX - p.xPct) < 8) {
+      targetX = p.xPct < (minX + maxX) / 2 ? Math.min(maxX, p.xPct + 14) : Math.max(minX, p.xPct - 14);
+    }
+    const toss: ThrownTreatState = {
+      id: idCounterRef.current++,
+      treat,
+      startX,
+      targetX,
+      x: startX,
+      y: 26,
+      startTime: performance.now(),
+      durationMs: 1150,
+      rotDeg: 0,
+    };
+    thrownRef.current = toss;
+    setThrown(toss);
+    p.mode = 'chase';
+    p.dir = targetX >= p.xPct ? 1 : -1;
+  };
+
+  // Subscribe to likes / daily tasks / friend-treat happy hops
+  useEffect(() => {
+    if (!visible) return;
+    return subscribePetHappyHop(triggerHappyHop);
   }, [visible]);
 
-  // Gentle happy hop on resting dog when user sends a treat
+  // Subscribe to active play tosses from PetCompanionPopover
+  useEffect(() => {
+    if (!visible) return;
+    return subscribePetPlayToss((detail) => launchPlayToss(detail.treat));
+  }, [visible]);
+
+  // Backward-compatible feedSignal prop
   useEffect(() => {
     if (!feedSignal || !visible) return;
-    const runtime = petsRef.current['pet-dog-golden'];
-    if (runtime) {
-      runtime.behavior = 'happy';
-      runtime.vy = Math.max(runtime.vy, 64);
-      runtime.stateEndsAt = performance.now() + 2200;
-    }
+    launchPlayToss(feedSignal % 2 === 0 ? 'toy' : 'mango');
   }, [feedSignal, visible]);
 
+  // Mail bird wing animation when unreadCount > 0
+  useEffect(() => {
+    if (unreadCount <= 0 || isReducedMotion) return;
+    let rafId = 0;
+    let last = performance.now();
+    const loop = (now: number) => {
+      if (now - last >= 55) {
+        last = now;
+        setMailPhase((ph) => ph + 0.14);
+      }
+      rafId = window.requestAnimationFrame(loop);
+    };
+    rafId = window.requestAnimationFrame(loop);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [unreadCount, isReducedMotion]);
+
+  // Main lightweight animation loop (strictly 1 pet + optional toss/sparkles, ~28fps cap)
   useEffect(() => {
     if (!visible || isReducedMotion) return;
     let rafId = 0;
@@ -512,143 +609,142 @@ export function JungleCrittersBar({
     let lastRender = lastTime;
 
     const tick = (now: number) => {
-      const dt = Math.min(0.08, (now - lastTime) / 1000);
+      const dt = Math.min(0.06, (now - lastTime) / 1000);
       lastTime = now;
 
-      const ctx = ambientRef.current;
-      const calmShelter = Boolean(
-        ctx && ctx.ambientEnabled && (ctx.isStormy || ctx.dayPhase === 'night' || ctx.weatherCue === 'rain'),
-      );
+      const p = petRef.current;
+      const isNightSleep =
+        ambientRef.current?.dayPhase === 'night' && subsiteMood === 'default' && !audioPlaying;
+      const minX = 9;
+      const maxX = window.innerWidth < 768 ? 72 : 42;
 
-      // 1) Calm Perching Birds: rest 15–30s on UI buttons/edges, then glide gently over 3.8–5.4s to another perch
-      const birdState = birdsRef.current;
-      const occupiedPerches = new Set<string>();
-      for (const spec of CALM_PERCHING_BIRDS) {
-        const b = birdState[spec.id];
-        if (b?.perchId) occupiedPerches.add(b.perchId);
-      }
-
-      for (const spec of CALM_PERCHING_BIRDS) {
-        const b = birdState[spec.id];
-        if (!b) continue;
-
-        if (b.mode === 'perch') {
-          b.phase += dt * 1.4;
-          b.tiltDeg += (0 - b.tiltDeg) * Math.min(1, dt * 6);
-
-          if (now >= b.stateEndsAt) {
-            const targets = collectVisiblePerchTargets();
-            const candidates = targets.filter(
-              (t) => t.id !== b.perchId && !occupiedPerches.has(t.id),
-            );
-            const pool = candidates.length > 0 ? candidates : targets;
-            const nextTarget = pool[Math.floor(Math.random() * pool.length)];
-
-            if (nextTarget) {
-              if (b.perchId) occupiedPerches.delete(b.perchId);
-              occupiedPerches.add(nextTarget.id);
-              b.mode = 'glide';
-              b.perchId = nextTarget.id;
-              b.fromX = b.xPx;
-              b.fromY = b.yPx;
-              b.toX = nextTarget.xPx;
-              b.toY = nextTarget.yPx;
-              const midX = (b.fromX + b.toX) * 0.5;
-              const lift = 36 + Math.min(64, Math.hypot(b.toX - b.fromX, b.toY - b.fromY) * 0.14);
-              b.ctrlX = midX;
-              b.ctrlY = Math.max(12, Math.min(b.fromY, b.toY) - lift);
-              b.dir = b.toX >= b.fromX ? 1 : -1;
-              b.glideStartAt = now;
-              b.glideDurationMs = (calmShelter ? 4800 : 3800) + Math.random() * 1600;
-              b.stateEndsAt = now + b.glideDurationMs;
-            } else {
-              b.stateEndsAt = now + 15000 + Math.random() * 15000;
-            }
-          }
-          continue;
-        }
-
-        // Smooth quadratic Bézier glide with ease-in-out
-        const rawT = Math.min(1, Math.max(0, (now - b.glideStartAt) / Math.max(1, b.glideDurationMs)));
-        const t = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
-        const inv = 1 - t;
-        const nextX = inv * inv * b.fromX + 2 * inv * t * b.ctrlX + t * t * b.toX;
-        const nextY = inv * inv * b.fromY + 2 * inv * t * b.ctrlY + t * t * b.toY;
-        const dy = nextY - b.yPx;
-        b.xPx = nextX;
-        b.yPx = nextY;
-        b.tiltDeg = Math.max(-7, Math.min(7, dy * 1.4));
-        b.phase += dt * 3.1;
-
-        if (rawT >= 1) {
-          b.xPx = b.toX;
-          b.yPx = b.toY;
-          b.mode = 'perch';
-          b.tiltDeg = 0;
-          // Rest calmly for 15–30 seconds before gliding softly to another spot
-          b.stateEndsAt = now + 15000 + Math.random() * 15000;
-        }
-      }
-
-      // 2) Calm Docked Pets (gentle idle resting, napping, slow blink, occasional soft walk along bar ledge)
-      const petState = petsRef.current;
-      for (const spec of BOTTOM_GROUND_PETS) {
-        const p = petState[spec.id];
-        if (!p) continue;
-
-        if (spec.mostlyStationary) {
-          p.phase += dt * (p.behavior === 'sleep' ? 1.25 : 1.6);
+      // Gravity for hop / jump / swoop
+      if (p.hopY > 0 || p.vy !== 0) {
+        p.vy -= GRAVITY * dt;
+        p.hopY += p.vy * dt;
+        if (p.hopY <= 0) {
           p.hopY = 0;
           p.vy = 0;
-          continue;
-        }
-
-        if (now >= p.stateEndsAt) {
-          const r = Math.random();
-          if (calmShelter || r < 0.42) {
-            p.behavior = 'sleep';
-            p.stateEndsAt = now + 14000 + Math.random() * 10000;
-          } else if (r < 0.72) {
-            p.behavior = 'pause';
-            p.stateEndsAt = now + 9000 + Math.random() * 7000;
-          } else {
-            p.behavior = 'walk';
-            if (Math.random() < 0.4) p.dir = p.dir === 1 ? -1 : 1;
-            p.stateEndsAt = now + 5000 + Math.random() * 4500;
-          }
-        }
-
-        if (p.hopY > 0 || p.vy > 0) {
-          p.vy -= GROUND_GRAVITY * dt;
-          p.hopY += p.vy * dt;
-          if (p.hopY <= 0) {
-            p.hopY = 0;
-            p.vy = 0;
-          }
-        }
-
-        if (p.behavior === 'walk') {
-          p.xPct += p.dir * spec.baseSpeed * (calmShelter ? 0.65 : 1) * dt;
-          if (p.xPct <= 6) {
-            p.xPct = 6;
-            p.dir = 1;
-          } else if (p.xPct >= 44) {
-            p.xPct = 44;
-            p.dir = -1;
-          }
-          p.phase += dt * 4.4;
-        } else if (p.behavior === 'happy') {
-          if (p.hopY === 0) p.vy = 62;
-          p.phase += dt * 8.5;
-        } else {
-          p.phase += dt * 1.35;
         }
       }
 
-      if (now - lastRender >= 46) {
+      // Active thrown treat physics & pet chasing
+      const t = thrownRef.current;
+      if (t) {
+        const progress = Math.min(1, (now - t.startTime) / t.durationMs);
+        t.x = t.startX + (t.targetX - t.startX) * progress;
+        t.y = Math.max(4, Math.sin(progress * Math.PI) * 58 + (1 - progress) * 14);
+        t.rotDeg = progress * (t.treat === 'toy' ? 420 : 210);
+
+        // Sprint pet smoothly toward the treat
+        const dx = t.x - p.xPct;
+        p.dir = dx >= 0 ? 1 : -1;
+        const chaseSpeed = petIdRef.current === 'bird' ? 28 : 22;
+        if (Math.abs(dx) > 1.2) {
+          p.xPct += Math.sign(dx) * Math.min(Math.abs(dx), chaseSpeed * dt);
+        }
+        // Jump or swoop cleanly to intercept!
+        if (progress > 0.58 && p.hopY < 4) {
+          p.vy = petIdRef.current === 'bird' ? 125 : 96;
+        }
+        p.phase += dt * 11;
+
+        const caught = progress >= 0.94 || (progress > 0.65 && Math.abs(t.x - p.xPct) < 4.5 && Math.abs(t.y - p.hopY) < 28);
+        if (caught) {
+          const prevCombo = now - p.lastCatchAt < COMBO_RESET_MS ? p.combo : 0;
+          const nextCombo = Math.min(10, prevCombo + 1);
+          p.combo = nextCombo;
+          p.lastCatchAt = now;
+          const xp = nextCombo >= 3 ? 12 : 8;
+          const label = nextCombo > 1 ? `קומבו x${nextCombo}! +${xp} XP` : `+${xp} XP 🎉`;
+          spawnBurst(p.xPct, Math.max(12, p.hopY + 12), label);
+          const treatLabel = t.treat === 'mango' ? 'מנגו' : 'כדור';
+          const petName = COMPANION_PET_BY_ID[petIdRef.current].nameHe.split(' · ')[0];
+          onCatchRef.current?.(petName, treatLabel, xp, nextCombo);
+
+          thrownRef.current = null;
+          p.happyEndsAt = now + 2200;
+          p.mode = 'happy';
+          p.modeEndsAt = p.happyEndsAt;
+        }
+      } else {
+        // Passive calm movement
+        if (now >= p.modeEndsAt) {
+          if (isNightSleep) {
+            p.mode = 'pause';
+            p.modeEndsAt = now + 14000;
+          } else if (Math.random() < 0.48) {
+            p.mode = 'walk';
+            if (Math.random() < 0.45) p.dir = p.dir === 1 ? -1 : 1;
+            p.modeEndsAt = now + 4500 + Math.random() * 4500;
+          } else {
+            p.mode = 'pause';
+            p.modeEndsAt = now + 7500 + Math.random() * 7500;
+          }
+        }
+
+        if (p.mode === 'happy') {
+          if (p.hopY === 0 && now < p.happyEndsAt - 500) {
+            p.vy = 66;
+          }
+          p.phase += dt * 7.5;
+        } else if (p.mode === 'walk') {
+          const speed = petIdRef.current === 'bird' ? 1.55 : petIdRef.current === 'cat' ? 0.9 : 1.15;
+          p.xPct += p.dir * speed * dt;
+          if (p.xPct <= minX) {
+            p.xPct = minX;
+            p.dir = 1;
+          } else if (p.xPct >= maxX) {
+            p.xPct = maxX;
+            p.dir = -1;
+          }
+          p.phase += dt * 4.6;
+        } else {
+          p.phase += dt * (audioPlaying ? 2.8 : 1.35);
+        }
+      }
+
+      // Advance sparkle bursts
+      if (sparklesRef.current.length > 0) {
+        sparklesRef.current = sparklesRef.current
+          .map((s) => ({
+            ...s,
+            life: s.life + dt,
+            x: s.x + s.vx * dt,
+            y: s.y + s.vy * dt,
+            vy: s.vy - 95 * dt,
+          }))
+          .filter((s) => s.life < s.maxLife);
+      }
+
+      // Advance floating combo badges
+      if (badgesRef.current.length > 0) {
+        badgesRef.current = badgesRef.current
+          .map((b) => ({
+            ...b,
+            life: b.life + dt,
+            y: b.y + 18 * dt,
+          }))
+          .filter((b) => b.life < 1.35);
+      }
+
+      if (now - lastRender >= 36) {
         lastRender = now;
-        setBirds({ ...birdState });
-        setPets({ ...petState });
+        setPetRender({
+          xPct: p.xPct,
+          dir: p.dir,
+          hopY: p.hopY,
+          phase: p.phase,
+          moving: p.mode === 'walk' || p.mode === 'chase',
+          happy: now < p.happyEndsAt,
+        });
+        setThrown(thrownRef.current ? { ...thrownRef.current } : null);
+        if (sparklesRef.current.length > 0 || sparkles.length > 0) {
+          setSparkles([...sparklesRef.current]);
+        }
+        if (badgesRef.current.length > 0 || badges.length > 0) {
+          setBadges([...badgesRef.current]);
+        }
       }
       rafId = window.requestAnimationFrame(tick);
     };
@@ -657,73 +753,130 @@ export function JungleCrittersBar({
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [visible, isReducedMotion]);
+  }, [visible, isReducedMotion, audioPlaying, subsiteMood]);
 
-  if (!visible) return null;
+  // Compute current passive mood
+  const activeMood: CompanionMoodId = petRender.happy
+    ? 'happy'
+    : subsiteMood === 'nightlife'
+      ? 'nightlife'
+      : subsiteMood === 'cozy'
+        ? 'cozy'
+        : audioPlaying
+          ? 'music'
+          : ambientContext?.dayPhase === 'night'
+            ? 'sleepy'
+            : 'calm';
+
+  const petLabel = COMPANION_PET_BY_ID[petId].nameHe;
 
   return (
     <>
-      {/* ── 1. CALM PERCHING BIRDS (1–2 gentle birds gliding slowly & perching on UI edges/buttons) ── */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 z-[36] pointer-events-none select-none overflow-hidden"
-      >
-        {CALM_PERCHING_BIRDS.map((spec) => {
-          const b = birds[spec.id];
-          if (!b) return null;
-          return (
-            <div
-              key={spec.id}
-              style={{
-                left: `${b.xPx.toFixed(1)}px`,
-                top: `${b.yPx.toFixed(1)}px`,
-                transform: `translateX(-50%) scaleX(${b.dir}) rotate(${b.tiltDeg.toFixed(1)}deg)`,
-              }}
-              className="absolute opacity-88 dark:opacity-95 drop-shadow-[0_1px_2px_rgba(15,23,42,0.2)]"
-            >
-              <TopSkyBirdSvg
-                species={spec.species}
-                phase={b.phase}
-                gliding={b.mode === 'glide'}
-                perched={b.mode === 'perch'}
-              />
-            </div>
-          );
-        })}
-      </div>
+      {/* ── 1. SINGLE CHOSEN DOCK COMPANION + PLAY TOSS + SPARKLES ── */}
+      {visible && (
+        <div
+          aria-hidden="true"
+          style={{ bottom: `${dockHeight - 1}px` }}
+          className="fixed left-0 right-0 h-[34px] z-[35] pointer-events-none select-none overflow-visible"
+        >
+          {/* Active Pet */}
+          <div
+            title={petLabel}
+            style={{
+              left: `${petRender.xPct.toFixed(2)}%`,
+              transform: `translate(-50%, ${-petRender.hopY.toFixed(1)}px) scaleX(${
+                activeMood === 'sleepy' && !petRender.moving ? 1 : petRender.dir
+              })`,
+            }}
+            className="absolute bottom-0 drop-shadow-[0_2px_4px_rgba(6,24,18,0.3)]"
+          >
+            <SinglePetSvg
+              petId={petId}
+              phase={petRender.phase}
+              mood={activeMood}
+              moving={petRender.moving}
+            />
+          </div>
 
-      {/* ── 2. CALM DOCKED PETS: Resting Flush ON TOP of the Docked Bottom Bar's Upper Edge ── */}
-      <div
-        aria-hidden="true"
-        style={{ bottom: `${dockHeight}px` }}
-        className="fixed left-0 right-0 h-[28px] z-[35] pointer-events-none select-none overflow-visible"
-      >
-        {BOTTOM_GROUND_PETS.map((spec, idx) => {
-          const p = pets[spec.id];
-          if (!p) return null;
-          const hideOnSmallMobile = idx === 1 || idx === 2;
-          return (
+          {/* Active Thrown Mango / Toy */}
+          {thrown && (
             <div
-              key={spec.id}
               style={{
-                left: `${p.xPct.toFixed(2)}%`,
-                transform: `translate(-50%, ${-p.hopY.toFixed(1)}px) scaleX(${p.behavior === 'sleep' || p.behavior === 'sit_blink' ? 1 : p.dir})`,
+                left: `${thrown.x.toFixed(2)}%`,
+                bottom: `${thrown.y.toFixed(1)}px`,
+                transform: `translate(-50%, 0) rotate(${thrown.rotDeg.toFixed(0)}deg)`,
               }}
-              className={`absolute bottom-0 opacity-90 dark:opacity-95 drop-shadow-[0_1px_2px_rgba(15,23,42,0.16)] ${
-                hideOnSmallMobile ? 'hidden md:block' : 'block'
-              }`}
+              className="absolute text-base leading-none drop-shadow-md"
             >
-              <GroundPetSvg species={spec.species} phase={p.phase} behavior={p.behavior} />
+              {thrown.treat === 'mango' ? '🥭' : '🎾'}
             </div>
-          );
-        })}
-      </div>
+          )}
+
+          {/* Cheerful Catch Sparkles */}
+          {sparkles.map((s) => (
+            <span
+              key={s.id}
+              style={{
+                left: `${s.x.toFixed(2)}%`,
+                bottom: `${s.y.toFixed(1)}px`,
+                width: `${s.size}px`,
+                height: `${s.size}px`,
+                backgroundColor: s.color,
+                opacity: Math.max(0, 1 - s.life / s.maxLife),
+              }}
+              className="absolute rounded-full"
+            />
+          ))}
+
+          {/* Floating Combo / XP Reward Pill */}
+          {badges.map((b) => (
+            <span
+              key={b.id}
+              style={{
+                left: `${b.x.toFixed(2)}%`,
+                bottom: `${b.y.toFixed(1)}px`,
+                transform: 'translateX(-50%)',
+                opacity: Math.max(0, 1 - b.life / 1.35),
+              }}
+              className="absolute px-2 py-0.5 rounded-full bg-[#09231a]/95 border border-amber-400/55 text-[10px] font-extrabold text-amber-200 whitespace-nowrap shadow-md"
+            >
+              {b.text}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* ── 2. HELPFUL BLUE MAIL BIRD (Lands neatly beside `דואר` ONLY when unreadCount > 0) ── */}
+      {unreadCount > 0 && mailAnchor.visible && (
+        <button
+          type="button"
+          onClick={() => onOpenInbox?.()}
+          style={{
+            left: `${mailAnchor.xPx.toFixed(1)}px`,
+            bottom: `${mailAnchor.bottomPx.toFixed(1)}px`,
+            transform: 'translateX(-50%)',
+          }}
+          aria-label={`יש לך ${unreadCount} הודעות חדשות — לחץ לפתיחת הדואר`}
+          title={`ציפור הדואר: ${unreadCount} הודעות או תגובות חדשות`}
+          className="fixed z-[42] cursor-pointer pointer-events-auto group transition-transform hover:-translate-y-0.5 active:scale-95"
+        >
+          <span className="relative block drop-shadow-[0_2px_5px_rgba(3,105,161,0.35)]">
+            <MailBirdSvg phase={mailPhase} />
+            <span
+              aria-hidden="true"
+              className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 border border-white text-[9px] font-extrabold text-white leading-none flex items-center justify-center tabular-nums shadow-xs"
+            >
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          </span>
+        </button>
+      )}
     </>
   );
 }
 
 /**
- * Clean top-edge 2px reading progress line (Zero persistent floating buttons).
+ * Clean top-edge 2px reading progress line.
  */
 export function InteractiveScrollEnhancer() {
   const [progress, setProgress] = useState(0);
@@ -752,7 +905,7 @@ export function InteractiveScrollEnhancer() {
   return (
     <div
       aria-hidden="true"
-      className="fixed top-0 inset-x-0 h-[2.5px] z-50 pointer-events-none bg-transparent"
+      className="fixed top-0 inset-x-0 h-[2.5px] z-[65] pointer-events-none bg-transparent"
     >
       <div
         className="h-full transition-[width] duration-100 ease-out"

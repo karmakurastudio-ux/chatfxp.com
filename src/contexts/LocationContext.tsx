@@ -42,32 +42,33 @@ interface LocationContextValue {
 const LocationContext = createContext<LocationContextValue | null>(null);
 
 function buildClock(date: Date, timeZone: string, locale: string): LiveClockSnapshot {
+  const safeTz = timeZone || 'Asia/Jerusalem';
   try {
-    const time = new Intl.DateTimeFormat(locale, {
+    const time = new Intl.DateTimeFormat(locale || 'he-IL', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
-      timeZone,
+      timeZone: safeTz,
     }).format(date);
-    const timeWithSeconds = new Intl.DateTimeFormat(locale, {
+    const timeWithSeconds = new Intl.DateTimeFormat(locale || 'he-IL', {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
       hour12: false,
-      timeZone,
+      timeZone: safeTz,
     }).format(date);
     const hourRaw = new Intl.DateTimeFormat('en-GB', {
       hour: '2-digit',
       hour12: false,
-      timeZone,
+      timeZone: safeTz,
     }).format(date);
     const hour = Number.isFinite(Number.parseInt(hourRaw, 10)) ? Number.parseInt(hourRaw, 10) % 24 : date.getHours();
-    const dayLabel = new Intl.DateTimeFormat('he-IL', { weekday: 'long', timeZone }).format(date);
+    const dayLabel = new Intl.DateTimeFormat('he-IL', { weekday: 'long', timeZone: safeTz }).format(date);
     const dateStr = new Intl.DateTimeFormat('he-IL', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
-      timeZone,
+      timeZone: safeTz,
     }).format(date);
     const shortDate = dateStr.replace(/[./]\d{4}$/, '');
     let hebrewDateStr = '';
@@ -76,7 +77,7 @@ function buildClock(date: Date, timeZone: string, locale: string): LiveClockSnap
         day: 'numeric',
         month: 'long',
         year: 'numeric',
-        timeZone,
+        timeZone: safeTz,
       }).format(date);
     } catch {
       hebrewDateStr = '';

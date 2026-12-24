@@ -10,6 +10,8 @@ import {
   findCleanPublicPage,
   findPublicThreadBySlug,
   type PublicInterestId,
+  type PublicNewsItem,
+  type PublicShabbatCityTime,
   type PublicThreadEntry,
 } from '../data/publicGrowthCatalog.ts';
 import {
@@ -29,6 +31,13 @@ import {
   ShareAndInviteBar,
 } from './GrowthWidgets.tsx';
 
+export interface PublicHomePageShabbatData {
+  parashaHe: string;
+  dateLabelHe: string;
+  summaryHe: string;
+  cities: readonly PublicShabbatCityTime[];
+}
+
 export interface PublicHomePageProps {
   /** Clean pathname (/, /forum, /threads/:slug, /news, /nightlife, /travel, /shabbat) */
   activePath?: string;
@@ -36,6 +45,10 @@ export interface PublicHomePageProps {
   selectedSectionId?: string | null;
   /** Legacy optional approved post id (?article=...) */
   selectedPostId?: string | null;
+  /** Optional SSR-injected live news links */
+  liveNewsItems?: readonly PublicNewsItem[];
+  /** Optional SSR-injected live Shabbat times */
+  liveShabbat?: PublicHomePageShabbatData;
   /** Whether visitor is currently signed in */
   isSignedIn?: boolean;
   /** Client handler when clicking Sign up / Log in (falls back to real <a href> during SSR / no-JS) */
@@ -80,6 +93,8 @@ const NAV_LINKS = [
 export const PublicHomePage: React.FC<PublicHomePageProps> = ({
   activePath = '/',
   selectedSectionId = null,
+  liveNewsItems,
+  liveShabbat,
   isSignedIn = false,
   onOpenAuth,
   onNavigatePublicUrl,
@@ -87,6 +102,28 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
   // Always initialize empty on SSR + first client render to avoid hydration mismatch
   const [selectedInterests, setSelectedInterests] = useState<PublicInterestId[]>([]);
   const [pollSelection, setPollSelection] = useState<number | null>(null);
+  const [hydratedSnapshot, setHydratedSnapshot] = useState<{
+    newsItems?: PublicNewsItem[];
+    shabbat?: PublicHomePageShabbatData;
+  } | null>(null);
+
+  useEffect(() => {
+    try {
+      const el = document.getElementById('cfxp-ssr-snapshot');
+      if (el?.textContent) {
+        const parsed = JSON.parse(el.textContent) as {
+          newsItems?: PublicNewsItem[];
+          shabbat?: PublicHomePageShabbatData;
+        };
+        setHydratedSnapshot(parsed);
+      }
+    } catch {
+      // keep safe catalog fallback
+    }
+  }, []);
+
+  const newsToShow = liveNewsItems ?? hydratedSnapshot?.newsItems ?? PUBLIC_NEWS_ITEMS;
+  const shabbatToShow = liveShabbat ?? hydratedSnapshot?.shabbat ?? PUBLIC_WEEKLY_SHABBAT;
 
   const normalizedPath = (activePath || '/').split('?')[0].replace(/\/+$/, '') || '/';
   const threadSlug = normalizedPath.startsWith('/threads/')
@@ -399,7 +436,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
               />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {PUBLIC_NEWS_ITEMS.map((item) => (
+              {newsToShow.map((item) => (
                 <article
                   key={item.id}
                   className="rounded-2xl bg-white border border-[#dce6df] p-5 shadow-xs space-y-2.5"
@@ -537,21 +574,21 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-xl sm:text-2xl font-extrabold text-slate-950">
-                  {PUBLIC_WEEKLY_SHABBAT.parashaHe}
+                  {shabbatToShow.parashaHe}
                 </h2>
                 <p className="text-xs font-bold text-[#0f5e43] mt-0.5">
-                  {PUBLIC_WEEKLY_SHABBAT.dateLabelHe}
+                  {shabbatToShow.dateLabelHe}
                 </p>
               </div>
               <ShareAndInviteBar
                 compact
-                titleHe={`${PUBLIC_WEEKLY_SHABBAT.parashaHe} וזמני הדלקת נרות — chatfxp`}
+                titleHe={`${shabbatToShow.parashaHe} וזמני הדלקת נרות — chatfxp`}
                 targetPath="/shabbat"
                 inviteLabelHe="שתף למשפחה"
               />
             </div>
 
-            <p className="text-sm leading-relaxed text-slate-700">{PUBLIC_WEEKLY_SHABBAT.summaryHe}</p>
+            <p className="text-sm leading-relaxed text-slate-700">{shabbatToShow.summaryHe}</p>
 
             <div className="overflow-x-auto">
               <table className="w-full text-right border-collapse text-sm">
@@ -563,7 +600,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {PUBLIC_WEEKLY_SHABBAT.cities.map((row) => (
+                  {shabbatToShow.cities.map((row) => (
                     <tr key={row.cityHe} className="border-b border-[#eef3ef]">
                       <td className="py-2.5 px-3 font-bold text-slate-900">{row.cityHe}</td>
                       <td className="py-2.5 px-3 tabular-nums text-[#0f5e43] font-bold">

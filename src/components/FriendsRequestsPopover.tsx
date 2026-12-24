@@ -8,10 +8,15 @@ import type { PublicProfile } from '../types/portal';
 import { UserAvatar } from './PortalLogo';
 import type { CirclePersonaProfile, PendingCircleInvite } from '../hooks/useMaslowSocialCircle';
 import { CirclePendingPopoverCard } from './SocialCircleInviteToast';
+import { getDynamicOnlinePresence } from '../utils/onlinePresence';
+import { buildPetTreatMessage, emitPetHappyHop, loadSavedPetChoice } from '../utils/petCompanion';
 
 interface FriendsRequestsPopoverProps {
   onOpenProfile?: (profile: PublicProfile) => void;
   onOpenInviteModal?: () => void;
+  onSendTreat?: (profile: PublicProfile, treat: 'coffee' | 'mango', message: string) => void;
+  realMembers?: PublicProfile[];
+  currentUserUid?: string | null;
   circlePendingInvite?: { invite: PendingCircleInvite; persona: CirclePersonaProfile } | null;
   circleAcceptedFriends?: CirclePersonaProfile[];
   onAcceptCircleInvite?: () => void;
@@ -22,6 +27,9 @@ interface FriendsRequestsPopoverProps {
 export function FriendsRequestsPopover({
   onOpenProfile,
   onOpenInviteModal,
+  onSendTreat,
+  realMembers = [],
+  currentUserUid = null,
   circlePendingInvite = null,
   circleAcceptedFriends = [],
   onAcceptCircleInvite,
@@ -65,13 +73,30 @@ export function FriendsRequestsPopover({
     return map;
   }, []);
 
-  const onlineFriends = useMemo(() => {
-    const myFriends = SYSTEM_SIMULATED_PROFILES_50.filter(
-      (p) => friendUids.includes(p.uid) && p.isOnline,
-    );
-    if (myFriends.length > 0) return myFriends;
-    return SYSTEM_SIMULATED_PROFILES_50.filter((p) => p.isOnline).slice(0, 6);
-  }, [friendUids]);
+  // Periodic gentle tick (every 60s) so the 20-minute Israel-time rotation updates naturally without flickering
+  const [presenceTick, setPresenceTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setPresenceTick((n) => n + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const onlineEntries = useMemo(() => {
+    void presenceTick;
+    return getDynamicOnlinePresence({
+      realMembers,
+      excludeUid: currentUserUid,
+      nowMs: Date.now(),
+      windowMinutes: 20,
+    });
+  }, [realMembers, currentUserUid, presenceTick]);
+
+  // Deduplicate circle accepted friends when calculating displayed total online badge count
+  const circleExtraOnlineCount = useMemo(() => {
+    const seen = new Set(onlineEntries.map((e) => e.profile.uid));
+    return circleAcceptedFriends.filter((f) => !seen.has(f.uid)).length;
+  }, [onlineEntries, circleAcceptedFriends]);
+
+  const totalOnlineCount = onlineEntries.length + circleExtraOnlineCount;
 
   const peopleYouMayKnow = useMemo(() => {
     const myCity = location.city;
@@ -111,9 +136,9 @@ export function FriendsRequestsPopover({
       {open && (
         <div
           dir="rtl"
-          className="milk-glass-drawer absolute left-0 top-10 z-50 w-80 sm:w-[340px] rounded-2xl border border-white/60 dark:border-emerald-200/15 shadow-2xl overflow-hidden text-xs"
+          className="milk-glass-drawer absolute left-0 top-10 z-50 w-80 sm:w-[356px] max-w-[calc(100vw-24px)] max-h-[75dvh] flex flex-col rounded-2xl border border-white/60 dark:border-emerald-200/15 shadow-2xl overflow-hidden text-xs"
         >
-          <div className="px-3.5 py-2.5 border-b border-emerald-950/10 dark:border-emerald-200/15 flex items-center justify-between gap-2">
+          <div className="shrink-0 px-3.5 py-2.5 border-b border-emerald-950/10 dark:border-emerald-200/15 flex items-center justify-between gap-2">
             <div className="font-bold text-slate-950 dark:text-white flex items-center gap-1.5">
               <Users className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300" />
               <span>חברים ובקשות</span>
@@ -133,11 +158,11 @@ export function FriendsRequestsPopover({
           </div>
 
           {/* Sub-tabs */}
-          <div className="px-2.5 py-2 flex items-center gap-1 border-b border-emerald-950/10 dark:border-emerald-200/15">
+          <div className="shrink-0 px-2.5 py-2 flex items-center gap-1 border-b border-emerald-950/10 dark:border-emerald-200/15 bg-white/40 dark:bg-[#091814]/40">
             {(
               [
                 { id: 'requests', label: `בקשות${badgeCount ? ` (${badgeCount})` : ''}` },
-                { id: 'online', label: `מחוברים (${onlineFriends.length})` },
+                { id: 'online', label: `מחוברים (${totalOnlineCount})` },
                 { id: 'suggestions', label: 'אולי תכיר' },
               ] as const
             ).map((t) => (
@@ -145,7 +170,7 @@ export function FriendsRequestsPopover({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`flex-1 h-7 rounded-lg text-[11px] font-bold transition-colors ${
+                className={`flex-1 h-7 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                   tab === t.id
                     ? 'bg-[#0f5e43] text-white'
                     : 'text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10'
@@ -156,7 +181,7 @@ export function FriendsRequestsPopover({
             ))}
           </div>
 
-          <div className="max-h-80 overflow-y-auto p-2.5 space-y-2">
+          <div className="flex-1 min-h-0 max-h-[60dvh] overflow-y-auto pt-2 px-2.5 pb-3 space-y-2">
             {tab === 'requests' && (
               <>
                 {circlePendingInvite && onAcceptCircleInvite && onDeferCircleInvite && (
@@ -231,82 +256,139 @@ export function FriendsRequestsPopover({
 
             {tab === 'online' && (
               <>
-                {circleAcceptedFriends.map((person) => (
-                  <div
-                    key={person.uid}
-                    className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-800/50"
-                  >
-                    <div className="flex items-center gap-2 min-w-0 text-right flex-1">
-                      <div className="relative shrink-0">
-                        <img src={person.avatarUrl} alt={person.nameHe} className="w-7 h-7 rounded-full" />
-                        <span className="absolute -bottom-0.5 -left-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0d221c]" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-900 dark:text-white truncate">
-                          {person.nameHe} · החבר׳ה
+                {circleAcceptedFriends
+                  .filter((person) => !onlineEntries.some((e) => e.profile.uid === person.uid))
+                  .map((person) => (
+                    <div
+                      key={person.uid}
+                      className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-800/50"
+                    >
+                      <div className="flex items-center gap-2 min-w-0 text-right flex-1">
+                        <div className="relative shrink-0">
+                          <UserAvatar src={person.avatarUrl} name={person.nameHe} size="xs" />
+                          <span className="absolute -bottom-0.5 -left-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0d221c]" />
                         </div>
-                        <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
-                          {person.roleHe}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-bold text-slate-900 dark:text-white truncate">
+                              {person.nameHe}
+                            </span>
+                            <span className="px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[9.5px] font-semibold whitespace-nowrap shrink-0">
+                              מלווה קהילה
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                            {person.roleHe}
+                          </div>
                         </div>
                       </div>
+                      {onOpenCircleChat && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpen(false);
+                            onOpenCircleChat();
+                          }}
+                          aria-label={`פתח שיחה עם ${person.nameHe}`}
+                          className="h-7 px-2 rounded-lg bg-[#0f5e43]/12 text-[#0f5e43] dark:text-emerald-300 text-[10.5px] font-bold inline-flex items-center gap-1 shrink-0"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          <span>צ׳אט</span>
+                        </button>
+                      )}
                     </div>
-                    {onOpenCircleChat && (
+                  ))}
+                {onlineEntries.map((entry) => {
+                  const p = entry.profile;
+                  const isFriend = friendUids.includes(p.uid);
+                  return (
+                    <div
+                      key={p.uid}
+                      className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-white/75 dark:bg-[#0d221c]/85 border border-black/5 dark:border-white/10"
+                    >
                       <button
                         type="button"
                         onClick={() => {
+                          onOpenProfile?.(p);
                           setOpen(false);
-                          onOpenCircleChat();
                         }}
-                        aria-label={`פתח שיחה עם ${person.nameHe}`}
-                        className="h-7 px-2 rounded-lg bg-[#0f5e43]/12 text-[#0f5e43] dark:text-emerald-300 text-[10.5px] font-bold inline-flex items-center gap-1 shrink-0"
+                        className="flex items-center gap-2 min-w-0 text-right flex-1"
                       >
-                        <MessageCircle className="w-3 h-3" />
-                        <span>צ׳אט</span>
+                        <div className="relative shrink-0">
+                          <UserAvatar src={p.avatarUrl} name={p.displayName} size="xs" />
+                          <span className="absolute -bottom-0.5 -left-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0d221c]" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-bold text-slate-900 dark:text-white truncate">
+                              {p.displayName}
+                            </span>
+                            {isFriend && (
+                              <span className="px-1.5 py-0.2 rounded bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 text-[9.5px] font-bold whitespace-nowrap shrink-0">
+                                חבר/ה
+                              </span>
+                            )}
+                            {entry.isCompanion && (
+                              <span className="px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[9.5px] font-semibold whitespace-nowrap shrink-0">
+                                מלווה קהילה
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                            {entry.statusHe} · {p.city || 'ישראל'}
+                          </div>
+                        </div>
                       </button>
-                    )}
-                  </div>
-                ))}
-                {onlineFriends.map((p) => (
-                <div
-                  key={p.uid}
-                  className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-white/70 dark:bg-[#0d221c]/80 border border-black/5 dark:border-white/10"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onOpenProfile?.(p);
-                      setOpen(false);
-                    }}
-                    className="flex items-center gap-2 min-w-0 text-right flex-1"
-                  >
-                    <div className="relative shrink-0">
-                      <UserAvatar src={p.avatarUrl} name={p.displayName} size="xs" />
-                      <span className="absolute -bottom-0.5 -left-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0d221c]" />
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const treat: 'coffee' | 'mango' =
+                              p.uid.charCodeAt(p.uid.length - 1) % 2 === 0 ? 'coffee' : 'mango';
+                            const msg = buildPetTreatMessage(loadSavedPetChoice(), treat);
+                            emitPetHappyHop();
+                            if (onSendTreat) {
+                              onSendTreat(p, treat, msg);
+                            } else {
+                              openDirectChat({
+                                uid: p.uid,
+                                name: p.displayName,
+                                avatarUrl: p.avatarUrl,
+                                city: p.city,
+                                isOnline: true,
+                              });
+                            }
+                            setOpen(false);
+                          }}
+                          title={`שלח פינוק עם החבר שלך ל${p.displayName}`}
+                          aria-label={`שלח פינוק ל${p.displayName}`}
+                          className="h-7 w-7 rounded-lg bg-amber-500/18 hover:bg-amber-500/30 border border-amber-500/30 text-sm inline-flex items-center justify-center shrink-0 transition-transform active:scale-90"
+                        >
+                          <span aria-hidden="true">
+                            {p.uid.charCodeAt(p.uid.length - 1) % 2 === 0 ? '☕' : '🥭'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            openDirectChat({
+                              uid: p.uid,
+                              name: p.displayName,
+                              avatarUrl: p.avatarUrl,
+                              city: p.city,
+                              isOnline: true,
+                            });
+                            setOpen(false);
+                          }}
+                          className="h-7 px-2 rounded-lg bg-[#0f5e43]/15 text-[#0f5e43] dark:text-emerald-300 font-bold inline-flex items-center gap-1 shrink-0"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          הודעה
+                        </button>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 dark:text-white truncate">{p.displayName}</div>
-                      <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">{p.city}</div>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      openDirectChat({
-                        uid: p.uid,
-                        name: p.displayName,
-                        avatarUrl: p.avatarUrl,
-                        city: p.city,
-                        isOnline: p.isOnline,
-                      });
-                      setOpen(false);
-                    }}
-                    className="h-7 px-2 rounded-lg bg-[#0f5e43]/15 text-[#0f5e43] dark:text-emerald-300 font-bold inline-flex items-center gap-1 shrink-0"
-                  >
-                    <MessageCircle className="w-3 h-3" />
-                    הודעה
-                  </button>
-                </div>
-              ))}
+                  );
+                })}
               </>
             )}
 

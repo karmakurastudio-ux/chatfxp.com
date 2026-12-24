@@ -46,6 +46,7 @@ import { BannerUploadCropper } from './BannerUploadCropper';
 import { CloudflareDomainsPanel } from './CloudflareDomainsPanel';
 import { ExternalProfilePreview } from './ExternalProfilePreview';
 import { MyDataPrivacyPanel } from './MyDataPrivacyPanel';
+import { AvatarPicker } from './AvatarPicker';
 import { UserAvatar } from './PortalLogo';
 import { YouTubePodcastTab, type YouTubeEpisode } from './YouTubePodcastTab';
 
@@ -243,7 +244,7 @@ export function ProfileStudioModal({
       aria-modal="true"
       aria-label="פרופיל אישי והגדרות chatfxp.com"
     >
-      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-w-2xl w-full max-h-[85dvh] sm:max-h-[80dvh] flex flex-col overflow-hidden shadow-2xl">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 overflow-x-auto no-scrollbar">
@@ -442,6 +443,17 @@ export function ProfileStudioModal({
                   )}
                 </div>
 
+                {/* Built-in 16 Illustrated SVG Avatars + Custom Square Image Upload */}
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5">
+                  <AvatarPicker
+                    value={avatarUrl}
+                    userName={displayName || 'חבר'}
+                    googlePhotoUrl={googlePhotoUrl}
+                    onChange={setAvatarUrl}
+                    compact
+                  />
+                </div>
+
                 {/* Avatar Category Switcher */}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
@@ -466,21 +478,6 @@ export function ProfileStudioModal({
                       </button>
                     ))}
                   </div>
-
-                  {googlePhotoUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setAvatarUrl(googlePhotoUrl)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
-                        avatarUrl === googlePhotoUrl
-                          ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
-                      }`}
-                    >
-                      <UserAvatar src={googlePhotoUrl} name="Google" size="xs" />
-                      <span>תמונת Google</span>
-                    </button>
-                  )}
                 </div>
 
                 {/* Avatar Grid */}

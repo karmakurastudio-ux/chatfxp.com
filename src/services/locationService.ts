@@ -2,14 +2,29 @@ import { ISRAEL_CITIES } from '../types/portal';
 import { findNearestIsraelCity } from '../utils/formatters';
 import { readTtlCache, writeTtlCache } from './ttlCache';
 
+export interface HolidayInfo {
+  titleHe: string;
+  dateHe: string;
+  dateIso?: string;
+  daysUntil: number;
+}
+
+export interface LocationHolidays {
+  nextHebrew?: HolidayInfo | null;
+  nextLocal?: HolidayInfo | null;
+}
+
 export interface ResolvedLocation {
   city: string;
+  displayLabel: string;
+  cityAccurate?: boolean;
   region: string;
   country: string;
   countryCode: string;
   timeZone: string;
   locale: string;
   coords: { lat: number; lng: number };
+  holidays?: LocationHolidays;
   source: 'default' | 'ip' | 'gps' | 'manual';
 }
 
@@ -63,7 +78,7 @@ export const LOCATION_PRESETS: readonly LocationPreset[] = [
     id: 'us-nyc',
     city: 'ניו יורק',
     region: 'אמריקה',
-    country: 'ארה״ב',
+    country: 'ארצות הברית',
     countryCode: 'US',
     timeZone: 'America/New_York',
     locale: 'en-US',
@@ -74,7 +89,7 @@ export const LOCATION_PRESETS: readonly LocationPreset[] = [
     id: 'us-la',
     city: 'לוס אנג׳לס',
     region: 'אמריקה',
-    country: 'ארה״ב',
+    country: 'ארצות הברית',
     countryCode: 'US',
     timeZone: 'America/Los_Angeles',
     locale: 'en-US',
@@ -84,8 +99,10 @@ export const LOCATION_PRESETS: readonly LocationPreset[] = [
 ];
 
 export const DEFAULT_RESOLVED_LOCATION: ResolvedLocation = {
-  city: 'תל אביב-יפו',
-  region: 'תל אביב והמרכז',
+  city: 'ישראל',
+  displayLabel: 'ישראל',
+  cityAccurate: false,
+  region: 'ישראל',
   country: 'ישראל',
   countryCode: 'IL',
   timeZone: 'Asia/Jerusalem',
@@ -95,8 +112,230 @@ export const DEFAULT_RESOLVED_LOCATION: ResolvedLocation = {
 };
 
 const CACHE_KEY = 'resolved-location';
-const IP_TTL_MS = 30 * 60_000;
+const SESSION_CONTEXT_KEY = 'chatfxp_location_context_v1';
+const SESSION_CONTEXT_TTL_MS = 15 * 60_000;
+const IP_TTL_MS = 15 * 60_000;
 const MANUAL_TTL_MS = 30 * 24 * 60 * 60_000;
+
+const COUNTRY_NAME_HE: Record<string, string> = {
+  IL: 'ישראל',
+  US: 'ארצות הברית',
+  GB: 'בריטניה',
+  UK: 'בריטניה',
+  CA: 'קנדה',
+  FR: 'צרפת',
+  DE: 'גרמניה',
+  ES: 'ספרד',
+  IT: 'איטליה',
+  NL: 'הולנד',
+  CH: 'שווייץ',
+  AT: 'אוסטריה',
+  GR: 'יוון',
+  CY: 'קפריסין',
+  TH: 'תאילנד',
+  VN: 'וייטנאם',
+  JP: 'יפן',
+  CN: 'סין',
+  AU: 'אוסטרליה',
+  BR: 'ברזיל',
+  AR: 'ארגנטינה',
+  MX: 'מקסיקו',
+  AE: 'איחוד האמירויות',
+};
+
+export function localizeCountryNameHe(countryCode?: string, fallbackName?: string): string {
+  const code = (countryCode || '').trim().toUpperCase();
+  if (code && COUNTRY_NAME_HE[code]) return COUNTRY_NAME_HE[code];
+  if (code && typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+    try {
+      const display = new Intl.DisplayNames(['he'], { type: 'region' }).of(code);
+      if (display && display !== code) return display;
+    } catch {
+      // Ignore invalid region codes
+    }
+  }
+  return (fallbackName || '').trim() || 'ישראל';
+}
+
+function normalizeHolidayEntry(raw: unknown): HolidayInfo | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const titleHe =
+    (typeof obj.titleHe === 'string' && obj.titleHe.trim()) ||
+    (typeof obj.nameHe === 'string' && obj.nameHe.trim()) ||
+    (typeof obj.name === 'string' && obj.name.trim()) ||
+    (typeof obj.title === 'string' && obj.title.trim()) ||
+    '';
+  if (!titleHe) return null;
+  const dateIso =
+    (typeof obj.dateIso === 'string' && obj.dateIso.trim()) ||
+    (typeof obj.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(obj.date.trim()) ? obj.date.trim().slice(0, 10) : undefined);
+  let dateHe =
+    (typeof obj.dateHe === 'string' && obj.dateHe.trim()) ||
+    (typeof obj.formattedDate === 'string' && obj.formattedDate.trim()) ||
+    (typeof obj.hebrewDate === 'string' && obj.hebrewDate.trim()) ||
+    '';
+  if (!dateHe && dateIso) {
+    try {
+      dateHe = new Intl.DateTimeFormat('he-IL', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(new Date(`${dateIso}T12:00:00Z`));
+    } catch {
+      dateHe = dateIso;
+    }
+  }
+  let daysUntil: number;
+  if (typeof obj.daysUntil === 'number' && Number.isFinite(obj.daysUntil)) {
+    daysUntil = Math.max(0, Math.round(obj.daysUntil));
+  } else if (dateIso) {
+    const diffMs = new Date(`${dateIso}T12:00:00Z`).getTime() - Date.now();
+    daysUntil = Math.max(0, Math.ceil(diffMs / 86_400_000));
+  } else {
+    daysUntil = 0;
+  }
+  return {
+    titleHe,
+    dateHe: dateHe || 'בקרוב',
+    dateIso,
+    daysUntil,
+  };
+}
+
+function readSessionLocationContext(): ResolvedLocation | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_CONTEXT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { value?: ResolvedLocation; expiresAt?: number };
+    if (!parsed?.value || typeof parsed.expiresAt !== 'number' || Date.now() > parsed.expiresAt) {
+      return null;
+    }
+    return parsed.value;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionLocationContext(loc: ResolvedLocation): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(
+      SESSION_CONTEXT_KEY,
+      JSON.stringify({
+        value: loc,
+        expiresAt: Date.now() + SESSION_CONTEXT_TTL_MS,
+      }),
+    );
+  } catch {
+    // Ignore sessionStorage errors (private mode / quota)
+  }
+}
+
+function buildDisplayLabel(
+  city: string,
+  countryCode: string,
+  countryNameHe: string,
+  cityAccurate?: boolean,
+): string {
+  const cleanCity = (city || '').trim();
+  if (cityAccurate === false || !cleanCity || cleanCity === 'המיקום שלי') {
+    return countryNameHe || localizeCountryNameHe(countryCode);
+  }
+  return cleanCity;
+}
+
+function normalizeApiLocationContext(raw: unknown): ResolvedLocation | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const root = raw as Record<string, unknown>;
+  const locObj =
+    root.location && typeof root.location === 'object'
+      ? (root.location as Record<string, unknown>)
+      : root;
+
+  const countryCodeRaw =
+    (typeof locObj.countryCode === 'string' && locObj.countryCode) ||
+    (typeof locObj.country_code === 'string' && locObj.country_code) ||
+    '';
+  const countryCode = countryCodeRaw.trim().toUpperCase() || 'IL';
+  const countryRaw =
+    (typeof locObj.countryHe === 'string' && locObj.countryHe) ||
+    (typeof locObj.countryNameHe === 'string' && locObj.countryNameHe) ||
+    (typeof locObj.country === 'string' && locObj.country) ||
+    (typeof locObj.country_name === 'string' && locObj.country_name) ||
+    '';
+  const country = localizeCountryNameHe(countryCode, countryRaw);
+
+  const rawCity =
+    (typeof locObj.cityHe === 'string' && locObj.cityHe.trim()) ||
+    (typeof locObj.city === 'string' && locObj.city.trim()) ||
+    '';
+  const cityAccurate =
+    typeof locObj.cityAccurate === 'boolean'
+      ? locObj.cityAccurate
+      : typeof locObj.hasCityPrecision === 'boolean'
+        ? locObj.hasCityPrecision
+        : Boolean(rawCity);
+
+  const apiDisplayLabel =
+    (typeof locObj.displayLabel === 'string' && locObj.displayLabel.trim()) ||
+    (typeof root.displayLabel === 'string' && root.displayLabel.trim()) ||
+    '';
+  const displayLabel = apiDisplayLabel || buildDisplayLabel(rawCity, countryCode, country, cityAccurate);
+  const city = cityAccurate && rawCity ? rawCity : displayLabel;
+
+  const coordsObj =
+    locObj.coords && typeof locObj.coords === 'object'
+      ? (locObj.coords as Record<string, unknown>)
+      : locObj;
+  const latRaw = Number(coordsObj.lat ?? coordsObj.latitude);
+  const lngRaw = Number(coordsObj.lng ?? coordsObj.lon ?? coordsObj.longitude);
+  const hasValidCoords = Number.isFinite(latRaw) && Number.isFinite(lngRaw);
+
+  const timeZone =
+    (typeof locObj.timezone === 'string' && locObj.timezone.trim()) ||
+    (typeof locObj.timeZone === 'string' && locObj.timeZone.trim()) ||
+    (typeof root.timezone === 'string' && root.timezone.trim()) ||
+    (countryCode === 'IL'
+      ? 'Asia/Jerusalem'
+      : (typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem'));
+
+  const locale =
+    (typeof locObj.locale === 'string' && locObj.locale.trim()) ||
+    (countryCode === 'IL' ? 'he-IL' : (typeof navigator !== 'undefined' ? navigator.language : 'he-IL') || 'he-IL');
+
+  const holidaysRaw =
+    (root.holidays && typeof root.holidays === 'object' ? (root.holidays as Record<string, unknown>) : null) ||
+    (locObj.holidays && typeof locObj.holidays === 'object' ? (locObj.holidays as Record<string, unknown>) : null);
+
+  const holidays: LocationHolidays | undefined = holidaysRaw
+    ? {
+        nextHebrew: normalizeHolidayEntry(holidaysRaw.nextHebrew),
+        nextLocal: normalizeHolidayEntry(holidaysRaw.nextLocal),
+      }
+    : undefined;
+
+  return {
+    city,
+    displayLabel,
+    cityAccurate,
+    region:
+      (typeof locObj.region === 'string' && locObj.region.trim()) ||
+      country,
+    country,
+    countryCode,
+    timeZone,
+    locale,
+    coords: hasValidCoords
+      ? { lat: latRaw, lng: lngRaw }
+      : countryCode === 'IL'
+        ? DEFAULT_RESOLVED_LOCATION.coords
+        : { lat: 40.7128, lng: -74.006 },
+    holidays,
+    source: 'ip',
+  };
+}
 
 async function fetchWithTimeout(url: string, timeoutMs = 4500): Promise<Response> {
   const controller = new AbortController();
@@ -108,9 +347,40 @@ async function fetchWithTimeout(url: string, timeoutMs = 4500): Promise<Response
   }
 }
 
+export async function fetchLocationContextFromApi(force = false): Promise<ResolvedLocation | null> {
+  if (!force) {
+    const cachedSession = readSessionLocationContext();
+    if (cachedSession) return cachedSession;
+  }
+  try {
+    const res = await fetchWithTimeout('/api/location/context', 4500);
+    if (!res.ok) return null;
+    const raw = (await res.json()) as unknown;
+    const normalized = normalizeApiLocationContext(raw);
+    if (!normalized) return null;
+    writeSessionLocationContext(normalized);
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+
 export function getCachedLocation(): ResolvedLocation | null {
   const cached = readTtlCache<ResolvedLocation>(CACHE_KEY);
-  return cached?.value || null;
+  if (cached?.value) {
+    return {
+      ...cached.value,
+      displayLabel:
+        cached.value.displayLabel ||
+        buildDisplayLabel(
+          cached.value.city,
+          cached.value.countryCode,
+          cached.value.country,
+          cached.value.cityAccurate,
+        ),
+    };
+  }
+  return readSessionLocationContext();
 }
 
 export function persistLocation(loc: ResolvedLocation): void {
@@ -129,15 +399,24 @@ function normalizeCoordsToLocation(
 ): ResolvedLocation {
   const inIsrael =
     countryCode === 'IL' || (lat >= 29.4 && lat <= 33.4 && lng >= 34.2 && lng <= 35.9);
+  const resolvedCode = inIsrael ? 'IL' : (countryCode || 'INTL').toUpperCase();
+  const country = inIsrael ? 'ישראל' : localizeCountryNameHe(resolvedCode, fallbackCountry);
   const nearestIl = inIsrael ? findNearestIsraelCity(lat, lng) : null;
+  const rawCity = nearestIl ? nearestIl.name : (fallbackCity || '').trim();
+  const cityAccurate = Boolean(rawCity && rawCity !== 'המיקום שלי');
+  const displayLabel = cityAccurate ? rawCity : country;
   return {
-    city: nearestIl ? nearestIl.name : fallbackCity || DEFAULT_RESOLVED_LOCATION.city,
-    region: nearestIl ? nearestIl.region : fallbackRegion || DEFAULT_RESOLVED_LOCATION.region,
-    country: inIsrael ? 'ישראל' : fallbackCountry || DEFAULT_RESOLVED_LOCATION.country,
-    countryCode: inIsrael ? 'IL' : countryCode || 'INTL',
+    city: displayLabel,
+    displayLabel,
+    cityAccurate,
+    region: nearestIl ? nearestIl.region : fallbackRegion || country,
+    country,
+    countryCode: resolvedCode,
     timeZone:
       timeZone ||
-      (typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem') ||
+      (inIsrael
+        ? 'Asia/Jerusalem'
+        : (typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem')) ||
       'Asia/Jerusalem',
     locale: inIsrael ? 'he-IL' : (typeof navigator !== 'undefined' ? navigator.language : 'he-IL') || 'he-IL',
     coords: { lat, lng },
@@ -146,19 +425,48 @@ function normalizeCoordsToLocation(
 }
 
 /**
- * Resilient IP geolocation pipeline:
- * 1) TTL-cached manual/GPS/fresh-IP location
- * 2) Primary: https://ipapi.co/json/
- * 3) Fallback: https://get.geojs.io/v1/ip/geo.json
- * 4) Graceful default (Tel Aviv / Asia/Jerusalem)
+ * Resilient location context pipeline:
+ * 1) Fresh manual/GPS location override (if set by user)
+ * 2) Backend GET /api/location/context (cached in sessionStorage for 15 minutes)
+ * 3) Primary IP fallback: https://ipapi.co/json/
+ * 4) Secondary IP fallback: https://get.geojs.io/v1/ip/geo.json
+ * 5) Graceful default (ישראל / Asia/Jerusalem)
  */
 export async function detectIpLocation(): Promise<ResolvedLocation> {
   const cached = readTtlCache<ResolvedLocation>(CACHE_KEY);
-  if (cached && (cached.value.source === 'manual' || cached.value.source === 'gps' || !cached.isStale)) {
-    return cached.value;
+  if (cached && (cached.value.source === 'manual' || cached.value.source === 'gps')) {
+    // Still quietly fetch backend holiday context if missing
+    if (!cached.value.holidays) {
+      const apiCtx = await fetchLocationContextFromApi(false);
+      if (apiCtx?.holidays) {
+        return {
+          ...cached.value,
+          displayLabel: cached.value.displayLabel || cached.value.city || cached.value.country,
+          holidays: apiCtx.holidays,
+        };
+      }
+    }
+    return {
+      ...cached.value,
+      displayLabel: cached.value.displayLabel || cached.value.city || cached.value.country,
+    };
   }
 
-  // Primary provider: ipapi.co
+  // Tier 1: Server-side localized context (15-min sessionStorage cache)
+  const apiContext = await fetchLocationContextFromApi(false);
+  if (apiContext) {
+    persistLocation(apiContext);
+    return apiContext;
+  }
+
+  if (cached && !cached.isStale) {
+    return {
+      ...cached.value,
+      displayLabel: cached.value.displayLabel || cached.value.city || cached.value.country,
+    };
+  }
+
+  // Tier 2: ipapi.co fallback
   try {
     const res = await fetchWithTimeout('https://ipapi.co/json/', 4200);
     if (res.ok) {
@@ -183,6 +491,7 @@ export async function detectIpLocation(): Promise<ResolvedLocation> {
           'ip',
         );
         persistLocation(resolved);
+        writeSessionLocationContext(resolved);
         return resolved;
       }
     }
@@ -190,7 +499,7 @@ export async function detectIpLocation(): Promise<ResolvedLocation> {
     // Fall through to geojs fallback
   }
 
-  // Fallback provider: get.geojs.io
+  // Tier 3: get.geojs.io fallback
   try {
     const res = await fetchWithTimeout('https://get.geojs.io/v1/ip/geo.json', 4200);
     if (res.ok) {
@@ -217,6 +526,7 @@ export async function detectIpLocation(): Promise<ResolvedLocation> {
           'ip',
         );
         persistLocation(resolved);
+        writeSessionLocationContext(resolved);
         return resolved;
       }
     }
@@ -224,7 +534,12 @@ export async function detectIpLocation(): Promise<ResolvedLocation> {
     // Fall through to cached or default
   }
 
-  return cached?.value || DEFAULT_RESOLVED_LOCATION;
+  return cached?.value
+    ? {
+        ...cached.value,
+        displayLabel: cached.value.displayLabel || cached.value.city || cached.value.country,
+      }
+    : DEFAULT_RESOLVED_LOCATION;
 }
 
 export function requestBrowserGpsLocation(): Promise<ResolvedLocation> {
@@ -260,9 +575,12 @@ export function presetToLocation(preset: LocationPreset | string): ResolvedLocat
       ? LOCATION_PRESETS.find((p) => p.city === preset || p.id === preset)
       : preset;
   if (!found) {
+    const customCity = typeof preset === 'string' ? preset.trim() : '';
     const custom: ResolvedLocation = {
       ...DEFAULT_RESOLVED_LOCATION,
-      city: typeof preset === 'string' ? preset : DEFAULT_RESOLVED_LOCATION.city,
+      city: customCity || DEFAULT_RESOLVED_LOCATION.country,
+      displayLabel: customCity || DEFAULT_RESOLVED_LOCATION.country,
+      cityAccurate: Boolean(customCity),
       source: 'manual',
     };
     persistLocation(custom);
@@ -270,6 +588,8 @@ export function presetToLocation(preset: LocationPreset | string): ResolvedLocat
   }
   const next: ResolvedLocation = {
     city: found.city,
+    displayLabel: found.city,
+    cityAccurate: true,
     region: found.region,
     country: found.country,
     countryCode: found.countryCode,

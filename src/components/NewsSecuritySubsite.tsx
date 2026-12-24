@@ -391,7 +391,7 @@ export function NewsSecuritySubsite({
   }, [filteredArticles]);
 
   const leadArticle = filteredArticles[0] || null;
-  const featuredPhotoCards = useMemo(() => filteredArticles.slice(1, 7), [filteredArticles]);
+  const featuredPhotoCards = useMemo(() => filteredArticles.slice(1, 9), [filteredArticles]);
   const activeTopicMeta =
     activeTopic === 'all' || activeTopic === 'saved'
       ? null
@@ -416,15 +416,15 @@ export function NewsSecuritySubsite({
     activeSource !== 'all' || newsSearch.trim().length > 0 || viewMode !== 'desks';
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-[1180px] mx-auto px-4 pb-20 space-y-4">
       {/* ── CONSOLIDATED SINGLE-ROW COLLAPSIBLE NEWS TOOLBAR (Collapsed by default so articles stay above the fold) ── */}
       <section
         aria-label="סרגל חדשות, מקורות ופרשת השבוע"
-        className="bg-white/95 dark:bg-[#0f1f1a]/95 backdrop-blur-md border border-[#e2e5dc] dark:border-[#1c352c] rounded-2xl px-3 py-2 shadow-xs"
+        className="bg-[#f3f7f0]/88 dark:bg-[#0b2119]/84 backdrop-blur-xl border border-[#cde0cc]/80 dark:border-emerald-700/35 rounded-2xl px-3 py-2 shadow-sm"
       >
         <div className="flex items-center justify-between gap-2 min-h-[34px]">
           {/* Start: Compact Title + Single-Row Scrollable Topic Chips */}
-          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto whitespace-nowrap no-scrollbar pe-1">
             <div className="inline-flex items-center gap-1.5 shrink-0">
               <Newspaper className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
               <h2 className="font-display text-sm font-extrabold text-slate-950 dark:text-white whitespace-nowrap">
@@ -441,26 +441,26 @@ export function NewsSecuritySubsite({
             <button
               type="button"
               onClick={() => setActiveTopic('all')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
                 activeTopic === 'all'
                   ? 'theme-accent-btn shadow-2xs'
                   : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-700 dark:text-slate-300 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
               }`}
             >
-              <Tv className="w-3 h-3" />
+              <Tv className="w-3 h-3 shrink-0" />
               <span>הכל</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTopic('saved')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
                 activeTopic === 'saved'
                   ? 'bg-[#c79236] text-[#08251b]'
                   : 'bg-amber-50/80 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/50'
               }`}
             >
-              <Bookmark className={`w-3 h-3 ${savedIds.length > 0 ? 'fill-current' : ''}`} />
+              <Bookmark className={`w-3 h-3 shrink-0 ${savedIds.length > 0 ? 'fill-current' : ''}`} />
               <span>שמורים ({savedIds.length})</span>
             </button>
 
@@ -472,13 +472,13 @@ export function NewsSecuritySubsite({
                   key={topic.id}
                   type="button"
                   onClick={() => setActiveTopic(topic.id)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     isSelected
                       ? 'theme-accent-btn shadow-2xs'
                       : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-700 dark:text-slate-300 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
                   }`}
                 >
-                  <Icon className="w-3 h-3" />
+                  <Icon className="w-3 h-3 shrink-0" />
                   <span>{topic.shortLabelHe}</span>
                 </button>
               );
@@ -492,9 +492,9 @@ export function NewsSecuritySubsite({
                 type="button"
                 onClick={() => setActiveTopic('parasha_barmitzvah')}
                 title={`${parasha.parashaHe} · הדלקת נרות ת״א ${parasha.candleLightingTlv} · ירושלים ${parasha.candleLightingJlm} · צאת שבת ${parasha.havdalahTlv}`}
-                className="hidden xl:inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-amber-50/85 dark:bg-amber-950/35 border border-amber-200/70 dark:border-amber-800/45 text-[11px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/45 transition-colors whitespace-nowrap"
+                className="hidden 2xl:inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-amber-50/85 dark:bg-amber-950/35 border border-amber-200/70 dark:border-amber-800/45 text-[11px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/45 transition-colors whitespace-nowrap shrink-0"
               >
-                <BookOpen className="w-3 h-3 text-[#c79236]" />
+                <BookOpen className="w-3 h-3 text-[#c79236] shrink-0" />
                 <span>{parasha.parashaHe}</span>
                 <span className="font-mono text-[10px] opacity-80">{parasha.candleLightingTlv}</span>
               </button>
@@ -719,47 +719,31 @@ export function NewsSecuritySubsite({
           </button>
         </section>
       ) : activeTopic === 'all' && viewMode === 'desks' ? (
-        <div className="space-y-6">
-          {/* 1. FEATURED SPLIT HERO CARD (50% Photo / 50% Editorial Lead) */}
+        <div className="space-y-4">
+          {/* 1. COMPACT MAGAZINE HERO BANNER (~62% Text / ~38% Photo, capped at 240-260px on desktop) */}
           {leadArticle && (() => {
             const leadBeam = getArticleBeamStyle(leadArticle, true);
             const isLeadCopied = copiedArticleId === leadArticle.id;
             return (
-              <article className="bg-white dark:bg-[#0f1f1a] border border-[#e2e5dc] dark:border-[#1c352c] rounded-2xl overflow-hidden shadow-sm">
-                <div className={`h-1.5 w-full ${leadBeam.beamClass}`} />
-                <div className="grid grid-cols-1 lg:grid-cols-12">
-                  <div className="lg:col-span-6 relative min-h-[240px] lg:min-h-[310px] overflow-hidden bg-[#0c261d]">
-                    <img
-                      src={getArticleEditorialPhoto(leadArticle, 0)}
-                      alt={leadArticle.title}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15" />
-                    <span className={`absolute top-3.5 right-3.5 px-3 py-1 rounded-full ${leadBeam.badgeClass} text-[11px] font-extrabold shadow-md inline-flex items-center gap-1.5`}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                      מבזק חם
-                    </span>
-                    <span className="absolute bottom-3.5 right-3.5 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-sm text-white text-[11px] font-semibold">
-                      {leadArticle.sourceName} · {formatHebrewTimeAgo(leadArticle.publishedAt)}
-                    </span>
-                  </div>
-
-                  <div className="lg:col-span-6 p-5 sm:p-6 flex flex-col justify-between gap-4">
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
+              <article className="bg-[#f4f8f2]/90 dark:bg-[#0c231b]/86 backdrop-blur-xl border border-[#cde0cc]/80 dark:border-emerald-700/40 rounded-2xl overflow-hidden shadow-md">
+                <div className={`h-1 w-full ${leadBeam.beamClass}`} />
+                <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)] md:h-[240px] lg:h-[260px]">
+                  <div className="order-2 md:order-1 p-4 lg:p-5 flex flex-col justify-between gap-2.5 min-w-0 overflow-hidden">
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
                         <button
                           type="button"
                           onClick={() => setActiveTopic(leadArticle.topicId)}
-                          className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-300 font-bold hover:opacity-85 transition-opacity"
+                          className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-300 font-bold hover:opacity-85 transition-opacity shrink-0"
                         >
                           {leadArticle.topicLabelHe}
                         </button>
-                        <span className="text-slate-500 dark:text-slate-400 font-medium">
+                        <span className="text-slate-500 dark:text-slate-400 font-medium truncate">
                           {leadArticle.sourceName} · {formatHebrewTimeAgo(leadArticle.publishedAt)}
                         </span>
                       </div>
 
-                      <h3 className="font-display text-xl sm:text-2xl font-extrabold text-slate-950 dark:text-white leading-snug text-balance">
+                      <h3 className="font-display text-lg lg:text-2xl font-bold text-slate-950 dark:text-white leading-snug line-clamp-2 text-balance">
                         <a
                           href={leadArticle.link}
                           target="_blank"
@@ -770,17 +754,17 @@ export function NewsSecuritySubsite({
                         </a>
                       </h3>
 
-                      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
+                      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2 lg:line-clamp-3">
                         {leadArticle.summary}
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#ecefe8] dark:border-[#1c352c]">
-                      <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#ecefe8] dark:border-[#1c352c] shrink-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <button
                           type="button"
                           onClick={() => toggleLikeArticle(leadArticle.id)}
-                          className={`h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                          className={`h-8 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
                             likedIds.includes(leadArticle.id)
                               ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
                               : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
@@ -799,7 +783,7 @@ export function NewsSecuritySubsite({
                           onClick={() => toggleSaveArticle(leadArticle.id)}
                           aria-label="שמור כתבה"
                           title={savedIds.includes(leadArticle.id) ? 'הסר מהשמורים' : 'שמור לקריאה מאוחרת'}
-                          className={`h-9 px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold transition-colors ${
+                          className={`h-8 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-bold transition-colors ${
                             savedIds.includes(leadArticle.id)
                               ? 'bg-[#c79236]/20 text-[#9a6b1a] dark:text-[#e2b35b]'
                               : 'bg-[#f4f6f2] dark:bg-[#132922] text-slate-600 dark:text-slate-300 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
@@ -808,13 +792,13 @@ export function NewsSecuritySubsite({
                           <Bookmark
                             className={`w-3.5 h-3.5 ${savedIds.includes(leadArticle.id) ? 'fill-current' : ''}`}
                           />
-                          <span>{savedIds.includes(leadArticle.id) ? 'שמור' : 'שמור'}</span>
+                          <span>שמור</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => copyArticleLink(leadArticle)}
-                          className="h-9 px-3 rounded-xl bg-[#f4f6f2] dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                          className="h-8 px-2.5 rounded-lg bg-[#f4f6f2] dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                         >
                           {isLeadCopied ? (
                             <>
@@ -832,10 +816,10 @@ export function NewsSecuritySubsite({
                         <button
                           type="button"
                           onClick={() => onShareArticleToForum(leadArticle)}
-                          className="h-9 px-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/45 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                          className="h-8 px-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/45 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                         >
                           <Share2 className="w-3.5 h-3.5" />
-                          שתף בפיד
+                          <span>שתף בפיד</span>
                         </button>
                       </div>
 
@@ -843,21 +827,37 @@ export function NewsSecuritySubsite({
                         href={leadArticle.link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="h-9 px-4 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
+                        className="h-8 px-3 rounded-lg theme-accent-btn text-[11px] font-bold inline-flex items-center gap-1 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                       >
                         <span>לכתבה המלאה</span>
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     </div>
                   </div>
+
+                  <div className="order-1 md:order-2 relative aspect-[16/10] md:aspect-auto md:h-full overflow-hidden bg-[#0c261d]">
+                    <img
+                      src={getArticleEditorialPhoto(leadArticle, 0)}
+                      alt={leadArticle.title}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15" />
+                    <span className={`absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full ${leadBeam.badgeClass} text-[10.5px] font-extrabold shadow-md inline-flex items-center gap-1.5`}>
+                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                      מבזק חם
+                    </span>
+                    <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-sm text-white text-[10.5px] font-semibold">
+                      {leadArticle.sourceName} · {formatHebrewTimeAgo(leadArticle.publishedAt)}
+                    </span>
+                  </div>
                 </div>
               </article>
             );
           })()}
 
-          {/* 2. 3-COLUMN PHOTO NEWS GRID (Next 6 Stories) */}
+          {/* 2. DENSE 4-COLUMN PHOTO NEWS GRID (Next 8 Stories) */}
           {featuredPhotoCards.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
               {featuredPhotoCards.map((item, idx) => {
                 const isLiked = likedIds.includes(item.id);
                 const isSaved = savedIds.includes(item.id);
@@ -867,7 +867,7 @@ export function NewsSecuritySubsite({
                 return (
                   <article
                     key={item.id}
-                    className="group bg-white dark:bg-[#0f1f1a] border border-[#e2e5dc] dark:border-[#1c352c] rounded-2xl overflow-hidden shadow-sm hover:border-[#0f5e43]/40 dark:hover:border-emerald-500/40 transition-colors flex flex-col justify-between"
+                    className="group bg-[#f4f8f2]/88 dark:bg-[#0c231b]/84 backdrop-blur-lg border border-[#cde0cc]/75 dark:border-emerald-700/35 rounded-2xl overflow-hidden shadow-sm hover:border-[#0f5e43]/55 dark:hover:border-emerald-400/50 transition-colors flex flex-col justify-between"
                   >
                     <div>
                       <div className={`h-1 w-full ${beam.beamClass}`} />
@@ -875,7 +875,7 @@ export function NewsSecuritySubsite({
                         href={item.link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="block relative aspect-[16/10] overflow-hidden bg-[#0c261d]"
+                        className="block relative aspect-[16/9] max-h-[145px] w-full overflow-hidden bg-[#0c261d]"
                       >
                         <img
                           src={getArticleEditorialPhoto(item, idx + 1)}
@@ -883,29 +883,29 @@ export function NewsSecuritySubsite({
                           loading="lazy"
                           className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                         />
-                        <span className={`absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full ${beam.badgeClass} text-[10px] font-extrabold shadow-sm inline-flex items-center gap-1`}>
+                        <span className={`absolute top-2 right-2 px-2 py-0.5 rounded-full ${beam.badgeClass} text-[10px] font-extrabold shadow-sm inline-flex items-center gap-1`}>
                           {beam.labelHe}
                         </span>
                       </a>
 
-                      <div className="p-4 space-y-2">
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className={`w-2 h-2 rounded-full ${beam.dotClass}`} />
-                          <span className="font-bold text-[#0f5e43] dark:text-emerald-400">
+                      <div className="p-3 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1 text-[10.5px] text-slate-500 dark:text-slate-400">
+                          <span className={`w-1.5 h-1.5 rounded-full ${beam.dotClass} shrink-0`} />
+                          <span className="font-bold text-[#0f5e43] dark:text-emerald-400 truncate max-w-[110px]">
                             {item.sourceName}
                           </span>
                           {item.sourceCount && item.sourceCount > 1 && (
                             <span
                               title={item.clusterSources?.join(' · ')}
-                              className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-[#0f5e43] dark:text-emerald-300 text-[10px] font-bold"
+                              className="px-1 py-0.25 rounded bg-emerald-100 dark:bg-emerald-950/70 text-[#0f5e43] dark:text-emerald-300 text-[9.5px] font-bold"
                             >
                               {item.sourceCount} מקורות
                             </span>
                           )}
                           <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">{formatHebrewTimeAgo(item.publishedAt)}</span>
+                          <span className="tabular-nums whitespace-nowrap">{formatHebrewTimeAgo(item.publishedAt)}</span>
                         </div>
-                        <h4 className="font-display text-[15px] font-extrabold text-slate-950 dark:text-white leading-snug line-clamp-2">
+                        <h4 className="font-display text-[13.5px] font-bold text-slate-950 dark:text-white leading-snug line-clamp-2">
                           <a
                             href={item.link}
                             target="_blank"
@@ -915,18 +915,18 @@ export function NewsSecuritySubsite({
                             {item.title}
                           </a>
                         </h4>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                        <p className="text-[11.5px] text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
                           {item.summary}
                         </p>
                       </div>
                     </div>
 
-                    <div className="px-4 py-2.5 border-t border-[#ecefe8] dark:border-[#1c352c] flex items-center justify-between gap-1.5 text-xs">
-                      <div className="flex items-center gap-1">
+                    <div className="px-3 py-2 border-t border-[#ecefe8] dark:border-[#1c352c] flex items-center justify-between gap-1 text-[11px]">
+                      <div className="flex items-center gap-0.5">
                         <button
                           type="button"
                           onClick={() => toggleLikeArticle(item.id)}
-                          className={`px-2 py-1 rounded-lg inline-flex items-center gap-1 font-semibold transition-colors ${
+                          className={`px-1.5 py-1 rounded-lg inline-flex items-center gap-1 font-semibold transition-colors ${
                             isLiked
                               ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300'
                               : 'text-slate-600 dark:text-slate-300 hover:bg-[#f4f6f2] dark:hover:bg-[#132922]'
@@ -939,7 +939,7 @@ export function NewsSecuritySubsite({
                           type="button"
                           onClick={() => toggleSaveArticle(item.id)}
                           aria-label="שמור כתבה"
-                          className={`p-1.5 rounded-lg transition-colors ${
+                          className={`p-1 rounded-lg transition-colors ${
                             isSaved
                               ? 'text-[#c79236] bg-[#c79236]/15'
                               : 'text-slate-500 dark:text-slate-400 hover:bg-[#f4f6f2] dark:hover:bg-[#132922]'
@@ -952,7 +952,7 @@ export function NewsSecuritySubsite({
                           onClick={() => copyArticleLink(item)}
                           aria-label="העתק קישור"
                           title="העתק קישור לכתבה"
-                          className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:bg-[#f4f6f2] dark:hover:bg-[#132922] transition-colors"
+                          className="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:bg-[#f4f6f2] dark:hover:bg-[#132922] transition-colors"
                         >
                           {isCopied ? (
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -963,10 +963,10 @@ export function NewsSecuritySubsite({
                         <button
                           type="button"
                           onClick={() => onShareArticleToForum(item)}
-                          className="px-2 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:bg-[#f4f6f2] dark:hover:bg-[#132922] inline-flex items-center gap-1 font-semibold transition-colors"
+                          className="px-1.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:bg-[#f4f6f2] dark:hover:bg-[#132922] inline-flex items-center gap-1 font-semibold transition-colors"
                         >
                           <Share2 className="w-3.5 h-3.5" />
-                          שתף
+                          <span>שתף</span>
                         </button>
                       </div>
 
@@ -974,9 +974,9 @@ export function NewsSecuritySubsite({
                         href={item.link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-bold text-[#0f5e43] dark:text-emerald-400 hover:underline"
+                        className="inline-flex items-center gap-0.5 font-bold text-[#0f5e43] dark:text-emerald-400 hover:underline shrink-0"
                       >
-                        מקור
+                        <span>מקור</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>

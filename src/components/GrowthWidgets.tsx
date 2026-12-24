@@ -217,6 +217,24 @@ export const ReturningLoopsBar: React.FC<ReturningLoopsBarProps> = ({
   const [replyAlerts, setReplyAlerts] = useState(initial.replyAlerts);
   const [weeklyDigest, setWeeklyDigest] = useState(initial.weeklyDigest);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [pushStatus, setPushStatus] = useState<'idle' | 'granted' | 'denied' | 'unsupported'>('idle');
+
+  const requestOptInPush = async () => {
+    if (!isSignedIn) {
+      onRequireSignIn();
+      return;
+    }
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setPushStatus('unsupported');
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setPushStatus(result === 'granted' ? 'granted' : 'denied');
+    } catch {
+      setPushStatus('denied');
+    }
+  };
 
   const toggleAlerts = () => {
     if (!isSignedIn) {
@@ -251,7 +269,7 @@ export const ReturningLoopsBar: React.FC<ReturningLoopsBarProps> = ({
             אל תפספסו תגובות ודיונים שמעניינים אתכם
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
-            אופציונלי בלבד: התראה כשמגיבים לכם וסיכום שבועי אחד מרוכז לפי תחומי העניין שבחרתם.
+            אופציונלי בלבד: התראה כשמגיבים לכם, התראת דפדפן וסיכום שבועי אחד לפי תחומי העניין שבחרתם.
           </p>
         </div>
         <button
@@ -288,6 +306,24 @@ export const ReturningLoopsBar: React.FC<ReturningLoopsBarProps> = ({
           }`}
         >
           {weeklyDigest ? 'סיכום שבועי אחד: פעיל' : 'הרשמה לסיכום שבועי אחד'}
+        </button>
+
+        <button
+          type="button"
+          onClick={requestOptInPush}
+          className={`h-9 px-4 rounded-full text-xs font-bold border transition-colors ${
+            pushStatus === 'granted'
+              ? 'bg-[#0f5e43] text-white border-[#0f5e43]'
+              : 'bg-white text-slate-800 border-[#cddad2] hover:bg-[#f2f7f4]'
+          }`}
+        >
+          {pushStatus === 'granted'
+            ? 'התראות דפדפן (Push): פעיל'
+            : pushStatus === 'denied'
+              ? 'התראות דפדפן חסומות'
+              : pushStatus === 'unsupported'
+                ? 'דפדפן לא תומך ב-Push'
+                : 'הפעל התראות דפדפן (אופציונלי)'}
         </button>
       </div>
 

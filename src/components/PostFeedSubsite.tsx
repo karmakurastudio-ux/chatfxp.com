@@ -51,10 +51,12 @@ import {
   TrendingUp,
   Unlock,
   Upload,
+  UserPlus,
   Wand2,
   X,
   Zap,
 } from 'lucide-react';
+import { buildWhatsAppShareUrl, createFriendInviteLink } from '../utils/growthClient';
 import { SEED_POST_COMMENTS } from '../data/portalSeed';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
@@ -407,6 +409,33 @@ export function PostFeedSubsite({
   );
   const [selectedPersonaId, setSelectedPersonaId] = useState<string>('');
   const [visibleCount, setVisibleCount] = useState(12);
+  const [copiedInvitePostId, setCopiedInvitePostId] = useState<string | null>(null);
+  const isPostShareablePublicly = (postSubsite?: string): boolean => {
+    const blocked = new Set(['dating', 'shlish', 'babylee', 'girls', 'schoolsux']);
+    if (blocked.has(subsite)) return false;
+    if (postSubsite && blocked.has(postSubsite)) return false;
+    return true;
+  };
+  const getPublicSharePath = (postSubsite?: string): string => {
+    const target = postSubsite || subsite;
+    if (target === 'partners' || target === 'travel') return '/travel';
+    if (target === 'nightlife') return '/nightlife';
+    if (target === 'news') return '/news';
+    return '/forum';
+  };
+  const handleInviteFriendForPost = async (post: PortalPost) => {
+    const targetPath = getPublicSharePath(post.subsite);
+    const created = await createFriendInviteLink(targetPath, currentUid || undefined);
+    try {
+      await navigator.clipboard?.writeText(created.url);
+    } catch {
+      // clipboard API unavailable in restricted contexts
+    }
+    setCopiedInvitePostId(post.id);
+    window.setTimeout(() => {
+      setCopiedInvitePostId((prev) => (prev === post.id ? null : prev));
+    }, 2200);
+  };
 
   useEffect(() => {
     setVisibleCount(12);
@@ -2862,6 +2891,48 @@ export function PostFeedSubsite({
                     >
                       <Share2 className="w-[18px] h-[18px]" />
                     </button>
+
+                    {isPostShareablePublicly(post.subsite) && (
+                      <>
+                        <a
+                          href={buildWhatsAppShareUrl(
+                            post.title || 'דיון ב-chatfxp.com',
+                            `${typeof window !== 'undefined' ? window.location.origin : 'https://chatfxp.com'}${getPublicSharePath(post.subsite)}?utm_source=whatsapp`,
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="שתף בוואטסאפ"
+                          aria-label="שתף בוואטסאפ"
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors whitespace-nowrap"
+                        >
+                          <MessageCircle className="w-[16px] h-[16px]" />
+                          <span className="hidden xl:inline">וואטסאפ</span>
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleInviteFriendForPost(post);
+                          }}
+                          title="הזמן חבר/ה לדיון זה (העתקת קישור אישי)"
+                          aria-label="הזמן חבר/ה לדיון זה"
+                          className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                            copiedInvitePostId === post.id
+                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200'
+                              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-700 dark:hover:text-emerald-300'
+                          }`}
+                        >
+                          {copiedInvitePostId === post.id ? (
+                            <Check className="w-[16px] h-[16px]" />
+                          ) : (
+                            <UserPlus className="w-[16px] h-[16px]" />
+                          )}
+                          <span className="hidden xl:inline">
+                            {copiedInvitePostId === post.id ? 'הועתק!' : 'הזמן חבר/ה'}
+                          </span>
+                        </button>
+                      </>
+                    )}
 
                     {onReportPost && !isOwner && (
                       <button

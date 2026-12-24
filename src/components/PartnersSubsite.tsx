@@ -96,7 +96,7 @@ export function PartnersSubsite({
     setBudget(prefillTravelDraft.budgetIls);
     setTitle(prefillTravelDraft.title);
     setBody(prefillTravelDraft.body);
-    setCity(prefillTravelDraft.city || myProfile?.city || selectedCity || 'פתח תקווה');
+    setCity(prefillTravelDraft.city || myProfile?.city || selectedCity || 'ישראל');
     setComposerOpen(true);
     onConsumePrefill?.();
   }, [prefillTravelDraft, myProfile?.city, selectedCity, onConsumePrefill]);

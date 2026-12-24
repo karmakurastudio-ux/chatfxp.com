@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   createUserWithEmailAndPassword,
   getRedirectResult,
@@ -52,6 +53,7 @@ import {
   MessageCircle,
   MessageSquare,
   Moon,
+  MoreHorizontal,
   Music2,
   Newspaper,
   Palette,
@@ -67,12 +69,12 @@ import {
   Sun,
   Tag,
   Trees,
-  TrendingUp,
   User as UserIcon,
   Users,
   Video,
   Volume2,
   VolumeX,
+  Waves,
   X,
 } from 'lucide-react';
 import {
@@ -130,11 +132,7 @@ import {
 } from './config/ambianceThemes';
 import { JungleBackdropLayer } from './components/JungleBackdropLayer';
 import { useSmartAmbientWindow } from './hooks/useSmartAmbientWindow';
-import {
-  prefetchAllElaborationSnapshotsIdle,
-  prefetchTabSnapshotOnIntent,
-} from './services/liveSnapshotCache';
-import { AiDigestHighlightCard } from './components/AiDigestHighlightCard';
+import { prefetchAllElaborationSnapshotsIdle } from './services/liveSnapshotCache';
 import {
   PORTAL_INTERESTS,
   getGlobalTravelZone,
@@ -240,7 +238,6 @@ import {
   QrLoginApproveModal,
   type PendingQrApproval,
 } from './components/QrLoginApproveModal';
-import { FeedSortAndInterestsBar } from './components/FeedSortAndInterestsBar';
 import {
   AdaptiveHubComposerModal,
   type AdaptiveComposerPayload,
@@ -261,7 +258,10 @@ import type { BrokerTrendsPayload } from './server/googleDataBroker';
 import type { EditPostPayload, NewPostDraft } from './components/PostFeedSubsite';
 import type { DatingConnectionIntent } from './components/DatingSubsite';
 import { ContextMediaDock, type MediaPlaybackStatus } from './components/ContextMediaDock';
-import { AmbientNaturePopover } from './components/AmbientNaturePopover';
+import {
+  AmbientNatureInlineControls,
+  useAmbientNatureAudio,
+} from './components/AmbientNaturePopover';
 import { FloatingTtsPill } from './components/SpeechControls';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingDmDock } from './components/FloatingDmDock';
@@ -272,6 +272,17 @@ import { SocialCircleInviteToast } from './components/SocialCircleInviteToast';
 import { sendCoreOsEvent, setCoreOsUserId } from './lib/coreOsClient';
 import { ContextRssAutoFlipBar, HeaderCompactPulseChip } from './components/LivePulseAndRssBar';
 import { usePortalI18n } from './i18n/portalI18n';
+import { readLocalAvatarOverride, saveLocalAvatarOverride } from './data/illustratedAvatars';
+import { getDynamicOnlinePresence } from './utils/onlinePresence';
+import { PetCompanionPopover } from './components/PetCompanionPopover';
+import {
+  COMPANION_PET_BY_ID,
+  emitPetHappyHop,
+  emitPetPlayToss,
+  loadSavedPetChoice,
+  savePetChoice,
+  type CompanionPetId,
+} from './utils/petCompanion';
 import {
   loadLiveRefreshPrefs,
   saveLiveRefreshPrefs,
@@ -418,9 +429,6 @@ const MekusharimSubsite = lazy(() =>
 );
 const Sector51Subsite = lazy(() =>
   import('./components/Sector51Subsite').then((m) => ({ default: m.Sector51Subsite })),
-);
-const NanoMicro3DAnimalsLayer = lazy(() =>
-  import('./components/NanoMicro3DAnimalsLayer').then((m) => ({ default: m.NanoMicro3DAnimalsLayer })),
 );
 const GovernanceConsoleModal = lazy(() =>
   import('./components/GovernanceConsoleModal').then((m) => ({ default: m.GovernanceConsoleModal })),
@@ -640,6 +648,38 @@ export function App() {
       return true;
     }
   });
+  const [petId, setPetId] = useState<CompanionPetId>(loadSavedPetChoice);
+  const [petPlayOpen, setPetPlayOpen] = useState(false);
+  const [petCombo, setPetCombo] = useState(0);
+  const ambientNature = useAmbientNatureAudio();
+  const [dockMoreOpen, setDockMoreOpen] = useState(false);
+  const [dockAmbientExpanded, setDockAmbientExpanded] = useState(false);
+  const dockMoreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dockMoreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!dockMoreOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        dockMoreBtnRef.current &&
+        !dockMoreBtnRef.current.contains(target) &&
+        dockMoreMenuRef.current &&
+        !dockMoreMenuRef.current.contains(target)
+      ) {
+        setDockMoreOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDockMoreOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [dockMoreOpen]);
 
   useEffect(() => {
     return () => {
@@ -654,6 +694,8 @@ export function App() {
   const [drawerPinned, setDrawerPinned] = useState(false);
   const drawerHoverTimerRef = useRef<number | null>(null);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const touchSwipeRef = useRef<{ x: number; y: number; edgeRight: boolean; skip: boolean } | null>(null);
 
   // ── Portal Language Sync (persisted from Login Screen 6-language switcher) ──
   const portalI18n = usePortalI18n();
@@ -844,11 +886,19 @@ export function App() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [messengerPopoverOpen, setMessengerPopoverOpen] = useState(false);
   const [notificationsPopoverOpen, setNotificationsPopoverOpen] = useState(false);
+  const [moreNavOpen, setMoreNavOpen] = useState(false);
+  const [localAvatarOverride, setLocalAvatarOverride] = useState<string | null>(() =>
+    readLocalAvatarOverride(null),
+  );
   const [peekProfile, setPeekProfile] = useState<PublicProfile | null>(null);
 
   useEffect(() => {
     setCoreOsUserId(authUser?.uid || null);
   }, [authUser?.uid]);
+
+  useEffect(() => {
+    setLocalAvatarOverride(readLocalAvatarOverride(authUser?.uid || otpSession?.user.uid || null));
+  }, [authUser?.uid, otpSession?.user.uid]);
 
   useEffect(() => {
     if (!peekProfile) return;
@@ -913,18 +963,19 @@ export function App() {
     setManualLocation: setManualUserLocation,
     requestBrowserLocation,
   } = useUserLocation();
-  const [detectedCity, setDetectedCity] = useState<string>('תל אביב-יפו');
+  const [detectedCity, setDetectedCity] = useState<string>('ישראל');
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
   const smartAmbient = useSmartAmbientWindow(detectedCity);
 
   useEffect(() => {
-    if (userLocation.city) {
-      setDetectedCity(userLocation.city);
+    const nextLabel = userLocation.displayLabel || userLocation.city;
+    if (nextLabel) {
+      setDetectedCity(nextLabel);
     }
     if (userLocation.coords) {
       setGpsCoords(userLocation.coords);
     }
-  }, [userLocation.city, userLocation.coords]);
+  }, [userLocation.displayLabel, userLocation.city, userLocation.coords]);
 
   // ── Autonomous Live Google Data Broker, Elaboration Drawers & Companion Engine ──
   const [brokerTrends, setBrokerTrends] = useState<BrokerTrendsPayload | null>(null);
@@ -968,6 +1019,7 @@ export function App() {
       saveCompanionState(next);
       return next;
     });
+    emitPetHappyHop();
     const toastId = Date.now();
     setCompanionToast({ id: toastId, textHe: reasonHe, xpGain: amount });
     window.setTimeout(() => {
@@ -2266,7 +2318,8 @@ export function App() {
   // ── Extracted In-House Social Loop Hooks (Zero Firestore Quota Burn) ──
   const currentActorName =
     currentUserProfile?.displayName || authUser?.displayName || 'אני';
-  const currentActorAvatar = currentUserProfile?.avatarUrl || authUser?.photoURL || '';
+  const currentActorAvatar =
+    localAvatarOverride || currentUserProfile?.avatarUrl || authUser?.photoURL || '';
 
   const {
     setSimDmRooms,
@@ -2849,7 +2902,11 @@ export function App() {
   useSubsiteSeo(activeSubsite, allPosts);
 
   const effectiveProfile = useMemo<PublicProfile | null>(() => {
-    if (currentUserProfile) return currentUserProfile;
+    if (currentUserProfile) {
+      return localAvatarOverride
+        ? { ...currentUserProfile, avatarUrl: localAvatarOverride }
+        : currentUserProfile;
+    }
     if (!otpSession) return null;
     const handleBase = sanitizeHandle(otpSession.user.email.split('@')[0] || 'member', 'member');
     return {
@@ -2857,7 +2914,7 @@ export function App() {
       displayName: otpSession.user.displayName,
       handle: handleBase,
       handleKey: normalizeHandleKey(handleBase),
-      avatarUrl: ENRICHED_AVATARS[0]?.url || '',
+      avatarUrl: localAvatarOverride || ENRICHED_AVATARS[0]?.url || '',
       bio: 'חבר קהילה מאומת באמצעות אימייל OTP (Login v3)',
       city: detectedCity,
       topics: [],
@@ -2869,11 +2926,16 @@ export function App() {
       postsCount: 0,
       isOnline: true,
     };
-  }, [currentUserProfile, otpSession, detectedCity]);
+  }, [currentUserProfile, otpSession, detectedCity, localAvatarOverride]);
 
   const isEffectivelySignedIn = Boolean(authUser || otpSession);
   const effectiveUid = authUser?.uid || otpSession?.user.uid || null;
   const effectiveEmail = authUser?.email || otpSession?.user.email || null;
+
+  const dynamicOnlineEntries = useMemo(
+    () => getDynamicOnlinePresence({ realMembers: communityMembers, excludeUid: effectiveUid }),
+    [communityMembers, effectiveUid],
+  );
 
   // Attribute sign-up / invite conversion, check day-7 return, and restore safe deep-link target post-login.
   useEffect(() => {
@@ -4289,6 +4351,26 @@ export function App() {
         } else {
           await deleteDoc(doc(db, 'datingCards', authUser.uid)).catch(() => undefined);
         }
+        if (updated.avatarUrl) {
+          saveLocalAvatarOverride(authUser.uid, updated.avatarUrl);
+          setLocalAvatarOverride(updated.avatarUrl);
+        }
+        setCurrentUserProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+                handle: nextHandle,
+                handleKey: nextHandleKey,
+                avatarUrl: updated.avatarUrl
+                  ? updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax)
+                  : prev.avatarUrl,
+                bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
+                city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
+                topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
+              }
+            : prev,
+        );
         notify('הפרופיל עודכן ושותף לכל המתחמים');
         return { ok: true };
       } catch (err) {
@@ -4517,6 +4599,8 @@ export function App() {
           isDigestChipDismissed={livingProfile.isDigestChipDismissed}
           onDismissDigestChip={livingProfile.dismissDigestChip}
           onClickAffiliateOffer={livingProfile.markOfferCooldown}
+          sortMode={globalSortMode}
+          onChangeSortMode={setGlobalSortMode}
           onSelectTravelZone={handleSelectTravelZone}
           onLaunchTravelGroup={(zoneId, groupName) => {
             const zone = getGlobalTravelZone(zoneId);
@@ -4533,8 +4617,11 @@ export function App() {
           myOwnPostsCount={myOwnPostsCount}
           unreadNotifications={notifications.filter((n) => !n.read)}
           unreadBySubsite={unreadBySubsite}
-          recentPosts={curatedPosts.slice(0, 14)}
+          recentPosts={curatedPosts.slice(0, 24)}
           communityMembers={communityMembers}
+          friendUids={friendUids}
+          activeSubsite={activeSubsite}
+          isHomeHubOpen={showHomeHubOverview}
           likedPostIds={likedPostIds}
           isMediaPlaying={mediaPlayback.isPlaying}
           mediaPlaybackTitle={mediaPlayback.titleHe}
@@ -4628,6 +4715,7 @@ export function App() {
           onClaimDailyStreak={() => {
             const ok = claimDailyStreak();
             if (ok) {
+              emitPetHappyHop();
               notify('כל הכבוד! +15 נקודות קארמה נוספו לרצף היומי שלך 🔥');
             }
             return ok;
@@ -5204,22 +5292,6 @@ export function App() {
     return cancel;
   }, [detectedCity, gpsCoords, pulseCompanionZone.shortHe, pulseCompanionZone.lat, pulseCompanionZone.lng]);
 
-  const showUnifiedFeedSortBar = useMemo(() => {
-    if (activeTab !== 'home') return false;
-    if (showHomeHubOverview) return true;
-    // Show single compact horizontal sort + mute tags + hashtag strip on discussion/feed verticals (NEVER on Stage reader, Dating, Shlish, Babylee, or News)
-    const nonFeedVerticals: SubsiteId[] = ['dating', 'shlish', 'babylee', 'news', 'stage'];
-    return !nonFeedVerticals.includes(activeSubsite);
-  }, [activeTab, showHomeHubOverview, activeSubsite]);
-
-  const feedSortTagContext = useMemo<'discovery' | 'reader' | 'forums' | 'groups' | 'search'>(() => {
-    if (searchQuery.trim()) return 'search';
-    if (!showHomeHubOverview && activeSubsite === 'stage') return 'reader';
-    if (!showHomeHubOverview && (activeSubsite === 'forum' || activeSubsite === 'ask')) return 'forums';
-    if (!showHomeHubOverview && (activeSubsite === 'hevre' || activeSubsite === 'partners')) return 'groups';
-    return 'discovery';
-  }, [searchQuery, showHomeHubOverview, activeSubsite]);
-
   /**
    * VIEWPORT BUDGET CONTRACT (Single-Source-of-Truth Invariants):
    * - At most 1 date/weather/time widget mounted on screen (`[data-viewport-widget="single-date-weather-pill"]`)
@@ -5384,14 +5456,14 @@ export function App() {
         subsiteTheme={activeSubsiteTheme}
       />
 
-      {/* ── SINGLE PRIMARY TOP HEADER (48px · Duplicate outer date/weather/shortcuts strip removed; max 1 nav bar + 1 date/weather pill) ── */}
+      {/* ── SINGLE PRIMARY TOP HEADER (Strict 3-zone non-overlapping layout · top z-[60] layer) ── */}
       <header
         data-viewport-widget="single-primary-header"
-        className="sticky top-0 z-30 h-[48px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_1px_8px_rgba(7,19,16,0.05)]"
+        className="portal-top-header sticky top-0 z-[60] h-[52px] md:h-[56px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_1px_8px_rgba(7,19,16,0.05)]"
       >
-        <div className="h-full max-w-[1880px] mx-auto px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3">
-          {/* Zone 1 (RTL Start / Right): Brand Mark + Rounded Search Pill + Mobile/Hub Drawer Button */}
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
+        <div className="relative h-full max-w-[1880px] mx-auto px-2 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Zone 1 (RTL Start / Right): Drawer Button + Brand Mark + Search Bar (explicit z-10, opaque frosted bg) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 max-w-[440px] shrink-0">
             <button
               type="button"
               onMouseEnter={handleAutoOpenDrawer}
@@ -5399,15 +5471,15 @@ export function App() {
               onClick={handleOpenDrawerPinned}
               aria-label="פתח מגירת מתחמים ותתי-קטגוריות"
               aria-expanded={drawerOpen}
-              className={`w-9 h-9 rounded-full inline-flex items-center justify-center shrink-0 transition-colors ${
+              className={`min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-9 sm:h-9 rounded-full inline-flex items-center justify-center shrink-0 transition-colors ${
                 showHomeHubOverview && activeTab === 'home' ? 'lg:hidden' : 'inline-flex'
               } ${
                 drawerOpen
                   ? 'theme-accent-btn'
-                  : 'bg-white/75 dark:bg-[#122820]/75 backdrop-blur-md border border-white/70 dark:border-emerald-200/20 shadow-xs text-slate-700 dark:text-slate-200 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
+                  : 'bg-white/75 dark:bg-[#122820]/75 backdrop-blur-md border border-white/70 dark:border-emerald-200/20 shadow-xs text-slate-800 dark:text-slate-100 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
               }`}
             >
-              <Menu className="w-4 h-4" />
+              <Menu className="w-5 h-5 sm:w-4 sm:h-4" />
             </button>
 
             <button
@@ -5437,9 +5509,9 @@ export function App() {
               </span>
             </button>
 
-            {/* Open-Style Rounded Search Pill right next to Brand (Desktop) with 50-Profile Instant Lookup */}
-            <div className="hidden md:block relative w-[170px] xl:w-[225px] shrink-0">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            {/* Non-Overlapping Rounded Search Bar (explicit z-10 + solid/frosted surface) */}
+            <div className="hidden sm:block relative z-10 flex-1 min-w-[160px] max-w-[300px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
               <input
                 type="search"
                 value={searchQuery}
@@ -5449,15 +5521,15 @@ export function App() {
                   setSearchQuery(e.target.value);
                   setHeaderSearchFocused(true);
                 }}
-                placeholder={`חפש חברים, פוסטים ב${showHomeHubOverview ? 'chatfxp' : activeHub.shortLabelHe}...`}
-                className="w-full h-9 pr-8 pl-7 rounded-full bg-[#f2f4ef] dark:bg-[#122820] border border-transparent focus:border-[#0f5e43] dark:focus:border-emerald-400 focus:bg-white dark:focus:bg-[#0d1e19] text-xs text-slate-900 dark:text-white focus:outline-none transition-colors"
+                placeholder={`חפש ב${showHomeHubOverview ? 'chatfxp' : activeHub.shortLabelHe}...`}
+                className="w-full h-9 pr-8 pl-7 rounded-full bg-[#f2f4ef] dark:bg-[#122820] border border-[#e2e5dc]/80 dark:border-[#1c352c] focus:border-[#0f5e43] dark:focus:border-emerald-400 focus:bg-white dark:focus:bg-[#0d1e19] text-xs text-slate-900 dark:text-white focus:outline-none transition-colors shadow-2xs"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="נקה חיפוש"
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 text-slate-400 hover:text-slate-700 dark:hover:text-white"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -5474,13 +5546,13 @@ export function App() {
                           m.city.toLowerCase().includes(q) ||
                           (m.occupation || '').toLowerCase().includes(q),
                       )
-                    : communityMembers.filter((m) => m.isOnline)
+                    : dynamicOnlineEntries.map((e) => e.profile)
                 ).slice(0, 5);
                 if (matchedProfiles.length === 0) return null;
                 return (
                   <div className="absolute top-11 right-0 w-[300px] z-50 rounded-2xl bg-white dark:bg-[#0b1b16] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden">
                     <div className="px-3 py-2 border-b border-[#ecefe8] dark:border-[#173028] flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                      <span>{q ? 'חברים תואמים בקהילה' : 'חברים מחוברים עכשיו'}</span>
+                      <span>{q ? 'חברים תואמים בקהילה' : 'מחוברים עכשיו'}</span>
                       <span className="font-mono tabular-nums">{matchedProfiles.length}</span>
                     </div>
                     <div className="divide-y divide-[#f1f3ed] dark:divide-[#152d25] max-h-72 overflow-y-auto">
@@ -5533,10 +5605,10 @@ export function App() {
             </div>
 
             {activeTab === 'home' && !showHomeHubOverview && (
-              <div className="hidden 2xl:flex items-center gap-1.5 min-w-0">
+              <div className="hidden 2xl:flex items-center gap-1.5 min-w-0 shrink-0">
                 <span className="text-xs font-bold text-[#0f5e43] dark:text-emerald-400 inline-flex items-center gap-1">
                   <ActiveHubIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate max-w-[120px]">{activeHub.shortLabelHe}</span>
+                  <span className="truncate max-w-[110px]">{activeHub.shortLabelHe}</span>
                 </span>
                 <button
                   type="button"
@@ -5553,7 +5625,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setRolePreview(null)}
-                className="h-6 px-2 rounded-lg theme-gold-btn text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+                className="h-6 px-2 rounded-lg theme-gold-btn text-[11px] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
               >
                 <span>תצוגה: {rolePreview.role}</span>
                 <X className="w-3 h-3" />
@@ -5561,126 +5633,221 @@ export function App() {
             )}
           </div>
 
-          {/* Zone 2 (Center): Clean Open-Style Icon Navigation Tabs with Emerald Active Underline */}
-          <nav
-            aria-label="ניווט ראשי בפורטל"
-            className="hidden md:flex items-center justify-center gap-1 xl:gap-1.5 h-full"
-          >
-            {(
-              [
-                {
-                  id: 'home_overview' as const,
-                  labelHe: 'ראשי · פיד פתוח',
-                  icon: Home,
-                  active: activeTab === 'home' && showHomeHubOverview,
-                  onClick: () => {
-                    setActiveTab('home');
-                    setShowHomeHubOverview(true);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  },
+          {/* Zone 2 (Center): Strictly Relative Flex Nav Tabs (6 primary + 4 overflow into "עוד" below xl) */}
+          {(() => {
+            const primaryNavTabs = [
+              {
+                id: 'home_overview' as const,
+                labelHe: 'ראשי · פיד פתוח',
+                shortHe: 'ראשי',
+                icon: Home,
+                active: activeTab === 'home' && showHomeHubOverview,
+                onClick: () => {
+                  setActiveTab('home');
+                  setShowHomeHubOverview(true);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 },
-                {
-                  id: 'news' as const,
-                  labelHe: 'חדשות ומבזקים',
-                  icon: Newspaper,
-                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'news',
-                  onClick: () => handleSelectHub('news'),
+              },
+              {
+                id: 'news' as const,
+                labelHe: 'חדשות ומבזקים',
+                shortHe: 'חדשות',
+                icon: Newspaper,
+                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'news',
+                onClick: () => handleSelectHub('news'),
+              },
+              {
+                id: 'video_reels' as const,
+                labelHe: 'וידאו, מוזיקה, פודקאסט ורילס',
+                shortHe: 'וידאו ומוזיקה',
+                icon: Film,
+                active: activeTab === 'video',
+                onClick: () => {
+                  setActiveTab('video');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 },
-                {
-                  id: 'video_reels' as const,
-                  labelHe: 'וידאו, מוזיקה, פודקאסט ורילס',
-                  icon: Film,
-                  active: activeTab === 'video',
-                  onClick: () => {
-                    setActiveTab('video');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  },
+              },
+              {
+                id: 'games_hub' as const,
+                labelHe: 'משחקים, טריוויה ואתגרים',
+                shortHe: 'משחקים',
+                icon: Gamepad2,
+                active: activeTab === 'games',
+                onClick: () => {
+                  setActiveTab('games');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 },
-                {
-                  id: 'games_hub' as const,
-                  labelHe: 'משחקים, טריוויה ואתגרים',
-                  icon: Gamepad2,
-                  active: activeTab === 'games',
-                  onClick: () => {
-                    setActiveTab('games');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  },
-                },
-                {
-                  id: 'stage' as const,
-                  labelHe: 'במה, שירה וספרות',
-                  icon: Feather,
-                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'stage',
-                  onClick: () => handleSelectHub('stage'),
-                },
-                {
-                  id: 'dating' as const,
-                  labelHe: 'היכרויות וחברים',
-                  icon: Heart,
-                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'dating',
-                  onClick: () => handleSelectHub('dating'),
-                },
-                {
-                  id: 'forum' as const,
-                  labelHe: 'פורומים ודיונים',
-                  icon: MessageSquare,
-                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'forum',
-                  onClick: () => handleSelectHub('forum'),
-                },
-                {
-                  id: 'nightlife' as const,
-                  labelHe: 'חיי לילה ומוזיקה',
-                  icon: Music2,
-                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'nightlife',
-                  onClick: () => handleSelectHub('nightlife'),
-                },
-                {
-                  id: 'sector51' as const,
-                  labelHe: 'רדאר טיסות, חלל ו-EV',
-                  icon: Radar,
-                  active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'sector51' && !activeEntityView,
-                  onClick: () => handleSelectHub('sector51'),
-                },
-                {
-                  id: 'spirituality_tools' as const,
-                  labelHe: 'רוחניות וכלים · הורוסקופ, סידור, תהילים, גימטריה ונתב״ג',
-                  icon: Sparkles,
-                  active: activeTab === 'spirituality' && !activeEntityView,
-                  onClick: () => handleOpenSpirituality(spiritualityModule),
-                },
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={tab.onClick}
-                  title={tab.labelHe}
-                  aria-label={tab.labelHe}
-                  aria-current={tab.active ? 'page' : undefined}
-                  className={`relative h-[42px] px-3 xl:px-4 2xl:px-5 rounded-xl flex items-center justify-center transition-all ${
-                    tab.active
-                      ? 'tab-inner-trace-active'
-                      : 'text-slate-500 dark:text-slate-400 hover:bg-[#f2f4ef] dark:hover:bg-[#122820] hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-5 h-5" />
-                </button>
-              );
-            })}
-          </nav>
+              },
+              {
+                id: 'dating' as const,
+                labelHe: 'היכרויות וחברים',
+                shortHe: 'היכרויות',
+                icon: Heart,
+                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'dating',
+                onClick: () => handleSelectHub('dating'),
+              },
+              {
+                id: 'forum' as const,
+                labelHe: 'פורומים ודיונים',
+                shortHe: 'פורומים',
+                icon: MessageSquare,
+                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'forum',
+                onClick: () => handleSelectHub('forum'),
+              },
+            ];
+            const overflowNavTabs = [
+              {
+                id: 'stage' as const,
+                labelHe: 'במה, שירה וספרות',
+                shortHe: 'במה וספרות',
+                icon: Feather,
+                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'stage',
+                onClick: () => handleSelectHub('stage'),
+              },
+              {
+                id: 'nightlife' as const,
+                labelHe: 'חיי לילה ומוזיקה',
+                shortHe: 'חיי לילה',
+                icon: Music2,
+                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'nightlife',
+                onClick: () => handleSelectHub('nightlife'),
+              },
+              {
+                id: 'sector51' as const,
+                labelHe: 'רדאר טיסות, חלל ו-EV',
+                shortHe: 'רדאר וחלל',
+                icon: Radar,
+                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'sector51' && !activeEntityView,
+                onClick: () => handleSelectHub('sector51'),
+              },
+              {
+                id: 'spirituality_tools' as const,
+                labelHe: 'רוחניות וכלים · הורוסקופ, סידור, תהילים, גימטריה ונתב״ג',
+                shortHe: 'רוחניות וכלים',
+                icon: Sparkles,
+                active: activeTab === 'spirituality' && !activeEntityView,
+                onClick: () => handleOpenSpirituality(spiritualityModule),
+              },
+            ];
+            const anyOverflowActive = overflowNavTabs.some((t) => t.active);
+            return (
+              <nav
+                aria-label="ניווט ראשי בפורטל"
+                className="relative hidden md:flex items-center justify-center gap-0.5 xl:gap-1 shrink-0 h-full"
+              >
+                {primaryNavTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setMoreNavOpen(false);
+                        tab.onClick();
+                      }}
+                      title={tab.labelHe}
+                      aria-label={tab.labelHe}
+                      aria-current={tab.active ? 'page' : undefined}
+                      className={`relative h-[40px] px-2.5 xl:px-3.5 2xl:px-4 rounded-xl flex items-center justify-center shrink-0 transition-all ${
+                        tab.active
+                          ? 'tab-inner-trace-active'
+                          : 'text-slate-500 dark:text-slate-400 hover:bg-[#f2f4ef] dark:hover:bg-[#122820] hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-[18px] h-[18px]" />
+                    </button>
+                  );
+                })}
 
-          {/* Mobile Inline Expandable Search (< md) with 50-Profile Instant Lookup */}
+                {/* Expanded inline at xl+ (>= 1280px) */}
+                <div className="hidden xl:flex items-center gap-0.5 xl:gap-1 shrink-0">
+                  {overflowNavTabs.map((tab) => {
+                    const Icon = tab.icon;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={tab.onClick}
+                        title={tab.labelHe}
+                        aria-label={tab.labelHe}
+                        aria-current={tab.active ? 'page' : undefined}
+                        className={`relative h-[40px] px-3 2xl:px-4 rounded-xl flex items-center justify-center shrink-0 transition-all ${
+                          tab.active
+                            ? 'tab-inner-trace-active'
+                            : 'text-slate-500 dark:text-slate-400 hover:bg-[#f2f4ef] dark:hover:bg-[#122820] hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <Icon className="w-[18px] h-[18px]" />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Compact "עוד" dropdown below xl (< 1280px) so icons NEVER collide with search */}
+                <div
+                  className="relative xl:hidden shrink-0"
+                  onMouseLeave={() => setMoreNavOpen(false)}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMessengerPopoverOpen(false);
+                      setNotificationsPopoverOpen(false);
+                      setAccountMenuOpen(false);
+                      setMoreNavOpen((v) => !v);
+                    }}
+                    aria-expanded={moreNavOpen}
+                    aria-label="עוד מדורים"
+                    className={`h-[40px] px-2.5 rounded-xl flex items-center gap-1 text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
+                      anyOverflowActive || moreNavOpen
+                        ? 'tab-inner-trace-active'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#122820]'
+                    }`}
+                  >
+                    <span>עוד</span>
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                  </button>
+                  {moreNavOpen && (
+                    <div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 w-52 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-1.5 space-y-0.5">
+                      {overflowNavTabs.map((tab) => {
+                        const Icon = tab.icon;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => {
+                              setMoreNavOpen(false);
+                              tab.onClick();
+                            }}
+                            className={`w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-right text-xs font-semibold transition-colors ${
+                              tab.active
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-300'
+                                : 'text-slate-700 dark:text-slate-200 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{tab.shortHe}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </nav>
+            );
+          })()}
+
+          {/* Mobile Full-Width Expandable Search Overlay (< sm) with 50-Profile Instant Lookup */}
           {searchOpen && (
-            <div className="md:hidden relative flex-1 flex items-center gap-1.5">
+            <div className="sm:hidden fixed top-0 inset-x-0 z-50 h-[52px] px-2.5 bg-white dark:bg-[#091814] border-b border-[#e2e5dc] dark:border-[#1c352c] flex items-center gap-2 shadow-lg">
+              <Search className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={`חפש חברים או פוסטים ב${activeHub.labelHe}...`}
                 autoFocus
-                className="w-full h-9 px-3 rounded-full bg-[#f2f4ef] dark:bg-[#122820] border border-[#e2e5dc] dark:border-[#1c352c] text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43]"
+                className="flex-1 min-w-0 h-10 px-3 rounded-full bg-[#f2f4ef] dark:bg-[#122820] border border-[#dce3d7] dark:border-[#1c352c] text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43]"
               />
               <button
                 type="button"
@@ -5689,9 +5856,9 @@ export function App() {
                   setSearchOpen(false);
                 }}
                 aria-label="סגור חיפוש"
-                className="min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-slate-500 shrink-0"
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-[#f2f4ef] dark:hover:bg-[#122820] shrink-0"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
 
               {(() => {
@@ -5704,11 +5871,11 @@ export function App() {
                       m.handle.toLowerCase().includes(q) ||
                       m.city.toLowerCase().includes(q),
                   )
-                  .slice(0, 4);
+                  .slice(0, 6);
                 if (matchedProfiles.length === 0) return null;
                 return (
-                  <div className="absolute top-11 inset-x-0 z-50 rounded-2xl bg-white dark:bg-[#0b1b16] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden">
-                    <div className="px-3 py-1.5 border-b border-[#ecefe8] dark:border-[#173028] text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <div className="fixed top-[52px] inset-x-0 z-50 max-h-[85dvh] overflow-y-auto bg-white dark:bg-[#0b1b16] border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl">
+                    <div className="px-4 py-2 border-b border-[#ecefe8] dark:border-[#173028] text-xs font-bold text-slate-600 dark:text-slate-300">
                       פרופילים תואמים
                     </div>
                     <div className="divide-y divide-[#f1f3ed] dark:divide-[#152d25]">
@@ -5720,7 +5887,7 @@ export function App() {
                             setPeekProfile(member);
                             setSearchOpen(false);
                           }}
-                          className="w-full px-3 py-2 flex items-center gap-2.5 text-right hover:bg-[#f5f7f3] dark:hover:bg-[#122820]"
+                          className="w-full min-h-[52px] px-4 py-2.5 flex items-center gap-3 text-right hover:bg-[#f5f7f3] dark:hover:bg-[#122820]"
                         >
                           <UserAvatar
                             src={member.avatarUrl}
@@ -5728,10 +5895,10 @@ export function App() {
                             size="xs"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                            <div className="text-sm font-bold text-slate-950 dark:text-white truncate">
                               {member.displayName}
                             </div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
                               @{member.handle} · {member.city}
                             </div>
                           </div>
@@ -5745,8 +5912,8 @@ export function App() {
           )}
 
           {/* Zone 3 (RTL End / Left): Compact Clock/Weather Chip + Quick Circular Actions + Profile Pill */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="hidden lg:flex items-center">
+          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+            <div className="hidden xl:flex items-center shrink-0">
               <HeaderCompactPulseChip
                 city={detectedCity}
                 countryLabel={userLocation.country}
@@ -5788,9 +5955,16 @@ export function App() {
               />
             </div>
 
-            <div className="hidden md:block">
+            <div className="hidden md:block shrink-0">
               <FriendsRequestsPopover
+                realMembers={communityMembers}
+                currentUserUid={effectiveUid}
                 onOpenProfile={(prof) => setPeekProfile(prof)}
+                onSendTreat={(prof, treat, message) => {
+                  const treatLabel = treat === 'coffee' ? 'קפה חם' : 'מנגו טרי';
+                  awardCompanionXp(5, `שלחת ${treatLabel} ל-${prof.displayName}! (+5 XP)`);
+                  void handleStartDirectChat(prof.uid, prof.displayName, message);
+                }}
                 onOpenInviteModal={() => {
                   setOnboardingOpen(true);
                 }}
@@ -5810,9 +5984,9 @@ export function App() {
                 type="button"
                 onClick={() => setSearchOpen(true)}
                 aria-label="חיפוש"
-                className="md:hidden w-9 h-9 rounded-full bg-white/75 dark:bg-[#122820]/75 backdrop-blur-md border border-white/70 dark:border-emerald-200/20 flex items-center justify-center text-slate-600 dark:text-slate-300"
+                className="sm:hidden min-w-[44px] min-h-[44px] rounded-full bg-white/80 dark:bg-[#122820]/80 backdrop-blur-md border border-white/70 dark:border-emerald-200/20 flex items-center justify-center text-slate-700 dark:text-slate-200"
               >
-                <Search className="w-4 h-4" />
+                <Search className="w-5 h-5" />
               </button>
             )}
 
@@ -5854,7 +6028,7 @@ export function App() {
               {messengerPopoverOpen && (
                 <div
                   onMouseLeave={() => setMessengerPopoverOpen(false)}
-                  className="absolute left-0 top-12 z-50 w-80 max-w-[calc(100vw-24px)] rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+                  className="absolute left-0 top-12 z-50 w-80 max-w-[calc(100vw-24px)] max-h-[80dvh] flex flex-col rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
                 >
                   <div className="px-4 py-3 border-b border-[#ecefe8] dark:border-[#1c352c] flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
@@ -5862,7 +6036,7 @@ export function App() {
                         מסנג׳ר
                       </h3>
                       <span className="text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400">
-                        {communityMembers.length} מחוברים עכשיו
+                        {dynamicOnlineEntries.length} מחוברים עכשיו
                       </span>
                     </div>
                     <button
@@ -5875,8 +6049,10 @@ export function App() {
                     </button>
                   </div>
 
-                  <div className="max-h-72 overflow-y-auto divide-y divide-[#f2f4ef] dark:divide-[#162d25] p-1.5">
-                    {communityMembers.slice(0, 25).map((member) => (
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#f2f4ef] dark:divide-[#162d25] p-1.5 pt-2">
+                    {dynamicOnlineEntries.map((entry) => {
+                      const member = entry.profile;
+                      return (
                       <div
                         key={member.uid}
                         className="px-2 py-1.5 rounded-xl hover:bg-[#eff3ee] dark:hover:bg-[#132922] flex items-center gap-2 transition-colors"
@@ -5898,11 +6074,18 @@ export function App() {
                             />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                              {member.displayName}
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                {member.displayName}
+                              </span>
+                              {entry.isCompanion && entry.badgeHe && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-[9px] font-semibold text-[#0f5e43] dark:text-emerald-300 shrink-0">
+                                  {entry.badgeHe}
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              {member.bio || `${member.city} · לחץ לפרופיל`}
+                              {entry.statusHe} · {member.city}
                             </div>
                           </div>
                         </button>
@@ -5919,10 +6102,11 @@ export function App() {
                           <MessageCircle className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
-                  <div className="p-2 border-t border-[#ecefe8] dark:border-[#1c352c] bg-[#f8f7f2] dark:bg-[#0a1915]">
+                  <div className="p-2 border-t border-[#d8e3d5] dark:border-emerald-900/50 bg-[#eef3eb]/90 dark:bg-[#081a14]/90 backdrop-blur-md">
                     <button
                       type="button"
                       onClick={() => {
@@ -5951,13 +6135,13 @@ export function App() {
                 title="התראות ועדכונים"
                 aria-label="התראות ועדכונים"
                 aria-expanded={notificationsPopoverOpen}
-                className={`relative w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
+                className={`relative min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-9 sm:h-9 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
                   notificationsPopoverOpen || activeTab === 'inbox'
                     ? 'theme-accent-btn'
                     : 'bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100'
                 }`}
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="w-5 h-5 sm:w-4 sm:h-4" />
                 {unreadCount > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center">
                     {unreadCount > 9 ? '9+' : unreadCount}
@@ -5968,7 +6152,7 @@ export function App() {
               {notificationsPopoverOpen && (
                 <div
                   onMouseLeave={() => setNotificationsPopoverOpen(false)}
-                  className="absolute left-0 top-12 z-50 w-80 max-w-[calc(100vw-24px)] rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+                  className="fixed sm:absolute inset-x-2 sm:inset-x-auto sm:left-0 top-[56px] sm:top-12 z-50 sm:w-80 max-h-[85dvh] sm:max-h-[80dvh] flex flex-col rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
                 >
                   <div className="px-4 py-3 border-b border-[#ecefe8] dark:border-[#1c352c] flex items-center justify-between gap-2">
                     <h3 className="font-display text-sm font-extrabold text-slate-950 dark:text-white">
@@ -6071,28 +6255,33 @@ export function App() {
                   }}
                   aria-expanded={accountMenuOpen}
                   aria-label="תפריט חשבון, פרופיל ועיצוב"
-                  className="h-9 pl-2 pr-1 rounded-full bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] inline-flex items-center gap-1.5 transition-colors"
+                  title={effectiveProfile.displayName}
+                  className="h-9 pl-2 pr-1 rounded-full bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] inline-flex items-center gap-1.5 transition-colors shrink-0"
                 >
                   <UserAvatar
                     src={effectiveProfile.avatarUrl}
                     name={effectiveProfile.displayName}
                     size="xs"
                   />
-                  <span className="hidden xl:inline text-xs font-semibold text-slate-900 dark:text-white max-w-[96px] truncate">
+                  <span
+                    title={effectiveProfile.displayName}
+                    className="hidden min-[480px]:inline text-xs font-semibold text-slate-900 dark:text-white truncate max-w-[110px] sm:max-w-[160px]"
+                  >
                     {effectiveProfile.displayName}
                   </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-500 hidden sm:inline" />
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300 hidden min-[480px]:inline shrink-0" />
                 </button>
 
                 {accountMenuOpen && (
                   <div
                     onMouseLeave={() => setAccountMenuOpen(false)}
-                    className="absolute left-0 top-12 z-50 w-68 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-2 space-y-1"
+                    style={{ fontFamily: "'Heebo', 'Rubik', system-ui, sans-serif" }}
+                    className="absolute left-0 top-12 z-[90] w-[288px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-112px)] overflow-y-auto overscroll-contain rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_22px_54px_rgba(2,12,9,0.58)] p-2.5 space-y-1.5"
                   >
                     <button
                       type="button"
                       onClick={() => openProfileSection('overview')}
-                      className="w-full p-2.5 rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] hover:bg-[#eff3ee] dark:hover:bg-[#132922] flex items-center gap-2.5 text-right transition-colors"
+                      className="w-full p-2.5 rounded-xl bg-[#e7f0e4] dark:bg-[#0f2c22] hover:bg-[#dce8d8] dark:hover:bg-[#14392c] border border-[#cce0c8] dark:border-emerald-700/35 flex items-center gap-3 text-right transition-colors"
                     >
                       <UserAvatar
                         src={effectiveProfile.avatarUrl}
@@ -6100,54 +6289,56 @@ export function App() {
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                        <div className="text-[15px] font-bold text-slate-950 dark:text-white truncate leading-tight">
                           {effectiveProfile.displayName}
                         </div>
-                        <div dir="ltr" className="text-[11px] font-mono text-[#0f5e43] dark:text-emerald-400 truncate text-right">
+                        <div dir="ltr" className="text-[12px] font-medium text-[#0f5e43] dark:text-[#6ee7b7] truncate text-right mt-0.5">
                           @{effectiveProfile.handle}
                         </div>
                       </div>
                     </button>
 
-                    <div className="pt-1 space-y-0.5 text-xs">
+                    <div className="pt-1 space-y-0.5 text-[13.5px]">
                       <button
                         type="button"
                         onClick={() => openProfileSection('overview')}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <UserIcon className="w-4 h-4 text-slate-500" />
+                        <UserIcon className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300/90 shrink-0" />
                         <span>הפרופיל שלי</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => openProfileSection('saved')}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <span className="inline-flex items-center gap-2.5">
-                          <Bookmark className="w-4 h-4 text-slate-500" />
+                        <span className="inline-flex items-center gap-3">
+                          <Bookmark className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300/90 shrink-0" />
                           <span>פוסטים שמורים</span>
                         </span>
                         {favoritePostIds.size > 0 && (
-                          <span className="font-mono text-[11px] text-slate-400">{favoritePostIds.size}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-600/15 dark:bg-emerald-500/20 font-mono text-[11px] font-bold text-[#0f5e43] dark:text-[#6ee7b7]">
+                            {favoritePostIds.size}
+                          </span>
                         )}
                       </button>
 
                       <button
                         type="button"
                         onClick={() => openProfileSection('settings', 'content')}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <Tag className="w-4 h-4 text-slate-500" />
+                        <Tag className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300/90 shrink-0" />
                         <span>התאם תחומי עניין ותגיות</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => openProfileSection('settings', 'profile')}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <SlidersHorizontal className="w-4 h-4 text-slate-500" />
+                        <SlidersHorizontal className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300/90 shrink-0" />
                         <span>הגדרות ופרטיות</span>
                       </button>
 
@@ -6158,20 +6349,20 @@ export function App() {
                           setSafetyQueueOpen(true);
                           if (isActualGlobalAdmin) void communitySafety.loadAdminReports();
                         }}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <span className="inline-flex items-center gap-2.5">
-                          <Shield className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
+                        <span className="inline-flex items-center gap-3">
+                          <Shield className="w-4 h-4 text-[#0f5e43] dark:text-[#6ee7b7] shrink-0" />
                           <span>
                             {isActualGlobalAdmin ? 'תור בדיקת דיווחים ובטיחות' : 'בטיחות ומשתמשים חסומים'}
                           </span>
                         </span>
                         {isActualGlobalAdmin && communitySafety.pendingReportsCount > 0 ? (
-                          <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-mono font-bold">
                             {communitySafety.pendingReportsCount}
                           </span>
                         ) : communitySafety.blockedUsers.length > 0 ? (
-                          <span className="font-mono text-[11px] text-slate-400">
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-300">
                             {communitySafety.blockedUsers.length}
                           </span>
                         ) : null}
@@ -6183,32 +6374,32 @@ export function App() {
                           setAccountMenuOpen(false);
                           setQrApproveModalOpen(true);
                         }}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-[#0f5e43] dark:text-emerald-300 font-semibold hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 font-semibold text-[#0f5e43] dark:text-[#6ee7b7] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
                         <QrCode className="w-4 h-4 shrink-0" />
                         <span>אשר כניסה למחשב (QR)</span>
                       </button>
 
-                      <div className="my-1 border-t border-[#e2e5dc] dark:border-[#1c352c]" />
+                      <div className="my-1.5 border-t border-[#d1e2ce] dark:border-emerald-800/60" />
 
-                      {/* Atmosphere & Visual Settings (Lives ONLY here — Zero Duplication in Bottom Bar) */}
+                      {/* Atmosphere & Visual Settings */}
                       <button
                         type="button"
                         onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
                         role="switch"
                         aria-checked={theme === 'dark'}
-                        className="w-full min-h-[38px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <span className="inline-flex items-center gap-2.5">
-                          {theme === 'dark' ? <Moon className="w-4 h-4 text-[#e2b35b]" /> : <Sun className="w-4 h-4 text-amber-500" />}
+                        <span className="inline-flex items-center gap-3">
+                          {theme === 'dark' ? <Moon className="w-4 h-4 text-[#f5c451] shrink-0" /> : <Sun className="w-4 h-4 text-amber-500 shrink-0" />}
                           <span>מצב כהה</span>
                         </span>
                         <span
                           aria-hidden="true"
                           className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
                             theme === 'dark'
-                              ? 'bg-[#0f5e43] justify-start'
-                              : 'bg-slate-300 dark:bg-slate-700 justify-end'
+                              ? 'bg-emerald-500 justify-start'
+                              : 'bg-slate-400/70 justify-end'
                           }`}
                         >
                           <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
@@ -6221,22 +6412,32 @@ export function App() {
                           setAccountMenuOpen(false);
                           setAmbiancePickerOpen(true);
                         }}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <Palette className="w-4 h-4 text-slate-500" />
+                        <Palette className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300/90 shrink-0" />
                         <span>צבעים ורקע אישי</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={handleToggleJungleAudio}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <span className="inline-flex items-center gap-2.5">
-                          {jungleAudioOn ? <Volume2 className="w-4 h-4 text-[#0f5e43]" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
+                        <span className="inline-flex items-center gap-3">
+                          {jungleAudioOn ? (
+                            <Volume2 className="w-4 h-4 text-emerald-600 dark:text-[#6ee7b7] shrink-0" />
+                          ) : (
+                            <VolumeX className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                          )}
                           <span>צלילי ג׳ונגל ברקע</span>
                         </span>
-                        <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-400">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                            jungleAudioOn
+                              ? 'bg-emerald-500/18 border-emerald-500/35 text-[#0f5e43] dark:text-[#6ee7b7]'
+                              : 'bg-slate-200/80 border-slate-300/70 text-slate-600 dark:bg-slate-700/55 dark:border-slate-600/50 dark:text-slate-400'
+                          }`}
+                        >
                           {jungleAudioOn ? 'פועל' : 'כבוי'}
                         </span>
                       </button>
@@ -6244,13 +6445,25 @@ export function App() {
                       <button
                         type="button"
                         onClick={handleToggleCritters}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <span className="inline-flex items-center gap-2.5">
-                          <Trees className="w-4 h-4 text-slate-500" />
-                          <span>חיות 3D ננו-מיקרו</span>
+                        <span className="inline-flex items-center gap-3">
+                          <Trees
+                            className={`w-4 h-4 shrink-0 ${
+                              crittersVisible
+                                ? 'text-emerald-600 dark:text-[#6ee7b7]'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          />
+                          <span>החבר הקטן שלי</span>
                         </span>
-                        <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-400">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                            crittersVisible
+                              ? 'bg-emerald-500/18 border-emerald-500/35 text-[#0f5e43] dark:text-[#6ee7b7]'
+                              : 'bg-slate-200/80 border-slate-300/70 text-slate-600 dark:bg-slate-700/55 dark:border-slate-600/50 dark:text-slate-400'
+                          }`}
+                        >
                           {crittersVisible ? 'מוצג' : 'מוסתר'}
                         </span>
                       </button>
@@ -6265,19 +6478,32 @@ export function App() {
                               : 'חלון האווירה החכם כובה',
                           );
                         }}
-                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <span className="inline-flex items-center gap-2.5">
-                          <Sparkles className="w-4 h-4 text-slate-500" />
+                        <span className="inline-flex items-center gap-3">
+                          <Sparkles
+                            className={`w-4 h-4 shrink-0 ${
+                              smartAmbient.enabled
+                                ? 'text-emerald-600 dark:text-[#6ee7b7]'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          />
                           <span>חלון אווירה חכם</span>
                         </span>
-                        <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-400">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                            smartAmbient.enabled
+                              ? 'bg-emerald-500/18 border-emerald-500/35 text-[#0f5e43] dark:text-[#6ee7b7]'
+                              : 'bg-slate-200/80 border-slate-300/70 text-slate-600 dark:bg-slate-700/55 dark:border-slate-600/50 dark:text-slate-400'
+                          }`}
+                        >
                           {smartAmbient.enabled ? 'פועל' : 'כבוי'}
                         </span>
                       </button>
 
                       {authUser && canOpenGovernance && (
                         <>
+                          <div className="my-1.5 border-t border-[#d1e2ce] dark:border-emerald-800/60" />
                           <button
                             type="button"
                             onClick={() => {
@@ -6285,9 +6511,9 @@ export function App() {
                               setGovernanceInitialTab('triage');
                               setGovernanceOpen(true);
                             }}
-                            className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 font-semibold text-slate-900 dark:text-white bg-[#fbf7ee] dark:bg-[#13261f]"
+                            className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 font-semibold text-slate-900 dark:text-white bg-amber-500/12 dark:bg-amber-500/15 hover:bg-amber-500/20 border border-amber-500/25 transition-colors"
                           >
-                            <Crown className="w-4 h-4 text-[#c79236]" />
+                            <Crown className="w-4 h-4 text-[#d9a441] shrink-0" />
                             <span>מרכז ניהול הקהילה</span>
                           </button>
                           <button
@@ -6297,26 +6523,26 @@ export function App() {
                               setGovernanceInitialTab('simulation');
                               setGovernanceOpen(true);
                             }}
-                            className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/35 hover:bg-emerald-100/70"
+                            className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-[#0f5e43] dark:text-[#6ee7b7] bg-emerald-500/12 dark:bg-emerald-500/15 hover:bg-emerald-500/22 border border-emerald-500/25 transition-colors"
                           >
-                            <span className="inline-flex items-center gap-2">
-                              <Users className="w-4 h-4 text-emerald-600" />
-                              <span>תזמור 50 פרופילים ו-50×50</span>
+                            <span className="inline-flex items-center gap-2.5">
+                              <Users className="w-4 h-4 shrink-0" />
+                              <span>ניהול קהילות ומדורים</span>
                             </span>
-                            <span className="text-[10px] font-mono">
+                            <span className="text-[11px] font-mono">
                               {simState.activeProfileIds.length}/50
                             </span>
                           </button>
                         </>
                       )}
 
-                      <div className="pt-1 mt-1 border-t border-[#e2e5dc] dark:border-[#1c352c]">
+                      <div className="pt-1.5 mt-1.5 border-t border-[#d1e2ce] dark:border-emerald-800/60">
                         <button
                           type="button"
                           onClick={() => void handleSignOut()}
-                          className="w-full min-h-[36px] px-3 rounded-xl flex items-center gap-2.5 font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                          className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 font-bold text-rose-600 dark:text-[#ff7e7e] hover:bg-rose-500/15 transition-colors"
                         >
-                          <LogOut className="w-4 h-4" />
+                          <LogOut className="w-4 h-4 shrink-0" />
                           <span>התנתק</span>
                         </button>
                       </div>
@@ -6352,45 +6578,65 @@ export function App() {
 
       {/* Persistent floating right-edge tab removed — Hubs drawer opens cleanly from Top Bar */}
 
-      {/* ── CONSISTENT CROSS-WIDE MAIN WORKSPACE (Slides smoothly when left desktop Messenger dock is open) ── */}
+      {/* ── CONSISTENT CROSS-WIDE MAIN WORKSPACE (Supports RTL edge swipe & tab swipe on mobile) ── */}
       <div
-        className={`w-full max-w-[1880px] mx-auto min-h-[calc(100dvh-48px)] overflow-x-clip transition-[padding] duration-200 ${
+        onTouchStart={(e) => {
+          const target = e.target as HTMLElement | null;
+          const skip = Boolean(
+            target?.closest('input, textarea, select, [role="slider"], .overflow-x-auto, [data-no-swipe]'),
+          );
+          const x = e.touches[0]?.clientX ?? 0;
+          const y = e.touches[0]?.clientY ?? 0;
+          const edgeRight = x >= window.innerWidth - 28;
+          touchSwipeRef.current = { x, y, edgeRight, skip: skip && !edgeRight };
+        }}
+        onTouchEnd={(e) => {
+          const start = touchSwipeRef.current;
+          touchSwipeRef.current = null;
+          if (!start || start.skip || window.innerWidth >= 1024) return;
+          const ex = e.changedTouches[0]?.clientX ?? start.x;
+          const ey = e.changedTouches[0]?.clientY ?? start.y;
+          const dx = ex - start.x;
+          const dy = Math.abs(ey - start.y);
+          if (dy > 52 || Math.abs(dx) < 64) return;
+
+          // Swipe inward from right edge opens Hubs drawer (RTL start side)
+          if (start.edgeRight && dx < -48) {
+            handleOpenDrawerPinned();
+            return;
+          }
+          // Swipe rightward closes Hubs drawer if open
+          if (drawerOpen && dx > 64) {
+            setDrawerOpen(false);
+            setDrawerPinned(false);
+            return;
+          }
+          // Horizontal swipe across mobile workspace cycles core public subsite views
+          const swipeCycle: SubsiteId[] = ['news', 'forum', 'stage', 'nightlife', 'sector51'];
+          const currentIdx = showHomeHubOverview ? -1 : swipeCycle.indexOf(activeSubsite);
+          if (activeTab !== 'home' || (currentIdx === -1 && !showHomeHubOverview)) return;
+          if (dx < -72) {
+            const nextIdx = (currentIdx + 1) % swipeCycle.length;
+            handleSelectHub(swipeCycle[nextIdx]);
+          } else if (dx > 72 && currentIdx >= 0) {
+            if (currentIdx === 0) {
+              setShowHomeHubOverview(true);
+            } else {
+              handleSelectHub(swipeCycle[currentIdx - 1]);
+            }
+          }
+        }}
+        className={`w-full max-w-[1880px] mx-auto min-h-[calc(100dvh-52px)] md:min-h-[calc(100dvh-56px)] overflow-x-clip transition-[padding] duration-200 ${
           desktopChatDocked ? 'md:pl-[352px]' : ''
         }`}
       >
-        <main className="relative z-10 w-full max-w-full overflow-x-clip px-3 sm:px-5 lg:px-6 pt-2.5 pb-32 md:pb-14">
+        <main className="relative z-10 w-full max-w-full overflow-x-clip px-2.5 sm:px-5 lg:px-6 pt-2 pb-24 md:pb-16">
           {globalConfig.globalAnnouncementActive &&
             globalConfig.globalAnnouncementText.trim() && (
               <div className="mb-4 px-4 py-2.5 rounded-2xl theme-accent-btn text-xs font-medium">
                 {globalConfig.globalAnnouncementText}
               </div>
             )}
-
-          {/* ── CONTEXT-GATED FEED SORTING BAR (Discovery / Search / Forums / Groups — NEVER on Stage Reader, Dating, Shlish, Babylee, or News) ── */}
-          {showUnifiedFeedSortBar && (
-            <>
-              <FeedSortAndInterestsBar
-                sortMode={globalSortMode}
-                onChangeSortMode={setGlobalSortMode}
-                activeInterestId={activeInterestId}
-                onClearInterest={() => setActiveInterestId(null)}
-                activeTagQuery={searchQuery}
-                onSelectQuickTag={(tag) => setSearchQuery(tag)}
-                blockedTags={blockedTags}
-                onToggleBlockPolitical={handleToggleBlockPolitical}
-                onAddBlockedTag={handleAddBlockedTag}
-                onRemoveBlockedTag={handleRemoveBlockedTag}
-                tagContext={feedSortTagContext}
-              />
-              <AiDigestHighlightCard
-                subsite={activeSubsite}
-                posts={allPosts}
-                onSelectHeadline={(headline) => {
-                  if (headline) setSearchQuery(headline.split(' ').slice(0, 3).join(' '));
-                }}
-              />
-            </>
-          )}
 
           {activeEntityView?.kind === 'topic' ? (
             <ErrorBoundary compact fallbackTitle="שגיאה בטעינת מרכז הנושא">
@@ -6700,23 +6946,24 @@ export function App() {
       {desktopChatDocked && (
         <aside
           aria-label="צ׳אט חי"
-          className="hidden md:flex flex-col fixed left-0 top-[48px] bottom-[38px] z-35 w-[348px] bg-white dark:bg-[#071310] border-r border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+          className="hidden md:flex flex-col fixed left-0 top-[56px] bottom-[44px] z-35 w-[348px] bg-white dark:bg-[#071310] border-r border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
         >
           <div className="flex-1 min-h-0 overflow-hidden">{chatPanelElement(false)}</div>
         </aside>
       )}
 
-      {/* ── MOBILE DOCKED BOTTOM TAB BAR (< md screens · Flush bottom-0 with safe-area support) ── */}
+      {/* ── SLIM MOBILE DOCKED BOTTOM TAB BAR (5 core 44x44+ tap targets, h-14 + safe-area) ── */}
       <nav
         data-bottom-dock="mobile"
         aria-label="ניווט תחתון"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/96 dark:bg-[#0a1915]/96 backdrop-blur-xl border-t border-[#dce3d6] dark:border-[#1f3b31] shadow-[0_-6px_22px_rgba(7,19,16,0.12)] pb-[env(safe-area-inset-bottom)]"
+        className="mobile-thumb-nav md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/96 dark:bg-[#0a1915]/96 backdrop-blur-xl border-t border-[#dce3d6] dark:border-[#1f3b31] shadow-[0_-6px_22px_rgba(7,19,16,0.12)] pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-5 items-center h-[64px] px-2 gap-1.5">
+        <div className="grid grid-cols-5 items-center h-14 px-1.5 gap-1">
           {/* Home */}
           <button
             type="button"
             onClick={() => {
+              setMobileMoreOpen(false);
               if (activeTab === 'home') {
                 setShowHomeHubOverview((v) => !v);
               } else {
@@ -6726,64 +6973,70 @@ export function App() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             aria-current={activeTab === 'home' ? 'page' : undefined}
-            className={`min-h-[50px] py-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors ${
+            className={`min-h-[44px] min-w-[44px] py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
               activeTab === 'home'
                 ? 'theme-accent-soft font-bold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
             <Home className="w-[19px] h-[19px]" />
-            <span className="text-[10.5px] leading-none whitespace-nowrap">בית</span>
+            <span className="text-[11px] leading-none whitespace-nowrap">בית</span>
           </button>
 
           {/* Cross-Hub Inbox */}
           <button
             type="button"
+            data-mail-mobile-btn="1"
             onClick={() => {
+              setMobileMoreOpen(false);
               setActiveTab('inbox');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             aria-current={activeTab === 'inbox' ? 'page' : undefined}
-            className={`min-h-[50px] py-1 rounded-xl flex flex-col items-center justify-center gap-1 relative transition-colors ${
+            className={`min-h-[44px] min-w-[44px] py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 relative transition-colors ${
               activeTab === 'inbox'
                 ? 'theme-accent-soft font-bold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
             <Inbox className="w-[19px] h-[19px]" />
-            <span className="text-[10.5px] leading-none whitespace-nowrap">דואר</span>
+            <span className="text-[11px] leading-none whitespace-nowrap">דואר</span>
           </button>
 
-          {/* Context-Aware Create Post (+) for Active Community / Vertical */}
+          {/* Context-Aware Create Post (+) */}
           <button
             type="button"
             onClick={() => {
+              setMobileMoreOpen(false);
               setComposerPrefill(null);
               setComposerOpen(true);
             }}
             aria-label={`פרסום חדש ב${showHomeHubOverview ? 'פורומים' : activeHub.labelHe}`}
-            className="min-h-[50px] flex flex-col items-center justify-center"
+            className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center"
           >
-            <span className="w-12 h-11 rounded-2xl theme-accent-btn flex items-center justify-center shadow-md active:scale-95 transition-transform">
+            <span className="w-11 h-10 rounded-2xl theme-accent-btn flex items-center justify-center shadow-md active:scale-95 transition-transform">
               <Plus className="w-5 h-5" />
             </span>
           </button>
 
-          {/* Compact Audio Player Button ('נגן' — zero text clipping, live audio pulse indicator) */}
+          {/* Compact Audio Player Button ('נגן') */}
           <button
             type="button"
             data-bird-perch="music"
-            onClick={() => togglePanel('music')}
+            onClick={() => {
+              setMobileMoreOpen(false);
+              togglePanel('music');
+            }}
             aria-label={
               mediaPlayback.isPlaying && mediaPlayback.titleHe
                 ? `נגן פועל: ${mediaPlayback.titleHe}`
-                : 'פתח נגן מוזיקה וסטנדאפ'
+                : 'פתח נגן מוזיקה'
             }
             aria-pressed={activePanel === 'music'}
-            className={`min-h-[50px] py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors overflow-hidden ${
+            className={`min-h-[44px] min-w-[44px] py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors overflow-hidden ${
               mediaPlayback.isPlaying || activePanel === 'music'
                 ? 'theme-accent-soft font-bold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
             <span className="relative inline-flex items-center justify-center h-[19px]">
@@ -6796,50 +7049,147 @@ export function App() {
               ) : (
                 <Headphones className="w-[19px] h-[19px]" />
               )}
-              {mediaPlayback.isPlaying && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -top-0.5 -right-1.5 w-2 h-2 rounded-full bg-emerald-500 animate-pulse ring-2 ring-white dark:ring-[#0a1915]"
-                />
-              )}
             </span>
-            <span className="text-[10.5px] leading-none whitespace-nowrap">נגן</span>
+            <span className="text-[11px] leading-none whitespace-nowrap">נגן</span>
           </button>
 
-          {/* Shared You (Profile — Exclusive Home of User Avatar on Mobile) */}
+          {/* Compact "עוד" (More) Drawer Trigger */}
           <button
             type="button"
-            onClick={() => {
-              setActiveTab('you');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            aria-current={activeTab === 'you' ? 'page' : undefined}
-            className={`min-h-[50px] py-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors ${
-              activeTab === 'you'
+            onClick={() => setMobileMoreOpen((v) => !v)}
+            aria-expanded={mobileMoreOpen}
+            aria-label="עוד כלים והגדרות"
+            className={`min-h-[44px] min-w-[44px] py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
+              mobileMoreOpen || activeTab === 'you'
                 ? 'theme-accent-soft font-bold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
-            {isEffectivelySignedIn && effectiveProfile ? (
-              <UserAvatar
-                src={effectiveProfile.avatarUrl}
-                name={effectiveProfile.displayName}
-                size="xs"
-              />
-            ) : (
-              <UserIcon className="w-[19px] h-[19px]" />
-            )}
-            <span className="text-[10.5px] leading-none whitespace-nowrap">אתה</span>
+            <MoreHorizontal className="w-[19px] h-[19px]" />
+            <span className="text-[11px] leading-none whitespace-nowrap">עוד</span>
           </button>
         </div>
       </nav>
 
-      {/* ── SINGLE BOTTOM NEWS TICKER BAR (38px Total · Sole mounted ticker on screen) ── */}
+      {/* Mobile "עוד" (More) Bottom Sheet Drawer — Secondary Utilities (Ambient Sound, Pet, Install, Profile, Theme, Chat) */}
+      {mobileMoreOpen && (
+        <div
+          dir="rtl"
+          role="dialog"
+          aria-modal="true"
+          aria-label="כלים נוספים והגדרות"
+          onClick={() => setMobileMoreOpen(false)}
+          className="md:hidden fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-h-[85dvh] rounded-t-3xl bg-white dark:bg-[#0b1c17] border-t border-[#dce3d6] dark:border-[#1f3b31] shadow-2xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
+          >
+            <div className="px-4 py-3 border-b border-[#e5eae2] dark:border-[#1c352c] flex items-center justify-between gap-2 shrink-0">
+              <span className="font-display text-sm font-extrabold text-slate-950 dark:text-white">
+                כלים נוספים וחשבון
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                aria-label="סגור תפריט עוד"
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-800 dark:text-slate-100 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3 overflow-y-auto grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  setActiveTab('you');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="min-h-[52px] px-3 py-2 rounded-2xl bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
+              >
+                {isEffectivelySignedIn && effectiveProfile ? (
+                  <UserAvatar src={effectiveProfile.avatarUrl} name={effectiveProfile.displayName} size="xs" />
+                ) : (
+                  <UserIcon className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                )}
+                <span className="truncate">{isEffectivelySignedIn && effectiveProfile ? effectiveProfile.displayName : 'הפרופיל שלי'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  setChatDrawerOpen(true);
+                }}
+                className="min-h-[52px] px-3 py-2 rounded-2xl bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
+              >
+                <MessageCircle className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                <span>צ׳אט חי</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleJungleAudio}
+                className={`min-h-[52px] px-3 py-2 rounded-2xl text-xs font-bold flex items-center gap-2.5 text-right ${
+                  jungleAudioOn
+                    ? 'bg-[#0f5e43] text-white'
+                    : 'bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white'
+                }`}
+              >
+                {jungleAudioOn ? <Volume2 className="w-4 h-4 shrink-0" /> : <Trees className="w-4 h-4 shrink-0 text-emerald-700 dark:text-emerald-400" />}
+                <span>{jungleAudioOn ? 'צלילי טבע: פעיל' : 'צלילי רקע וטבע'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  setPetPlayOpen(true);
+                }}
+                className="min-h-[52px] px-3 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2.5 text-right"
+              >
+                <span aria-hidden="true" className="text-sm leading-none">
+                  {COMPANION_PET_BY_ID[petId].emoji}
+                </span>
+                <span>פנק חיה · בחר ושחק</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                className="min-h-[52px] px-3 py-2 rounded-2xl bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
+              >
+                {theme === 'dark' ? <Moon className="w-4 h-4 text-[#e2b35b] shrink-0" /> : <Sun className="w-4 h-4 text-amber-600 shrink-0" />}
+                <span>{theme === 'dark' ? 'מצב יום (בהיר)' : 'מצב לילה (כהה)'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  handleOpenDrawerPinned();
+                }}
+                className="min-h-[52px] px-3 py-2 rounded-2xl bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
+              >
+                <Menu className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                <span>כל המתחמים</span>
+              </button>
+
+              <div className="col-span-2 pt-1 flex items-center justify-center">
+                <PWAInstallButton className="w-full min-h-[44px] rounded-xl text-xs font-bold justify-center" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── SLIM SINGLE BOTTOM NEWS TICKER BAR (h-11 = 44px Desktop · Sole mounted ticker on screen) ── */}
       <nav
         data-bottom-dock="desktop"
         data-viewport-widget="single-news-ticker"
         aria-label="סרגל מבזקים וכלים מהירים"
-        className={`hidden md:block fixed bottom-0 left-0 right-0 z-30 h-[38px] ${
+        className={`hidden md:block fixed bottom-0 left-0 right-0 z-30 h-11 ${
           milkGlassEnabled
             ? 'milk-glass-bar border-t'
             : 'bg-[#fbfaf6]/95 dark:bg-[#071310]/95 backdrop-blur-xl border-t border-[#e2e5dc] dark:border-[#1c352c]'
@@ -6863,208 +7213,163 @@ export function App() {
             className="h-4 w-px bg-[#e2e5dc] dark:bg-[#1c352c] shrink-0"
           />
 
-          {/* End: Compact Non-Duplicated Utility Controls */}
-          <div className="flex items-center gap-1 shrink-0">
+          {/* End: Super Compact Controls — Play/Pause, Pet Button, and Tiny "עוד" Menu */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => openElaboration('markets')}
-              onMouseEnter={() =>
-                prefetchTabSnapshotOnIntent('markets', {
-                  cityHe: detectedCity,
-                  coords: gpsCoords,
-                  destLabelHe: pulseCompanionZone.shortHe,
-                  destCoords: { lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng },
-                })
+              data-bird-perch="music"
+              onClick={() => setDockTogglePlaySignal((n) => n + 1)}
+              aria-label={mediaPlayback.isPlaying ? 'השהה נגן מוזיקה' : 'הפעל נגן מוזיקה'}
+              title={
+                mediaPlayback.isPlaying
+                  ? mediaPlayback.titleHe
+                    ? `מנגן עכשיו: ${mediaPlayback.titleHe} — לחץ להשהיה`
+                    : 'השהה מוזיקה'
+                  : 'הפעל מוזיקה'
               }
-              onFocus={() =>
-                prefetchTabSnapshotOnIntent('markets', {
-                  cityHe: detectedCity,
-                  coords: gpsCoords,
-                  destLabelHe: pulseCompanionZone.shortHe,
-                  destCoords: { lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng },
-                })
-              }
-              aria-pressed={
-                activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'markets'
-              }
-              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'markets'
-                  ? 'portal-nav-tab-active font-bold'
-                  : 'text-slate-700 dark:text-slate-200'
+              className={`h-7 w-7 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 ${
+                mediaPlayback.isPlaying
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
+                  : 'bg-emerald-500/12 dark:bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-500/22'
               }`}
-              title="שווקים, מדדים ומטבעות חיים"
             >
-              <TrendingUp className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-              <span className="hidden 2xl:inline">שווקים</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openElaboration('radar')}
-              onMouseEnter={() =>
-                prefetchTabSnapshotOnIntent('radar', {
-                  cityHe: detectedCity,
-                  coords: gpsCoords,
-                  destLabelHe: pulseCompanionZone.shortHe,
-                  destCoords: { lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng },
-                })
-              }
-              onFocus={() =>
-                prefetchTabSnapshotOnIntent('radar', {
-                  cityHe: detectedCity,
-                  coords: gpsCoords,
-                  destLabelHe: pulseCompanionZone.shortHe,
-                  destCoords: { lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng },
-                })
-              }
-              aria-pressed={
-                activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'radar'
-              }
-              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'radar'
-                  ? 'portal-nav-tab-active font-bold'
-                  : 'text-slate-700 dark:text-slate-200'
-              }`}
-              title="מכ״ם טיסות, ימי, לוויינים ו-SpaceX"
-            >
-              <Radar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <span className="hidden 2xl:inline">מכ״מים</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                openPanel('mail');
-                setActiveTab('inbox');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              aria-current={activeTab === 'inbox' ? 'page' : undefined}
-              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 relative whitespace-nowrap shrink-0 ${
-                activeTab === 'inbox'
-                  ? 'portal-nav-tab-active font-bold'
-                  : 'text-slate-700 dark:text-slate-200'
-              }`}
-              title="דואר והתראות"
-            >
-              <Inbox className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden xl:inline">דואר</span>
+              {mediaPlayback.isPlaying ? (
+                <Pause className="w-3.5 h-3.5 fill-current" />
+              ) : (
+                <Play className="w-3.5 h-3.5 fill-current" />
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => {
-                if (desktopChatDocked && activePanel === 'chat') {
-                  setDesktopChatDocked(false);
-                  closePanel('chat');
-                } else {
-                  setDesktopChatDocked(true);
-                  openPanel('chat');
-                }
+                setDockMoreOpen(false);
+                setPetPlayOpen((v) => !v);
               }}
-              aria-pressed={desktopChatDocked && activePanel === 'chat'}
+              aria-expanded={petPlayOpen}
               className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                desktopChatDocked && activePanel === 'chat'
-                  ? 'portal-nav-tab-active font-bold'
-                  : 'text-slate-700 dark:text-slate-200'
+                petPlayOpen
+                  ? 'portal-nav-tab-active font-bold text-amber-800 dark:text-amber-300'
+                  : 'text-amber-700 dark:text-[#e2b35b]'
               }`}
-              title={`צ׳אט חי · ${activeHub.shortLabelHe}`}
+              title="החבר הקטן שלי — החלף חיה, זרוק פינוק או הפעל מצב שקט"
             >
-              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden xl:inline">צ׳אט</span>
+              <span aria-hidden="true" className="text-xs leading-none">
+                {crittersVisible ? COMPANION_PET_BY_ID[petId].emoji : '🥭'}
+              </span>
+              <span className="hidden lg:inline">פנק חיה</span>
             </button>
 
-            <AmbientNaturePopover />
-
-            <div className="inline-flex items-center rounded-lg border border-transparent hover:border-emerald-300/60 dark:hover:border-emerald-700/60 transition-all duration-150 hover:-translate-y-0.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setDockTogglePlaySignal((n) => n + 1)}
-                aria-label={mediaPlayback.isPlaying ? 'השהה נגן מוזיקה' : 'הפעל נגן מוזיקה'}
-                title={mediaPlayback.isPlaying ? 'השהה מיידית' : 'הפעל מוזיקה'}
-                className={`h-7 w-7 rounded-r-lg inline-flex items-center justify-center transition-colors shrink-0 ${
-                  mediaPlayback.isPlaying
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                    : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/70'
-                }`}
-              >
-                {mediaPlayback.isPlaying ? (
-                  <Pause className="w-3 h-3 fill-current" />
-                ) : (
-                  <Play className="w-3 h-3 fill-current" />
-                )}
-              </button>
-              <button
-                type="button"
-                data-bird-perch="music"
-                onClick={() => togglePanel('music')}
-                aria-pressed={activePanel === 'music'}
-                className={`portal-nav-tab h-7 px-2 rounded-l-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                  mediaPlayback.isPlaying || activePanel === 'music'
-                    ? 'portal-nav-tab-active font-bold'
-                    : 'text-slate-700 dark:text-slate-200'
-                }`}
-                title={
-                  mediaPlayback.isPlaying && mediaPlayback.titleHe
-                    ? mediaPlayback.titleHe
-                    : 'נגן מוזיקה · לחץ לפתיחה'
-                }
-              >
-                {mediaPlayback.isPlaying ? (
-                  <span className="audio-eq-bars" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                ) : (
-                  <Headphones className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="hidden xl:inline max-w-[130px] truncate">
-                  {mediaPlayback.isPlaying && mediaPlayback.titleHe
-                    ? mediaPlayback.titleHe
-                    : mediaPlayback.mode === 'hidden_playing'
-                      ? 'מושהה'
-                      : 'מוזיקה'}
-                </span>
-              </button>
-            </div>
-
             <button
+              ref={dockMoreBtnRef}
               type="button"
-              onClick={handleToggleJungleAudio}
-              aria-pressed={jungleAudioOn}
-              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                jungleAudioOn
+              onClick={() => {
+                setPetPlayOpen(false);
+                setDockMoreOpen((v) => !v);
+              }}
+              aria-expanded={dockMoreOpen}
+              aria-label="עוד כלים מהירים"
+              title="עוד — קולות רקע, ג׳ונגל, וידאו והתקנת אפליקציה"
+              className={`relative portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                dockMoreOpen
                   ? 'portal-nav-tab-active font-bold text-[#0f5e43] dark:text-emerald-300'
                   : 'text-slate-700 dark:text-slate-200'
               }`}
-              title={jungleAudioOn ? 'השתק צלילי ג׳ונגל ברקע' : 'הפעל צלילי ג׳ונגל טרופי ברקע'}
             >
-              {jungleAudioOn ? (
-                <Volume2 className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-              ) : (
-                <Trees className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>עוד</span>
+              {(ambientNature.anyActive || jungleAudioOn || callState.isInCall) && (
+                <span
+                  aria-hidden="true"
+                  className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"
+                />
               )}
-              <span className="hidden xl:inline">{jungleAudioOn ? 'ג׳ונגל פעיל' : 'ג׳ונגל'}</span>
             </button>
+          </div>
+        </div>
+      </nav>
 
-            {crittersVisible && (
+      {/* ── COMPACT DESKTOP DOCK "עוד" MENU (Holds קולות רקע, ג'ונגל, וידאו, התקן אפליקציה, נגן מוזיקה) ── */}
+      {dockMoreOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={dockMoreMenuRef}
+            dir="rtl"
+            role="menu"
+            aria-label="כלים נוספים בסרגל התחתון"
+            className="hidden md:block fixed bottom-[52px] left-4 lg:left-8 z-[90] w-[264px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-116px)] overflow-y-auto overscroll-contain rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_22px_54px_rgba(2,12,9,0.58)] p-2 space-y-1 font-sans"
+          >
+            {/* קולות רקע (expandable inline controls) */}
+            <div className="rounded-xl bg-black/[0.03] dark:bg-emerald-950/35 px-2.5 py-2">
               <button
                 type="button"
-                onClick={() => setFeedAnimalSignal((n) => n + 1)}
-                className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-amber-700 dark:text-[#e2b35b]"
-                title="זרוק פינוק 3D לאחת החיות הזעירות (+10 XP)"
+                onClick={() => setDockAmbientExpanded((v) => !v)}
+                aria-expanded={dockAmbientExpanded}
+                className="w-full flex items-center justify-between gap-2 text-right text-[13px] font-semibold text-slate-900 dark:text-[#eef5ee]"
               >
-                <span aria-hidden="true" className="text-xs leading-none">
-                  🥭
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <Waves className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
+                  <span>קולות רקע</span>
                 </span>
-                <span className="hidden xl:inline">פנק חיה</span>
+                <span className="inline-flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`text-[10.5px] font-bold px-1.5 py-0.5 rounded-md ${
+                      ambientNature.anyActive
+                        ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {ambientNature.anyActive ? 'פועל' : 'כבוי'}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-500 transition-transform ${
+                      dockAmbientExpanded ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
               </button>
-            )}
+              {dockAmbientExpanded && (
+                <AmbientNatureInlineControls
+                  prefs={ambientNature.prefs}
+                  updatePrefs={ambientNature.updatePrefs}
+                />
+              )}
+            </div>
 
-            <PWAInstallButton compact className="h-7 px-2 rounded-lg text-[11px]" />
-
+            {/* ג'ונגל */}
             <button
               type="button"
+              role="menuitem"
+              onClick={handleToggleJungleAudio}
+              aria-pressed={jungleAudioOn}
+              className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-right text-[13px] font-semibold text-slate-900 dark:text-[#eef5ee] hover:bg-emerald-500/12 dark:hover:bg-emerald-400/12 transition-colors"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                {jungleAudioOn ? (
+                  <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
+                ) : (
+                  <Trees className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                )}
+                <span>ג׳ונגל</span>
+              </span>
+              <span
+                className={`text-[10.5px] font-bold px-1.5 py-0.5 rounded-md ${
+                  jungleAudioOn
+                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {jungleAudioOn ? 'פועל' : 'כבוי'}
+              </span>
+            </button>
+
+            {/* וידאו */}
+            <button
+              type="button"
+              role="menuitem"
               onClick={() => {
+                setDockMoreOpen(false);
                 setDesktopChatDocked(true);
                 if (!authUser) {
                   setLoginV3ModalOpen(true);
@@ -7073,35 +7378,55 @@ export function App() {
                 if (viewedRoom) void callState.joinCall(viewedRoom, 'video');
               }}
               aria-pressed={callState.isInCall}
-              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                callState.isInCall
-                  ? 'portal-nav-tab-active font-bold'
-                  : 'text-slate-700 dark:text-slate-200'
-              }`}
-              title="שיחת וידאו בחדר"
+              className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-right text-[13px] font-semibold text-slate-900 dark:text-[#eef5ee] hover:bg-emerald-500/12 dark:hover:bg-emerald-400/12 transition-colors"
             >
-              <Video className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden xl:inline">{callState.isInCall ? 'בווידאו' : 'וידאו'}</span>
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Video className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
+                <span>{callState.isInCall ? 'בווידאו עכשיו' : 'וידאו'}</span>
+              </span>
+              {callState.isInCall && (
+                <span className="text-[10.5px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
+                  פעיל
+                </span>
+              )}
             </button>
 
+            {/* נגן מוזיקה מלא */}
             <button
               type="button"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              aria-label={theme === 'dark' ? 'החלף למצב יום (שמש)' : 'החלף למצב לילה (ירח)'}
-              title={theme === 'dark' ? 'מצב לילה — לחץ להחלפה ליום' : 'מצב יום — לחץ להחלפה ללילה'}
-              className="portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-slate-700 dark:text-slate-200"
+              role="menuitem"
+              onClick={() => {
+                setDockMoreOpen(false);
+                togglePanel('music');
+              }}
+              className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-right text-[13px] font-semibold text-slate-900 dark:text-[#eef5ee] hover:bg-emerald-500/12 dark:hover:bg-emerald-400/12 transition-colors"
             >
-              <span key={theme} className="sun-moon-morph inline-flex">
-                {theme === 'dark' ? (
-                  <Moon className="w-3.5 h-3.5 text-[#e2b35b] shrink-0" />
-                ) : (
-                  <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                )}
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Headphones className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
+                <span className="truncate">
+                  {mediaPlayback.isPlaying && mediaPlayback.titleHe
+                    ? mediaPlayback.titleHe
+                    : 'נגן מוזיקה'}
+                </span>
+              </span>
+              <span
+                className={`text-[10.5px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                  activePanel === 'music'
+                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {activePanel === 'music' ? 'מוצג' : 'פתח'}
               </span>
             </button>
-          </div>
-        </div>
-      </nav>
+
+            <div className="my-1 border-t border-[#d8e3d5] dark:border-emerald-900/60" />
+
+            {/* התקן אפליקציה */}
+            <PWAInstallButton menuItem />
+          </div>,
+          document.body,
+        )}
 
       {/* ── AUTO-POP CASCADING RIGHT DRAWER (RTL Start Side · Hubs -> Nested Sub-Categories) ── */}
       <PortalHubsDrawer
@@ -7200,52 +7525,59 @@ export function App() {
         onSubmit={handleAdaptiveComposerSubmit}
       />
 
-      {/* ── CLEAN TOP PROGRESS LINE + WALKING MINIATURE DOGS/CATS/BIRDS + 3D ANIMALS ── */}
+      {/* ── CLEAN TOP PROGRESS LINE + SINGLE UNIFIED COMPANION PET + HELPFUL MAIL BIRD ── */}
       <InteractiveScrollEnhancer />
-      {crittersVisible && (
-        <JungleCrittersBar
-          visible={crittersVisible}
-          feedSignal={feedAnimalSignal}
-          ambientContext={{
-            dayPhase: smartAmbient.dayPhase,
-            weatherCue: smartAmbient.weatherCue,
-            isStormy: smartAmbient.isStormy,
-            ambientEnabled: smartAmbient.enabled,
-            reducedMotion: smartAmbient.reducedMotion,
-          }}
-          onAnimalInteract={(animalNameHe, action, xpAmount) =>
-            awardCompanionXp(
-              xpAmount,
-              action === 'feed'
-                ? `פינקת את ${animalNameHe}! 🐾 (+${xpAmount} XP)`
-                : `ליטפת את ${animalNameHe}! 🐾 (+${xpAmount} XP)`,
-            )
-          }
-        />
-      )}
-      {crittersVisible && (
-        <Suspense fallback={null}>
-          <NanoMicro3DAnimalsLayer
-            visible={crittersVisible}
-            feedSignal={feedAnimalSignal}
-            ambientContext={{
-              dayPhase: smartAmbient.dayPhase,
-              weatherCue: smartAmbient.weatherCue,
-              isStormy: smartAmbient.isStormy,
-              ambientEnabled: smartAmbient.enabled,
-              reducedMotion: smartAmbient.reducedMotion,
-            }}
-            onAnimalInteract={(animalNameHe, action, xpAmount) =>
-              awardCompanionXp(
-                xpAmount,
-                action === 'feed'
-                  ? `פינקת את ${animalNameHe} בפינוק 3D! 🥭 (+${xpAmount} XP)`
-                  : `ליטפת את ${animalNameHe} וקפצה משמחה! 🐾 (+${xpAmount} XP)`,
-              )
-            }
-          />
-        </Suspense>
-      )}
+      <PetCompanionPopover
+        open={petPlayOpen}
+        onClose={() => setPetPlayOpen(false)}
+        petId={petId}
+        onSelectPet={(nextPet) => {
+          setPetId(nextPet);
+          savePetChoice(nextPet);
+          setPetCombo(0);
+          emitPetHappyHop();
+        }}
+        petVisible={crittersVisible}
+        onTogglePetVisible={handleToggleCritters}
+        onThrowTreat={(treat) => emitPetPlayToss(treat)}
+        comboCount={petCombo}
+        className="fixed left-3 bottom-[68px] md:left-4 md:bottom-[46px]"
+      />
+      <JungleCrittersBar
+        visible={crittersVisible}
+        petId={petId}
+        feedSignal={feedAnimalSignal}
+        audioPlaying={mediaPlayback.isPlaying || jungleAudioOn}
+        subsiteMood={
+          !showHomeHubOverview && activeTab === 'home' && activeSubsite === 'stage'
+            ? 'cozy'
+            : !showHomeHubOverview && activeTab === 'home' && activeSubsite === 'nightlife'
+              ? 'nightlife'
+              : 'default'
+        }
+        unreadCount={unreadCount}
+        onOpenInbox={() => {
+          openPanel('mail');
+          setActiveTab('inbox');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onCatchReward={(petNameHe, treatLabelHe, xpAmount, combo) => {
+          setPetCombo(combo);
+          awardCompanionXp(
+            xpAmount,
+            combo > 1
+              ? `${petNameHe} תפס את ה${treatLabelHe}! קומבו x${combo} (+${xpAmount} XP)`
+              : `${petNameHe} תפס את ה${treatLabelHe}! (+${xpAmount} XP)`,
+          );
+        }}
+        ambientContext={{
+          dayPhase: smartAmbient.dayPhase,
+          weatherCue: smartAmbient.weatherCue,
+          isStormy: smartAmbient.isStormy,
+          ambientEnabled: smartAmbient.enabled,
+          reducedMotion: smartAmbient.reducedMotion,
+        }}
+      />
       {peekProfile && (
         <Suspense fallback={null}>
           <ProfilePeekDrawer
@@ -7279,6 +7611,10 @@ export function App() {
             open={elaborationModal.open && activePanel === 'dataBar'}
             initialTab={elaborationModal.tab}
             cityHe={detectedCity}
+            displayLabel={userLocation.displayLabel || detectedCity}
+            countryCode={userLocation.countryCode}
+            timeZone={userLocation.timeZone}
+            holidays={userLocation.holidays}
             coords={gpsCoords}
             destLabelHe={pulseCompanionZone.shortHe}
             destCoords={{ lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng }}
@@ -7626,6 +7962,22 @@ export function App() {
             onSavePersonalSpace={(nextSpace, profilePatch) => {
               setPersonalSpace(nextSpace);
               savePersonalSpace(authUser?.uid || null, nextSpace);
+              if (profilePatch?.avatarUrl) {
+                saveLocalAvatarOverride(effectiveUid, profilePatch.avatarUrl);
+                setLocalAvatarOverride(profilePatch.avatarUrl);
+              }
+              if (profilePatch) {
+                setCurrentUserProfile((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        ...(profilePatch.avatarUrl ? { avatarUrl: profilePatch.avatarUrl } : {}),
+                        ...(profilePatch.city ? { city: profilePatch.city } : {}),
+                        ...(profilePatch.gender ? { gender: profilePatch.gender } : {}),
+                      }
+                    : prev,
+                );
+              }
               if (authUser && profilePatch) {
                 if (profilePatch.avatarUrl || profilePatch.city) {
                   void updateDoc(doc(db, 'publicProfiles', authUser.uid), {
@@ -7867,6 +8219,13 @@ export function App() {
                     enabled: useAltNicknameDefault,
                     aliasName: altNickname.trim().slice(0, 32),
                   });
+                }
+                if (avatarUrl) {
+                  saveLocalAvatarOverride(effectiveUid, avatarUrl);
+                  setLocalAvatarOverride(avatarUrl);
+                  setCurrentUserProfile((prev) =>
+                    prev ? { ...prev, displayName, city, topics, avatarUrl } : prev,
+                  );
                 }
                 if (authUser) {
                   const payload: Record<string, unknown> = {

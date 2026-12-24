@@ -33,18 +33,25 @@ import {
   Rocket,
   Share2,
   Smile,
+  Sparkles,
   Store,
+  TrendingUp,
+  Trophy,
+  Clock,
   Users,
   Video,
   X,
+  Zap,
 } from 'lucide-react';
 import type { PersonalSpaceData } from '../data/ageAndPersonalSpace';
 import type { UserBelongingProfile } from '../data/siteManifest';
 import type { PortalNotification } from '../hooks/useFollowNotifications';
 import {
   GLOBAL_TRAVEL_ZONES,
+  UNIFIED_SORT_MODES,
   getGlobalTravelZone,
   type GlobalTravelZoneId,
+  type UnifiedFeedSortMode,
 } from '../config/interestsAndTravel';
 import { SUBSITES, type PortalPost, type PublicProfile, type SubsiteId } from '../types/portal';
 import type { HevrutaGroup, TraditionLevel } from '../types/portalSuite';
@@ -55,6 +62,7 @@ import {
 } from '../services/liveSources';
 import { HEVRUTA_STUDY_GROUPS, SHIDDUCH_PROFILES } from '../services/traditionModeService';
 import { formatHebrewTimeAgo } from '../utils/formatters';
+import { buildPetTreatMessage, emitPetHappyHop, loadSavedPetChoice } from '../utils/petCompanion';
 import { UserAvatar } from './PortalLogo';
 import { HUB_CASCADE_GROUPS, type HubSubItemAction } from './PortalHubsDrawer';
 import { LiveStoriesStrip } from './LiveStoriesStrip';
@@ -107,6 +115,9 @@ interface PortalHomeHubProps {
   unreadBySubsite: Partial<Record<SubsiteId, number>>;
   recentPosts: PortalPost[];
   communityMembers?: PublicProfile[];
+  friendUids?: Set<string>;
+  activeSubsite?: SubsiteId;
+  isHomeHubOpen?: boolean;
   likedPostIds?: Set<string>;
   isMediaPlaying?: boolean;
   mediaPlaybackTitle?: string;
@@ -178,6 +189,8 @@ interface PortalHomeHubProps {
   isDigestChipDismissed?: boolean;
   onDismissDigestChip?: (offerId?: string) => void;
   onClickAffiliateOffer?: (offerId: string, cooldownHours: number) => void;
+  sortMode?: UnifiedFeedSortMode;
+  onChangeSortMode?: (mode: UnifiedFeedSortMode) => void;
   onNotify?: (msg: string) => void;
 }
 
@@ -563,6 +576,9 @@ export function PortalHomeHub({
   recentPosts,
   unreadBySubsite,
   communityMembers = [],
+  friendUids,
+  activeSubsite,
+  isHomeHubOpen = true,
   likedPostIds,
   isMediaPlaying: _isMediaPlaying = false,
   mediaPlaybackTitle: _mediaPlaybackTitle = '',
@@ -610,6 +626,8 @@ export function PortalHomeHub({
   isDigestChipDismissed = false,
   onDismissDigestChip,
   onClickAffiliateOffer,
+  sortMode = 'best',
+  onChangeSortMode,
   onNotify,
 }: PortalHomeHubProps) {
   const [feedView, setFeedView] = useState<HomeFeedViewId>('open_feed');
@@ -624,12 +642,16 @@ export function PortalHomeHub({
   const [requestedShidduchIds, setRequestedShidduchIds] = useState<string[]>([]);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [topicsMenuOpen, setTopicsMenuOpen] = useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [passportExpanded, setPassportExpanded] = useState(false);
+  const [showAllPublicChannels, setShowAllPublicChannels] = useState(false);
   const [discoveryPanelOpen, setDiscoveryPanelOpen] = useState(false);
   const [microDrops, setMicroDrops] = useState<MicroDropItem[]>(() => [...FALLBACK_MICRO_DROPS]);
   const [sideFeedScores, setSideFeedScores] = useState<Record<string, number>>(
     getSideFeedClickScores,
   );
   const topicsMenuRef = useRef<HTMLDivElement>(null);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -718,15 +740,28 @@ export function PortalHomeHub({
   });
 
   useEffect(() => {
-    if (!topicsMenuOpen) return;
+    if (!topicsMenuOpen && !sortMenuOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (topicsMenuRef.current && !topicsMenuRef.current.contains(e.target as Node)) {
+      if (topicsMenuOpen && topicsMenuRef.current && !topicsMenuRef.current.contains(e.target as Node)) {
         setTopicsMenuOpen(false);
+      }
+      if (sortMenuOpen && sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
+        setSortMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTopicsMenuOpen(false);
+        setSortMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [topicsMenuOpen]);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [topicsMenuOpen, sortMenuOpen]);
 
   const dismissInviteBanner = () => {
     setInviteBannerDismissed(true);
@@ -845,11 +880,62 @@ export function PortalHomeHub({
     return base;
   }, [recentPosts, feedView, selectedBestOfId, locationScope, detectedCity]);
 
+  const sanitizePublicText = (value?: string): string => {
+    if (!value) return '';
+    return value
+      .replace(/\s*\(\s*System[^)]*\)\s*/gi, ' ')
+      .replace(/\[\s*ארכיון מערכת\s*\]\s*/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  };
+
   const onlineContacts = useMemo(() => {
-    return communityMembers
-      .filter((m) => m.uid !== profile?.uid)
-      .slice(0, 10);
-  }, [communityMembers, profile?.uid]);
+    const myUid = profile?.uid;
+    const isRealFriend = (uid: string) => Boolean(friendUids?.has(uid));
+
+    const recentSubsiteByAuthor = new Map<string, SubsiteId>();
+    for (const p of recentPosts) {
+      if (p.authorId && !recentSubsiteByAuthor.has(p.authorId) && !p.isAnonymous) {
+        recentSubsiteByAuthor.set(p.authorId, p.subsite);
+      }
+    }
+
+    const fallbackStatuses = [
+      'במתחם מימים',
+      'בפורומים',
+      'מחובר/ת',
+      'במתחם חיי לילה',
+      'מחובר/ת עכשיו',
+    ];
+
+    const filtered = communityMembers.filter((m) => m.uid && m.uid !== myUid);
+    const personalFriends = filtered.filter((m) => isRealFriend(m.uid));
+    const communityActive = filtered.filter((m) => !isRealFriend(m.uid));
+
+    // Order strictly: personal friends first, followed by 3–4 active community members online
+    const ordered = [...personalFriends, ...communityActive.slice(0, Math.max(4, personalFriends.length > 0 ? 3 : 4))];
+
+    return ordered.map((member, idx) => {
+      const activeHub = recentSubsiteByAuthor.get(member.uid);
+      const hubLabel = activeHub ? SUBSITES.find((s) => s.id === activeHub)?.shortLabelHe : undefined;
+      const statusHe = isRealFriend(member.uid)
+        ? hubLabel
+          ? `חבר/ה · ב${hubLabel}`
+          : 'חבר/ה · מחובר/ת'
+        : hubLabel
+          ? `במתחם ${hubLabel}`
+          : fallbackStatuses[idx % fallbackStatuses.length];
+
+      return {
+        member,
+        isFriend: isRealFriend(member.uid),
+        statusHe,
+      };
+    });
+  }, [communityMembers, profile?.uid, friendUids, recentPosts]);
+
+  const railActiveClass =
+    "relative overflow-hidden bg-emerald-500/20 border border-emerald-500/45 dark:border-emerald-400/35 text-emerald-950 dark:text-white font-semibold shadow-[0_0_16px_rgba(16,185,129,0.26)] before:content-[''] before:absolute before:right-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-l-full before:bg-emerald-500 dark:before:bg-emerald-400 before:shadow-[0_0_10px_rgba(52,211,153,0.95)]";
 
   return (
     <div dir="rtl" className="w-full pb-20">
@@ -884,23 +970,43 @@ export function PortalHomeHub({
           </div>
 
           {/* News & Live Feed */}
-          <button
-            type="button"
-            onClick={() => onSelectSubsite('news')}
-            title="חדשות ומבזקים"
-            className={`w-full rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center transition-colors ${
-              rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'
-            }`}
-          >
-            <span className="w-8 h-8 rounded-xl bg-emerald-100/80 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Newspaper className="w-4 h-4" />
-            </span>
-            {!rightRailCollapsed && (
-              <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                חדשות ומבזקים
-              </span>
-            )}
-          </button>
+          {(() => {
+            const isNewsActive = !isHomeHubOpen && activeSubsite === 'news';
+            return (
+              <button
+                type="button"
+                onClick={() => onSelectSubsite('news')}
+                title="חדשות ומבזקים"
+                aria-current={isNewsActive ? 'page' : undefined}
+                className={`w-full rounded-xl flex items-center transition-all duration-150 ${
+                  isNewsActive
+                    ? railActiveClass
+                    : 'border border-transparent hover:bg-[#eaece4] dark:hover:bg-[#11241e]'
+                } ${rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'}`}
+              >
+                <span
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                    isNewsActive
+                      ? 'bg-emerald-500/25 text-[#0f5e43] dark:text-emerald-300'
+                      : 'bg-emerald-100/80 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-400'
+                  }`}
+                >
+                  <Newspaper className="w-4 h-4" />
+                </span>
+                {!rightRailCollapsed && (
+                  <span
+                    className={`text-[13px] truncate ${
+                      isNewsActive
+                        ? 'text-emerald-950 dark:text-white font-semibold'
+                        : 'font-semibold text-slate-900 dark:text-slate-100'
+                    }`}
+                  >
+                    חדשות ומבזקים
+                  </span>
+                )}
+              </button>
+            );
+          })()}
 
           {/* Reels, Podcasts & YouTube Video Hub */}
           <button
@@ -942,26 +1048,50 @@ export function PortalHomeHub({
             </button>
           )}
 
-          {/* Cascading Hub Groups (Unified unread badge lives in top bar bell only) */}
+          {/* Cascading Hub Groups (High-contrast emerald active highlight with glowing 3px RTL indicator bar) */}
           {HUB_CASCADE_GROUPS.slice(0, 6).map((group) => {
             const Icon = group.icon;
             const isExpanded = !rightRailCollapsed && expandedRailGroupId === group.id;
+            const isGroupActive =
+              !isHomeHubOpen &&
+              activeSubsite !== undefined &&
+              (activeSubsite === group.hubId ||
+                group.subItems.some((s) => s.targetSubsite === activeSubsite));
             return (
               <div key={group.id} className="w-full space-y-0.5">
-                <div className={`flex items-center rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] transition-colors ${rightRailCollapsed ? 'justify-center' : ''}`}>
+                <div
+                  className={`flex items-center rounded-xl transition-all duration-150 ${
+                    isGroupActive
+                      ? railActiveClass
+                      : 'border border-transparent hover:bg-[#eaece4] dark:hover:bg-[#11241e]'
+                  } ${rightRailCollapsed ? 'justify-center' : ''}`}
+                >
                   <button
                     type="button"
                     onClick={() => onSelectSubsite(group.hubId)}
                     title={group.labelHe}
+                    aria-current={isGroupActive ? 'page' : undefined}
                     className={`flex items-center transition-colors ${
                       rightRailCollapsed ? 'justify-center p-1.5 w-full' : 'flex-1 min-w-0 px-2 py-1.5 gap-2 text-right'
                     }`}
                   >
-                    <span className="w-8 h-8 rounded-xl bg-[#eff3ee] dark:bg-[#132922] text-[#0f5e43] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <span
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                        isGroupActive
+                          ? 'bg-emerald-500/25 text-[#0f5e43] dark:text-emerald-300'
+                          : 'bg-[#eff3ee] dark:bg-[#132922] text-[#0f5e43] dark:text-emerald-400'
+                      }`}
+                    >
                       <Icon className="w-4 h-4" />
                     </span>
                     {!rightRailCollapsed && (
-                      <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <span
+                        className={`text-[13px] truncate ${
+                          isGroupActive
+                            ? 'text-emerald-950 dark:text-white font-semibold'
+                            : 'font-semibold text-slate-900 dark:text-slate-100'
+                        }`}
+                      >
                         {group.labelHe}
                       </span>
                     )}
@@ -973,7 +1103,11 @@ export function PortalHomeHub({
                       onClick={() => setExpandedRailGroupId((prev) => (prev === group.id ? null : group.id))}
                       aria-label={`הצג תתי-נושאים של ${group.labelHe}`}
                       aria-expanded={isExpanded}
-                      className="w-7 h-7 ml-1 rounded-lg flex items-center justify-center text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400 shrink-0"
+                      className={`w-7 h-7 ml-1 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                        isGroupActive
+                          ? 'text-[#0f5e43] dark:text-emerald-200 hover:bg-emerald-500/20'
+                          : 'text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400'
+                      }`}
                     >
                       {isExpanded ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -986,20 +1120,28 @@ export function PortalHomeHub({
 
                 {isExpanded && (
                   <div className="pr-9 pl-2 pb-1 space-y-0.5">
-                    {group.subItems.map((sub) => (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        onClick={() => {
-                          if (onSelectSubItem) onSelectSubItem(sub);
-                          else onSelectSubsite(sub.targetSubsite);
-                        }}
-                        className="w-full py-1 px-2 rounded-lg text-right text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132922] hover:text-[#0f5e43] dark:hover:text-emerald-400 flex items-center justify-between gap-1.5 transition-colors"
-                      >
-                        <span className="truncate">{sub.labelHe}</span>
-                        <ChevronLeft className="w-3 h-3 opacity-50 shrink-0" />
-                      </button>
-                    ))}
+                    {group.subItems.map((sub) => {
+                      const isSubActive = !isHomeHubOpen && activeSubsite === sub.targetSubsite;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => {
+                            if (onSelectSubItem) onSelectSubItem(sub);
+                            else onSelectSubsite(sub.targetSubsite);
+                          }}
+                          aria-current={isSubActive ? 'page' : undefined}
+                          className={`w-full py-1 px-2 rounded-lg text-right text-xs flex items-center justify-between gap-1.5 transition-all duration-150 ${
+                            isSubActive
+                              ? railActiveClass
+                              : 'border border-transparent font-medium text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132922] hover:text-[#0f5e43] dark:hover:text-emerald-400'
+                          }`}
+                        >
+                          <span className="truncate">{sub.labelHe}</span>
+                          <ChevronLeft className={`w-3 h-3 shrink-0 ${isSubActive ? 'opacity-100 text-emerald-700 dark:text-emerald-300' : 'opacity-50'}`} />
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1030,6 +1172,7 @@ export function PortalHomeHub({
             variant="rail"
             iconOnly={rightRailCollapsed}
             traditionLevel={traditionLevel}
+            activeSubsite={isHomeHubOpen ? undefined : activeSubsite}
             onSelectSubsite={onSelectSubsite}
             onOpenHoroscope={() =>
               onOpenSpiritualityModule ? onOpenSpiritualityModule('horoscope') : onOpenSpirituality?.()
@@ -1069,19 +1212,27 @@ export function PortalHomeHub({
 
               {showMoreRailHubs && (
                 <div className="pr-3 pt-0.5 pb-1 grid grid-cols-1 gap-0.5">
-                  {EXTRA_RAIL_HUBS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        trackSideFeedClick(item.id);
-                        onSelectSubsite(item.id);
-                      }}
-                      className="w-full px-2 py-1 rounded-lg text-right text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-[#eaece4] dark:hover:bg-[#11241e] hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
-                    >
-                      {item.labelHe}
-                    </button>
-                  ))}
+                  {EXTRA_RAIL_HUBS.map((item) => {
+                    const isExtraActive = !isHomeHubOpen && activeSubsite === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          trackSideFeedClick(item.id);
+                          onSelectSubsite(item.id);
+                        }}
+                        aria-current={isExtraActive ? 'page' : undefined}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-right text-xs transition-all duration-150 ${
+                          isExtraActive
+                            ? railActiveClass
+                            : 'border border-transparent font-medium text-slate-700 dark:text-slate-300 hover:bg-[#eaece4] dark:hover:bg-[#11241e] hover:text-[#0f5e43] dark:hover:text-emerald-400'
+                        }`}
+                      >
+                        {item.labelHe}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -1561,15 +1712,91 @@ export function PortalHomeHub({
               </div>
             </div>
 
-            {!isSignedIn && (
-              <button
-                type="button"
-                onClick={onRequireLogin}
-                className="h-7.5 px-3 rounded-xl theme-gold-btn text-xs font-bold whitespace-nowrap shrink-0"
-              >
-                כניסה מהירה
-              </button>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onChangeSortMode && (() => {
+                const currentSort =
+                  UNIFIED_SORT_MODES.find((m) => m.id === sortMode) || UNIFIED_SORT_MODES[0];
+                const SORT_ICON_MAP: Record<UnifiedFeedSortMode, typeof Sparkles> = {
+                  best: Sparkles,
+                  hot: Flame,
+                  trending: TrendingUp,
+                  new: Clock,
+                  top: Trophy,
+                  rising: Zap,
+                  friends: Users,
+                };
+                const CurrentSortIcon = SORT_ICON_MAP[currentSort.id];
+                return (
+                  <div ref={sortMenuRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTopicsMenuOpen(false);
+                        setSortMenuOpen((v) => !v);
+                      }}
+                      aria-expanded={sortMenuOpen}
+                      className="h-7.5 px-2.5 rounded-xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#d6ddd3] dark:border-emerald-700/40 text-xs font-bold text-[#0b4f38] dark:text-emerald-300 inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:border-[#0f5e43] transition-colors"
+                    >
+                      <CurrentSortIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>מיין לפי: {currentSort.shortHe}</span>
+                      <ChevronDown
+                        className={`w-3 h-3 opacity-80 shrink-0 transition-transform ${
+                          sortMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {sortMenuOpen && (
+                      <div
+                        role="menu"
+                        aria-label="בחר אופן מיון לפיד"
+                        className="absolute left-0 top-9 z-40 w-[230px] rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_18px_40px_rgba(2,12,9,0.45)] p-1.5 space-y-0.5"
+                      >
+                        {UNIFIED_SORT_MODES.map((m) => {
+                          const Icon = SORT_ICON_MAP[m.id];
+                          const active = m.id === sortMode;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={active}
+                              onClick={() => {
+                                onChangeSortMode(m.id);
+                                setSortMenuOpen(false);
+                              }}
+                              className={`w-full px-2.5 py-2 rounded-xl text-right flex items-start gap-2 transition-colors ${
+                                active
+                                  ? 'bg-emerald-500/20 text-[#0b4f38] dark:text-emerald-200 font-bold'
+                                  : 'text-slate-800 dark:text-[#eef5ee] hover:bg-emerald-500/10'
+                              }`}
+                            >
+                              <Icon className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#0f5e43] dark:text-emerald-300" />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold leading-tight">{m.labelHe}</div>
+                                <div className="text-[10px] text-slate-500 dark:text-slate-300/80 leading-snug mt-0.5">
+                                  {m.descHe}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {!isSignedIn && (
+                <button
+                  type="button"
+                  onClick={onRequireLogin}
+                  className="h-7.5 px-3 rounded-xl theme-gold-btn text-xs font-bold whitespace-nowrap shrink-0"
+                >
+                  כניסה מהירה
+                </button>
+              )}
+            </div>
           </div>
 
           {/* 4.0 SPACIOUS 2-COLUMN GROUPS / HEVRUTA DIRECTORY */}
@@ -1939,6 +2166,8 @@ export function PortalHomeHub({
 
                 const hubCfg = SUBSITES.find((s) => s.id === post.subsite);
                 const isLiked = likedPostIds?.has(post.id) ?? false;
+                const cleanAuthorName = sanitizePublicText(post.authorName) || 'חבר/ת קהילה';
+                const cleanPostTitle = sanitizePublicText(post.title);
                 const displayPhoto =
                   post.imageUrl || (index < 6 ? SUBSITE_FALLBACK_PHOTO[post.subsite] : undefined);
 
@@ -1948,9 +2177,9 @@ export function PortalHomeHub({
                     ref={(el) =>
                       observePostInView(el, {
                         postId: post.id,
-                        title: post.title,
+                        title: cleanPostTitle,
                         subsite: post.subsite,
-                        authorName: post.authorName,
+                        authorName: cleanAuthorName,
                       })
                     }
                     className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs overflow-hidden"
@@ -1961,13 +2190,13 @@ export function PortalHomeHub({
                         <div className="shrink-0 pt-0.5">
                           <UserAvatar
                             src={post.authorAvatar || ''}
-                            name={post.authorName}
+                            name={cleanAuthorName}
                             size="sm"
                           />
                         </div>
                         <div className="min-w-0 flex-1 text-right">
                           <div className="text-xs sm:text-[13px] text-slate-900 dark:text-white leading-snug break-words">
-                            <span className="font-bold">{post.authorName}</span>{' '}
+                            <span className="font-bold">{cleanAuthorName}</span>{' '}
                             <span className="text-slate-500 dark:text-slate-400">במתחם</span>{' '}
                             <button
                               type="button"
@@ -2017,11 +2246,11 @@ export function PortalHomeHub({
                         className="block text-right w-full group"
                       >
                         <h3 className="font-display text-[15px] sm:text-base font-bold text-slate-950 dark:text-white group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 leading-snug break-words transition-colors">
-                          {post.title}
+                          {cleanPostTitle}
                         </h3>
                       </button>
                       <p className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-2 break-words">
-                        {post.body}
+                        {sanitizePublicText(post.body)}
                       </p>
                     </div>
 
@@ -2037,7 +2266,7 @@ export function PortalHomeHub({
                           alt={`${post.title} — תמונת פוסט בקהילת chatfxp | community post image`}
                           loading="lazy"
                           referrerPolicy="no-referrer"
-                          className="w-full max-h-[340px] object-cover hover:scale-[1.01] transition-transform duration-300"
+                          className="w-full max-h-[260px] object-cover hover:scale-[1.01] transition-transform duration-300"
                         />
                       </button>
                     )}
@@ -2165,118 +2394,33 @@ export function PortalHomeHub({
           )}
         </section>
 
-        {/* ── LEFT STICKY FROSTED-GLASS RAIL (RTL End · Narrowed, Spotlight Removed) ── */}
+        {/* ── LEFT STICKY FROSTED-GLASS RAIL (Online Friends First · Compact Channels · Collapsible Passport) ── */}
         <aside
           aria-label="עולם ואנשי קשר מחוברים"
-          className="hidden xl:flex flex-col w-[228px] 2xl:w-[240px] max-w-[240px] shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto no-scrollbar p-2.5 space-y-3 rounded-2xl bg-white/80 dark:bg-[#071813]/82 backdrop-blur-md border border-white/55 dark:border-emerald-200/18 shadow-lg"
+          className="hidden xl:flex flex-col w-[236px] 2xl:w-[248px] max-w-[248px] shrink-0 sticky top-[56px] max-h-[calc(100dvh-112px)] overflow-y-auto no-scrollbar p-2.5 space-y-2.5 rounded-2xl bg-white/80 dark:bg-[#071813]/85 backdrop-blur-md border border-white/55 dark:border-emerald-200/18 shadow-lg"
         >
-
-          {/* Global Travel Passport & Events */}
-          <div className="space-y-2">
+          {/* 1. TOP PRIORITY: "מחוברים עכשיו" (Online Friends) — always clearly visible above bottom dock */}
+          <div className="rounded-2xl bg-white/75 dark:bg-emerald-950/35 border border-emerald-950/10 dark:border-emerald-300/15 p-2 space-y-1.5 shadow-sm">
             <div className="px-1 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                דרכון גלובלי ואירועים
-              </span>
-              <span className="text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400">
-                {activeZone.shortHe}
-              </span>
-            </div>
-
-            {/* Spot A: Contextual Passport Card — shown ONLY for an explicitly selected destination */}
-            {passportOffer && (
-              <a
-                href={passportOffer.offer.url}
-                target="_blank"
-                rel="noopener noreferrer sponsored"
-                onClick={() =>
-                  onClickAffiliateOffer?.(
-                    passportOffer.offer.id,
-                    passportOffer.offer.cooldownHours,
-                  )
-                }
-                className="block p-2 rounded-xl bg-[#f7faf5] dark:bg-[#0e231c] border border-[#dce4d9] dark:border-[#1e3a30] hover:border-[#0f5e43] dark:hover:border-emerald-400 text-right space-y-1 transition-colors"
-              >
-                <div className="flex items-center justify-between gap-1 text-[9.5px]">
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 font-bold">
-                    {passportOffer.offer.badgeHe}
+              <span className="text-[12px] font-extrabold text-slate-900 dark:text-emerald-50 inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)] shrink-0"
+                />
+                <span>{isObservantMode ? 'חברים מחוברים' : 'מחוברים עכשיו'}</span>
+                {onlineContacts.length > 0 && (
+                  <span className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    ({onlineContacts.length})
                   </span>
-                  <span className="text-slate-500 dark:text-slate-400 font-semibold">
-                    {passportOffer.offer.ctaHe} ←
-                  </span>
-                </div>
-                <div className="text-[11.5px] font-bold text-slate-900 dark:text-white leading-snug">
-                  {passportOffer.offer.titleHe}
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-2">
-                  {passportOffer.offer.subtitleHe}
-                </div>
-              </a>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                if (onLaunchTravelGroup) {
-                  onLaunchTravelGroup(activeZone.id, activeZone.featuredGroupsHe[0] || activeZone.labelHe);
-                } else {
-                  onSelectSubsite(activeZone.recommendedSubsite);
-                }
-              }}
-              className="w-full p-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-2.5 text-right transition-colors"
-            >
-              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0f5e43] to-[#c79236] text-white flex items-center justify-center shrink-0">
-                <Gift className="w-4 h-4" />
+                )}
               </span>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-slate-900 dark:text-white leading-snug">
-                  קבוצות פעילות ב{activeZone.shortHe} ({activeZone.citiesHe})
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  {activeZone.featuredGroupsHe.slice(0, 2).join(' · ')}
-                </div>
-              </div>
-            </button>
-
-            <div className="flex flex-wrap gap-1 px-1">
-              {GLOBAL_TRAVEL_ZONES.map((zone) => {
-                const selected = zone.id === activeZone.id;
-                return (
-                  <button
-                    key={zone.id}
-                    type="button"
-                    onClick={() => onSelectTravelZone?.(zone.id)}
-                    className={`h-7 px-2 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                      selected
-                        ? 'theme-accent-btn'
-                        : 'bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-slate-600 dark:text-slate-300 hover:border-[#0f5e43]'
-                    }`}
-                  >
-                    {zone.shortHe}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="border-t border-[#e2e5dc] dark:border-[#1c352c]" />
-
-          {/* Online Contacts / Cold-Start Public Channels / Observant Community Rail */}
-          <div className="space-y-2">
-            <div className="px-1 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                {isObservantMode
-                  ? 'חברי ישיבה וקהילה'
-                  : isColdStartZeroFriends
-                    ? 'ערוצי קהילה פתוחים ומומלצים'
-                    : 'אנשי קשר וצ׳אט חי'}
-              </span>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => onJoinVideoCall?.()}
                   title="שיחת וידאו בחדר"
                   aria-label="שיחת וידאו בחדר"
-                  className="w-7 h-7 rounded-lg hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center justify-center text-slate-500 hover:text-[#0f5e43] dark:hover:text-emerald-400"
+                  className="w-6.5 h-6.5 rounded-lg hover:bg-emerald-500/15 flex items-center justify-center text-slate-500 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors"
                 >
                   <Video className="w-3.5 h-3.5" />
                 </button>
@@ -2285,22 +2429,21 @@ export function PortalHomeHub({
                   onClick={() => onOpenChat?.()}
                   title="פתח את חלונית הצ׳אט החי"
                   aria-label="פתח צ׳אט חי"
-                  className="w-7 h-7 rounded-lg hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center justify-center text-slate-500 hover:text-[#0f5e43] dark:hover:text-emerald-400"
+                  className="w-6.5 h-6.5 rounded-lg hover:bg-emerald-500/15 flex items-center justify-center text-slate-500 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            {/* Observant Mode Quick Community Filter Chips */}
             {isObservantMode && (
-              <div className="px-1 flex flex-wrap gap-1">
+              <div className="px-0.5 flex flex-wrap gap-1">
                 {(['הכל', 'ישיבה', 'שכונה', 'חוגי לימוד'] as const).map((chip) => (
                   <button
                     key={chip}
                     type="button"
                     onClick={() => setObservantContactFilter(chip)}
-                    className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold transition-colors ${
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-colors ${
                       observantContactFilter === chip
                         ? 'bg-[#0f5e43] text-white'
                         : 'bg-white/80 dark:bg-[#11241e] text-slate-600 dark:text-slate-300 border border-[#e2e5dc] dark:border-[#1c352c]'
@@ -2312,15 +2455,138 @@ export function PortalHomeHub({
               </div>
             )}
 
-            {/* Zero-Friends Cold-Start State: Suggested Public Channels + Invite Prompt (No Hardcoded Personal Friends) */}
-            {isColdStartZeroFriends ? (
-              <div className="space-y-1.5">
-                {prioritizedPublicChannels.map((ch) => {
+            {onlineContacts.length > 0 ? (
+              <div className="space-y-0.5 max-h-[270px] overflow-y-auto no-scrollbar pr-0.5">
+                {onlineContacts
+                  .filter((_, idx) =>
+                    !isObservantMode ||
+                    observantContactFilter === 'הכל' ||
+                    (observantContactFilter === 'ישיבה' && idx % 3 === 0) ||
+                    (observantContactFilter === 'שכונה' && idx % 3 === 1) ||
+                    (observantContactFilter === 'חוגי לימוד' && idx % 3 === 2),
+                  )
+                  .map(({ member, statusHe }) => {
+                    const cleanName = sanitizePublicText(member.displayName) || 'חבר/ת קהילה';
+                    return (
+                      <div
+                        key={member.uid}
+                        className="px-1.5 py-1 rounded-xl hover:bg-emerald-500/10 dark:hover:bg-emerald-400/12 flex items-center gap-1.5 transition-colors group"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onOpenProfilePeek) {
+                              onOpenProfilePeek(member);
+                            } else if (onStartDirectChat) {
+                              onStartDirectChat(member.uid, cleanName);
+                            } else {
+                              onOpenChat?.();
+                            }
+                          }}
+                          title={`הצג כרטיס פרופיל של ${cleanName}`}
+                          className="flex items-center gap-2 min-w-0 flex-1 text-right py-0.5"
+                        >
+                          <div className="relative shrink-0">
+                            <UserAvatar
+                              src={member.avatarUrl}
+                              name={cleanName}
+                              size="sm"
+                            />
+                            <span
+                              aria-label="מחובר/ת"
+                              className="w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-white dark:border-[#071813] shadow-[0_0_8px_rgba(52,211,153,0.95)] absolute -bottom-0.5 -left-0.5"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[12px] font-semibold text-slate-900 dark:text-white truncate leading-tight">
+                              {cleanName}
+                            </div>
+                            <div className="text-[10px] text-emerald-700/90 dark:text-emerald-300/85 truncate leading-tight mt-0.5">
+                              {statusHe}
+                            </div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const treat: 'coffee' | 'mango' =
+                              member.uid.charCodeAt(member.uid.length - 1) % 2 === 0 ? 'coffee' : 'mango';
+                            const treatMsg = buildPetTreatMessage(loadSavedPetChoice(), treat);
+                            emitPetHappyHop();
+                            if (onStartDirectChat) {
+                              onStartDirectChat(member.uid, cleanName, treatMsg);
+                            } else {
+                              onOpenChat?.();
+                            }
+                          }}
+                          title={`שלח את החבר שלך עם ${
+                            member.uid.charCodeAt(member.uid.length - 1) % 2 === 0 ? 'קפה' : 'מנגו'
+                          } ל${cleanName}`}
+                          aria-label={`שלח פינוק ל${cleanName}`}
+                          className="w-6.5 h-6.5 rounded-lg bg-amber-500/12 hover:bg-amber-500/25 text-xs flex items-center justify-center shrink-0 transition-transform active:scale-90"
+                        >
+                          <span aria-hidden="true">
+                            {member.uid.charCodeAt(member.uid.length - 1) % 2 === 0 ? '☕' : '🥭'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onStartDirectChat) {
+                              onStartDirectChat(member.uid, cleanName);
+                            } else {
+                              onOpenChat?.();
+                            }
+                          }}
+                          title={`פתח צ׳אט מהיר עם ${cleanName}`}
+                          aria-label={`צ׳אט מהיר עם ${cleanName}`}
+                          className="w-6.5 h-6.5 rounded-lg opacity-85 group-hover:opacity-100 hover:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 flex items-center justify-center shrink-0 transition-all"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+            ) : (
+              <div className="px-2 py-2.5 text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                מחפשים חברים מחוברים בסביבה...
+              </div>
+            )}
+
+            {onOpenInviteFriends && (
+              <button
+                type="button"
+                onClick={onOpenInviteFriends}
+                className="w-full h-7.5 rounded-xl bg-[#0f5e43]/12 hover:bg-[#0f5e43]/22 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-bold transition-colors"
+              >
+                + הזמן חברים אישיים לצ׳אט
+              </button>
+            )}
+          </div>
+
+          {/* 2. COMPACT RECOMMENDED CHANNELS (Trimmed to 3 rows + "הצג עוד") */}
+          {isColdStartZeroFriends && prioritizedPublicChannels.length > 0 && (
+            <div className="space-y-1.5 pt-1 border-t border-[#e2e5dc]/80 dark:border-emerald-900/50">
+              <div className="px-1 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  ערוצי קהילה פתוחים ומומלצים
+                </span>
+                <span className="text-[10px] text-slate-400 tabular-nums">
+                  {prioritizedPublicChannels.length}
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                {(showAllPublicChannels
+                  ? prioritizedPublicChannels
+                  : prioritizedPublicChannels.slice(0, 3)
+                ).map((ch) => {
                   const joined = joinedChannelIds.includes(ch.id);
                   return (
                     <div
                       key={ch.id}
-                      className="px-2 py-1.5 rounded-xl bg-white/75 dark:bg-[#0d1f19]/80 border border-[#e2e5dc]/80 dark:border-[#1c352c] flex items-center justify-between gap-2"
+                      className="px-2 py-1.5 rounded-xl bg-white/75 dark:bg-[#0d1f19]/80 border border-[#e2e5dc]/80 dark:border-[#1c352c] flex items-center justify-between gap-1.5"
                     >
                       <button
                         type="button"
@@ -2331,11 +2597,11 @@ export function PortalHomeHub({
                         }}
                         className="min-w-0 flex-1 text-right"
                       >
-                        <div className="text-[12px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                        <div className="text-[11.5px] font-bold text-slate-900 dark:text-slate-100 truncate">
                           {ch.titleHe}
                         </div>
                         <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                          {ch.membersLabelHe} · {ch.subtitleHe}
+                          {ch.membersLabelHe}
                         </div>
                       </button>
                       <button
@@ -2344,7 +2610,7 @@ export function PortalHomeHub({
                           trackSideFeedClick(ch.subsiteTarget);
                           toggleJoinChannel(ch.id, ch.titleHe);
                         }}
-                        className={`h-6.5 px-2 rounded-lg text-[10.5px] font-extrabold shrink-0 transition-colors ${
+                        className={`h-6 px-2 rounded-lg text-[10px] font-extrabold shrink-0 transition-colors ${
                           joined
                             ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300'
                             : 'bg-[#0f5e43] hover:bg-[#0b4a34] text-white'
@@ -2355,82 +2621,123 @@ export function PortalHomeHub({
                     </div>
                   );
                 })}
-                {onOpenInviteFriends && (
-                  <button
-                    type="button"
-                    onClick={onOpenInviteFriends}
-                    className="w-full h-8 rounded-xl bg-[#0f5e43]/10 hover:bg-[#0f5e43]/20 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-extrabold transition-colors"
-                  >
-                    + הוסף או הזמן חברים אישיים לצ׳אט
-                  </button>
-                )}
               </div>
-            ) : (
-              <div className="space-y-0.5">
-                {onlineContacts
-                  .filter((_, idx) =>
-                    !isObservantMode ||
-                    observantContactFilter === 'הכל' ||
-                    (observantContactFilter === 'ישיבה' && idx % 3 === 0) ||
-                    (observantContactFilter === 'שכונה' && idx % 3 === 1) ||
-                    (observantContactFilter === 'חוגי לימוד' && idx % 3 === 2),
-                  )
-                  .map((member) => (
-                    <div
-                      key={member.uid}
-                      className="px-1.5 py-1 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-1.5 transition-colors group"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (onOpenProfilePeek) {
-                            onOpenProfilePeek(member);
-                          } else if (onStartDirectChat) {
-                            onStartDirectChat(member.uid, member.displayName);
-                          } else {
-                            onOpenChat?.();
-                          }
-                        }}
-                        title={`הצג כרטיס פרופיל של ${member.displayName}`}
-                        className="flex items-center gap-2.5 min-w-0 flex-1 text-right py-0.5"
-                      >
-                        <div className="relative shrink-0">
-                          <UserAvatar
-                            src={member.avatarUrl}
-                            name={member.displayName}
-                            size="sm"
-                          />
-                          <span
-                            aria-label="מחובר"
-                            className="w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#f8f7f2] dark:border-[#071310] absolute -bottom-0.5 -left-0.5"
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                            {member.displayName}
-                          </div>
-                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                            {member.city || 'ישראל'}
-                          </div>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (onStartDirectChat) {
-                            onStartDirectChat(member.uid, member.displayName);
-                          } else {
-                            onOpenChat?.();
-                          }
-                        }}
-                        title={`פתח צ׳אט מהיר עם ${member.displayName}`}
-                        aria-label={`צ׳אט מהיר עם ${member.displayName}`}
-                        className="w-7 h-7 rounded-lg opacity-75 group-hover:opacity-100 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-400 flex items-center justify-center shrink-0 transition-all"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                      </button>
+
+              {prioritizedPublicChannels.length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllPublicChannels((v) => !v)}
+                  className="w-full h-7 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] hover:bg-emerald-500/12 text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 inline-flex items-center justify-center gap-1 transition-colors"
+                >
+                  <span>
+                    {showAllPublicChannels
+                      ? 'הצג פחות'
+                      : `הצג עוד (${prioritizedPublicChannels.length - 3})`}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      showAllPublicChannels ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 3. COLLAPSED 1-LINE GLOBAL PASSPORT & EVENTS HEADER */}
+          <div className="pt-1 border-t border-[#e2e5dc]/80 dark:border-emerald-900/50 space-y-2">
+            <button
+              type="button"
+              onClick={() => setPassportExpanded((v) => !v)}
+              aria-expanded={passportExpanded}
+              className="w-full px-2 py-1.5 rounded-xl bg-white/65 dark:bg-[#0d1f19]/75 hover:bg-emerald-500/10 border border-[#e2e5dc]/80 dark:border-[#1c352c] flex items-center justify-between gap-2 text-right transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-slate-800 dark:text-emerald-100 truncate">
+                <Globe className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                <span className="truncate">דרכון גלובלי • {activeZone.shortHe}</span>
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-500 dark:text-emerald-300 shrink-0 transition-transform ${
+                  passportExpanded ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {passportExpanded && (
+              <div className="space-y-2 px-0.5 pt-0.5">
+                {passportOffer && (
+                  <a
+                    href={passportOffer.offer.url}
+                    target="_blank"
+                    rel="noopener noreferrer sponsored"
+                    onClick={() =>
+                      onClickAffiliateOffer?.(
+                        passportOffer.offer.id,
+                        passportOffer.offer.cooldownHours,
+                      )
+                    }
+                    className="block p-2 rounded-xl bg-[#f7faf5] dark:bg-[#0e231c] border border-[#dce4d9] dark:border-[#1e3a30] hover:border-[#0f5e43] dark:hover:border-emerald-400 text-right space-y-1 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[9.5px]">
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 font-bold">
+                        {passportOffer.offer.badgeHe}
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                        {passportOffer.offer.ctaHe} ←
+                      </span>
                     </div>
-                  ))}
+                    <div className="text-[11.5px] font-bold text-slate-900 dark:text-white leading-snug">
+                      {passportOffer.offer.titleHe}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                      {passportOffer.offer.subtitleHe}
+                    </div>
+                  </a>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onLaunchTravelGroup) {
+                      onLaunchTravelGroup(activeZone.id, activeZone.featuredGroupsHe[0] || activeZone.labelHe);
+                    } else {
+                      onSelectSubsite(activeZone.recommendedSubsite);
+                    }
+                  }}
+                  className="w-full p-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-2 text-right transition-colors"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#0f5e43] to-[#c79236] text-white flex items-center justify-center shrink-0">
+                    <Gift className="w-3.5 h-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] font-semibold text-slate-900 dark:text-white leading-snug truncate">
+                      קבוצות ב{activeZone.shortHe} ({activeZone.citiesHe})
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {activeZone.featuredGroupsHe.slice(0, 2).join(' · ')}
+                    </div>
+                  </div>
+                </button>
+
+                <div className="flex flex-wrap gap-1">
+                  {GLOBAL_TRAVEL_ZONES.map((zone) => {
+                    const selected = zone.id === activeZone.id;
+                    return (
+                      <button
+                        key={zone.id}
+                        type="button"
+                        onClick={() => onSelectTravelZone?.(zone.id)}
+                        className={`h-6.5 px-2 rounded-lg text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
+                          selected
+                            ? 'theme-accent-btn'
+                            : 'bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-slate-600 dark:text-slate-300 hover:border-[#0f5e43]'
+                        }`}
+                      >
+                        {zone.shortHe}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
