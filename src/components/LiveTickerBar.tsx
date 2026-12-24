@@ -122,7 +122,7 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
             <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#112620] text-slate-700 dark:text-slate-200 font-semibold">
               <CloudSun className="w-3 h-3 text-amber-500" />
               <span>
-                {weather.city} {weather.tempC}°
+                {weather?.city || ''} {weather?.tempC ?? '--'}°
               </span>
             </span>
           )}

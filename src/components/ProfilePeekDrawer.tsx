@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
   Briefcase,
@@ -65,43 +65,36 @@ export function ProfilePeekDrawer({
   const [flowersMap, setFlowersMap] = useState<Record<string, number>>(loadFlowersMap);
   const [flowerFlash, setFlowerFlash] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTab>('about');
-
-  useEffect(() => {
-    if (!profile) return;
-    setActiveTab('about');
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [profile, onClose]);
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const dragLockRef = useRef<'none' | 'h' | 'v'>('none');
 
   const sampleFriends = useMemo(() => {
     if (!profile) return [];
     return SYSTEM_SIMULATED_PROFILES_50.filter((p) => p.uid !== profile.uid).slice(0, 6);
   }, [profile]);
 
-  if (!profile) return null;
+  const handleOpenDm = useCallback(
+    (prompt?: string) => {
+      if (!profile) return;
+      openDirectChat({
+        uid: profile.uid,
+        name: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+        city: profile.city,
+        isOnline: profile.isOnline,
+        initialMessage: prompt,
+      });
+      onStartDirectChat(profile.uid, profile.displayName, prompt);
+      onClose();
+    },
+    [profile, openDirectChat, onStartDirectChat, onClose],
+  );
 
-  const friendState = getFriendState(profile.uid);
-  const isFollowing = isFollowingUser(profile.uid);
-  const totalFlowers = (profile.flowers || 0) + (flowersMap[profile.uid] || 0);
-  const firstName = profile.displayName.split(' ')[0] || profile.displayName;
-
-  const handleOpenDm = (prompt?: string) => {
-    openDirectChat({
-      uid: profile.uid,
-      name: profile.displayName,
-      avatarUrl: profile.avatarUrl,
-      city: profile.city,
-      isOnline: profile.isOnline,
-      initialMessage: prompt,
-    });
-    onStartDirectChat(profile.uid, profile.displayName, prompt);
-    onClose();
-  };
-
-  const handleSendFlower = () => {
+  const handleSendFlower = useCallback(() => {
+    if (!profile) return;
     setFlowersMap((prev) => {
       const next = { ...prev, [profile.uid]: (prev[profile.uid] || 0) + 1 };
       try {
@@ -114,6 +107,76 @@ export function ProfilePeekDrawer({
     setFlowerFlash(true);
     window.setTimeout(() => setFlowerFlash(false), 900);
     onSendFlowerXp?.(profile.displayName);
+  }, [profile, onSendFlowerXp]);
+
+  useEffect(() => {
+    if (!profile) return;
+    setActiveTab('about');
+    setDragX(0);
+    const tabs: readonly ProfileTab[] = ['about', 'posts', 'creations', 'friends'];
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === '[' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        setActiveTab((prev) => tabs[(tabs.indexOf(prev) - 1 + tabs.length) % tabs.length]);
+      } else if (e.key === ']' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setActiveTab((prev) => tabs[(tabs.indexOf(prev) + 1) % tabs.length]);
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        handleOpenDm();
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        handleSendFlower();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [profile, onClose, handleOpenDm, handleSendFlower]);
+
+  if (!profile) return null;
+
+  const friendState = getFriendState(profile.uid);
+  const isFollowing = isFollowingUser(profile.uid);
+  const totalFlowers = (profile.flowers || 0) + (flowersMap[profile.uid] || 0);
+  const firstName = profile.displayName.split(' ')[0] || profile.displayName;
+
+  const handleDrawerTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (!t) return;
+    touchStartXRef.current = t.clientX;
+    touchStartYRef.current = t.clientY;
+    dragLockRef.current = 'none';
+    setDragging(true);
+  };
+
+  const handleDrawerTouchMove = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null || touchStartYRef.current === null) return;
+    const t = e.touches[0];
+    if (!t) return;
+    const dx = t.clientX - touchStartXRef.current;
+    const dy = t.clientY - touchStartYRef.current;
+    if (dragLockRef.current === 'none') {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      dragLockRef.current = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+    }
+    if (dragLockRef.current !== 'h') return;
+    setDragX(Math.max(0, dx));
+  };
+
+  const handleDrawerTouchEnd = () => {
+    const finalDx = dragX;
+    touchStartXRef.current = null;
+    touchStartYRef.current = null;
+    dragLockRef.current = 'none';
+    setDragging(false);
+    setDragX(0);
+    if (finalDx >= 88) {
+      onClose();
+    }
   };
 
   const icebreakers = [
@@ -133,6 +196,14 @@ export function ProfilePeekDrawer({
       <aside
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
+        onTouchStart={handleDrawerTouchStart}
+        onTouchMove={handleDrawerTouchMove}
+        onTouchEnd={handleDrawerTouchEnd}
+        onTouchCancel={handleDrawerTouchEnd}
+        style={{
+          transform: dragX > 0 ? `translate3d(${dragX}px, 0, 0)` : undefined,
+          transition: dragging ? 'none' : 'transform 180ms ease-out',
+        }}
         className="milk-glass-drawer w-full max-w-[420px] h-full border-r flex flex-col overflow-y-auto"
       >
         {/* Cover Banner */}

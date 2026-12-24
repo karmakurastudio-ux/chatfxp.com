@@ -14,13 +14,16 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import {
+  AlertCircle,
   AtSign,
   Film,
   Hash,
   MessageCircle,
   Mic,
+  Pencil,
   Plus,
   Reply,
+  RotateCcw,
   Search,
   Send,
   Smile,
@@ -114,7 +117,26 @@ interface RealTimeChatPanelProps {
 
 const FRIENDS_STORAGE_KEY = 'chatfxp-friends-v1';
 const CHAT_REACTIONS_KEY = 'chatfxp-chat-reactions-v1';
+const CHAT_EDITS_KEY = 'chatfxp-chat-edits-v1';
 const QUICK_REACTIONS = ['🔥', '😂', '❤️', '👍'] as const;
+
+interface FailedChatMessage {
+  id: string;
+  roomId: string;
+  text: string;
+  errorHe: string;
+  createdAt: number;
+}
+
+function loadChatEditOverrides(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(CHAT_EDITS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
 
 function loadFriends(): Set<string> {
   if (typeof window === 'undefined') return new Set();
@@ -199,6 +221,14 @@ export function RealTimeChatPanel({
   const [friendUids, setFriendUids] = useState<Set<string>>(loadFriends);
   const [msgReactions, setMsgReactions] =
     useState<Record<string, Record<string, number>>>(loadMessageReactions);
+  const [editOverrides, setEditOverrides] = useState<Record<string, string>>(loadChatEditOverrides);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [failedMessages, setFailedMessages] = useState<FailedChatMessage[]>([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [listenerRetryTick, setListenerRetryTick] = useState(0);
 
   const endRef = useRef<HTMLDivElement>(null);
   const shouldReduceMotion = useReducedMotion();
@@ -212,14 +242,25 @@ export function RealTimeChatPanel({
   }, [isSimRoom, activeRoom?.id]);
   const simTypingName = (activeRoom?.id && simTypingByRoom[activeRoom.id]) || '';
   const displayedMessages = useMemo(() => {
-    if (isSimRoom && activeRoom?.id) {
-      return localMessagesToChatMessages(simMessagesMap[activeRoom.id] || []);
-    }
-    return messages;
-  }, [isSimRoom, activeRoom?.id, simMessagesMap, messages]);
+    const base =
+      isSimRoom && activeRoom?.id
+        ? localMessagesToChatMessages(simMessagesMap[activeRoom.id] || [])
+        : messages;
+    return base.map((m) =>
+      editOverrides[m.id] ? { ...m, text: editOverrides[m.id] } : m,
+    );
+  }, [isSimRoom, activeRoom?.id, simMessagesMap, messages, editOverrides]);
+
+  const activeRoomFailedMessages = useMemo(
+    () => (activeRoom ? failedMessages.filter((f) => f.roomId === activeRoom.id) : []),
+    [failedMessages, activeRoom],
+  );
 
   useEffect(() => {
     setMsgLimit(30);
+    setEditingMsgId(null);
+    setConfirmDeleteId(null);
+    setMessagesError(null);
     if (activeRoom && tab !== 'friends' && activeRoom.type !== tab) {
       setTab(activeRoom.type);
     }
@@ -240,18 +281,24 @@ export function RealTimeChatPanel({
   useEffect(() => {
     if (!activeRoom?.id || isSimulatedDmRoomId(activeRoom.id)) {
       setMessages([]);
+      setLoadingMessages(false);
+      setMessagesError(null);
       return;
     }
     if (!authReady) {
       setMessages([]);
+      setLoadingMessages(true);
       return;
     }
 
     if (!activeRoom.isPublic && !currentUid) {
       setMessages([]);
+      setLoadingMessages(false);
       return;
     }
 
+    setLoadingMessages(true);
+    setMessagesError(null);
     const msgPath = `chatRooms/${activeRoom.id}/messages`;
     const q = query(collection(db, msgPath), orderBy('createdAt', 'desc'), limit(msgLimit));
     let initialLoaded = false;
@@ -286,18 +333,31 @@ export function RealTimeChatPanel({
           }
         }
         setMessages(chronological);
+        setLoadingMessages(false);
+        setMessagesError(null);
       },
       (err) => {
+        setLoadingMessages(false);
         if (err instanceof Error && err.message.includes('permission')) {
           setMessages([]);
           return;
         }
+        setMessagesError('לא הצלחנו לטעון את הודעות החדר כרגע.');
         handleFirestoreError(err, OperationType.LIST, msgPath);
       },
     );
 
     return unsub;
-  }, [authReady, activeRoom?.id, activeRoom?.name, activeRoom?.isPublic, currentUid, msgLimit, onIncomingChatMessage]);
+  }, [
+    authReady,
+    activeRoom?.id,
+    activeRoom?.name,
+    activeRoom?.isPublic,
+    currentUid,
+    msgLimit,
+    onIncomingChatMessage,
+    listenerRetryTick,
+  ]);
 
   // Real-time Firestore room presence: subscribe to live users inside the active room
   useEffect(() => {
@@ -544,6 +604,7 @@ export function RealTimeChatPanel({
 
   const handleDeleteMessage = async (msg: ChatMessage) => {
     if (!activeRoom) return;
+    setConfirmDeleteId(null);
     if (isSimulatedDmRoomId(activeRoom.id)) {
       onDeleteSimMessage?.(activeRoom.id, msg.id);
       return;
@@ -552,24 +613,67 @@ export function RealTimeChatPanel({
     try {
       await deleteDoc(doc(db, `chatRooms/${activeRoom.id}/messages`, msg.id));
     } catch (error) {
+      setFailedMessages((prev) => [
+        ...prev,
+        {
+          id: `del-err-${Date.now()}`,
+          roomId: activeRoom.id,
+          text: msg.text,
+          errorHe: 'מחיקת ההודעה נכשלה — בדוק חיבור ונסה שוב',
+          createdAt: Date.now(),
+        },
+      ]);
       handleFirestoreError(error, OperationType.DELETE, `chatRooms/${activeRoom.id}/messages/${msg.id}`);
     }
   };
 
-  const sendMessageText = async (rawText: string) => {
+  const handleSaveEditMessage = async (msg: ChatMessage) => {
     if (!activeRoom) return;
-    const quotePrefix = replyingTo
-      ? `> ↩ ${replyingTo.senderName}: ${replyingTo.text.slice(0, 60)}\n`
-      : '';
+    const clean = editDraft.trim().slice(0, VALIDATION_LIMITS.messageMax);
+    if (!clean) return;
+    setEditingMsgId(null);
+
+    const nextOverrides = { ...editOverrides, [msg.id]: clean };
+    setEditOverrides(nextOverrides);
+    try {
+      window.localStorage.setItem(CHAT_EDITS_KEY, JSON.stringify(nextOverrides));
+    } catch {
+      // ignore quota
+    }
+
+    if (isSimulatedDmRoomId(activeRoom.id)) return;
+    if (!currentUid || msg.senderId !== currentUid) return;
+    try {
+      await updateDoc(doc(db, `chatRooms/${activeRoom.id}/messages`, msg.id), {
+        text: clean,
+        editedAt: serverTimestamp(),
+      });
+    } catch {
+      // Keep local edit override visible so the user doesn't lose changes
+    }
+  };
+
+  const sendMessageText = async (rawText: string, retryId?: string) => {
+    if (!activeRoom) return;
+    const quotePrefix =
+      !retryId && replyingTo
+        ? `> ↩ ${replyingTo.senderName}: ${replyingTo.text.slice(0, 60)}\n`
+        : '';
     const cleanText = `${quotePrefix}${rawText.trim()}`.slice(0, VALIDATION_LIMITS.messageMax);
     if (!cleanText) return;
+
+    if (retryId) {
+      setFailedMessages((prev) => prev.filter((f) => f.id !== retryId));
+    }
 
     // Route simulated 50-profile DM threads locally (instant send + typing indicator + Hebrew auto-reply!)
     if (isSimulatedDmRoomId(activeRoom.id) && onSendSimMessage) {
       onSendSimMessage(activeRoom.id, cleanText);
-      setInputText('');
-      setReplyingTo(null);
-      setChatTool('none');
+      if (!retryId) {
+        setInputText('');
+        setReplyingTo(null);
+        setChatTool('none');
+      }
       return;
     }
 
@@ -620,10 +724,23 @@ export function RealTimeChatPanel({
       if (mentioned && onMentionProfile) {
         onMentionProfile(mentioned, cleanText);
       }
-      setInputText('');
-      setReplyingTo(null);
-      setChatTool('none');
+      if (!retryId) {
+        setInputText('');
+        setReplyingTo(null);
+        setChatTool('none');
+      }
     } catch (error) {
+      setFailedMessages((prev) => [
+        ...prev,
+        {
+          id: `failed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          roomId: activeRoom.id,
+          text: cleanText,
+          errorHe: 'השליחה נכשלה — לחץ לנסות שוב',
+          createdAt: Date.now(),
+        },
+      ]);
+      if (!retryId) setInputText('');
       handleFirestoreError(error, OperationType.WRITE, `chatRooms/${activeRoom.id}/messages`);
     } finally {
       setSending(false);
@@ -1070,7 +1187,39 @@ export function RealTimeChatPanel({
               <div className="h-full flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 text-center">
                 בחר חדר נושא או פתח שיחה עם חבר
               </div>
-            ) : displayedMessages.length === 0 ? (
+            ) : loadingMessages && displayedMessages.length === 0 ? (
+              <div aria-busy="true" aria-label="טוען הודעות..." className="space-y-3 py-2">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex items-start gap-2 ${idx % 2 === 0 ? 'flex-row-reverse' : ''}`}
+                  >
+                    <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
+                    <div
+                      className={`h-12 rounded-2xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse ${
+                        idx % 2 === 0 ? 'w-3/5' : 'w-2/3'
+                      }`}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : messagesError && displayedMessages.length === 0 ? (
+              <div
+                role="alert"
+                className="my-6 rounded-2xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/70 dark:bg-amber-950/30 p-4 text-center space-y-2.5"
+              >
+                <AlertCircle className="w-6 h-6 mx-auto text-amber-600 dark:text-amber-400" />
+                <div className="text-xs font-bold text-slate-900 dark:text-white">{messagesError}</div>
+                <button
+                  type="button"
+                  onClick={() => setListenerRetryTick((v) => v + 1)}
+                  className="h-8 px-4 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>נסה שוב</span>
+                </button>
+              </div>
+            ) : displayedMessages.length === 0 && activeRoomFailedMessages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center space-y-2.5 px-4">
                 {simTargetProfile && (
                   <UserAvatar src={simTargetProfile.avatarUrl} name={simTargetProfile.displayName} size="md" />
@@ -1121,6 +1270,9 @@ export function RealTimeChatPanel({
                       : msg.senderId === currentUid;
                     const reactionsForMsg = msgReactions[msg.id] || {};
                     const reactionEntries = Object.entries(reactionsForMsg);
+                    const isEditing = editingMsgId === msg.id;
+                    const isConfirmDelete = confirmDeleteId === msg.id;
+                    const wasEdited = Boolean(editOverrides[msg.id] || (msg as { editedAt?: unknown }).editedAt);
 
                     return (
                       <motion.div
@@ -1180,12 +1332,50 @@ export function RealTimeChatPanel({
                                 <span className="tabular-nums">
                                   {formatHebrewTimeAgo(msg.createdAt)}
                                 </span>
+                                {wasEdited && <span className="opacity-75">(נערך)</span>}
                               </div>
                             </div>
-                            <RichContentRenderer text={msg.text} compact inverted={isMine} />
+                            {isEditing ? (
+                              <div className="space-y-1.5 min-w-[180px]">
+                                <input
+                                  type="text"
+                                  maxLength={VALIDATION_LIMITS.messageMax}
+                                  value={editDraft}
+                                  onChange={(e) => setEditDraft(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      void handleSaveEditMessage(msg);
+                                    } else if (e.key === 'Escape') {
+                                      setEditingMsgId(null);
+                                    }
+                                  }}
+                                  autoFocus
+                                  className="w-full h-7 px-2 rounded-lg bg-white text-slate-900 border border-slate-200 text-xs focus:outline-none"
+                                />
+                                <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingMsgId(null)}
+                                    className="px-2 py-0.5 rounded bg-black/15 hover:bg-black/25"
+                                  >
+                                    ביטול
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleSaveEditMessage(msg)}
+                                    className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 hover:bg-amber-300"
+                                  >
+                                    שמור
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <RichContentRenderer text={msg.text} compact inverted={isMine} />
+                            )}
                           </div>
 
-                          {/* Quick Reply, Reaction Bar & Delete Own Message */}
+                          {/* Quick Reply, Reaction Bar, Edit & 2-Tap Delete Own Message */}
                           <div
                             className={`flex items-center gap-1.5 text-[10px] text-slate-400 ${
                               isMine ? 'justify-end' : 'justify-start'
@@ -1222,15 +1412,50 @@ export function RealTimeChatPanel({
                               >
                                 <Reply className="w-3 h-3" />
                               </button>
-                              {isMine && (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteMessage(msg)}
-                                  title="מחק הודעה"
-                                  className="p-0.5 hover:text-rose-500"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
+                              {isMine && !isEditing && (
+                                <>
+                                  {isConfirmDelete ? (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleDeleteMessage(msg)}
+                                        className="text-rose-600 hover:underline"
+                                      >
+                                        מחק
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteId(null)}
+                                        className="text-slate-500 hover:underline"
+                                      >
+                                        ביטול
+                                      </button>
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingMsgId(msg.id);
+                                          setEditDraft(msg.text);
+                                          setConfirmDeleteId(null);
+                                        }}
+                                        title="ערוך הודעה"
+                                        className="p-0.5 hover:text-[#0f5e43] dark:hover:text-emerald-400"
+                                      >
+                                        <Pencil className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteId(msg.id)}
+                                        title="מחק הודעה"
+                                        className="p-0.5 hover:text-rose-500"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    </>
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>
@@ -1239,6 +1464,37 @@ export function RealTimeChatPanel({
                     );
                   })}
                 </AnimatePresence>
+
+                {/* Failed / Retryable Outgoing Messages */}
+                {activeRoomFailedMessages.map((fm) => (
+                  <div key={fm.id} className="flex items-start gap-2 flex-row-reverse">
+                    <div className="max-w-[84%] space-y-1">
+                      <div className="rounded-2xl px-3 py-2 text-xs bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100">
+                        <p className="break-words whitespace-pre-wrap">{fm.text}</p>
+                      </div>
+                      <div className="flex items-center justify-end gap-2 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                        <AlertCircle className="w-3 h-3" />
+                        <span>{fm.errorHe}</span>
+                        <button
+                          type="button"
+                          onClick={() => void sendMessageText(fm.text, fm.id)}
+                          className="inline-flex items-center gap-0.5 underline hover:text-rose-800 dark:hover:text-rose-200"
+                        >
+                          <RotateCcw className="w-2.5 h-2.5" />
+                          <span>נסה שוב</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFailedMessages((prev) => prev.filter((x) => x.id !== fm.id))}
+                          aria-label="הסר הודעה"
+                          className="text-slate-400 hover:text-rose-600"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
             <div ref={endRef} />

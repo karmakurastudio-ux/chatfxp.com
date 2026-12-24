@@ -2,8 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Baby,
   BadgeCheck,
+  Bell,
+  BellOff,
+  BellRing,
+  Bookmark,
+  BookmarkCheck,
   Briefcase,
   Check,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   Flag,
   Globe,
@@ -15,15 +22,18 @@ import {
   MapPin,
   MessageCircle,
   Quote,
+  RefreshCw,
   RotateCcw,
   Ruler,
-  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Star,
+  StickyNote,
   Tag,
+  Trash2,
   UserCheck,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -43,6 +53,19 @@ import {
 } from '../utils/simSocialEngine';
 import { ResilientMedia, UserAvatar } from './PortalLogo';
 import { InlineZeroApiMediaStrip } from './RichContentTools';
+import {
+  DatingGridSkeleton,
+  DatingListSkeleton,
+  DatingRetryCard,
+  DatingSwipeSkeleton,
+} from './dating/DatingResilienceUI';
+import {
+  buildFollowAlertsFromProfiles,
+  formatSavedRelativeHe,
+  loadDatingSocialState,
+  saveDatingSocialState,
+  type DatingSocialRetentionState,
+} from './dating/datingSocialStorage';
 import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.jpg';
 
 export type DatingConnectionIntent =
@@ -95,10 +118,13 @@ interface DatingSubsiteProps {
   onRequireLogin: () => void;
   requestedIntentFilter?: 'הכל' | DatingConnectionIntent | null;
   onReportProfile?: (profile: PublicProfile) => void;
+  isLoadingProfiles?: boolean;
+  profilesError?: string | null;
+  onRetryProfiles?: () => void;
 }
 
 type GenderFilterId = 'all' | 'female' | 'male';
-type ViewModeId = 'swipe' | 'grid' | 'matches';
+type ViewModeId = 'swipe' | 'grid' | 'matches' | 'saved' | 'alerts';
 
 interface LocalDatingSetup {
   displayName: string;
@@ -127,6 +153,7 @@ const LOCAL_DATING_FILTERS_KEY = 'chatfxp-dating-filters-v1';
 
 interface SavedDatingFilters {
   viewMode?: ViewModeId;
+  toolbarExpanded?: boolean;
   genderFilter?: GenderFilterId;
   intentFilter?: 'הכל' | DatingConnectionIntent;
   regionFilter?: string;
@@ -221,12 +248,27 @@ export function DatingSubsite({
   onRequireLogin,
   requestedIntentFilter = null,
   onReportProfile,
+  isLoadingProfiles = false,
+  profilesError = null,
+  onRetryProfiles,
 }: DatingSubsiteProps) {
   const initialSavedFilters = useMemo(() => loadSavedDatingFilters(), []);
   const [viewMode, setViewMode] = useState<ViewModeId>(initialSavedFilters.viewMode || 'swipe');
+  const [toolbarExpanded, setToolbarExpanded] = useState<boolean>(
+    Boolean(initialSavedFilters.toolbarExpanded),
+  );
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [igBuilderOpen, setIgBuilderOpen] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [localLoadError, setLocalLoadError] = useState<string | null>(null);
+  const [socialState, setSocialState] = useState<DatingSocialRetentionState>(() =>
+    loadDatingSocialState(currentUid),
+  );
+  const [actionToast, setActionToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [editingNoteUid, setEditingNoteUid] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
   const [igProfile, setIgProfile] = useState<{
     instagramHandle: string;
     showInstagramGrid: boolean;
@@ -262,10 +304,45 @@ export function DatingSubsite({
   const [verifiedOnly, setVerifiedOnly] = useState<boolean>(Boolean(initialSavedFilters.verifiedOnly));
   const [onlineOnly, setOnlineOnly] = useState<boolean>(Boolean(initialSavedFilters.onlineOnly));
 
+  // Reload per-user bookmarks & follow alerts when account changes
+  useEffect(() => {
+    setSocialState(loadDatingSocialState(currentUid));
+  }, [currentUid]);
+
+  // Persist bookmarks & follow alerts safely
+  useEffect(() => {
+    saveDatingSocialState(currentUid, socialState);
+  }, [currentUid, socialState]);
+
+  // Hydrate follow alerts from live profile states (e.g., followed person is now online)
+  useEffect(() => {
+    if (socialState.followedUids.length === 0 || profiles.length === 0) return;
+    setSocialState((prev) => {
+      const nextAlerts = buildFollowAlertsFromProfiles(profiles, prev.followedUids, prev.alerts);
+      if (nextAlerts.length === prev.alerts.length) return prev;
+      return { ...prev, alerts: nextAlerts };
+    });
+  }, [profiles, socialState.followedUids]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showToast = useCallback((message: string) => {
+    setActionToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setActionToast(null);
+    }, 2800);
+  }, []);
+
   // Apply intent deep-link from the cascading Right Drawer whenever chosen
   useEffect(() => {
     if (requestedIntentFilter) {
       setIntentFilter(requestedIntentFilter);
+      setToolbarExpanded(true);
     }
   }, [requestedIntentFilter]);
 
@@ -274,6 +351,7 @@ export function DatingSubsite({
     try {
       const payload: SavedDatingFilters = {
         viewMode,
+        toolbarExpanded,
         genderFilter,
         intentFilter,
         regionFilter,
@@ -287,7 +365,18 @@ export function DatingSubsite({
     } catch {
       // ignore storage quota errors
     }
-  }, [viewMode, genderFilter, intentFilter, regionFilter, selectedTags, minAge, maxAge, verifiedOnly, onlineOnly]);
+  }, [
+    viewMode,
+    toolbarExpanded,
+    genderFilter,
+    intentFilter,
+    regionFilter,
+    selectedTags,
+    minAge,
+    maxAge,
+    verifiedOnly,
+    onlineOnly,
+  ]);
 
   // Swipe & Match interactive state
   const [swipedHistory, setSwipedHistory] = useState<
@@ -443,6 +532,167 @@ export function DatingSubsite({
     () => profiles.filter((p) => allMatchesSet.has(p.uid)),
     [profiles, allMatchesSet],
   );
+
+  const bookmarkedUidsSet = useMemo(
+    () => new Set(Object.keys(socialState.bookmarks)),
+    [socialState.bookmarks],
+  );
+
+  const followedUidsSet = useMemo(
+    () => new Set(socialState.followedUids),
+    [socialState.followedUids],
+  );
+
+  const savedProfilesList = useMemo(() => {
+    const entries = profiles.filter((p) => Boolean(socialState.bookmarks[p.uid]));
+    return entries.sort((a, b) => {
+      const ta = Date.parse(socialState.bookmarks[a.uid]?.savedAt || '') || 0;
+      const tb = Date.parse(socialState.bookmarks[b.uid]?.savedAt || '') || 0;
+      return tb - ta;
+    });
+  }, [profiles, socialState.bookmarks]);
+
+  const followedProfilesList = useMemo(
+    () => profiles.filter((p) => followedUidsSet.has(p.uid)),
+    [profiles, followedUidsSet],
+  );
+
+  const unreadAlertsCount = useMemo(
+    () => socialState.alerts.filter((a) => !a.read).length,
+    [socialState.alerts],
+  );
+
+  const activeFiltersCount = useMemo(() => {
+    let count = 0;
+    if (genderFilter !== 'all') count += 1;
+    if (intentFilter !== 'הכל') count += 1;
+    if (regionFilter !== 'הכל') count += 1;
+    if (verifiedOnly) count += 1;
+    if (onlineOnly) count += 1;
+    if (selectedTags.length > 0) count += selectedTags.length;
+    if (minAge !== 18 || maxAge !== 45) count += 1;
+    return count;
+  }, [genderFilter, intentFilter, regionFilter, verifiedOnly, onlineOnly, selectedTags.length, minAge, maxAge]);
+
+  const toggleBookmarkProfile = useCallback(
+    (profile: PublicProfile) => {
+      try {
+        setSocialState((prev) => {
+          const nextBookmarks = { ...prev.bookmarks };
+          if (nextBookmarks[profile.uid]) {
+            delete nextBookmarks[profile.uid];
+            showToast(`הוסר מהשמורים: ${profile.displayName}`);
+          } else {
+            nextBookmarks[profile.uid] = {
+              uid: profile.uid,
+              savedAt: new Date().toISOString(),
+            };
+            showToast(`נשמר בסימניות: ${profile.displayName}`);
+          }
+          return { ...prev, bookmarks: nextBookmarks };
+        });
+      } catch {
+        setLocalLoadError('לא הצלחנו לעדכן את הסימנייה כרגע. נסה שוב.');
+      }
+    },
+    [showToast],
+  );
+
+  const saveBookmarkNote = useCallback(
+    (uid: string, note: string) => {
+      setSocialState((prev) => {
+        const existing = prev.bookmarks[uid];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          bookmarks: {
+            ...prev.bookmarks,
+            [uid]: { ...existing, note: note.trim().slice(0, 140) },
+          },
+        };
+      });
+      setEditingNoteUid(null);
+      setNoteDraft('');
+      showToast('ההערה האישית נשמרה בהצלחה');
+    },
+    [showToast],
+  );
+
+  const toggleFollowAlert = useCallback(
+    (profile: PublicProfile) => {
+      try {
+        setSocialState((prev) => {
+          const isFollowing = prev.followedUids.includes(profile.uid);
+          if (isFollowing) {
+            showToast(`התראות מעקב הופסקו עבור ${profile.displayName}`);
+            return {
+              ...prev,
+              followedUids: prev.followedUids.filter((u) => u !== profile.uid),
+              alerts: prev.alerts.filter((a) => a.uid !== profile.uid),
+            };
+          }
+          showToast(`מעקב והתראות הופעלו עבור ${profile.displayName}`);
+          const nextAlerts = [
+            {
+              id: `follow:${profile.uid}:${Date.now()}`,
+              uid: profile.uid,
+              displayName: profile.displayName,
+              avatarUrl: profile.avatarUrl,
+              kind: 'follow' as const,
+              messageHe: profile.isOnline
+                ? `${profile.displayName} מחובר/ת עכשיו! תקבל/י התראה על עדכונים והתאמות.`
+                : `נרשמת להתראות מ-${profile.displayName}. נעדכן כשיהיה חיבור או פעילות.`,
+              createdAt: new Date().toISOString(),
+              read: false,
+            },
+            ...prev.alerts,
+          ].slice(0, 40);
+          return {
+            ...prev,
+            followedUids: [profile.uid, ...prev.followedUids],
+            alerts: nextAlerts,
+          };
+        });
+      } catch {
+        setLocalLoadError('לא הצלחנו לעדכן את המעקב כרגע. נסה שוב.');
+      }
+    },
+    [showToast],
+  );
+
+  const markAllAlertsRead = useCallback(() => {
+    setSocialState((prev) => ({
+      ...prev,
+      alerts: prev.alerts.map((a) => ({ ...a, read: true })),
+    }));
+    showToast('כל ההתראות סומנו כנקראו');
+  }, [showToast]);
+
+  const dismissAlert = useCallback((alertId: string) => {
+    setSocialState((prev) => ({
+      ...prev,
+      alerts: prev.alerts.filter((a) => a.id !== alertId),
+    }));
+  }, []);
+
+  const handleRefreshFeed = useCallback(() => {
+    setLocalLoadError(null);
+    setIsRefreshing(true);
+    try {
+      onRetryProfiles?.();
+    } catch {
+      setLocalLoadError('שגיאה זמנית ברענון הפרופילים. נסה שוב בעוד רגע.');
+      setIsRefreshing(false);
+      return;
+    }
+    window.setTimeout(() => {
+      setIsRefreshing(false);
+      showToast('הרשימה עודכנה');
+    }, 520);
+  }, [onRetryProfiles, showToast]);
+
+  const isViewLoading = isLoadingProfiles || isRefreshing;
+  const activeErrorMessage = profilesError || localLoadError;
 
   const computeMatchPct = useCallback(
     (profile: PublicProfile, dist: number | null) => {
@@ -643,143 +893,264 @@ export function DatingSubsite({
     setPassedUids(new Set());
   };
 
+  const VIEW_MODE_LABEL: Record<ViewModeId, string> = {
+    swipe: `סוויפ (${visibleProfiles.length})`,
+    grid: `רשת (${visibleProfiles.length})`,
+    matches: `התאמות (${matchedProfilesList.length})`,
+    saved: `שמורים (${savedProfilesList.length})`,
+    alerts: `מעקב (${followedProfilesList.length})`,
+  };
+
   return (
-    <div dir="rtl" className="space-y-5 pb-8">
-      {/* ── FULL-WIDTH VISUAL HERO BANNER FOR DATING & FRIENDSHIP ── */}
+    <div dir="rtl" className="space-y-4 sm:space-y-5 pb-8">
+      {/* ── COMPACT HERO BANNER WITH COLLAPSIBLE SUBSITE TOOLBAR TOGGLE ── */}
       <section className="relative rounded-3xl overflow-hidden border border-[#e2e5dc] dark:border-[#1c352c] bg-[#071310] text-white shadow-md">
         <img
           src={datingBannerImg}
           alt="היכרויות וחברים · סוויפ והתאמות מותאמות אישית"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover opacity-55"
+          className="absolute inset-0 w-full h-full object-cover opacity-50"
         />
-        <div className="absolute inset-0 bg-gradient-to-l from-[#06140f]/95 via-[#071a14]/78 to-[#071310]/45" />
+        <div className="absolute inset-0 bg-gradient-to-l from-[#06140f]/95 via-[#071a14]/82 to-[#071310]/55" />
 
         <div className="relative z-10 p-3.5 sm:p-4 space-y-2.5">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          {/* Primary Compact Row: Title + Quick Status + Collapsible Toolbar Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="space-y-0.5 min-w-0">
               <div className="text-[11px] font-semibold text-[#e2b35b] flex items-center gap-1.5">
                 <Heart className="w-3.5 h-3.5 shrink-0" />
-                <span>היכרויות, חברים חדשים והתאמות אישיות</span>
+                <span>היכרויות, חברים והתאמות · {VIEW_MODE_LABEL[viewMode]}</span>
               </div>
               <h1 className="font-display text-lg sm:text-xl font-extrabold text-white leading-tight truncate">
-                להכיר בדיוק מי שמתאים לך — לזוגיות או לחברות
+                להכיר בדיוק מי שמתאים לך
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Quick Retention Counters when Toolbar is Collapsed */}
               <button
                 type="button"
-                onClick={() => setIgBuilderOpen(true)}
-                className="h-9 px-3 rounded-xl bg-gradient-to-l from-fuchsia-600 via-rose-500 to-amber-500 hover:brightness-110 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-md transition-all"
+                onClick={() => setViewMode('saved')}
+                aria-label="פתח שמורים"
+                className={`h-9 px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                  viewMode === 'saved'
+                    ? 'bg-[#e2b35b] text-slate-950 border-[#e2b35b]'
+                    : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                }`}
               >
-                <Instagram className="w-3.5 h-3.5" />
-                <span>{igProfile.instagramHandle ? `@${igProfile.instagramHandle}` : 'אינסטגרם'}</span>
+                <Bookmark className="w-3.5 h-3.5" />
+                <span className="tabular-nums">{savedProfilesList.length}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setEditorOpen((v) => !v)}
-                className="h-9 px-3.5 rounded-xl theme-gold-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm"
+                onClick={() => setViewMode('alerts')}
+                aria-label="פתח התראות מעקב"
+                className={`relative h-9 px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+                  viewMode === 'alerts'
+                    ? 'bg-[#e2b35b] text-slate-950 border-[#e2b35b]'
+                    : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                }`}
               >
-                {editorOpen ? <X className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
-                <span>{editorOpen ? 'סגור הגדרות' : 'הגדר פרופיל'}</span>
+                <Bell className="w-3.5 h-3.5" />
+                <span className="tabular-nums">{followedProfilesList.length}</span>
+                {unreadAlertsCount > 0 && (
+                  <span className="absolute -top-1 -left-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}
+                  </span>
+                )}
               </button>
 
-              {onOpenChatDrawer && (
+              {/* Collapsible Subsite Toolbar Toggle */}
+              <button
+                type="button"
+                onClick={() =>
+                  setToolbarExpanded((v) => {
+                    if (v) setFiltersExpanded(false);
+                    return !v;
+                  })
+                }
+                aria-expanded={toolbarExpanded}
+                aria-controls="dating-collapsible-toolbar"
+                className={`h-9 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm transition-colors ${
+                  toolbarExpanded
+                    ? 'bg-white text-slate-950 border-white'
+                    : 'theme-gold-btn border-transparent'
+                }`}
+              >
+                <Wrench className="w-3.5 h-3.5" />
+                <span>{toolbarExpanded ? 'סגור כלים' : 'כלים וסינון'}</span>
+                {activeFiltersCount > 0 && !toolbarExpanded && (
+                  <span className="min-w-[16px] h-4 px-1 rounded-full bg-slate-950/20 text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                    {activeFiltersCount}
+                  </span>
+                )}
+                {toolbarExpanded ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Collapsible Subsite Toolbar Drawer (All Secondary Bars Consolidated Here) */}
+          {toolbarExpanded && (
+            <div
+              id="dating-collapsible-toolbar"
+              className="pt-2.5 border-t border-white/15 space-y-2.5"
+            >
+              {/* View Mode Switcher incl. Bookmarks & Follow Alerts */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1 p-0.5 rounded-xl bg-black/35 backdrop-blur-md border border-white/15 overflow-x-auto max-w-full">
+                  {(
+                    [
+                      { id: 'swipe', label: `סוויפ (${visibleProfiles.length})`, icon: Sparkles },
+                      { id: 'grid', label: `רשת (${visibleProfiles.length})`, icon: LayoutGrid },
+                      { id: 'matches', label: `התאמות (${matchedProfilesList.length})`, icon: Heart },
+                      { id: 'saved', label: `שמורים (${savedProfilesList.length})`, icon: Bookmark },
+                      {
+                        id: 'alerts',
+                        label:
+                          unreadAlertsCount > 0
+                            ? `מעקב (${unreadAlertsCount} חדש)`
+                            : `מעקב (${followedProfilesList.length})`,
+                        icon: unreadAlertsCount > 0 ? BellRing : Bell,
+                      },
+                    ] as const
+                  ).map((tab) => {
+                    const Icon = tab.icon;
+                    const active = viewMode === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setViewMode(tab.id)}
+                        className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                          active
+                            ? tab.id === 'matches' || tab.id === 'saved' || tab.id === 'alerts'
+                              ? 'bg-[#e2b35b] text-slate-950 shadow-xs'
+                              : 'bg-white text-slate-950 shadow-xs'
+                            : 'text-emerald-50/85 hover:text-white'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Secondary Action Tools */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIgBuilderOpen(true)}
+                    className="h-8 px-2.5 rounded-xl bg-gradient-to-l from-fuchsia-600 via-rose-500 to-amber-500 hover:brightness-110 text-white text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <Instagram className="w-3.5 h-3.5" />
+                    <span>{igProfile.instagramHandle ? `@${igProfile.instagramHandle}` : 'אינסטגרם'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setEditorOpen((v) => !v)}
+                    className="h-8 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                  >
+                    {editorOpen ? <X className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
+                    <span>{editorOpen ? 'סגור עריכה' : 'פרופיל שלי'}</span>
+                  </button>
+
+                  {onOpenChatDrawer && (
+                    <button
+                      type="button"
+                      onClick={onOpenChatDrawer}
+                      className="h-8 px-2.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>צ׳אט ({allMatchesSet.size})</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleRefreshFeed}
+                    disabled={isViewLoading}
+                    title="רענן פרופילים"
+                    className="h-8 px-2.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isViewLoading ? 'animate-spin' : ''}`} />
+                    <span>רענן</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick Filter Row */}
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={onOpenChatDrawer}
-                  className="h-9 px-3 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 backdrop-blur-sm text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  onClick={() => setOnlineOnly((v) => !v)}
+                  className={`h-8 px-2.5 rounded-xl text-xs font-semibold border whitespace-nowrap transition-colors ${
+                    onlineOnly
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                      : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                  }`}
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>צ׳אט ({allMatchesSet.size})</span>
+                  מחוברים עכשיו
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setVerifiedOnly((v) => !v)}
+                  className={`h-8 px-2.5 rounded-xl text-xs font-semibold border whitespace-nowrap inline-flex items-center gap-1 transition-colors ${
+                    verifiedOnly
+                      ? 'bg-sky-400 text-slate-950 border-sky-300'
+                      : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                  }`}
+                >
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  <span>מאומתים</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFiltersExpanded((v) => !v)}
+                  className={`h-8 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                    filtersExpanded
+                      ? 'bg-white text-slate-950 border-white'
+                      : 'bg-white/12 hover:bg-white/20 border-white/20 text-white'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>
+                    {filtersExpanded ? 'סגור סינון מתקדם' : 'סינון מתקדם'}
+                    {activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
+                  </span>
+                </button>
+              </div>
             </div>
-          </div>
-
-          {/* Clean Single-Strip View Switcher + Quick Online/Verified + Custom Filters Toggle */}
-          <div className="pt-2.5 border-t border-white/15 flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap sm:justify-between">
-            <div className="flex items-center gap-1 p-0.5 rounded-xl bg-black/35 backdrop-blur-md border border-white/15 shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewMode('swipe')}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  viewMode === 'swipe'
-                    ? 'bg-white text-slate-950 shadow-xs'
-                    : 'text-emerald-50/85 hover:text-white'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>סוויפ ({visibleProfiles.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('grid')}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  viewMode === 'grid'
-                    ? 'bg-white text-slate-950 shadow-xs'
-                    : 'text-emerald-50/85 hover:text-white'
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span>רשת ({visibleProfiles.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('matches')}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  viewMode === 'matches'
-                    ? 'bg-[#e2b35b] text-slate-950 shadow-xs'
-                    : 'text-amber-100 hover:text-white'
-                }`}
-              >
-                <Heart className="w-3.5 h-3.5" />
-                <span>התאמות ({matchedProfilesList.length})</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setOnlineOnly((v) => !v)}
-                className={`h-8 px-2.5 rounded-xl text-xs font-semibold border whitespace-nowrap transition-colors ${
-                  onlineOnly
-                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                    : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
-                }`}
-              >
-                מחוברים עכשיו
-              </button>
-              <button
-                type="button"
-                onClick={() => setVerifiedOnly((v) => !v)}
-                className={`h-8 px-2.5 rounded-xl text-xs font-semibold border whitespace-nowrap inline-flex items-center gap-1 transition-colors ${
-                  verifiedOnly
-                    ? 'bg-sky-400 text-slate-950 border-sky-300'
-                    : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
-                }`}
-              >
-                <BadgeCheck className="w-3.5 h-3.5" />
-                <span>מאומתים</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFiltersExpanded((v) => !v)}
-                className={`h-8 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                  filtersExpanded
-                    ? 'bg-white text-slate-950 border-white'
-                    : 'bg-white/12 hover:bg-white/20 border-white/20 text-white'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>{filtersExpanded ? 'סגור סינון' : 'סינון מותאם'}</span>
-              </button>
-            </div>
-          </div>
+          )}
         </div>
       </section>
+
+      {/* Inline Action Feedback Toast */}
+      {actionToast && (
+        <div
+          role="status"
+          className="rounded-xl bg-[#071a14] text-[#e2b35b] border border-[#e2b35b]/40 px-4 py-2 text-xs font-bold flex items-center justify-between gap-2 shadow-sm"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            {actionToast}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionToast(null)}
+            aria-label="סגור הודעה"
+            className="text-white/70 hover:text-white"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* ── FULL PROFILE SETUP STUDIO ("הגדר את הפרופיל שלי") ── */}
       {editorOpen && (
@@ -1391,8 +1762,23 @@ export function DatingSubsite({
         </section>
       )}
 
-      {/* ── VIEW 1: INTERACTIVE SWIPE DECK + SIDE PROFILE & MATCHES PANEL (WIDE 12-COL) ── */}
-      {viewMode === 'swipe' ? (
+      {/* ── VIEW SWITCHER WITH SHIMMER SKELETONS & RETRY CARDS ── */}
+      {isViewLoading ? (
+        viewMode === 'swipe' ? (
+          <DatingSwipeSkeleton />
+        ) : viewMode === 'grid' ? (
+          <DatingGridSkeleton count={6} />
+        ) : (
+          <DatingListSkeleton rows={4} />
+        )
+      ) : activeErrorMessage ? (
+        <DatingRetryCard
+          description={activeErrorMessage}
+          onRetry={handleRefreshFeed}
+          secondaryLabel={activeFiltersCount > 0 ? 'אפס סינונים' : undefined}
+          onSecondaryAction={activeFiltersCount > 0 ? resetAllFilters : undefined}
+        />
+      ) : viewMode === 'swipe' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Primary Swipe Deck (7 columns on wide desktop) */}
           <div className="lg:col-span-7 xl:col-span-8 space-y-4">
@@ -1534,12 +1920,54 @@ export function DatingSubsite({
                             <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 font-bold text-[#0f5e43] dark:text-emerald-300">
                               {card.datingIntent || 'פתוח/ה לחברות או דייטים'}
                             </span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5">
                               {card.isOnline && (
                                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                                   מחובר/ת עכשיו
                                 </span>
                               )}
+                              <button
+                                type="button"
+                                onClick={() => toggleBookmarkProfile(card)}
+                                title={bookmarkedUidsSet.has(card.uid) ? 'הסר מהשמורים' : 'שמור בסימניות'}
+                                aria-label={bookmarkedUidsSet.has(card.uid) ? 'הסר מהשמורים' : 'שמור בסימניות'}
+                                aria-pressed={bookmarkedUidsSet.has(card.uid)}
+                                className={`h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                                  bookmarkedUidsSet.has(card.uid)
+                                    ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+                                    : 'text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                                }`}
+                              >
+                                {bookmarkedUidsSet.has(card.uid) ? (
+                                  <BookmarkCheck className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Bookmark className="w-3.5 h-3.5" />
+                                )}
+                                <span className="hidden sm:inline">
+                                  {bookmarkedUidsSet.has(card.uid) ? 'נשמר' : 'שמור'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleFollowAlert(card)}
+                                title={followedUidsSet.has(card.uid) ? 'בטל התראות מעקב' : 'עקוב לקבלת התראות'}
+                                aria-label={followedUidsSet.has(card.uid) ? 'בטל התראות מעקב' : 'עקוב לקבלת התראות'}
+                                aria-pressed={followedUidsSet.has(card.uid)}
+                                className={`h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                                  followedUidsSet.has(card.uid)
+                                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-300'
+                                    : 'text-slate-500 hover:text-[#0f5e43] hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                                }`}
+                              >
+                                {followedUidsSet.has(card.uid) ? (
+                                  <BellRing className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Bell className="w-3.5 h-3.5" />
+                                )}
+                                <span className="hidden sm:inline">
+                                  {followedUidsSet.has(card.uid) ? 'עוקב' : 'עקוב'}
+                                </span>
+                              </button>
                               {onReportProfile && (
                                 <button
                                   type="button"
@@ -1549,7 +1977,6 @@ export function DatingSubsite({
                                   className="h-7 px-2 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1 transition-colors"
                                 >
                                   <Flag className="w-3.5 h-3.5" />
-                                  <span>דווח / חסום</span>
                                 </button>
                               )}
                             </div>
@@ -1759,6 +2186,40 @@ export function DatingSubsite({
               </div>
             </div>
 
+            {/* Quick Saved & Follow Alerts Retention Summary */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('saved')}
+                className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#e2b35b] p-3.5 text-right space-y-1 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <BookmarkCheck className="w-4 h-4 text-amber-500" />
+                  <span className="text-lg font-extrabold font-mono tabular-nums text-slate-950 dark:text-white">
+                    {savedProfilesList.length}
+                  </span>
+                </div>
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">פרופילים שמורים</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">סימניות והערות</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('alerts')}
+                className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43] p-3.5 text-right space-y-1 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <BellRing className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
+                  <span className="text-lg font-extrabold font-mono tabular-nums text-slate-950 dark:text-white">
+                    {unreadAlertsCount > 0 ? unreadAlertsCount : followedProfilesList.length}
+                  </span>
+                </div>
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">התראות מעקב</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {unreadAlertsCount > 0 ? `${unreadAlertsCount} חדשות` : `${followedProfilesList.length} במעקב`}
+                </div>
+              </button>
+            </div>
+
             {/* My Matches & Friendly Connections */}
             <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -1916,19 +2377,55 @@ export function DatingSubsite({
                         <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 font-semibold text-[#0f5e43] dark:text-emerald-300 truncate">
                           {profile.datingIntent || 'חברות ודייטים'}
                         </span>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0">
                           {profile.gender && profile.gender !== 'unspecified' && (
-                            <span className="text-slate-500 dark:text-slate-400">
+                            <span className="text-slate-500 dark:text-slate-400 ml-0.5">
                               {GENDER_LABEL_HE[profile.gender]}
                             </span>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => toggleBookmarkProfile(profile)}
+                            title={bookmarkedUidsSet.has(profile.uid) ? 'הסר מהשמורים' : 'שמור בסימניות'}
+                            aria-label={bookmarkedUidsSet.has(profile.uid) ? 'הסר מהשמורים' : 'שמור בסימניות'}
+                            aria-pressed={bookmarkedUidsSet.has(profile.uid)}
+                            className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
+                              bookmarkedUidsSet.has(profile.uid)
+                                ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-600 dark:text-amber-300'
+                                : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                            }`}
+                          >
+                            {bookmarkedUidsSet.has(profile.uid) ? (
+                              <BookmarkCheck className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bookmark className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleFollowAlert(profile)}
+                            title={followedUidsSet.has(profile.uid) ? 'בטל מעקב' : 'הפעל התראת מעקב'}
+                            aria-label={followedUidsSet.has(profile.uid) ? 'בטל מעקב' : 'הפעל התראת מעקב'}
+                            aria-pressed={followedUidsSet.has(profile.uid)}
+                            className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
+                              followedUidsSet.has(profile.uid)
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-300'
+                                : 'text-slate-400 hover:text-[#0f5e43] hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                            }`}
+                          >
+                            {followedUidsSet.has(profile.uid) ? (
+                              <BellRing className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bell className="w-3.5 h-3.5" />
+                            )}
+                          </button>
                           {onReportProfile && (
                             <button
                               type="button"
                               onClick={() => onReportProfile(profile)}
                               title="דווח או חסום פרופיל"
                               aria-label="דווח או חסום פרופיל"
-                              className="w-6 h-6 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
+                              className="w-7 h-7 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
                             >
                               <Flag className="w-3.5 h-3.5" />
                             </button>
@@ -2000,7 +2497,7 @@ export function DatingSubsite({
             })}
           </div>
         )
-      ) : (
+      ) : viewMode === 'matches' ? (
         <section className="space-y-4">
           {matchedProfilesList.length === 0 ? (
             <div className="rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-10 text-center space-y-3">
@@ -2009,7 +2506,7 @@ export function DatingSubsite({
                 עדיין אין התאמות הדדיות — בוא/י נתחיל להחליק!
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                כל החלקה ימינה או לחיצה על ״חברות״ באחד מ-50 הפרופילים הפעילים פותחת חיבור והודעת היכרות חיה.
+                כל החלקה ימינה או לחיצה על ״חברות״ פותחת חיבור והודעת היכרות חיה.
               </p>
               <button
                 type="button"
@@ -2029,11 +2526,47 @@ export function DatingSubsite({
                   <div className="flex items-start gap-3">
                     <UserAvatar src={profile.avatarUrl} name={profile.displayName} size="lg" />
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                          {profile.displayName}, {profile.datingAge || 26}
-                        </h3>
-                        {profile.verified && <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                            {profile.displayName}, {profile.datingAge || 26}
+                          </h3>
+                          {profile.verified && <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleBookmarkProfile(profile)}
+                            aria-label="שמור התאמה"
+                            className={`w-7 h-7 rounded-md flex items-center justify-center ${
+                              bookmarkedUidsSet.has(profile.uid)
+                                ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-600'
+                                : 'text-slate-400 hover:text-amber-600'
+                            }`}
+                          >
+                            {bookmarkedUidsSet.has(profile.uid) ? (
+                              <BookmarkCheck className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bookmark className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleFollowAlert(profile)}
+                            aria-label="הפעל התראה"
+                            className={`w-7 h-7 rounded-md flex items-center justify-center ${
+                              followedUidsSet.has(profile.uid)
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-300'
+                                : 'text-slate-400 hover:text-[#0f5e43]'
+                            }`}
+                          >
+                            {followedUidsSet.has(profile.uid) ? (
+                              <BellRing className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bell className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         {profile.city} · {profile.datingIntent || 'חברות ודייטים'}
@@ -2060,6 +2593,328 @@ export function DatingSubsite({
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>פתח צ׳אט אישי</span>
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : viewMode === 'saved' ? (
+        /* ── VIEW 4: SAVED PROFILES & BOOKMARKS WITH PRIVATE NOTES ── */
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
+                <BookmarkCheck className="w-5 h-5 text-amber-500" />
+                <span>פרופילים שמורים וסימניות ({savedProfilesList.length})</span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                שמור/י פרופילים מעניינים, הוסף/י הערה פרטית וחזור/י אליהם בכל רגע.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViewMode('swipe')}
+              className="h-9 px-3.5 rounded-xl bg-[#f4f3ec] dark:bg-[#132922] text-xs font-semibold text-slate-800 dark:text-slate-100"
+            >
+              חזור לסוויפ
+            </button>
+          </div>
+
+          {savedProfilesList.length === 0 ? (
+            <div className="rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-10 text-center space-y-3">
+              <Bookmark className="w-10 h-10 mx-auto text-amber-400" />
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                עדיין לא שמרת פרופילים בסימניות
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                לחץ/י על סמל הסימנייה בכל כרטיס בסוויפ או ברשת כדי לשמור אותו כאן עם הערה אישית.
+              </p>
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className="px-5 py-2.5 rounded-xl theme-accent-btn text-xs font-bold"
+              >
+                גלה פרופילים ברשת
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {savedProfilesList.map((profile) => {
+                const bookmark = socialState.bookmarks[profile.uid];
+                const isEditingNote = editingNoteUid === profile.uid;
+                return (
+                  <article
+                    key={`saved-${profile.uid}`}
+                    className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-amber-300/50 dark:border-amber-700/40 p-4 flex flex-col justify-between gap-3 shadow-xs"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start gap-3">
+                        <UserAvatar src={profile.avatarUrl} name={profile.displayName} size="lg" />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                                {profile.displayName}, {profile.datingAge || 26}
+                              </h3>
+                              {profile.verified && <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleBookmarkProfile(profile)}
+                              title="הסר מהשמורים"
+                              aria-label="הסר מהשמורים"
+                              className="w-7 h-7 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
+                            <span>{profile.city}</span>
+                            <span>·</span>
+                            <span>{bookmark ? formatSavedRelativeHe(bookmark.savedAt) : 'שמור'}</span>
+                          </div>
+                          {profile.isOnline && (
+                            <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                              מחובר/ת עכשיו
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {isEditingNote ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            saveBookmarkNote(profile.uid, noteDraft);
+                          }}
+                          className="space-y-2"
+                        >
+                          <input
+                            type="text"
+                            maxLength={140}
+                            value={noteDraft}
+                            onChange={(e) => setNoteDraft(e.target.value)}
+                            placeholder="הערה פרטית (לדוגמה: אוהבת טיולים וקפה — לכתוב הערב)"
+                            className="w-full h-9 px-3 rounded-lg bg-[#f8f7f2] dark:bg-[#0a1915] border border-[#e2e5dc] dark:border-[#1c352c] text-xs text-slate-900 dark:text-slate-100"
+                          />
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingNoteUid(null);
+                                setNoteDraft('');
+                              }}
+                              className="h-7 px-2.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:bg-[#f4f3ec] dark:hover:bg-[#132922]"
+                            >
+                              ביטול
+                            </button>
+                            <button
+                              type="submit"
+                              className="h-7 px-3 rounded-lg theme-accent-btn text-[11px] font-bold"
+                            >
+                              שמור הערה
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingNoteUid(profile.uid);
+                            setNoteDraft(bookmark?.note || '');
+                          }}
+                          className="w-full text-right rounded-xl bg-[#f8f7f2] dark:bg-[#0a1915] border border-dashed border-[#d8dcd1] dark:border-[#1f3c32] px-3 py-2 text-xs text-slate-600 dark:text-slate-300 hover:border-[#0f5e43] flex items-start gap-1.5 transition-colors"
+                        >
+                          <StickyNote className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                          <span className="truncate">
+                            {bookmark?.note ? bookmark.note : 'הוסף הערה פרטית על פרופיל זה...'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c]">
+                      <button
+                        type="button"
+                        onClick={() => toggleFollowAlert(profile)}
+                        className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                          followedUidsSet.has(profile.uid)
+                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-300'
+                            : 'bg-[#f4f3ec] dark:bg-[#132922] text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {followedUidsSet.has(profile.uid) ? (
+                          <BellRing className="w-3.5 h-3.5" />
+                        ) : (
+                          <Bell className="w-3.5 h-3.5" />
+                        )}
+                        <span>{followedUidsSet.has(profile.uid) ? 'במעקב' : 'התראת מעקב'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!currentUid && !isSimulatedProfileUid(profile.uid)) {
+                            onRequireLogin();
+                            return;
+                          }
+                          void onStartDirectChat(
+                            { uid: profile.uid, displayName: profile.displayName },
+                            profile.icebreaker || `היי ${profile.displayName.split(' ')[0]}!`,
+                          );
+                        }}
+                        className="flex-1 h-9 px-3 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>הודעה</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : (
+        /* ── VIEW 5: FOLLOW ALERTS & WATCHLIST ── */
+        <section className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
+                <BellRing className="w-5 h-5 text-[#0f5e43] dark:text-emerald-400" />
+                <span>התראות מעקב ורשימת עוקבים ({followedProfilesList.length})</span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                עקוב/י אחרי פרופילים מועדפים וקבל/י התראה כשמתחברים או כשיש פתיח שיחה חדש.
+              </p>
+            </div>
+            {unreadAlertsCount > 0 && (
+              <button
+                type="button"
+                onClick={markAllAlertsRead}
+                className="h-9 px-3.5 rounded-xl theme-accent-soft text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>סמן הכל כנקרא ({unreadAlertsCount})</span>
+              </button>
+            )}
+          </div>
+
+          {socialState.alerts.length > 0 && (
+            <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] divide-y divide-[#e2e5dc] dark:divide-[#1c352c] overflow-hidden">
+              {socialState.alerts.slice(0, 8).map((alert) => (
+                <div
+                  key={alert.id}
+                  className={`p-3.5 flex items-center justify-between gap-3 ${
+                    alert.read ? '' : 'bg-emerald-50/70 dark:bg-emerald-950/25'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <UserAvatar src={alert.avatarUrl} name={alert.displayName} size="sm" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                        {!alert.read && (
+                          <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 ml-1.5 align-middle" />
+                        )}
+                        {alert.messageHe}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {formatSavedRelativeHe(alert.createdAt)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!currentUid && !isSimulatedProfileUid(alert.uid)) {
+                          onRequireLogin();
+                          return;
+                        }
+                        void onStartDirectChat({ uid: alert.uid, displayName: alert.displayName });
+                      }}
+                      className="h-8 px-2.5 rounded-lg theme-accent-btn text-[11px] font-bold whitespace-nowrap"
+                    >
+                      שיחה
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => dismissAlert(alert.id)}
+                      aria-label="הסר התראה"
+                      className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {followedProfilesList.length === 0 ? (
+            <div className="rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-10 text-center space-y-3">
+              <Bell className="w-10 h-10 mx-auto text-[#0f5e43] dark:text-emerald-400" />
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                עדיין לא הפעלת התראות מעקב
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                לחץ/י על סמל הפעמון בכרטיסי הסוויפ, הרשת או ההתאמות כדי לקבל התראה מיידית כשהם מחוברים.
+              </p>
+              <button
+                type="button"
+                onClick={() => setViewMode('swipe')}
+                className="px-5 py-2.5 rounded-xl theme-accent-btn text-xs font-bold"
+              >
+                חזור לסוויפ ובחר מעקב
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {followedProfilesList.map((profile) => (
+                <article
+                  key={`follow-${profile.uid}`}
+                  className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-start gap-3">
+                    <UserAvatar src={profile.avatarUrl} name={profile.displayName} size="md" />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                          {profile.displayName}, {profile.datingAge || 26}
+                        </h3>
+                        {profile.verified && <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {profile.city} · {profile.isOnline ? 'מחובר/ת עכשיו' : 'לא מחובר/ת כרגע'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c]">
+                    <button
+                      type="button"
+                      onClick={() => toggleFollowAlert(profile)}
+                      className="h-9 px-3 rounded-xl bg-[#f4f3ec] dark:bg-[#132922] text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1 hover:text-rose-600"
+                    >
+                      <BellOff className="w-3.5 h-3.5" />
+                      <span>הפסק מעקב</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!currentUid && !isSimulatedProfileUid(profile.uid)) {
+                          onRequireLogin();
+                          return;
+                        }
+                        void onStartDirectChat(
+                          { uid: profile.uid, displayName: profile.displayName },
+                          profile.icebreaker || `היי ${profile.displayName.split(' ')[0]}!`,
+                        );
+                      }}
+                      className="flex-1 h-9 px-3 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>פתח צ׳אט</span>
                     </button>
                   </div>
                 </article>

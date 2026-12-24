@@ -9,6 +9,10 @@ export interface DmMessageItem {
   imageUrl?: string;
   createdAt: number;
   read: boolean;
+  edited?: boolean;
+  failed?: boolean;
+  errorMessage?: string;
+  pending?: boolean;
 }
 
 export interface OpenDmWindow {
@@ -44,6 +48,9 @@ interface ChatContextValue {
   toggleMinimizeDm: (uid: string) => void;
   markDmRead: (uid: string) => void;
   sendDmMessage: (uid: string, text: string, imageUrl?: string) => void;
+  editDmMessage: (uid: string, msgId: string, newText: string) => void;
+  deleteDmMessage: (uid: string, msgId: string) => void;
+  retryDmMessage: (uid: string, msgId: string) => void;
 }
 
 const DM_CACHE_KEY = 'floating-dm-dock-v1';
@@ -159,32 +166,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setOpenDms((prev) => prev.map((d) => (d.uid === uid ? { ...d, unread: 0 } : d)));
   }, []);
 
-  const sendDmMessage = useCallback((uid: string, text: string, imageUrl?: string) => {
-    const clean = text.trim();
-    if (!clean && !imageUrl) return;
-    const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setOpenDms((prev) =>
-      prev.map((d) =>
-        d.uid === uid
-          ? {
-              ...d,
-              minimized: false,
-              unread: 0,
-              messages: [
-                ...d.messages,
-                {
-                  id: msgId,
-                  sender: 'me' as const,
-                  text: clean,
-                  imageUrl,
-                  createdAt: Date.now(),
-                  read: false,
-                },
-              ].slice(-80),
-            }
-          : d,
-      ),
-    );
+  const dispatchDmSend = useCallback((uid: string, msgId: string, clean: string, imageUrl?: string) => {
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (isOffline && !uid.startsWith('sim-')) {
+      setOpenDms((prev) =>
+        prev.map((d) =>
+          d.uid === uid
+            ? {
+                ...d,
+                messages: d.messages.map((m) =>
+                  m.id === msgId
+                    ? { ...m, failed: true, pending: false, errorMessage: 'אין חיבור לרשת — לחץ לנסות שוב' }
+                    : m,
+                ),
+              }
+            : d,
+        ),
+      );
+      return;
+    }
 
     // Lightweight typing/read-receipt simulation for responsive DM experience on community profiles
     if (uid.startsWith('sim-')) {
@@ -195,7 +195,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               ? {
                   ...d,
                   typing: true,
-                  messages: d.messages.map((m) => (m.id === msgId ? { ...m, read: true } : m)),
+                  messages: d.messages.map((m) =>
+                    m.id === msgId ? { ...m, read: true, pending: false, failed: false } : m,
+                  ),
                 }
               : d,
           ),
@@ -227,14 +229,152 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }, 1900);
       replyTimersRef.current.push(typingTimer, replyTimer);
     }
+
     // Sync to Cloudflare Worker /api/messages when API session is active
+    const hasApiSession =
+      typeof window !== 'undefined' &&
+      Boolean(
+        window.localStorage.getItem('chatfxp_api_token') ||
+          window.localStorage.getItem('cf_auth_token') ||
+          window.localStorage.getItem('chatfxp-auth-token'),
+      );
     void sendApiMessage({
       threadId: `dm:${uid}`,
       roomType: 'dm',
       recipientId: uid,
-      body: clean,
-    });
+      body: clean || (imageUrl ? '[image]' : ''),
+    })
+      .then((ok) => {
+        if (!ok && hasApiSession && !uid.startsWith('sim-')) {
+          setOpenDms((prev) =>
+            prev.map((d) =>
+              d.uid === uid
+                ? {
+                    ...d,
+                    messages: d.messages.map((m) =>
+                      m.id === msgId
+                        ? { ...m, failed: true, pending: false, errorMessage: 'השליחה נכשלה — לחץ לנסות שוב' }
+                        : m,
+                    ),
+                  }
+                : d,
+            ),
+          );
+        } else {
+          setOpenDms((prev) =>
+            prev.map((d) =>
+              d.uid === uid
+                ? {
+                    ...d,
+                    messages: d.messages.map((m) =>
+                      m.id === msgId ? { ...m, pending: false, failed: false } : m,
+                    ),
+                  }
+                : d,
+            ),
+          );
+        }
+      })
+      .catch(() => {
+        if (!uid.startsWith('sim-')) {
+          setOpenDms((prev) =>
+            prev.map((d) =>
+              d.uid === uid
+                ? {
+                    ...d,
+                    messages: d.messages.map((m) =>
+                      m.id === msgId
+                        ? { ...m, failed: true, pending: false, errorMessage: 'תקלה זמנית — נסה שוב' }
+                        : m,
+                    ),
+                  }
+                : d,
+            ),
+          );
+        }
+      });
   }, []);
+
+  const sendDmMessage = useCallback(
+    (uid: string, text: string, imageUrl?: string) => {
+      const clean = text.trim();
+      if (!clean && !imageUrl) return;
+      const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setOpenDms((prev) =>
+        prev.map((d) =>
+          d.uid === uid
+            ? {
+                ...d,
+                minimized: false,
+                unread: 0,
+                messages: [
+                  ...d.messages,
+                  {
+                    id: msgId,
+                    sender: 'me' as const,
+                    text: clean,
+                    imageUrl,
+                    createdAt: Date.now(),
+                    read: false,
+                    pending: !uid.startsWith('sim-'),
+                    failed: false,
+                  },
+                ].slice(-80),
+              }
+            : d,
+        ),
+      );
+      dispatchDmSend(uid, msgId, clean, imageUrl);
+    },
+    [dispatchDmSend],
+  );
+
+  const editDmMessage = useCallback((uid: string, msgId: string, newText: string) => {
+    const clean = newText.trim();
+    if (!clean) return;
+    setOpenDms((prev) =>
+      prev.map((d) =>
+        d.uid === uid
+          ? {
+              ...d,
+              messages: d.messages.map((m) =>
+                m.id === msgId && m.sender === 'me' ? { ...m, text: clean, edited: true } : m,
+              ),
+            }
+          : d,
+      ),
+    );
+  }, []);
+
+  const deleteDmMessage = useCallback((uid: string, msgId: string) => {
+    setOpenDms((prev) =>
+      prev.map((d) =>
+        d.uid === uid ? { ...d, messages: d.messages.filter((m) => m.id !== msgId) } : d,
+      ),
+    );
+  }, []);
+
+  const retryDmMessage = useCallback(
+    (uid: string, msgId: string) => {
+      const targetDm = openDms.find((d) => d.uid === uid);
+      const targetMsg = targetDm?.messages.find((m) => m.id === msgId);
+      if (!targetMsg) return;
+      setOpenDms((prev) =>
+        prev.map((d) =>
+          d.uid === uid
+            ? {
+                ...d,
+                messages: d.messages.map((m) =>
+                  m.id === msgId ? { ...m, failed: false, pending: true, errorMessage: undefined } : m,
+                ),
+              }
+            : d,
+        ),
+      );
+      dispatchDmSend(uid, msgId, targetMsg.text, targetMsg.imageUrl);
+    },
+    [openDms, dispatchDmSend],
+  );
 
   const totalUnread = useMemo(
     () => openDms.reduce((acc, d) => acc + (d.unread || 0), 0),
@@ -254,6 +394,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       toggleMinimizeDm,
       markDmRead,
       sendDmMessage,
+      editDmMessage,
+      deleteDmMessage,
+      retryDmMessage,
     }),
     [
       openDms,
@@ -265,6 +408,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       toggleMinimizeDm,
       markDmRead,
       sendDmMessage,
+      editDmMessage,
+      deleteDmMessage,
+      retryDmMessage,
     ],
   );
 

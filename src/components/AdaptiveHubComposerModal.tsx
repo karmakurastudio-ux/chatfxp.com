@@ -40,6 +40,7 @@ import {
 } from '../services/mediaAndLinkService';
 import { RichLinkPreviewCard } from './RichLinkPreviewCard';
 import { VoiceMicButton } from './SpeechControls';
+import { requestAiComposeSuggestion } from '../services/aiWorkerClient';
 
 export interface AdaptiveComposerPayload {
   kind: 'post' | 'girls' | 'dating_profile';
@@ -137,6 +138,8 @@ export function AdaptiveHubComposerModal({
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [draftsBarOpen, setDraftsBarOpen] = useState(false);
   const [draftFeedback, setDraftFeedback] = useState('');
+  const [aiAssistBusy, setAiAssistBusy] = useState(false);
+  const [aiAssistNote, setAiAssistNote] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
@@ -695,6 +698,56 @@ export function AdaptiveHubComposerModal({
                 onInterimChange={setInterimText}
               />
             </div>
+          </div>
+
+          {/* Non-blocking writing assistant hooks (Worker-ready with safe local fallback) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { mode: 'starter' as const, label: 'פתיחה חכמה' },
+                  { mode: 'polish' as const, label: 'לטש ניסוח' },
+                  { mode: 'shorter' as const, label: 'קצר טקסט' },
+                ] as const
+              ).map((action) => (
+                <button
+                  key={action.mode}
+                  type="button"
+                  disabled={aiAssistBusy}
+                  onClick={async () => {
+                    setAiAssistBusy(true);
+                    setAiAssistNote('');
+                    try {
+                      const res = await requestAiComposeSuggestion({
+                        mode: action.mode,
+                        subsite: hub.id,
+                        title,
+                        body,
+                        category,
+                      });
+                      if (!title.trim() && res.suggestionTitle && !isDatingMode) {
+                        setTitle(res.suggestionTitle);
+                      }
+                      setBody(res.suggestionBody);
+                      setAiAssistNote(
+                        res.source === 'worker'
+                          ? 'עודכן בעזרת עוזר הכתיבה'
+                          : 'הוחלה הצעת ניסוח מקומית',
+                      );
+                    } finally {
+                      setAiAssistBusy(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f3f7f4] dark:bg-[#0f241d] hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60 border border-[#dce7df] dark:border-[#1d3b30] text-[#0f5e43] dark:text-emerald-300 font-semibold transition-colors disabled:opacity-60"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>{action.label}</span>
+                </button>
+              ))}
+            </div>
+            {aiAssistNote && (
+              <span className="text-slate-500 dark:text-slate-400">{aiAssistNote}</span>
+            )}
           </div>
 
           {/* Ask / Forum Community Poll Builder */}

@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   CheckCheck,
   ExternalLink,
   Image as ImageIcon,
   Minus,
+  Pencil,
+  RotateCcw,
   Send,
   Smile,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useChatContext, type OpenDmWindow } from '../contexts/ChatContext';
@@ -43,11 +47,15 @@ function DmWindowCard({
   onOpenProfile?: (uid: string) => void;
   mobileFullscreen?: boolean;
 }) {
-  const { closeDm, toggleMinimizeDm, sendDmMessage, markDmRead } = useChatContext();
+  const { closeDm, toggleMinimizeDm, sendDmMessage, editDmMessage, deleteDmMessage, retryDmMessage, markDmRead } =
+    useChatContext();
   const [draft, setDraft] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [imagePromptOpen, setImagePromptOpen] = useState(false);
   const [imageUrlDraft, setImageUrlDraft] = useState('');
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -149,14 +157,18 @@ function DmWindowCard({
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2.5 space-y-2">
         {dm.messages.map((msg) => {
           const isMe = msg.sender === 'me';
+          const isEditing = editingMsgId === msg.id;
+          const isConfirmDelete = confirmDeleteId === msg.id;
           const url = extractFirstUrl(msg.text);
           return (
-            <div key={msg.id} className={`flex flex-col ${isMe ? 'items-start' : 'items-end'}`}>
+            <div key={msg.id} className={`group flex flex-col ${isMe ? 'items-start' : 'items-end'}`}>
               <div
                 className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs leading-relaxed shadow-xs ${
-                  isMe
-                    ? 'bg-[#0f5e43] text-white rounded-tr-sm'
-                    : 'bg-white/85 dark:bg-[#132c24] text-slate-900 dark:text-slate-100 border border-black/5 dark:border-white/10 rounded-tl-sm'
+                  msg.failed
+                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-100 border border-rose-300 dark:border-rose-700 rounded-tr-sm'
+                    : isMe
+                      ? 'bg-[#0f5e43] text-white rounded-tr-sm'
+                      : 'bg-white/85 dark:bg-[#132c24] text-slate-900 dark:text-slate-100 border border-black/5 dark:border-white/10 rounded-tl-sm'
                 }`}
               >
                 {msg.imageUrl && (
@@ -167,14 +179,62 @@ function DmWindowCard({
                     loading="lazy"
                   />
                 )}
-                {msg.text && <p className="break-words whitespace-pre-wrap">{msg.text}</p>}
-                {url && (
+                {isEditing ? (
+                  <div className="space-y-1.5 min-w-[170px]">
+                    <input
+                      type="text"
+                      value={editDraft}
+                      onChange={(e) => setEditDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          if (editDraft.trim()) {
+                            editDmMessage(dm.uid, msg.id, editDraft);
+                            setEditingMsgId(null);
+                          }
+                        } else if (e.key === 'Escape') {
+                          setEditingMsgId(null);
+                        }
+                      }}
+                      autoFocus
+                      className="w-full h-7 px-2 rounded-lg bg-white text-slate-900 border border-emerald-200 text-xs focus:outline-none"
+                    />
+                    <div className="flex items-center justify-end gap-1 text-[10px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setEditingMsgId(null)}
+                        className="px-2 py-0.5 rounded bg-black/15 hover:bg-black/25 text-white"
+                      >
+                        ביטול
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editDraft.trim()) {
+                            editDmMessage(dm.uid, msg.id, editDraft);
+                            setEditingMsgId(null);
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 hover:bg-amber-300"
+                      >
+                        שמור
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  msg.text && <p className="break-words whitespace-pre-wrap">{msg.text}</p>
+                )}
+                {!isEditing && url && (
                   <a
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`mt-1 inline-flex items-center gap-1 text-[10px] underline break-all ${
-                      isMe ? 'text-emerald-100' : 'text-[#0f5e43] dark:text-emerald-300'
+                      msg.failed
+                        ? 'text-rose-700 dark:text-rose-300'
+                        : isMe
+                          ? 'text-emerald-100'
+                          : 'text-[#0f5e43] dark:text-emerald-300'
                     }`}
                   >
                     <ExternalLink className="w-2.5 h-2.5 shrink-0" />
@@ -182,14 +242,93 @@ function DmWindowCard({
                   </a>
                 )}
               </div>
-              <div className="flex items-center gap-1 mt-0.5 px-1 text-[9px] text-slate-500 dark:text-slate-400">
+
+              {msg.failed && (
+                <div className="mt-1 px-1 flex items-center gap-1.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                  <AlertCircle className="w-3 h-3 shrink-0" />
+                  <span>{msg.errorMessage || 'שליחה נכשלה'}</span>
+                  <button
+                    type="button"
+                    onClick={() => retryDmMessage(dm.uid, msg.id)}
+                    className="inline-flex items-center gap-0.5 underline hover:text-rose-800 dark:hover:text-rose-200"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" />
+                    <span>נסה שוב</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteDmMessage(dm.uid, msg.id)}
+                    className="text-slate-400 hover:text-rose-600"
+                    aria-label="הסר הודעה שנכשלה"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center gap-1.5 mt-0.5 px-1 text-[9px] text-slate-500 dark:text-slate-400">
                 <span>{formatMsgTime(msg.createdAt)}</span>
-                {isMe && (
-                  msg.read ? (
+                {msg.edited && <span>(נערך)</span>}
+                {isMe && !msg.failed && (
+                  msg.pending ? (
+                    <span className="text-[9px]">שולח...</span>
+                  ) : msg.read ? (
                     <CheckCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                   ) : (
                     <Check className="w-3 h-3" />
                   )
+                )}
+                {isMe && !isEditing && !msg.failed && (
+                  <span className="inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mr-1">
+                    {isConfirmDelete ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteDmMessage(dm.uid, msg.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="text-rose-600 font-bold hover:underline"
+                        >
+                          מחק
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="text-slate-500 hover:underline"
+                        >
+                          ביטול
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {msg.text && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMsgId(msg.id);
+                              setEditDraft(msg.text);
+                              setConfirmDeleteId(null);
+                            }}
+                            aria-label="ערוך הודעה"
+                            title="ערוך"
+                            className="hover:text-[#0f5e43] dark:hover:text-emerald-400"
+                          >
+                            <Pencil className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(msg.id)}
+                          aria-label="מחק הודעה"
+                          title="מחק"
+                          className="hover:text-rose-600"
+                        >
+                          <Trash2 className="w-2.5 h-2.5" />
+                        </button>
+                      </>
+                    )}
+                  </span>
                 )}
               </div>
             </div>

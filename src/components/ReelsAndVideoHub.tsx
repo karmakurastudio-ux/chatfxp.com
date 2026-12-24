@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
+  Check,
   Clapperboard,
   ExternalLink,
   Film,
@@ -13,8 +14,11 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Search,
   Share2,
+  SlidersHorizontal,
   ThumbsUp,
+  X,
   Youtube,
 } from 'lucide-react';
 import {
@@ -261,7 +265,10 @@ export function ReelsAndVideoHub({
   const [sectionMode, setSectionMode] = useState<'reels' | 'youtube' | 'music'>('reels');
   const [viewerReelIndex, setViewerReelIndex] = useState<number | null>(null);
   const [onlyStandup, setOnlyStandup] = useState(false);
+  const [reelTopicFilter, setReelTopicFilter] = useState<string>('all');
   const [musicCategoryFilter, setMusicCategoryFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [customVideos, setCustomVideos] = useState<TrendingVideoItem[]>(loadCustomVideos);
   const [likedIds, setLikedIds] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<string[]>(() => loadStringList(SAVED_REELS_STORAGE_KEY));
@@ -270,16 +277,49 @@ export function ReelsAndVideoHub({
   const [stageVideoId, setStageVideoId] = useState<string>(INITIAL_TRENDING_VIDEOS[0].id);
   const [stagePlayingInline, setStagePlayingInline] = useState<boolean>(true);
 
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
   // Inline "Add YouTube Video" form state
   const [ytUrl, setYtUrl] = useState('');
   const [ytTitle, setYtTitle] = useState('');
   const [ytChannel, setYtChannel] = useState('');
   const [ytError, setYtError] = useState('');
 
+  const reelCategories = useMemo(() => {
+    const uniq = new Set(INITIAL_REELS.map((r) => r.categoryHe));
+    return ['all', 'saved', ...Array.from(uniq)];
+  }, []);
+
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+
+  const filteredReels = useMemo(() => {
+    return INITIAL_REELS.filter((r) => {
+      if (reelTopicFilter === 'saved' && !savedIds.includes(r.id)) return false;
+      if (reelTopicFilter !== 'all' && reelTopicFilter !== 'saved' && r.categoryHe !== reelTopicFilter) {
+        return false;
+      }
+      if (!normalizedSearch) return true;
+      return (
+        r.titleHe.toLowerCase().includes(normalizedSearch) ||
+        r.captionHe.toLowerCase().includes(normalizedSearch) ||
+        r.creatorName.toLowerCase().includes(normalizedSearch) ||
+        r.categoryHe.toLowerCase().includes(normalizedSearch)
+      );
+    });
+  }, [reelTopicFilter, savedIds, normalizedSearch]);
+
   const allVideos = useMemo(() => {
     const combined = [...customVideos, ...INITIAL_TRENDING_VIDEOS];
-    return onlyStandup ? combined.filter((v) => v.isStandup || v.categoryHe.includes('סטנדאפ')) : combined;
-  }, [customVideos, onlyStandup]);
+    return combined.filter((v) => {
+      if (onlyStandup && !v.isStandup && !v.categoryHe.includes('סטנדאפ')) return false;
+      if (!normalizedSearch) return true;
+      return (
+        v.titleHe.toLowerCase().includes(normalizedSearch) ||
+        v.channelName.toLowerCase().includes(normalizedSearch) ||
+        v.categoryHe.toLowerCase().includes(normalizedSearch)
+      );
+    });
+  }, [customVideos, onlyStandup, normalizedSearch]);
 
   const activeStageVideo = useMemo(
     () => allVideos.find((v) => v.id === stageVideoId) || allVideos[0] || INITIAL_TRENDING_VIDEOS[0],
@@ -294,9 +334,77 @@ export function ReelsAndVideoHub({
   }, [activeStageVideo]);
 
   const filteredStations = useMemo(() => {
-    if (musicCategoryFilter === 'all') return CURATED_PLAYER_STATIONS;
-    return CURATED_PLAYER_STATIONS.filter((st) => st.category === musicCategoryFilter);
-  }, [musicCategoryFilter]);
+    return CURATED_PLAYER_STATIONS.filter((st) => {
+      if (musicCategoryFilter !== 'all' && st.category !== musicCategoryFilter) return false;
+      if (!normalizedSearch) return true;
+      return (
+        st.titleHe.toLowerCase().includes(normalizedSearch) ||
+        st.subtitleHe.toLowerCase().includes(normalizedSearch) ||
+        st.vibeHe.toLowerCase().includes(normalizedSearch)
+      );
+    });
+  }, [musicCategoryFilter, normalizedSearch]);
+
+  // Keyboard shortcuts when viewer modal is closed
+  useEffect(() => {
+    if (viewerReelIndex !== null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        !!target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (mobileFilterOpen) {
+          setMobileFilterOpen(false);
+          return;
+        }
+        if (isTyping && target) {
+          target.blur();
+          return;
+        }
+        if (searchQuery) setSearchQuery('');
+        return;
+      }
+
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === '1') {
+        setSectionMode('reels');
+      } else if (e.key === '2') {
+        setSectionMode('youtube');
+      } else if (e.key === '3') {
+        setSectionMode('music');
+      } else if (e.key === '[' || e.key === ']') {
+        if (sectionMode === 'reels') {
+          e.preventDefault();
+          const idx = reelCategories.indexOf(reelTopicFilter);
+          const next =
+            e.key === ']'
+              ? (idx + 1) % reelCategories.length
+              : (idx - 1 + reelCategories.length) % reelCategories.length;
+          setReelTopicFilter(reelCategories[next]);
+        } else if (sectionMode === 'music') {
+          e.preventDefault();
+          const cats = ['all', ...PLAYER_STATION_CATEGORIES.filter((c) => c.id !== 'favorites').map((c) => c.id)];
+          const idx = cats.indexOf(musicCategoryFilter);
+          const next = e.key === ']' ? (idx + 1) % cats.length : (idx - 1 + cats.length) % cats.length;
+          setMusicCategoryFilter(cats[next]);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewerReelIndex, mobileFilterOpen, searchQuery, sectionMode, reelCategories, reelTopicFilter, musicCategoryFilter]);
+
+  const activeFilterCount =
+    (searchQuery.trim() ? 1 : 0) +
+    (sectionMode === 'reels' && reelTopicFilter !== 'all' ? 1 : 0) +
+    (sectionMode === 'youtube' && onlyStandup ? 1 : 0) +
+    (sectionMode === 'music' && musicCategoryFilter !== 'all' ? 1 : 0);
 
   const toggleLike = (id: string) => {
     setLikedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -432,64 +540,154 @@ export function ReelsAndVideoHub({
         </div>
       </section>
 
-      {/* ── SEGMENTED SWITCHER (VIDEO STAGE | MUSIC & PODCASTS | REELS) ── */}
-      <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-2 flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="סוגי מדיה ווידאו" className="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sectionMode === 'youtube'}
-            onClick={() => setSectionMode('youtube')}
-            className={`h-9 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-              sectionMode === 'youtube'
-                ? 'theme-accent-btn shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
-            }`}
-          >
-            <Youtube className="w-4 h-4" />
-            <span>במת וידאו וסטנדאפ ({allVideos.length})</span>
-          </button>
+      {/* ── SEGMENTED SWITCHER + SEARCH + MOBILE FILTER DRAWER TRIGGER ── */}
+      <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-2.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div role="tablist" aria-label="סוגי מדיה ווידאו" className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sectionMode === 'youtube'}
+              onClick={() => setSectionMode('youtube')}
+              className={`h-9 px-3.5 sm:px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                sectionMode === 'youtube'
+                  ? 'theme-accent-btn shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
+              }`}
+            >
+              <Youtube className="w-4 h-4" />
+              <span>וידאו וסטנדאפ ({allVideos.length})</span>
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sectionMode === 'music'}
-            onClick={() => setSectionMode('music')}
-            className={`h-9 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-              sectionMode === 'music'
-                ? 'theme-accent-btn shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
-            }`}
-          >
-            <Headphones className="w-4 h-4" />
-            <span>מוזיקה, מגה-מיקס ופודקאסטים ({CURATED_PLAYER_STATIONS.length})</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sectionMode === 'music'}
+              onClick={() => setSectionMode('music')}
+              className={`h-9 px-3.5 sm:px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                sectionMode === 'music'
+                  ? 'theme-accent-btn shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
+              }`}
+            >
+              <Headphones className="w-4 h-4" />
+              <span>מוזיקה ופודקאסטים ({filteredStations.length})</span>
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sectionMode === 'reels'}
-            onClick={() => setSectionMode('reels')}
-            className={`h-9 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-              sectionMode === 'reels'
-                ? 'theme-accent-btn shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
-            }`}
-          >
-            <Clapperboard className="w-4 h-4" />
-            <span>רילס בעברית ({INITIAL_REELS.length})</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sectionMode === 'reels'}
+              onClick={() => setSectionMode('reels')}
+              className={`h-9 px-3.5 sm:px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                sectionMode === 'reels'
+                  ? 'theme-accent-btn shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
+              }`}
+            >
+              <Clapperboard className="w-4 h-4" />
+              <span>רילס בעברית ({filteredReels.length})</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+            <div className="relative hidden sm:block w-56 lg:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="חפש סרטון, רילס או תחנה... (/)"
+                className="w-full h-9 pr-8 pl-7 rounded-xl bg-[#f4f6f1] dark:bg-[#091814] border border-transparent focus:border-[#0f5e43] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="נקה חיפוש"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileFilterOpen(true)}
+              className="sm:hidden h-9 px-3 rounded-xl bg-[#f4f6f1] dark:bg-[#122820] text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+              <span>סינון ונושאים</span>
+              {activeFilterCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#0f5e43] text-white text-[10px] font-bold inline-flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
-        <span className="text-[11px] text-slate-500 dark:text-slate-400 px-2 hidden sm:inline">
-          האזנה רציפה ברקע בכל המעברים באתר
-        </span>
+        {/* Reels Topic Tabs Strip */}
+        {sectionMode === 'reels' && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pt-1 border-t border-[#ecefe8] dark:border-[#193028]">
+            {reelCategories.map((cat) => {
+              const active = reelTopicFilter === cat;
+              const label =
+                cat === 'all'
+                  ? `הכל (${INITIAL_REELS.length})`
+                  : cat === 'saved'
+                    ? `שמורים (${savedIds.filter((id) => INITIAL_REELS.some((r) => r.id === id)).length})`
+                    : cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setReelTopicFilter(cat)}
+                  className={`h-8 px-3 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'theme-accent-btn'
+                      : 'bg-[#f4f6f1] dark:bg-[#122820] text-slate-700 dark:text-slate-200 hover:bg-[#e8ede5]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+            <span className="hidden lg:inline-flex mr-auto text-[10px] font-mono text-slate-400 px-2 shrink-0">
+              1-3 מצבים · [ / ] נושאים · / חיפוש
+            </span>
+          </div>
+        )}
       </div>
 
       {/* ── MODE A: 4-COLUMN VERTICAL REELS GRID (Launches Full Vertical TikTok Viewer) ── */}
       {sectionMode === 'reels' ? (
+        filteredReels.length === 0 ? (
+          <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-10 text-center space-y-2.5">
+            <div className="text-sm font-bold text-slate-900 dark:text-white">
+              {reelTopicFilter === 'saved' ? 'עדיין לא שמרת רילס לרשימה' : 'לא נמצאו רילס התואמים לסינון'}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {reelTopicFilter === 'saved'
+                ? 'לחץ על כפתור השמירה ברילס כדי למצוא אותם כאן במהירות.'
+                : 'נסה לבחור קטגוריה אחרת או לאפס את החיפוש.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setReelTopicFilter('all');
+                setSearchQuery('');
+              }}
+              className="mt-1 h-9 px-4 rounded-xl theme-accent-btn text-xs font-bold"
+            >
+              הצג את כל הרילס ({INITIAL_REELS.length})
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {INITIAL_REELS.map((reel, idx) => {
+          {filteredReels.map((reel, idx) => {
             const liked = likedIds.includes(reel.id);
             const saved = savedIds.includes(reel.id);
             const isPlaying = activePlayingId === reel.id;
@@ -632,6 +830,7 @@ export function ReelsAndVideoHub({
             );
           })}
         </div>
+        )
       ) : sectionMode === 'music' ? (
         /* ── MODE C: CURATED MUSIC, MEGAMIX & PODCASTS CATALOG ── */
         <div className="space-y-4">
@@ -1014,9 +1213,175 @@ export function ReelsAndVideoHub({
         </div>
       )}
 
+      {/* Slide-out Mobile Filter & Topic Drawer */}
+      {mobileFilterOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="סינון רילס ווידאו"
+          className="fixed inset-0 z-50 sm:hidden bg-black/50 flex justify-end"
+          onClick={() => setMobileFilterOpen(false)}
+        >
+          <aside
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="w-[86vw] max-w-[340px] h-full bg-white dark:bg-[#0b1b16] border-r border-[#e2e5dc] dark:border-[#1c352c] flex flex-col justify-between shadow-2xl"
+          >
+            <div className="p-4 space-y-5 overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-[#e2e5dc] dark:border-[#1c352c] pb-3">
+                <h2 className="text-base font-extrabold text-slate-950 dark:text-white">סינון ונושאים</h2>
+                <button
+                  type="button"
+                  onClick={() => setMobileFilterOpen(false)}
+                  aria-label="סגור סינון"
+                  className="p-1.5 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] text-slate-700 dark:text-slate-200"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-600 dark:text-slate-300">חיפוש מהיר</label>
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="כותרת, יוצר או קטגוריה..."
+                  className="w-full h-10 px-3 rounded-xl bg-[#f4f6f1] dark:bg-[#122820] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/40"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-600 dark:text-slate-300">סוג תוכן</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'reels', label: 'רילס' },
+                      { id: 'youtube', label: 'וידאו' },
+                      { id: 'music', label: 'מוזיקה' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSectionMode(m.id)}
+                      className={`min-h-[40px] rounded-xl text-xs font-bold border ${
+                        sectionMode === m.id
+                          ? 'bg-[#0f5e43] text-white border-[#0f5e43]'
+                          : 'border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {sectionMode === 'reels' && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-600 dark:text-slate-300">קטגוריית רילס</div>
+                  <div className="flex flex-col gap-1.5">
+                    {reelCategories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setReelTopicFilter(cat)}
+                        className={`min-h-[40px] px-3 rounded-xl text-xs font-bold flex items-center justify-between border ${
+                          reelTopicFilter === cat
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#0f5e43] dark:text-emerald-300 border-[#0f5e43]/40'
+                            : 'border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        <span>
+                          {cat === 'all' ? 'כל הרילס' : cat === 'saved' ? 'שמורים שלי' : cat}
+                        </span>
+                        {reelTopicFilter === cat && <Check className="w-4 h-4" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {sectionMode === 'youtube' && (
+                <label className="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 p-3 rounded-xl bg-[#f4f6f1] dark:bg-[#122820]">
+                  <input
+                    type="checkbox"
+                    checked={onlyStandup}
+                    onChange={(e) => setOnlyStandup(e.target.checked)}
+                    className="w-4 h-4 accent-[#0f5e43]"
+                  />
+                  <span>רק סטנדאפ ישראלי</span>
+                </label>
+              )}
+
+              {sectionMode === 'music' && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-600 dark:text-slate-300">סגנון מוזיקלי</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setMusicCategoryFilter('all')}
+                      className={`h-8 px-3 rounded-xl text-xs font-bold ${
+                        musicCategoryFilter === 'all'
+                          ? 'bg-[#0f5e43] text-white'
+                          : 'bg-[#f4f6f1] dark:bg-[#122820] text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      הכל
+                    </button>
+                    {PLAYER_STATION_CATEGORIES.filter((c) => c.id !== 'favorites').map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setMusicCategoryFilter(cat.id)}
+                        className={`h-8 px-3 rounded-xl text-xs font-bold ${
+                          musicCategoryFilter === cat.id
+                            ? 'bg-[#0f5e43] text-white'
+                            : 'bg-[#f4f6f1] dark:bg-[#122820] text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {cat.labelHe}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-[#e2e5dc] dark:border-[#1c352c] flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setReelTopicFilter('all');
+                  setOnlyStandup(false);
+                  setMusicCategoryFilter('all');
+                }}
+                className="min-h-[42px] px-4 rounded-xl bg-[#f4f6f1] dark:bg-[#122820] text-xs font-bold text-slate-700 dark:text-slate-200"
+              >
+                אפס
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(false)}
+                className="flex-1 min-h-[42px] rounded-xl bg-[#0f5e43] text-white text-xs font-bold"
+              >
+                הצג תוצאות (
+                {sectionMode === 'reels'
+                  ? filteredReels.length
+                  : sectionMode === 'music'
+                    ? filteredStations.length
+                    : allVideos.length}
+                )
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {viewerReelIndex !== null && (
         <VerticalReelsViewerModal
-          reels={INITIAL_REELS}
+          reels={filteredReels.length > 0 ? filteredReels : INITIAL_REELS}
           initialIndex={viewerReelIndex}
           likedIds={likedIds}
           savedIds={savedIds}

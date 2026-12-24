@@ -3,11 +3,14 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { emitSocialStorageUpdate } from '../utils/profileLookup';
 
+import type { AmbientCritterContext } from './JungleCrittersBar';
+
 export type NanoAnimalAction = 'pet' | 'feed';
 
 interface NanoMicro3DAnimalsLayerProps {
   visible?: boolean;
   feedSignal?: number;
+  ambientContext?: AmbientCritterContext;
   onAnimalInteract?: (animalNameHe: string, action: NanoAnimalAction, xpAmount: number) => void;
 }
 
@@ -584,18 +587,37 @@ function buildNanoAnimalMesh(kind: AnimalKind): {
 
 function scanSafePerchTargets(width: number, height: number): PerchTarget[] {
   const bottomRimY = Math.max(120, height - (width < 768 ? 68 : 42));
-  // Strictly top-bar sky (for hummingbird) and bottom-bar rim (for ground critters).
-  // Never scan middle reading cards so content remains 100% unobstructed.
-  return [
-    // Top bar sky targets (y: 26..44px) — hummingbird only
-    { x: Math.max(64, width * 0.2), y: 30, minX: 36, maxX: Math.max(180, width * 0.45), label: 'top_sky' },
-    { x: Math.max(120, width * 0.52), y: 36, minX: Math.max(90, width * 0.3), maxX: Math.max(240, width * 0.72), label: 'top_sky' },
-    { x: Math.max(160, width * 0.82), y: 28, minX: Math.max(140, width * 0.58), maxX: Math.max(180, width - 36), label: 'top_sky' },
+  const targets: PerchTarget[] = [
+    // Outer top-bar corner perches — hummingbird only
+    { x: Math.max(48, width * 0.1), y: 28, minX: 24, maxX: Math.max(120, width * 0.22), label: 'top_sky' },
+    { x: Math.max(160, width * 0.9), y: 28, minX: Math.max(140, width * 0.78), maxX: Math.max(180, width - 24), label: 'top_sky' },
     // Bottom bar rim targets — ground critters only
-    { x: Math.max(48, width * 0.14), y: bottomRimY, minX: 28, maxX: Math.max(120, width * 0.32), label: 'bottom_rim' },
+    { x: Math.max(48, width * 0.12), y: bottomRimY, minX: 28, maxX: Math.max(120, width * 0.3), label: 'bottom_rim' },
     { x: Math.max(120, width * 0.48), y: bottomRimY, minX: Math.max(80, width * 0.34), maxX: Math.max(180, width * 0.66), label: 'bottom_rim' },
-    { x: Math.max(160, width * 0.84), y: bottomRimY, minX: Math.max(140, width * 0.68), maxX: Math.max(180, width - 28), label: 'bottom_rim' },
+    { x: Math.max(160, width * 0.86), y: bottomRimY, minX: Math.max(140, width * 0.7), maxX: Math.max(180, width - 28), label: 'bottom_rim' },
   ];
+  // On wide desktop screens, also scan outer aside top rims (strictly away from central reading feed)
+  if (width >= 1280) {
+    try {
+      const asides = document.querySelectorAll('aside');
+      asides.forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 120 || rect.top < 72 || rect.top > height - 140) return;
+        const isOuterEdge = rect.right < width * 0.32 || rect.left > width * 0.68;
+        if (!isOuterEdge) return;
+        targets.push({
+          x: rect.left + rect.width * 0.5,
+          y: Math.max(80, rect.top),
+          minX: rect.left + 20,
+          maxX: rect.right - 20,
+          label: 'bottom_rim',
+        });
+      });
+    } catch {
+      // safe fallback to rim targets only
+    }
+  }
+  return targets;
 }
 
 function isInteractiveDomTarget(target: EventTarget | null): boolean {
@@ -618,14 +640,100 @@ interface AnimalBubbleState {
   y: number;
 }
 
+function applyAmbientLighting(
+  lights: {
+    hemi: THREE.HemisphereLight;
+    key: THREE.DirectionalLight;
+    rim: THREE.DirectionalLight;
+  },
+  ctx?: AmbientCritterContext,
+): void {
+  if (!ctx || !ctx.ambientEnabled) {
+    lights.hemi.color.setHex(0xfffbeb);
+    lights.hemi.groundColor.setHex(0x064e3b);
+    lights.hemi.intensity = 0.9;
+    lights.key.color.setHex(0xffffff);
+    lights.key.intensity = 1.35;
+    lights.rim.color.setHex(0x34d399);
+    lights.rim.intensity = 0.55;
+    return;
+  }
+
+  if (ctx.weatherCue === 'rain') {
+    lights.hemi.color.setHex(0xbae6fd);
+    lights.hemi.groundColor.setHex(0x0f172a);
+    lights.hemi.intensity = 0.72;
+    lights.key.color.setHex(0xcbd5e1);
+    lights.key.intensity = 0.85;
+    lights.rim.color.setHex(0x38bdf8);
+    lights.rim.intensity = 0.48;
+  } else if (ctx.weatherCue === 'frost') {
+    lights.hemi.color.setHex(0xe0f2fe);
+    lights.hemi.groundColor.setHex(0x1e3a5f);
+    lights.hemi.intensity = 0.95;
+    lights.key.color.setHex(0xf0f9ff);
+    lights.key.intensity = 1.15;
+    lights.rim.color.setHex(0x7dd3fc);
+    lights.rim.intensity = 0.65;
+  } else if (ctx.weatherCue === 'heat') {
+    lights.hemi.color.setHex(0xfef3c7);
+    lights.hemi.groundColor.setHex(0x78350f);
+    lights.hemi.intensity = 0.95;
+    lights.key.color.setHex(0xfde68a);
+    lights.key.intensity = 1.48;
+    lights.rim.color.setHex(0xfb923c);
+    lights.rim.intensity = 0.62;
+  } else if (ctx.dayPhase === 'dawn') {
+    lights.hemi.color.setHex(0xffedd5);
+    lights.hemi.groundColor.setHex(0x14532d);
+    lights.hemi.intensity = 0.88;
+    lights.key.color.setHex(0xfed7aa);
+    lights.key.intensity = 1.22;
+    lights.rim.color.setHex(0xfb923c);
+    lights.rim.intensity = 0.5;
+  } else if (ctx.dayPhase === 'sunset') {
+    lights.hemi.color.setHex(0xfde68a);
+    lights.hemi.groundColor.setHex(0x451a03);
+    lights.hemi.intensity = 0.82;
+    lights.key.color.setHex(0xfdba74);
+    lights.key.intensity = 1.18;
+    lights.rim.color.setHex(0xf472b6);
+    lights.rim.intensity = 0.52;
+  } else if (ctx.dayPhase === 'night') {
+    lights.hemi.color.setHex(0x93c5fd);
+    lights.hemi.groundColor.setHex(0x020617);
+    lights.hemi.intensity = 0.58;
+    lights.key.color.setHex(0xbfdbfe);
+    lights.key.intensity = 0.72;
+    lights.rim.color.setHex(0x34d399);
+    lights.rim.intensity = 0.42;
+  } else {
+    lights.hemi.color.setHex(0xfffbeb);
+    lights.hemi.groundColor.setHex(0x064e3b);
+    lights.hemi.intensity = 0.92;
+    lights.key.color.setHex(0xffffff);
+    lights.key.intensity = 1.38;
+    lights.rim.color.setHex(0x34d399);
+    lights.rim.intensity = 0.55;
+  }
+}
+
 export function NanoMicro3DAnimalsLayer({
   visible = true,
   feedSignal = 0,
+  ambientContext,
   onAnimalInteract,
 }: NanoMicro3DAnimalsLayerProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const interactRef = useRef(onAnimalInteract);
   interactRef.current = onAnimalInteract;
+  const ambientRef = useRef<AmbientCritterContext | undefined>(ambientContext);
+  ambientRef.current = ambientContext;
+  const lightsRef = useRef<{
+    hemi: THREE.HemisphereLight;
+    key: THREE.DirectionalLight;
+    rim: THREE.DirectionalLight;
+  } | null>(null);
 
   const [bonds, setBonds] = useState<Record<string, number>>(() => loadAnimalBonds());
   const bondsRef = useRef(bonds);
@@ -654,8 +762,25 @@ export function NanoMicro3DAnimalsLayer({
     }
   }, [feedSignal]);
 
+  // Dynamically tune 3D scene lighting for day/night & active weather glimpse
   useEffect(() => {
-    if (!visible) return;
+    if (lightsRef.current) {
+      applyAmbientLighting(lightsRef.current, ambientContext);
+    }
+  }, [
+    ambientContext?.dayPhase,
+    ambientContext?.weatherCue,
+    ambientContext?.ambientEnabled,
+    ambientContext,
+  ]);
+
+  const prefersReduced =
+    Boolean(ambientContext?.reducedMotion) ||
+    (typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+
+  useEffect(() => {
+    if (!visible || prefersReduced) return;
     const container = mountRef.current;
     if (!container) return;
 
@@ -719,6 +844,8 @@ export function NanoMicro3DAnimalsLayer({
     const rimLight = new THREE.DirectionalLight(0x34d399, 0.55);
     rimLight.position.set(-180, -120, 140);
     scene.add(rimLight);
+    lightsRef.current = { hemi: hemiLight, key: keyLight, rim: rimLight };
+    applyAmbientLighting(lightsRef.current, ambientRef.current);
 
     const camera = new THREE.OrthographicCamera(0, width, height, 0, -400, 400);
     camera.position.set(0, 0, 200);
@@ -1044,14 +1171,22 @@ export function NanoMicro3DAnimalsLayer({
         let pitchZ = 0;
 
         if (a.phase === 'perched') {
-          squashY = 1 + Math.sin(a.bobPhase) * 0.04;
+          const ctx = ambientRef.current;
+          const calmShelter = Boolean(
+            ctx && ctx.ambientEnabled && (ctx.isStormy || ctx.dayPhase === 'night' || ctx.weatherCue === 'rain'),
+          );
+          squashY = 1 + Math.sin(a.bobPhase * (calmShelter ? 0.55 : 1)) * 0.04;
           if (a.phaseTimer >= a.phaseDuration) {
             a.phaseTimer = 0;
-            if (Math.random() < 0.36 && a.perchMaxX - a.perchMinX > 28) {
+            const walkChance = calmShelter ? 0.16 : 0.36;
+            if (Math.random() < walkChance && a.perchMaxX - a.perchMinX > 28) {
               a.phase = 'edge_walk';
               a.phaseDuration = 1.4 + Math.random() * 1.8;
               a.walkDir = a.x > (a.perchMinX + a.perchMaxX) / 2 ? -1 : 1;
               a.facing = a.walkDir;
+            } else if (calmShelter && Math.random() < 0.62) {
+              // Shelter quietly longer during storms or night
+              a.phaseDuration = 4.6 + Math.random() * 4.2;
             } else {
               a.phase = 'crouch';
               a.phaseDuration = 0.34;
@@ -1249,22 +1384,23 @@ export function NanoMicro3DAnimalsLayer({
           }
         }
       });
+      lightsRef.current = null;
       envTarget.dispose();
       renderer.dispose();
       if (canvas.parentNode === container) {
         container.removeChild(canvas);
       }
     };
-  }, [visible, scheduleBubbleDismiss]);
+  }, [visible, prefersReduced, scheduleBubbleDismiss]);
 
-  if (!visible) return null;
+  if (!visible || prefersReduced) return null;
 
   return (
     <>
       <div
         ref={mountRef}
         aria-hidden="true"
-        className="fixed inset-0 z-0 md:z-30 pointer-events-none overflow-hidden"
+        className="fixed inset-0 z-[25] md:z-[31] pointer-events-none overflow-hidden"
       />
       {bubble && (
         <div

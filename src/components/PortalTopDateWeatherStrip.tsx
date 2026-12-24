@@ -99,10 +99,10 @@ export const PortalTopDateWeatherStrip: React.FC<PortalTopDateWeatherStripProps>
               <WeatherGlyph icon={weather?.icon || 'sun'} />
               <span>{shortCityLabel}</span>
               <span className="font-mono tabular-nums font-bold">
-                {weather ? `${weather.tempC}°` : '18°'}
+                {typeof weather?.tempC === 'number' && Number.isFinite(weather.tempC) ? `${weather.tempC}°` : '--'}
               </span>
               <span className="hidden lg:inline text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                {weather?.conditionHe || 'בהיר'}
+                {weather?.conditionHe ?? '--'}
               </span>
             </button>
 

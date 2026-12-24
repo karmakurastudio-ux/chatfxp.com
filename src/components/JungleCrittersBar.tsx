@@ -1,4 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import type { AmbientWeatherCue, DayPhase } from '../hooks/useSmartAmbientWindow';
+
+export interface AmbientCritterContext {
+  dayPhase: DayPhase;
+  weatherCue: AmbientWeatherCue;
+  isStormy: boolean;
+  ambientEnabled: boolean;
+  reducedMotion: boolean;
+}
 
 type TopBirdSpecies = 'bird_blue' | 'bird_sparrow' | 'bird_goldfinch';
 type GroundPetSpecies =
@@ -21,12 +30,19 @@ interface TopBirdSpec {
   waveAmp: number;
 }
 
+type TopBirdFlightState = 'flap' | 'glide' | 'perch';
+
 interface TopBirdRuntime {
   xPct: number;
   dir: 1 | -1;
   yPx: number;
+  vy: number;
   phase: number;
+  flightState: TopBirdFlightState;
   gliding: boolean;
+  perched: boolean;
+  perchX: number | null;
+  targetY: number;
   stateEndsAt: number;
   tiltDeg: number;
 }
@@ -49,13 +65,18 @@ interface GroundPetRuntime {
   stateEndsAt: number;
   phase: number;
   hopY: number;
+  vy: number;
 }
 
-// ── Strictly Top-Bar Sky Birds (never cross middle/bottom content cards) ──
+const OUTER_TOP_PERCHES: readonly number[] = [4.5, 9.5, 90.5, 95.5];
+const BRANCH_PERCH_Y = 26;
+const GROUND_GRAVITY = 280; // px/s^2 for realistic hop landings
+
+// ── Strictly Top-Bar Sky Birds (outer sky band, completely click-through, never cover reading cards) ──
 const TOP_SKY_BIRDS: readonly TopBirdSpec[] = [
-  { id: 'sky-bluebird', species: 'bird_blue', baseSpeed: 3.1, baseY: 14, waveAmp: 2.8 },
-  { id: 'sky-sparrow', species: 'bird_sparrow', baseSpeed: 2.5, baseY: 26, waveAmp: 2.4 },
-  { id: 'sky-goldfinch', species: 'bird_goldfinch', baseSpeed: 2.8, baseY: 19, waveAmp: 2.6 },
+  { id: 'sky-bluebird', species: 'bird_blue', baseSpeed: 3.1, baseY: 10, waveAmp: 3.0 },
+  { id: 'sky-sparrow', species: 'bird_sparrow', baseSpeed: 2.5, baseY: 22, waveAmp: 2.6 },
+  { id: 'sky-goldfinch', species: 'bird_goldfinch', baseSpeed: 2.8, baseY: 15, waveAmp: 2.8 },
 ];
 
 // ── Cozy Ground Pets Anchored Along Top Rim of Permanent Bottom Bar ──
@@ -141,12 +162,19 @@ function createInitialBirds(): Record<string, TopBirdRuntime> {
   const now = performance.now();
   const map: Record<string, TopBirdRuntime> = {};
   TOP_SKY_BIRDS.forEach((b, idx) => {
+    const startPerched = idx === 1;
+    const perchX = OUTER_TOP_PERCHES[idx % OUTER_TOP_PERCHES.length];
     map[b.id] = {
-      xPct: 12 + idx * 32,
+      xPct: startPerched ? perchX : 12 + idx * 32,
       dir: idx % 2 === 0 ? 1 : -1,
-      yPx: b.baseY,
+      yPx: startPerched ? BRANCH_PERCH_Y : b.baseY,
+      vy: 0,
       phase: idx * 2.1,
-      gliding: idx === 1,
+      flightState: startPerched ? 'perch' : idx === 2 ? 'glide' : 'flap',
+      gliding: idx === 2,
+      perched: startPerched,
+      perchX: startPerched ? perchX : null,
+      targetY: b.baseY,
       stateEndsAt: now + 3500 + idx * 1800,
       tiltDeg: 0,
     };
@@ -165,6 +193,7 @@ function createInitialPets(): Record<string, GroundPetRuntime> {
       stateEndsAt: now + 3500 + idx * 1200,
       phase: idx * 1.4,
       hopY: 0,
+      vy: 0,
     };
   });
   return map;
@@ -213,13 +242,16 @@ function TopSkyBirdSvg({
   species,
   phase,
   gliding,
+  perched = false,
 }: {
   species: TopBirdSpecies;
   phase: number;
   gliding: boolean;
+  perched?: boolean;
 }) {
-  const wingFlap = gliding ? -1.1 : Math.sin(phase * 1.65) * 5.8;
-  const farWing = gliding ? -0.7 : Math.sin(phase * 1.65 + 0.35) * 4.9;
+  const wingFlap = perched ? -3.2 : gliding ? -1.1 : Math.sin(phase * 1.65) * 5.8;
+  const farWing = perched ? -2.6 : gliding ? -0.7 : Math.sin(phase * 1.65 + 0.35) * 4.9;
+  const headBob = perched ? Math.sin(phase * 0.9) * 0.55 : 0;
 
   const palette =
     species === 'bird_blue'
@@ -248,9 +280,11 @@ function TopSkyBirdSvg({
         strokeWidth="0.9"
         strokeLinecap="round"
       />
-      <circle cx="19" cy="11.2" r="2.4" fill={palette.head} />
-      <polygon points="21.2,10.7 24.8,11.4 21.2,12.2" fill="#F59E0B" />
-      <circle cx="19.7" cy="10.8" r="0.6" fill="#0F172A" />
+      <g transform={`translate(0, ${headBob.toFixed(2)})`}>
+        <circle cx="19" cy="11.2" r="2.4" fill={palette.head} />
+        <polygon points="21.2,10.7 24.8,11.4 21.2,12.2" fill="#F59E0B" />
+        <circle cx="19.7" cy="10.8" r="0.6" fill="#0F172A" />
+      </g>
     </svg>
   );
 }
@@ -518,9 +552,11 @@ function GroundPetSvg({
 export function JungleCrittersBar({
   visible = true,
   feedSignal = 0,
+  ambientContext,
 }: {
   visible?: boolean;
   feedSignal?: number;
+  ambientContext?: AmbientCritterContext;
   onAnimalInteract?: (animalNameHe: string, action: 'pet' | 'feed', xpAmount: number) => void;
 }) {
   const [birds, setBirds] = useState<Record<string, TopBirdRuntime>>(() => createInitialBirds());
@@ -529,6 +565,10 @@ export function JungleCrittersBar({
 
   const birdsRef = useRef<Record<string, TopBirdRuntime>>(birds);
   const petsRef = useRef<Record<string, GroundPetRuntime>>(pets);
+  const ambientRef = useRef<AmbientCritterContext | undefined>(ambientContext);
+  ambientRef.current = ambientContext;
+
+  const isReducedMotion = reducedMotion || Boolean(ambientContext?.reducedMotion);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -548,12 +588,13 @@ export function JungleCrittersBar({
     const runtime = petsRef.current[chosen.id];
     if (runtime) {
       runtime.behavior = chosen.group === 'bunny' ? 'hop' : 'happy';
+      runtime.vy = Math.max(runtime.vy, 72);
       runtime.stateEndsAt = performance.now() + 2400;
     }
   }, [feedSignal, visible]);
 
   useEffect(() => {
-    if (!visible || reducedMotion) return;
+    if (!visible || isReducedMotion) return;
     let rafId = 0;
     let lastTime = performance.now();
     let lastRender = lastTime;
@@ -562,52 +603,128 @@ export function JungleCrittersBar({
       const dt = Math.min(0.08, (now - lastTime) / 1000);
       lastTime = now;
 
-      // 1) Update Top-Bar Sky Birds (strictly horizontal glide inside top 8..38px)
+      const ctx = ambientRef.current;
+      const calmShelter = Boolean(
+        ctx && ctx.ambientEnabled && (ctx.isStormy || ctx.dayPhase === 'night' || ctx.weatherCue === 'rain'),
+      );
+
+      // 1) Update Top-Bar Sky Birds (curved flap/glide paths + brief outer-edge perching)
       const birdState = birdsRef.current;
       for (const spec of TOP_SKY_BIRDS) {
         const b = birdState[spec.id];
         if (!b) continue;
+
         if (now >= b.stateEndsAt) {
-          b.gliding = Math.random() < 0.42;
-          b.stateEndsAt = now + 3200 + Math.random() * 4400;
+          if (b.flightState === 'perch') {
+            // Take off gently along a curved upward arc
+            b.flightState = Math.random() < 0.45 ? 'glide' : 'flap';
+            b.perched = false;
+            b.gliding = b.flightState === 'glide';
+            b.perchX = null;
+            b.targetY = spec.baseY;
+            b.vy = -18;
+            b.dir = b.xPct > 50 ? -1 : 1;
+            b.stateEndsAt = now + (calmShelter ? 2200 : 3400) + Math.random() * 2800;
+          } else {
+            const perchChance = calmShelter ? 0.68 : 0.34;
+            const r = Math.random();
+            if (r < perchChance) {
+              // Select nearest outer-edge perch (stays completely away from central UI)
+              const nearest = OUTER_TOP_PERCHES.reduce((best, px) =>
+                Math.abs(px - b.xPct) < Math.abs(best - b.xPct) ? px : best,
+              );
+              b.perchX = nearest;
+              b.targetY = BRANCH_PERCH_Y;
+              b.dir = nearest >= b.xPct ? 1 : -1;
+              b.flightState = 'glide';
+              b.gliding = true;
+              b.perched = false;
+              b.stateEndsAt = now + 5000;
+            } else {
+              b.flightState = Math.random() < 0.48 ? 'glide' : 'flap';
+              b.gliding = b.flightState === 'glide';
+              b.perched = false;
+              b.perchX = null;
+              b.targetY = Math.max(6, Math.min(28, spec.baseY + (Math.random() - 0.5) * 9));
+              b.stateEndsAt = now + 3200 + Math.random() * 3800;
+            }
+          }
         }
-        const speedMult = b.gliding ? 1.12 : 1;
+
+        if (b.flightState === 'perch') {
+          b.yPx += (BRANCH_PERCH_Y - b.yPx) * Math.min(1, dt * 6);
+          b.vy = 0;
+          b.tiltDeg += (0 - b.tiltDeg) * Math.min(1, dt * 7);
+          b.phase += dt * 1.9;
+          continue;
+        }
+
+        const speedMult = (b.gliding ? 1.08 : 0.96) * (calmShelter ? 0.65 : 1);
         b.xPct += b.dir * spec.baseSpeed * speedMult * dt;
-        if (b.xPct <= 2) {
-          b.xPct = 2;
+        if (b.xPct <= 3) {
+          b.xPct = 3;
           b.dir = 1;
-        } else if (b.xPct >= 98) {
-          b.xPct = 98;
+        } else if (b.xPct >= 97) {
+          b.xPct = 97;
           b.dir = -1;
         }
-        b.phase += dt * (b.gliding ? 2.6 : 8.5);
-        const wave = Math.sin(b.phase * 0.42) * spec.waveAmp;
-        const nextY = Math.max(8, Math.min(36, spec.baseY + wave));
-        const dy = nextY - b.yPx;
-        b.yPx = nextY;
-        b.tiltDeg = Math.max(-5, Math.min(5, dy * 6));
+
+        // Check if bird arrived at its target outer-edge branch perch
+        if (b.perchX !== null && Math.abs(b.xPct - b.perchX) <= 1.2) {
+          b.xPct = b.perchX;
+          b.yPx = BRANCH_PERCH_Y;
+          b.vy = 0;
+          b.flightState = 'perch';
+          b.perched = true;
+          b.gliding = false;
+          b.tiltDeg = 0;
+          b.stateEndsAt = now + (calmShelter ? 6200 : 2800) + Math.random() * (calmShelter ? 5200 : 2800);
+          continue;
+        }
+
+        b.phase += dt * (b.gliding ? 2.4 : 8.2);
+        const arcWave = Math.sin(b.phase * 0.42) * spec.waveAmp;
+        const desiredY = Math.max(4, Math.min(34, b.targetY + arcWave));
+        b.vy += (desiredY - b.yPx) * 8 * dt;
+        b.vy *= Math.max(0.75, 1 - 4.2 * dt);
+        const prevY = b.yPx;
+        b.yPx = Math.max(4, Math.min(34, b.yPx + b.vy * dt));
+        const dy = b.yPx - prevY;
+        b.tiltDeg = Math.max(-7, Math.min(7, dy * 14));
       }
 
-      // 2) Update Bottom-Bar Ground Pets (Dogs, Cats, Bunnies)
+      // 2) Update Bottom-Bar Ground Pets (horizontal walk along bottom rim + gravity hops + weather shelter)
       const petState = petsRef.current;
       for (const spec of BOTTOM_GROUND_PETS) {
         const p = petState[spec.id];
         if (!p) continue;
 
         if (spec.mostlyStationary) {
-          // Sleeping puppy, sitting/blinking calico, sleeping tuxedo stay cozy in place
-          p.phase += dt * (p.behavior === 'sleep' ? 1.6 : 2.1);
+          p.phase += dt * (p.behavior === 'sleep' ? 1.5 : 2.0);
           p.hopY = 0;
+          p.vy = 0;
           continue;
         }
 
         if (now >= p.stateEndsAt) {
           const r = Math.random();
-          if (spec.group === 'bunny') {
-            if (r < 0.36) {
+          if (calmShelter) {
+            if (r < 0.62) {
+              p.behavior = 'sleep';
+              p.stateEndsAt = now + 6400 + Math.random() * 5200;
+            } else if (r < 0.85) {
+              p.behavior = 'pause';
+              p.stateEndsAt = now + 3200 + Math.random() * 3200;
+            } else {
+              p.behavior = 'walk';
+              if (Math.random() < 0.35) p.dir = p.dir === 1 ? -1 : 1;
+              p.stateEndsAt = now + 2600 + Math.random() * 2400;
+            }
+          } else if (spec.group === 'bunny') {
+            if (r < 0.38) {
               p.behavior = 'hop';
               if (Math.random() < 0.4) p.dir = p.dir === 1 ? -1 : 1;
-              p.stateEndsAt = now + 2200 + Math.random() * 2400;
+              p.stateEndsAt = now + 2400 + Math.random() * 2400;
             } else if (r < 0.72) {
               p.behavior = 'wiggle';
               p.stateEndsAt = now + 2800 + Math.random() * 3200;
@@ -616,7 +733,7 @@ export function JungleCrittersBar({
               p.stateEndsAt = now + 4800 + Math.random() * 4500;
             }
           } else if (spec.species === 'dog_corgi') {
-            if (r < 0.42) {
+            if (r < 0.38) {
               p.behavior = 'sleep';
               p.stateEndsAt = now + 5200 + Math.random() * 4800;
             } else if (r < 0.62) {
@@ -628,8 +745,7 @@ export function JungleCrittersBar({
               p.stateEndsAt = now + 3800 + Math.random() * 4800;
             }
           } else {
-            // Golden dog & tabby cat: gentle stroll + calm pause
-            if (r < 0.35) {
+            if (r < 0.34) {
               p.behavior = 'pause';
               p.stateEndsAt = now + 2400 + Math.random() * 3400;
             } else {
@@ -640,8 +756,18 @@ export function JungleCrittersBar({
           }
         }
 
+        // Apply simple vertical gravity physics so hops always land cleanly on the bottom rim
+        if (p.hopY > 0 || p.vy > 0) {
+          p.vy -= GROUND_GRAVITY * dt;
+          p.hopY += p.vy * dt;
+          if (p.hopY <= 0) {
+            p.hopY = 0;
+            p.vy = 0;
+          }
+        }
+
         if (p.behavior === 'walk') {
-          p.xPct += p.dir * spec.baseSpeed * dt;
+          p.xPct += p.dir * spec.baseSpeed * (calmShelter ? 0.65 : 1) * dt;
           if (p.xPct <= 4) {
             p.xPct = 4;
             p.dir = 1;
@@ -649,10 +775,14 @@ export function JungleCrittersBar({
             p.xPct = 95;
             p.dir = -1;
           }
-          p.phase += dt * 7.8;
-          p.hopY = Math.abs(Math.sin(p.phase)) * 0.9;
+          p.phase += dt * (calmShelter ? 5.2 : 7.6);
         } else if (p.behavior === 'hop') {
-          p.xPct += p.dir * spec.baseSpeed * 1.1 * dt;
+          if (p.hopY === 0 && Math.random() < dt * 2.1) {
+            p.vy = 62 + Math.random() * 22;
+          }
+          if (p.hopY > 0.2) {
+            p.xPct += p.dir * spec.baseSpeed * 1.25 * dt;
+          }
           if (p.xPct <= 5) {
             p.xPct = 5;
             p.dir = 1;
@@ -660,17 +790,14 @@ export function JungleCrittersBar({
             p.xPct = 94;
             p.dir = -1;
           }
-          p.phase += dt * 6.2;
-          p.hopY = Math.pow(Math.abs(Math.sin(p.phase)), 1.4) * 5.2;
+          p.phase += dt * 5.8;
         } else if (p.behavior === 'happy') {
-          p.phase += dt * 13;
-          p.hopY = Math.abs(Math.sin(p.phase)) * 4.5;
+          if (p.hopY === 0) p.vy = 78;
+          p.phase += dt * 11;
         } else if (p.behavior === 'wiggle') {
           p.phase += dt * 3.1;
-          p.hopY = 0;
         } else {
-          p.phase += dt * 1.8;
-          p.hopY = 0;
+          p.phase += dt * 1.7;
         }
       }
 
@@ -686,17 +813,35 @@ export function JungleCrittersBar({
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [visible, reducedMotion]);
+  }, [visible, isReducedMotion]);
 
   if (!visible) return null;
 
   return (
     <>
-      {/* ── 1. TOP BAR SKY ZONE ONLY: Gentle Horizontal Flying Birds (Never Covers Content Cards) ── */}
+      {/* ── 1. TOP BAR SKY ZONE: Outer Corner Twigs + Curved Flight & Perching Birds (100% click-through) ── */}
       <div
         aria-hidden="true"
-        className="fixed top-0 inset-x-0 h-[56px] z-40 pointer-events-none select-none overflow-hidden"
+        className="fixed top-0 inset-x-0 h-[48px] z-40 pointer-events-none select-none overflow-hidden"
       >
+        <svg
+          className="hidden md:block absolute left-0 bottom-0 w-[135px] h-[28px] opacity-55 dark:opacity-70"
+          viewBox="0 0 135 28"
+          fill="none"
+        >
+          <path d="M-4 22 Q40 20 88 15 Q112 13 128 14" stroke="#166534" strokeWidth="1.8" strokeLinecap="round" />
+          <ellipse cx="44" cy="17" rx="7" ry="2.6" transform="rotate(-12 44 17)" fill="#15803d" opacity="0.6" />
+          <ellipse cx="94" cy="13" rx="6" ry="2.2" transform="rotate(10 94 13)" fill="#16a34a" opacity="0.55" />
+        </svg>
+        <svg
+          className="hidden md:block absolute right-0 bottom-0 w-[135px] h-[28px] -scale-x-100 opacity-55 dark:opacity-70"
+          viewBox="0 0 135 28"
+          fill="none"
+        >
+          <path d="M-4 22 Q40 20 88 15 Q112 13 128 14" stroke="#166534" strokeWidth="1.8" strokeLinecap="round" />
+          <ellipse cx="44" cy="17" rx="7" ry="2.6" transform="rotate(-12 44 17)" fill="#15803d" opacity="0.6" />
+          <ellipse cx="94" cy="13" rx="6" ry="2.2" transform="rotate(10 94 13)" fill="#16a34a" opacity="0.55" />
+        </svg>
         {TOP_SKY_BIRDS.map((spec) => {
           const b = birds[spec.id];
           if (!b) return null;
@@ -708,23 +853,27 @@ export function JungleCrittersBar({
                 top: `${b.yPx.toFixed(1)}px`,
                 transform: `translateX(-50%) scaleX(${b.dir}) rotate(${b.tiltDeg.toFixed(1)}deg)`,
               }}
-              className="absolute opacity-80 dark:opacity-90 drop-shadow-[0_1px_2px_rgba(15,23,42,0.18)]"
+              className="absolute opacity-85 dark:opacity-95 drop-shadow-[0_1px_2px_rgba(15,23,42,0.2)]"
             >
-              <TopSkyBirdSvg species={spec.species} phase={b.phase} gliding={b.gliding} />
+              <TopSkyBirdSvg
+                species={spec.species}
+                phase={b.phase}
+                gliding={b.gliding}
+                perched={b.perched}
+              />
             </div>
           );
         })}
       </div>
 
-      {/* ── 2. BOTTOM BAR GROUND RIM: Cozy Dogs (Walking & Sleeping), Cats (Walking/Blinking/Sleeping), & Bunnies ── */}
+      {/* ── 2. BOTTOM BAR GROUND RIM: Cozy Dogs, Cats, & Bunnies Perched on Rim (100% click-through) ── */}
       <div
         aria-hidden="true"
-        className="fixed bottom-[64px] md:bottom-[37px] inset-x-0 h-[32px] z-20 pointer-events-none select-none overflow-visible"
+        className="fixed bottom-[64px] md:bottom-[37px] inset-x-0 h-[32px] z-[25] pointer-events-none select-none overflow-visible"
       >
         {BOTTOM_GROUND_PETS.map((spec, idx) => {
           const p = pets[spec.id];
           if (!p) return null;
-          // Show a tidy subset on narrow mobile screens so pets stay cozy and uncluttered
           const hideOnSmallMobile = idx === 2 || idx === 4 || idx === 7;
           return (
             <div
@@ -733,7 +882,7 @@ export function JungleCrittersBar({
                 left: `${p.xPct.toFixed(2)}%`,
                 transform: `translate(-50%, ${-p.hopY.toFixed(1)}px) scaleX(${p.behavior === 'sleep' || p.behavior === 'sit_blink' ? 1 : p.dir})`,
               }}
-              className={`absolute bottom-0 opacity-90 dark:opacity-95 drop-shadow-[0_1px_2px_rgba(15,23,42,0.16)] ${
+              className={`absolute bottom-0 opacity-85 dark:opacity-92 drop-shadow-[0_1px_2px_rgba(15,23,42,0.14)] ${
                 hideOnSmallMobile ? 'hidden md:block' : 'block'
               }`}
             >

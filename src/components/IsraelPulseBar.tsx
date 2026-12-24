@@ -425,7 +425,7 @@ export function IsraelPulseBar({
           {pulse && (
             <>
               <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{pulse.weather.tempC}°C</span>
+              <span className="font-mono tabular-nums">{pulse?.weather?.tempC ?? '--'}°C</span>
             </>
           )}
           {musicPlayerOpen && (
@@ -530,7 +530,7 @@ export function IsraelPulseBar({
                 <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-0.5 font-semibold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
                   <CloudSun className="w-3 h-3 text-amber-500 shrink-0" />
-                  {pulse.weather.tempC}°
+                  {pulse?.weather?.tempC ?? '--'}°
                 </span>
               </>
             )}
@@ -848,7 +848,7 @@ export function IsraelPulseBar({
                 )}
                 {pulse && (
                   <span className="font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-300">
-                    {pulse.weather.tempC}°C
+                    {pulse?.weather?.tempC ?? '--'}°C
                   </span>
                 )}
               </button>
@@ -2068,27 +2068,27 @@ export function IsraelPulseBar({
                         תחזית מזג אוויר · {locationDisplay}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {pulse?.weather.conditionHe || '—'} · מרגיש כמו {pulse?.weather.feelsLikeC ?? '—'}°C
+                        {pulse?.weather?.conditionHe || '--'} · מרגיש כמו {pulse?.weather?.feelsLikeC ?? '--'}°C
                       </div>
                     </div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
-                      {pulse?.weather.tempC ?? '—'}°C
+                      {pulse?.weather?.tempC ?? '--'}°C
                     </div>
                   </div>
                   <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     <span className="inline-flex items-center gap-1">
                       <Wind className="w-3.5 h-3.5" />
-                      רוח {pulse?.weather.windKmh ?? 12} קמ"ש
+                      רוח {pulse?.weather?.windKmh ?? '--'} קמ"ש
                     </span>
-                    <span>לחות {pulse?.weather.humidityPct ?? 58}%</span>
+                    <span>לחות {pulse?.weather?.humidityPct ?? '--'}%</span>
                   </div>
                   <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs pt-1">
-                    {(pulse?.weather.forecast || []).map((d) => (
-                      <div key={d.dayHe} className="py-1.5 flex items-center justify-between">
-                        <span className="font-medium text-slate-800 dark:text-slate-200">{d.dayHe}</span>
-                        <span className="text-slate-500 dark:text-slate-400">{d.conditionHe}</span>
+                    {(pulse?.weather?.forecast ?? []).map((d, idx) => (
+                      <div key={d?.dayHe || `day-${idx}`} className="py-1.5 flex items-center justify-between">
+                        <span className="font-medium text-slate-800 dark:text-slate-200">{d?.dayHe ?? '--'}</span>
+                        <span className="text-slate-500 dark:text-slate-400">{d?.conditionHe ?? '--'}</span>
                         <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                          {d.highC}° / {d.lowC}°
+                          {d?.highC ?? '--'}° / {d?.lowC ?? '--'}°
                         </span>
                       </div>
                     ))}
@@ -2100,14 +2100,14 @@ export function IsraelPulseBar({
                   <div className="flex items-center justify-between text-sm font-semibold text-slate-900 dark:text-slate-100">
                     <span>שערי מט"ח ודלק בישראל</span>
                     <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                      {pulse?.economy.forexLive ? 'שער חי' : 'שער יציג'}
+                      {pulse?.economy?.forexLive ? 'שער חי' : 'שער יציג'}
                     </span>
                   </div>
                   <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                     <div className="py-2 flex items-center justify-between">
                       <span className="text-slate-600 dark:text-slate-400">דולר ארה"ב (USD)</span>
                       <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                        ₪{pulse ? pulse.economy.usdIls.toFixed(3) : '3.640'}
+                        ₪{typeof pulse?.economy?.usdIls === 'number' && Number.isFinite(pulse.economy.usdIls) ? pulse.economy.usdIls.toFixed(3) : '--'}
                       </span>
                     </div>
                     <div className="py-2 flex items-center justify-between">

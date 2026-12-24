@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   ChevronDown,
   ChevronUp,
@@ -7,13 +8,30 @@ import {
   Flag,
   Link2,
   MessageSquare,
+  Pencil,
   PenLine,
+  RotateCcw,
   Send,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
   X,
 } from 'lucide-react';
 import type { ThreadedTalkbackItem } from '../types/portalSuite';
+
+interface FailedTalkbackDraft {
+  id: string;
+  parentId: string | null;
+  titleHe: string;
+  bodyHe: string;
+  errorHe: string;
+}
+
+interface PersistedTalkbackExtras {
+  comments: ThreadedTalkbackItem[];
+  myIds: string[];
+  editedIds: string[];
+}
 
 interface ThreadedTalkbacksSectionProps {
   contextKey: string;
@@ -88,11 +106,37 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
   onNotify,
   onSelectAuthor,
 }) => {
+  const storageKey = `chatfxp-talkbacks-v1:${contextKey}`;
+
+  const loadPersisted = (): Partial<PersistedTalkbackExtras> | null => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      return raw ? (JSON.parse(raw) as Partial<PersistedTalkbackExtras>) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const initialPersisted = useMemo(() => loadPersisted(), [storageKey]);
   const [comments, setComments] = useState<ThreadedTalkbackItem[]>(() =>
-    seedComments && seedComments.length > 0
-      ? seedComments
-      : buildDefaultSeed(contextKey, contextTitleHe),
+    initialPersisted?.comments && initialPersisted.comments.length > 0
+      ? initialPersisted.comments
+      : seedComments && seedComments.length > 0
+        ? seedComments
+        : buildDefaultSeed(contextKey, contextTitleHe),
   );
+  const [myCommentIds, setMyCommentIds] = useState<Set<string>>(
+    () => new Set(initialPersisted?.myIds || []),
+  );
+  const [editedIds, setEditedIds] = useState<Set<string>>(
+    () => new Set(initialPersisted?.editedIds || []),
+  );
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitleDraft, setEditTitleDraft] = useState('');
+  const [editBodyDraft, setEditBodyDraft] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [failedSubmissions, setFailedSubmissions] = useState<FailedTalkbackDraft[]>([]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set([`${contextKey}-t1`]));
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
@@ -103,6 +147,19 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
   const [typoModalOpen, setTypoModalOpen] = useState(false);
   const [typoText, setTypoText] = useState('');
   const [typoSuggestion, setTypoSuggestion] = useState('');
+
+  useEffect(() => {
+    try {
+      const payload: PersistedTalkbackExtras = {
+        comments,
+        myIds: Array.from(myCommentIds),
+        editedIds: Array.from(editedIds),
+      };
+      window.localStorage.setItem(storageKey, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota
+    }
+  }, [storageKey, comments, myCommentIds, editedIds]);
 
   const topLevel = useMemo(() => comments.filter((c) => c.parentId === null), [comments]);
   const repliesByParent = useMemo(() => {
@@ -157,17 +214,29 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
     onNotify('התגובה סומנה לבדיקת מערכת המודרציה. תודה על השמירה על השיח!');
   };
 
-  const handleSubmitComment = (e: React.FormEvent) => {
-    e.preventDefault();
-    const title = draftTitle.trim();
-    const body = draftBody.trim();
-    if (!title) {
-      onNotify('יש להזין כותרת לתגובה לפני השליחה');
+  const publishComment = (title: string, body: string, parentId: string | null, retryId?: string) => {
+    if (retryId) {
+      setFailedSubmissions((prev) => prev.filter((f) => f.id !== retryId));
+    }
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (isOffline) {
+      setFailedSubmissions((prev) => [
+        {
+          id: `fail-tb-${Date.now().toString(36)}`,
+          parentId,
+          titleHe: title,
+          bodyHe: body,
+          errorHe: 'אין חיבור לרשת — התגובה נשמרה לניסיון חוזר',
+        },
+        ...prev,
+      ]);
+      onNotify('החיבור לא זמין כרגע — אפשר לנסות לשלוח שוב מתוך התגובה.');
       return;
     }
+
     const newItem: ThreadedTalkbackItem = {
       id: `tb-${Date.now().toString(36)}`,
-      parentId: replyingToId,
+      parentId,
       authorName: currentUserName || 'אורח/ת בקהילה',
       authorCity: (currentUserCity || 'ישראל').split('-')[0],
       createdAtHe: 'עכשיו',
@@ -177,16 +246,64 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
       dislikes: 0,
     };
     setComments((prev) => [newItem, ...prev]);
+    setMyCommentIds((prev) => new Set(prev).add(newItem.id));
     setExpandedIds((prev) => {
       const next = new Set(prev);
       next.add(newItem.id);
-      if (replyingToId) next.add(replyingToId);
+      if (parentId) next.add(parentId);
       return next;
     });
-    setDraftTitle('');
-    setDraftBody('');
-    setReplyingToId(null);
+    if (!retryId) {
+      setDraftTitle('');
+      setDraftBody('');
+      setReplyingToId(null);
+    }
     onNotify('התגובה פורסמה בהצלחה!');
+  };
+
+  const handleSubmitComment = (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = draftTitle.trim();
+    const body = draftBody.trim();
+    if (!title) {
+      onNotify('יש להזין כותרת לתגובה לפני השליחה');
+      return;
+    }
+    publishComment(title, body, replyingToId);
+  };
+
+  const startEditingComment = (item: ThreadedTalkbackItem) => {
+    setEditingId(item.id);
+    setEditTitleDraft(item.titleHe);
+    setEditBodyDraft(item.bodyHe);
+    setConfirmDeleteId(null);
+  };
+
+  const saveEditedComment = (id: string) => {
+    const cleanTitle = editTitleDraft.trim();
+    if (!cleanTitle) {
+      onNotify('הכותרת לא יכולה להיות ריקה');
+      return;
+    }
+    setComments((prev) =>
+      prev.map((c) =>
+        c.id === id ? { ...c, titleHe: cleanTitle, bodyHe: editBodyDraft.trim() } : c,
+      ),
+    );
+    setEditedIds((prev) => new Set(prev).add(id));
+    setEditingId(null);
+    onNotify('התגובה עודכנה בהצלחה');
+  };
+
+  const deleteCommentById = (id: string) => {
+    setComments((prev) => prev.filter((c) => c.id !== id && c.parentId !== id));
+    setMyCommentIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    setConfirmDeleteId(null);
+    onNotify('התגובה נמחקה');
   };
 
   const handleCopyLink = () => {
@@ -311,6 +428,45 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
         </div>
       </form>
 
+      {/* Retryable Failed Comment Drafts */}
+      {failedSubmissions.length > 0 && (
+        <div className="space-y-2">
+          {failedSubmissions.map((item) => (
+            <div
+              key={item.id}
+              role="alert"
+              className="rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-50/80 dark:bg-rose-950/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-bold text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{item.titleHe}</span>
+                </div>
+                <div className="text-[11px] text-rose-600 dark:text-rose-300">{item.errorHe}</div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => publishComment(item.titleHe, item.bodyHe, item.parentId, item.id)}
+                  className="h-7 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>נסה שוב</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFailedSubmissions((prev) => prev.filter((f) => f.id !== item.id))}
+                  aria-label="הסר טיוטה"
+                  className="w-7 h-7 rounded-lg text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/40 flex items-center justify-center"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Threaded List */}
       <div className="divide-y divide-slate-200/70 dark:divide-emerald-900/50">
         {topLevel.map((item, idx) => {
@@ -345,6 +501,11 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
                     </span>
                     {!hasBody && (
                       <span className="text-[10.5px] font-mono text-slate-400">(ל״ת)</span>
+                    )}
+                    {editedIds.has(item.id) && (
+                      <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                        (נערך)
+                      </span>
                     )}
                     {replies.length > 0 && (
                       <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-[#0f5e43] dark:text-emerald-300 text-[10.5px] font-bold">
@@ -397,10 +558,50 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
               {/* Expanded Body & Actions */}
               {isOpen && (
                 <div className="mt-2.5 pr-5 space-y-2.5">
-                  {hasBody && (
-                    <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 bg-[#f7f9f5] dark:bg-[#0e221b] rounded-xl p-3 border border-slate-200/60 dark:border-emerald-900/50">
-                      {item.bodyHe}
-                    </p>
+                  {editingId === item.id ? (
+                    <div className="space-y-2 rounded-xl bg-[#f7f9f5] dark:bg-[#0e221b] p-3 border border-[#0f5e43]/40">
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={editTitleDraft}
+                        onChange={(e) => setEditTitleDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setEditingId(null);
+                        }}
+                        placeholder="כותרת התגובה..."
+                        className="w-full h-9 px-3 rounded-lg bg-white dark:bg-[#132922] border border-slate-200 dark:border-emerald-900/60 text-xs font-bold text-slate-900 dark:text-white"
+                      />
+                      <textarea
+                        rows={2}
+                        maxLength={600}
+                        value={editBodyDraft}
+                        onChange={(e) => setEditBodyDraft(e.target.value)}
+                        placeholder="תוכן התגובה..."
+                        className="w-full p-2.5 rounded-lg bg-white dark:bg-[#132922] border border-slate-200 dark:border-emerald-900/60 text-xs text-slate-900 dark:text-white resize-none"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="h-7 px-3 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                        >
+                          ביטול
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => saveEditedComment(item.id)}
+                          className="h-7 px-3 rounded-lg bg-[#0f5e43] text-white text-[11px] font-bold"
+                        >
+                          שמור שינויים
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    hasBody && (
+                      <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200 bg-[#f7f9f5] dark:bg-[#0e221b] rounded-xl p-3 border border-slate-200/60 dark:border-emerald-900/50">
+                        {item.bodyHe}
+                      </p>
+                    )
                   )}
 
                   <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
@@ -412,6 +613,47 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
                       <CornerDownLeft className="w-3 h-3" />
                       <span>הגב לתגובה</span>
                     </button>
+
+                    {(myCommentIds.has(item.id) || item.authorName === currentUserName) && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => startEditingComment(item)}
+                          className="text-slate-600 dark:text-slate-300 hover:text-[#0f5e43] inline-flex items-center gap-1"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>ערוך</span>
+                        </button>
+                        {confirmDeleteId === item.id ? (
+                          <span className="inline-flex items-center gap-1.5 text-rose-600">
+                            <span>למחוק?</span>
+                            <button
+                              type="button"
+                              onClick={() => deleteCommentById(item.id)}
+                              className="font-extrabold underline"
+                            >
+                              כן
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="text-slate-500 hover:underline"
+                            >
+                              ביטול
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            className="text-slate-500 hover:text-rose-600 inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>מחק</span>
+                          </button>
+                        )}
+                      </>
+                    )}
 
                     <button
                       type="button"
@@ -433,45 +675,117 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
                     <div className="space-y-2 pt-1 pr-3 border-r-2 border-emerald-500/30">
                       {replies.map((reply) => {
                         const replyHasBody = reply.bodyHe.trim().length > 0;
+                        const isReplyMine =
+                          myCommentIds.has(reply.id) || reply.authorName === currentUserName;
                         return (
                           <div
                             key={reply.id}
                             className="p-2.5 rounded-xl bg-white/75 dark:bg-[#0d1f19] border border-slate-200/60 dark:border-emerald-900/40"
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span
-                                  aria-hidden="true"
-                                  className={`w-2 h-2 rounded-full shrink-0 ${
-                                    replyHasBody
-                                      ? 'bg-sky-500'
-                                      : 'border border-slate-400 bg-transparent'
-                                  }`}
+                            {editingId === reply.id ? (
+                              <div className="space-y-1.5">
+                                <input
+                                  type="text"
+                                  maxLength={120}
+                                  value={editTitleDraft}
+                                  onChange={(e) => setEditTitleDraft(e.target.value)}
+                                  className="w-full h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-[#132922] border border-slate-200 text-xs font-bold"
                                 />
-                                <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                  {reply.titleHe}
-                                </span>
-                                {!replyHasBody && (
-                                  <span className="text-[10px] font-mono text-slate-400">(ל״ת)</span>
-                                )}
+                                <input
+                                  type="text"
+                                  maxLength={600}
+                                  value={editBodyDraft}
+                                  onChange={(e) => setEditBodyDraft(e.target.value)}
+                                  className="w-full h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-[#132922] border border-slate-200 text-xs"
+                                />
+                                <div className="flex justify-end gap-1.5 text-[11px] font-bold">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingId(null)}
+                                    className="px-2 py-0.5 text-slate-500"
+                                  >
+                                    ביטול
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => saveEditedComment(reply.id)}
+                                    className="px-2.5 py-0.5 rounded bg-[#0f5e43] text-white"
+                                  >
+                                    שמור
+                                  </button>
+                                </div>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => handleVote(reply.id, 'like')}
-                                className="text-[10.5px] font-mono text-slate-500 hover:text-emerald-600 inline-flex items-center gap-0.5 shrink-0"
-                              >
-                                <ThumbsUp className="w-3 h-3" />
-                                <span>{reply.likes}</span>
-                              </button>
-                            </div>
-                            {replyHasBody && (
-                              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                                {reply.bodyHe}
-                              </p>
+                            ) : (
+                              <>
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span
+                                      aria-hidden="true"
+                                      className={`w-2 h-2 rounded-full shrink-0 ${
+                                        replyHasBody
+                                          ? 'bg-sky-500'
+                                          : 'border border-slate-400 bg-transparent'
+                                      }`}
+                                    />
+                                    <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                      {reply.titleHe}
+                                    </span>
+                                    {!replyHasBody && (
+                                      <span className="text-[10px] font-mono text-slate-400">(ל״ת)</span>
+                                    )}
+                                    {editedIds.has(reply.id) && (
+                                      <span className="text-[10px] text-amber-600">(נערך)</span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleVote(reply.id, 'like')}
+                                    className="text-[10.5px] font-mono text-slate-500 hover:text-emerald-600 inline-flex items-center gap-0.5 shrink-0"
+                                  >
+                                    <ThumbsUp className="w-3 h-3" />
+                                    <span>{reply.likes}</span>
+                                  </button>
+                                </div>
+                                {replyHasBody && (
+                                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                    {reply.bodyHe}
+                                  </p>
+                                )}
+                                <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
+                                  <span>
+                                    {reply.authorName} · {reply.authorCity} · {reply.createdAtHe}
+                                  </span>
+                                  {isReplyMine && (
+                                    <span className="inline-flex items-center gap-2 font-semibold">
+                                      <button
+                                        type="button"
+                                        onClick={() => startEditingComment(reply)}
+                                        className="hover:text-[#0f5e43]"
+                                      >
+                                        ערוך
+                                      </button>
+                                      {confirmDeleteId === reply.id ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => deleteCommentById(reply.id)}
+                                          className="text-rose-600 font-bold underline"
+                                        >
+                                          אשר מחיקה
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeleteId(reply.id)}
+                                          className="hover:text-rose-600"
+                                        >
+                                          מחק
+                                        </button>
+                                      )}
+                                    </span>
+                                  )}
+                                </div>
+                              </>
                             )}
-                            <div className="mt-1 text-[10.5px] text-slate-400">
-                              {reply.authorName} · {reply.authorCity} · {reply.createdAtHe}
-                            </div>
                           </div>
                         );
                       })}

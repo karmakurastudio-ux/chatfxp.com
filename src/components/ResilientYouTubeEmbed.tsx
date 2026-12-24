@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ExternalLink, Radio, RefreshCw } from 'lucide-react';
 
 export type ResilientYouTubeCategory =
@@ -45,6 +45,8 @@ export interface ResilientYouTubeEmbedProps {
   showControlsStrip?: boolean;
   onResolvedVideo?: (videoId: string, title?: string) => void;
   onPlayerStateChange?: (ytPlayerState: number) => void;
+  onPlaybackError?: (reason: 'error' | 'blocked' | 'timeout') => void;
+  startTimeoutMs?: number;
 }
 
 function isValidYtId(id?: string): id is string {
@@ -73,6 +75,8 @@ export function ResilientYouTubeEmbed({
   showControlsStrip = false,
   onResolvedVideo,
   onPlayerStateChange,
+  onPlaybackError,
+  startTimeoutMs = 7000,
 }: ResilientYouTubeEmbedProps) {
   const categoryPool = CLIENT_VERIFIED_FALLBACKS[category] || CLIENT_VERIFIED_FALLBACKS.default;
   const initialId = isValidYtId(videoId) ? videoId : categoryPool[0];
@@ -86,6 +90,10 @@ export function ResilientYouTubeEmbed({
   // Capture initial autoplay/muted per resolvedId so toggling play/pause uses postMessage instead of reloading iframe
   const [initialAutoplayOnMount, setInitialAutoplayOnMount] = useState<boolean>(autoplay);
   const [initialMutedOnMount, setInitialMutedOnMount] = useState<boolean>(muted);
+  const hasRespondedRef = useRef<boolean>(false);
+  const errorReportedRef = useRef<boolean>(false);
+  const onPlaybackErrorRef = useRef(onPlaybackError);
+  onPlaybackErrorRef.current = onPlaybackError;
 
   useEffect(() => {
     setResolvedId(isValidYtId(videoId) ? videoId : categoryPool[0]);
@@ -94,8 +102,24 @@ export function ResilientYouTubeEmbed({
     setFallbackIdx(0);
     setInitialAutoplayOnMount(autoplay);
     setInitialMutedOnMount(muted);
+    hasRespondedRef.current = false;
+    errorReportedRef.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId, channelId, channelKey, category, title, categoryPool]);
+
+  // Start-timeout watchdog: if autoplay was requested and YouTube stalls silently, notify parent to skip
+  useEffect(() => {
+    if (!enableJsApi || !autoplay || startTimeoutMs <= 0) return;
+    if (hasRespondedRef.current || errorReportedRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (!hasRespondedRef.current && !errorReportedRef.current) {
+        errorReportedRef.current = true;
+        setStatusLabel('הרצועה מתעכבת — מעביר למיקס הבא...');
+        onPlaybackErrorRef.current?.('timeout');
+      }
+    }, startTimeoutMs);
+    return () => window.clearTimeout(timer);
+  }, [enableJsApi, autoplay, resolvedId, startTimeoutMs]);
 
   useEffect(() => {
     let cancelled = false;
@@ -158,7 +182,20 @@ export function ResilientYouTubeEmbed({
         event?: string;
         info?: number | { playerState?: number };
       };
+      if (payload.event === 'onError') {
+        if (!errorReportedRef.current) {
+          errorReportedRef.current = true;
+          const code = typeof payload.info === 'number' ? payload.info : 0;
+          const isBlocked = code === 101 || code === 150 || code === 100;
+          setStatusLabel('הרצועה לא זמינה — מדלג למיקס הבא...');
+          onPlaybackErrorRef.current?.(isBlocked ? 'blocked' : 'error');
+        }
+        return;
+      }
       if (payload.event === 'onStateChange' && typeof payload.info === 'number') {
+        if (payload.info === 1 || payload.info === 2 || payload.info === 3 || payload.info === 0) {
+          hasRespondedRef.current = true;
+        }
         onPlayerStateChange(payload.info);
       } else if (
         payload.event === 'infoDelivery' &&
@@ -166,6 +203,14 @@ export function ResilientYouTubeEmbed({
         typeof payload.info === 'object' &&
         typeof payload.info.playerState === 'number'
       ) {
+        if (
+          payload.info.playerState === 1 ||
+          payload.info.playerState === 2 ||
+          payload.info.playerState === 3 ||
+          payload.info.playerState === 0
+        ) {
+          hasRespondedRef.current = true;
+        }
         onPlayerStateChange(payload.info.playerState);
       }
     };
@@ -202,6 +247,10 @@ export function ResilientYouTubeEmbed({
         JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }),
         '*',
       );
+      iframeRef.current.contentWindow.postMessage(
+        JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onError'] }),
+        '*',
+      );
     } catch {
       // ignore cross-origin restriction
     }
@@ -213,6 +262,8 @@ export function ResilientYouTubeEmbed({
     const nextId = pool[nextIdx] || categoryPool[0];
     setFallbackIdx(nextIdx);
     setResolvedId(nextId);
+    hasRespondedRef.current = false;
+    errorReportedRef.current = false;
     setStatusLabel('הוחלף לשידור גיבוי מאומת');
     onResolvedVideo?.(nextId);
   };
@@ -224,6 +275,12 @@ export function ResilientYouTubeEmbed({
         key={resolvedId}
         src={embedSrc}
         onLoad={handleIframeLoad}
+        onError={() => {
+          if (!errorReportedRef.current) {
+            errorReportedRef.current = true;
+            onPlaybackErrorRef.current?.('error');
+          }
+        }}
         title={resolvedTitle}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
         allowFullScreen

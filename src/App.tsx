@@ -127,6 +127,12 @@ import {
   type AmbianceThemeId,
 } from './config/ambianceThemes';
 import { JungleBackdropLayer } from './components/JungleBackdropLayer';
+import { useSmartAmbientWindow } from './hooks/useSmartAmbientWindow';
+import {
+  prefetchAllElaborationSnapshotsIdle,
+  prefetchTabSnapshotOnIntent,
+} from './services/liveSnapshotCache';
+import { AiDigestHighlightCard } from './components/AiDigestHighlightCard';
 import {
   PORTAL_INTERESTS,
   getGlobalTravelZone,
@@ -806,6 +812,7 @@ export function App() {
   } = useUserLocation();
   const [detectedCity, setDetectedCity] = useState<string>('תל אביב-יפו');
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const smartAmbient = useSmartAmbientWindow(detectedCity);
 
   useEffect(() => {
     if (userLocation.city) {
@@ -4795,6 +4802,17 @@ export function App() {
     [travelZoneId, activeTravelZone],
   );
 
+  // Silently prefetch secondary live info drawer snapshots on idle (low priority, non-blocking)
+  useEffect(() => {
+    const cancel = prefetchAllElaborationSnapshotsIdle({
+      cityHe: detectedCity,
+      coords: gpsCoords,
+      destLabelHe: pulseCompanionZone.shortHe,
+      destCoords: { lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng },
+    });
+    return cancel;
+  }, [detectedCity, gpsCoords, pulseCompanionZone.shortHe, pulseCompanionZone.lat, pulseCompanionZone.lng]);
+
   const showUnifiedFeedSortBar = useMemo(() => {
     if (activeTab !== 'home') return false;
     if (showHomeHubOverview) return true;
@@ -4903,7 +4921,11 @@ export function App() {
       } text-slate-900 dark:text-slate-100 selection:bg-slate-900 selection:text-white dark:selection:bg-white dark:selection:text-slate-950 transition-colors duration-200`}
     >
       {/* ── LAYER -1 LUSH JUNGLE PHOTOGRAPHIC BACKDROP ── */}
-      <JungleBackdropLayer ambiance={activeAmbiance} isDark={theme === 'dark'} />
+      <JungleBackdropLayer
+        ambiance={activeAmbiance}
+        isDark={theme === 'dark'}
+        ambientWindow={smartAmbient}
+      />
 
       {/* ── SINGLE PRIMARY TOP HEADER (48px · Duplicate outer date/weather/shortcuts strip removed; max 1 nav bar + 1 date/weather pill) ── */}
       <header
@@ -5768,6 +5790,27 @@ export function App() {
                         </span>
                       </button>
 
+                      <button
+                        type="button"
+                        onClick={() => {
+                          smartAmbient.toggleEnabled();
+                          notify(
+                            !smartAmbient.enabled
+                              ? 'חלון האווירה החכם הופעל'
+                              : 'חלון האווירה החכם כובה',
+                          );
+                        }}
+                        className="w-full min-h-[36px] px-3 rounded-xl flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <Sparkles className="w-4 h-4 text-slate-500" />
+                          <span>חלון אווירה חכם</span>
+                        </span>
+                        <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-400">
+                          {smartAmbient.enabled ? 'פועל' : 'כבוי'}
+                        </span>
+                      </button>
+
                       {authUser && canOpenGovernance && (
                         <>
                           <button
@@ -5860,19 +5903,28 @@ export function App() {
 
           {/* ── CONTEXT-GATED FEED SORTING BAR (Discovery / Search / Forums / Groups — NEVER on Stage Reader, Dating, Shlish, Babylee, or News) ── */}
           {showUnifiedFeedSortBar && (
-            <FeedSortAndInterestsBar
-              sortMode={globalSortMode}
-              onChangeSortMode={setGlobalSortMode}
-              activeInterestId={activeInterestId}
-              onClearInterest={() => setActiveInterestId(null)}
-              activeTagQuery={searchQuery}
-              onSelectQuickTag={(tag) => setSearchQuery(tag)}
-              blockedTags={blockedTags}
-              onToggleBlockPolitical={handleToggleBlockPolitical}
-              onAddBlockedTag={handleAddBlockedTag}
-              onRemoveBlockedTag={handleRemoveBlockedTag}
-              tagContext={feedSortTagContext}
-            />
+            <>
+              <FeedSortAndInterestsBar
+                sortMode={globalSortMode}
+                onChangeSortMode={setGlobalSortMode}
+                activeInterestId={activeInterestId}
+                onClearInterest={() => setActiveInterestId(null)}
+                activeTagQuery={searchQuery}
+                onSelectQuickTag={(tag) => setSearchQuery(tag)}
+                blockedTags={blockedTags}
+                onToggleBlockPolitical={handleToggleBlockPolitical}
+                onAddBlockedTag={handleAddBlockedTag}
+                onRemoveBlockedTag={handleRemoveBlockedTag}
+                tagContext={feedSortTagContext}
+              />
+              <AiDigestHighlightCard
+                subsite={activeSubsite}
+                posts={allPosts}
+                onSelectHeadline={(headline) => {
+                  if (headline) setSearchQuery(headline.split(' ').slice(0, 3).join(' '));
+                }}
+              />
+            </>
           )}
 
           {activeEntityView?.kind === 'topic' ? (
@@ -6043,6 +6095,7 @@ export function App() {
               cookieDomainLabel={ssoInfo.cookieDomain}
               jungleAudioOn={jungleAudioOn}
               crittersVisible={crittersVisible}
+              ambientWindowEnabled={smartAmbient.enabled}
               travelZoneId={travelZoneId}
               initialSection={profileInitialTab}
               initialSettingsSection={profileInitialSettingsTab}
@@ -6070,6 +6123,14 @@ export function App() {
               }}
               onToggleJungleAudio={handleToggleJungleAudio}
               onToggleCritters={handleToggleCritters}
+              onToggleAmbientWindow={() => {
+                smartAmbient.toggleEnabled();
+                notify(
+                  !smartAmbient.enabled
+                    ? 'חלון האווירה החכם הופעל'
+                    : 'חלון האווירה החכם כובה',
+                );
+              }}
               onSignInGoogle={() => setLoginV3ModalOpen(true)}
               onSignOut={() => void handleSignOut()}
               onOpenEditProfile={() => {
@@ -6338,6 +6399,22 @@ export function App() {
             <button
               type="button"
               onClick={() => openElaboration('markets')}
+              onMouseEnter={() =>
+                prefetchTabSnapshotOnIntent('markets', {
+                  cityHe: detectedCity,
+                  coords: gpsCoords,
+                  destLabelHe: pulseCompanionZone.shortHe,
+                  destCoords: { lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng },
+                })
+              }
+              onFocus={() =>
+                prefetchTabSnapshotOnIntent('markets', {
+                  cityHe: detectedCity,
+                  coords: gpsCoords,
+                  destLabelHe: pulseCompanionZone.shortHe,
+                  destCoords: { lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng },
+                })
+              }
               aria-pressed={
                 activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'markets'
               }
@@ -6355,6 +6432,22 @@ export function App() {
             <button
               type="button"
               onClick={() => openElaboration('radar')}
+              onMouseEnter={() =>
+                prefetchTabSnapshotOnIntent('radar', {
+                  cityHe: detectedCity,
+                  coords: gpsCoords,
+                  destLabelHe: pulseCompanionZone.shortHe,
+                  destCoords: { lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng },
+                })
+              }
+              onFocus={() =>
+                prefetchTabSnapshotOnIntent('radar', {
+                  cityHe: detectedCity,
+                  coords: gpsCoords,
+                  destLabelHe: pulseCompanionZone.shortHe,
+                  destCoords: { lat: pulseCompanionZone.lat, lng: pulseCompanionZone.lng },
+                })
+              }
               aria-pressed={
                 activePanel === 'dataBar' && elaborationModal.open && elaborationModal.tab === 'radar'
               }
@@ -6633,6 +6726,13 @@ export function App() {
         <JungleCrittersBar
           visible={crittersVisible}
           feedSignal={feedAnimalSignal}
+          ambientContext={{
+            dayPhase: smartAmbient.dayPhase,
+            weatherCue: smartAmbient.weatherCue,
+            isStormy: smartAmbient.isStormy,
+            ambientEnabled: smartAmbient.enabled,
+            reducedMotion: smartAmbient.reducedMotion,
+          }}
           onAnimalInteract={(animalNameHe, action, xpAmount) =>
             awardCompanionXp(
               xpAmount,
@@ -6648,6 +6748,13 @@ export function App() {
           <NanoMicro3DAnimalsLayer
             visible={crittersVisible}
             feedSignal={feedAnimalSignal}
+            ambientContext={{
+              dayPhase: smartAmbient.dayPhase,
+              weatherCue: smartAmbient.weatherCue,
+              isStormy: smartAmbient.isStormy,
+              ambientEnabled: smartAmbient.enabled,
+              reducedMotion: smartAmbient.reducedMotion,
+            }}
             onAnimalInteract={(animalNameHe, action, xpAmount) =>
               awardCompanionXp(
                 xpAmount,

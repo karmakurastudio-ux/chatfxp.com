@@ -188,9 +188,14 @@ export function VerticalReelsViewerModal({
     {},
   );
 
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
   const touchStartYRef = useRef<number | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+  const sheetTouchYRef = useRef<number | null>(null);
   const wheelLockRef = useRef<number>(0);
   const commentsEndRef = useRef<HTMLDivElement | null>(null);
+  const commentInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeReel = reels[activeIndex] || reels[0];
   const isLiked = likedIds.includes(activeReel.id);
@@ -228,7 +233,7 @@ export function VerticalReelsViewerModal({
     setActiveIndex((i) => (i < reels.length - 1 ? i + 1 : 0));
   };
 
-  // Keyboard navigation (Escape, ArrowUp, ArrowDown, M for mute)
+  // Keyboard navigation (Escape, ArrowUp/Down, J/K, M mute, L like, B/S save, C comments, ? hints)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -238,20 +243,43 @@ export function VerticalReelsViewerModal({
         }
         return;
       }
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowDown' || e.key === 'j') {
+      if (e.key === 'Escape') {
+        if (showShortcuts) {
+          setShowShortcuts(false);
+          return;
+        }
+        if (commentsOpenMobile) {
+          setCommentsOpenMobile(false);
+          return;
+        }
+        onClose();
+      } else if (e.key === 'ArrowDown' || e.key === 'j' || e.key === 'J') {
         e.preventDefault();
         setActiveIndex((i) => (i < reels.length - 1 ? i + 1 : 0));
-      } else if (e.key === 'ArrowUp' || e.key === 'k') {
+      } else if (e.key === 'ArrowUp' || e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         setActiveIndex((i) => (i > 0 ? i - 1 : reels.length - 1));
       } else if (e.key === 'm' || e.key === 'M') {
         setMuted((v) => !v);
+      } else if (e.key === 'l' || e.key === 'L') {
+        e.preventDefault();
+        if (!isLiked) onToggleLike(activeReel.id);
+        setHeartBurstNonce((n) => n + 1);
+      } else if (e.key === 'b' || e.key === 'B' || e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        onToggleSave(activeReel.id);
+      } else if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        setCommentsOpenMobile(true);
+        window.setTimeout(() => commentInputRef.current?.focus(), 60);
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, reels.length]);
+  }, [onClose, reels.length, activeReel.id, isLiked, onToggleLike, onToggleSave, showShortcuts, commentsOpenMobile]);
 
   // Ambient live comment trickle from the 50 active profiles while watching a Reel
   useEffect(() => {
@@ -376,16 +404,30 @@ export function VerticalReelsViewerModal({
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartYRef.current = e.touches[0]?.clientY ?? null;
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartYRef.current === null) return;
-    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const delta = touchStartYRef.current - endY;
+    const startY = touchStartYRef.current;
+    const startX = touchStartXRef.current;
     touchStartYRef.current = null;
-    if (Math.abs(delta) > 54) {
-      if (delta > 0) goNext();
+    touchStartXRef.current = null;
+    if (startY === null || startX === null) return;
+    const endY = e.changedTouches[0]?.clientY ?? startY;
+    const endX = e.changedTouches[0]?.clientX ?? startX;
+    const dy = startY - endY;
+    const dx = endX - startX;
+    if (Math.abs(dy) >= Math.abs(dx) && Math.abs(dy) > 54) {
+      if (dy > 0) goNext();
       else goPrev();
+    } else if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 72) {
+      if (dx < 0) {
+        setCommentsOpenMobile(true);
+      } else if (commentsOpenMobile) {
+        setCommentsOpenMobile(false);
+      } else {
+        onClose();
+      }
     }
   };
 
@@ -482,6 +524,26 @@ export function VerticalReelsViewerModal({
               style={{ animationIterationCount: 1, animationDuration: '520ms' }}
             >
               <Heart className="w-20 h-20 text-rose-500 fill-rose-500 drop-shadow-2xl" />
+            </div>
+          )}
+
+          {/* Compact Keyboard Shortcuts Pill Overlay */}
+          {showShortcuts && (
+            <div className="absolute inset-x-4 top-16 z-30 rounded-2xl bg-black/85 backdrop-blur-md border border-white/15 p-3.5 text-[11px] text-white space-y-1.5 shadow-2xl">
+              <div className="flex items-center justify-between font-bold text-[#e2b35b]">
+                <span>קיצורי מקלדת ומחוות</span>
+                <button type="button" onClick={() => setShowShortcuts(false)} className="text-white/70 hover:text-white">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-white/90">
+                <span>↑/↓ או J/K — הבא/קודם</span>
+                <span>L — לייק + לב</span>
+                <span>B / S — שמירה</span>
+                <span>M — השתקה</span>
+                <span>C — תגובות</span>
+                <span>החלקה לצד — תגובות/סגור</span>
+              </div>
             </div>
           )}
 
@@ -653,8 +715,20 @@ export function VerticalReelsViewerModal({
               : 'hidden'
           } lg:static lg:flex lg:h-full lg:w-[380px] lg:rounded-3xl bg-white dark:bg-[#0b1b16] border border-[#e2e5dc] dark:border-[#1c352c] flex-col overflow-hidden shadow-2xl shrink-0`}
         >
-          {/* Mobile Sheet Handle */}
-          <div className="lg:hidden pt-2 pb-1 flex justify-center">
+          {/* Mobile Sheet Handle (swipe down to close) */}
+          <div
+            onTouchStart={(e) => {
+              sheetTouchYRef.current = e.touches[0]?.clientY ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const start = sheetTouchYRef.current;
+              sheetTouchYRef.current = null;
+              if (start !== null && (e.changedTouches[0]?.clientY ?? start) - start > 55) {
+                setCommentsOpenMobile(false);
+              }
+            }}
+            className="lg:hidden pt-2.5 pb-1.5 flex justify-center touch-none cursor-grab"
+          >
             <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
           </div>
 
@@ -756,6 +830,7 @@ export function VerticalReelsViewerModal({
             className="p-3 border-t border-[#e2e5dc] dark:border-[#1c352c] bg-[#f8f9f5] dark:bg-[#091612] flex items-center gap-2"
           >
             <input
+              ref={commentInputRef}
               type="text"
               value={commentDraft}
               onChange={(e) => setCommentDraft(e.target.value)}

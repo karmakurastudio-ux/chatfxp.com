@@ -64,15 +64,20 @@ export function useSubsiteSeo(activeSubsite: SubsiteId, posts: PortalPost[]): vo
       .slice(0, 14)
       .join(', ');
 
+    document.documentElement.dir = 'rtl';
+    document.documentElement.lang = 'he';
     document.title = meta.pageTitle;
     upsertMeta('name', 'description', meta.metaDescription);
     upsertMeta('name', 'keywords', categoryKeywords);
+    upsertMeta('property', 'og:type', 'website');
+    upsertMeta('property', 'og:site_name', 'chatfxp.com');
     upsertMeta('property', 'og:locale', 'he_IL');
     upsertMeta('property', 'og:title', meta.pageTitle);
     upsertMeta('property', 'og:description', meta.metaDescription);
     upsertMeta('property', 'og:url', canonicalUrl);
     upsertMeta('property', 'og:image', primaryImageUrl);
     upsertMeta('property', 'og:image:alt', primaryImageAlt);
+    upsertMeta('name', 'twitter:card', 'summary_large_image');
     upsertMeta('name', 'twitter:title', meta.pageTitle);
     upsertMeta('name', 'twitter:description', meta.metaDescription);
     upsertMeta('name', 'twitter:image', primaryImageUrl);

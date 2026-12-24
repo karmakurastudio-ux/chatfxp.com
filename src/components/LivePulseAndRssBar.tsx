@@ -222,7 +222,7 @@ export function HeaderCompactPulseChip({
     return parts.join(' | ');
   }, [dualDateInfo.formattedStripHe, shabbatInfo]);
 
-  const tempRounded = weather ? Math.round(weather.tempC) : null;
+  const tempRounded = typeof weather?.tempC === 'number' ? Math.round(weather.tempC) : null;
 
   useEffect(() => {
     if (tempRounded === null) return;
@@ -558,22 +558,22 @@ export function HeaderCompactPulseChip({
           </div>
 
           {/* 3-Day Open-Meteo Forecast */}
-          {weather?.daily && weather.daily.length > 0 && (
+          {Array.isArray(weather?.daily) && weather.daily.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5">
-              {weather.daily.slice(0, 3).map((day) => (
+              {weather.daily.slice(0, 3).map((day, idx) => (
                 <div
-                  key={day.date}
+                  key={day?.date || `wday-${idx}`}
                   className="rounded-xl bg-white/65 dark:bg-[#0d221c]/70 border border-emerald-950/10 dark:border-emerald-200/15 p-2 text-center space-y-1"
                 >
                   <div className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                    {day.dayLabelHe}
+                    {day?.dayLabelHe ?? '--'}
                   </div>
                   <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
-                    {day.conditionHe}
+                    {day?.conditionHe ?? '--'}
                   </div>
                   <div className="font-mono text-[11px] font-bold tabular-nums text-slate-900 dark:text-white">
-                    {day.tempMax}°{' '}
-                    <span className="font-normal text-slate-500 dark:text-slate-400">{day.tempMin}°</span>
+                    {day?.tempMax ?? '--'}°{' '}
+                    <span className="font-normal text-slate-500 dark:text-slate-400">{day?.tempMin ?? '--'}°</span>
                   </div>
                 </div>
               ))}

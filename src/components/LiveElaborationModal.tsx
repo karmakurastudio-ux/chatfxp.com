@@ -28,13 +28,29 @@ import type {
   BrokerMarketQuote,
 } from '../server/googleDataBroker';
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
+import { ErrorBoundary } from './ErrorBoundary';
 import {
   ISRAEL_AIRPORTS,
-  fetchAirportBoard,
   type AirportBoardResponse,
   type AirportIataCode,
   type FlightBoardDirection,
 } from '../services/airportBoardService';
+import {
+  DEFAULT_NEXT_LAUNCH,
+  formatFreshnessHe,
+  getCachedAirportBoard,
+  getCachedBroker,
+  getCachedForecast,
+  getCachedMarkets,
+  getCachedNextLaunch,
+  prefetchAirportBoardSnapshot,
+  prefetchBrokerSnapshot,
+  prefetchForecastSnapshot,
+  prefetchMarketsSnapshot,
+  prefetchNextLaunchSnapshot,
+  prefetchTabSnapshotOnIntent,
+  type NextLaunchInfo,
+} from '../services/liveSnapshotCache';
 
 export type ElaborationTabId = 'calendar' | 'weather' | 'markets' | 'radar' | 'broker';
 
@@ -48,15 +64,6 @@ interface LiveElaborationModalProps {
   onClose: () => void;
   onStartTopicFromHeadline?: (headline: string, url: string) => void;
   onJumpToFullHub?: (tab: ElaborationTabId) => void;
-}
-
-interface NextLaunchInfo {
-  name: string;
-  provider: string;
-  netIso: string;
-  padLocation: string;
-  missionSummary: string;
-  webcastUrl: string;
 }
 
 const BROKER_CATEGORY_CHIPS: Array<{ id: BrokerCategory; labelHe: string }> = [
@@ -104,6 +111,16 @@ function buildCalendarMonthDays(year: number, monthIndex: number) {
   return cells;
 }
 
+function formatTempDisplay(value: number | undefined | null, withUnit = false): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '--';
+  return withUnit ? `${Math.round(value)}°C` : `${Math.round(value)}°`;
+}
+
+function formatMetricDisplay(value: number | undefined | null, suffix: string): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '--';
+  return `${Math.round(value)}${suffix}`;
+}
+
 export function LiveElaborationModal({
   open,
   initialTab,
@@ -119,34 +136,60 @@ export function LiveElaborationModal({
   const [radarMode, setRadarMode] = useState<'flight' | 'naval' | 'satellite' | 'spacex'>('flight');
   const [selectedAirport, setSelectedAirport] = useState<AirportIataCode>('TLV');
   const [boardDirection, setBoardDirection] = useState<FlightBoardDirection>('arrivals');
-  const [airportBoard, setAirportBoard] = useState<AirportBoardResponse | null>(null);
+  const [airportBoard, setAirportBoard] = useState<AirportBoardResponse | null>(
+    () => getCachedAirportBoard('TLV')?.data ?? null,
+  );
+  const [airportUpdatedAt, setAirportUpdatedAt] = useState<number | null>(
+    () => getCachedAirportBoard('TLV')?.updatedAt ?? null,
+  );
   const [loadingBoard, setLoadingBoard] = useState(false);
 
   // Swipe-down-to-dismiss state for bottom-docked slide-up sheet
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [dragStartY, setDragStartY] = useState<number | null>(null);
 
-  // Data states
-  const [forecast, setForecast] = useState<BrokerForecastPayload | null>(null);
+  // Data states — hydrated synchronously from memory/localStorage snapshot cache
+  const [forecast, setForecast] = useState<BrokerForecastPayload | null>(
+    () => getCachedForecast(cityHe)?.data ?? null,
+  );
+  const [forecastUpdatedAt, setForecastUpdatedAt] = useState<number | null>(
+    () => getCachedForecast(cityHe)?.updatedAt ?? null,
+  );
   const [loadingForecast, setLoadingForecast] = useState(false);
+  const [forecastError, setForecastError] = useState<string | null>(null);
 
-  const [markets, setMarkets] = useState<BrokerMarketQuote[]>([]);
-  const [marketsNote, setMarketsNote] = useState('');
+  const [markets, setMarkets] = useState<BrokerMarketQuote[]>(
+    () => getCachedMarkets()?.data?.quotes ?? [],
+  );
+  const [marketsNote, setMarketsNote] = useState(
+    () => getCachedMarkets()?.data?.noteHe ?? '',
+  );
+  const [marketsUpdatedAt, setMarketsUpdatedAt] = useState<number | null>(
+    () => getCachedMarkets()?.updatedAt ?? null,
+  );
   const [loadingMarkets, setLoadingMarkets] = useState(false);
 
   const [brokerCat, setBrokerCat] = useState<BrokerCategory>('all');
-  const [brokerItems, setBrokerItems] = useState<BrokerFeedItem[]>([]);
+  const [brokerItems, setBrokerItems] = useState<BrokerFeedItem[]>(
+    () => getCachedBroker('all', cityHe)?.data ?? [],
+  );
+  const [brokerUpdatedAt, setBrokerUpdatedAt] = useState<number | null>(
+    () => getCachedBroker('all', cityHe)?.updatedAt ?? null,
+  );
   const [loadingBroker, setLoadingBroker] = useState(false);
 
-  const [nextLaunch, setNextLaunch] = useState<NextLaunchInfo>({
-    name: 'SpaceX Falcon 9 · Starlink Mission',
-    provider: 'SpaceX',
-    netIso: new Date(Date.now() + 1000 * 60 * 60 * 14 + 1000 * 60 * 27).toISOString(),
-    padLocation: 'Cape Canaveral / Vandenberg',
-    missionSummary: 'שיגור משימת לוויינים למסלול נמוך כולל נחיתה אנכית של השלב הראשון.',
-    webcastUrl: 'https://www.youtube.com/watch?v=21X5lGlDOfg',
-  });
+  const [nextLaunch, setNextLaunch] = useState<NextLaunchInfo>(
+    () => getCachedNextLaunch()?.data ?? DEFAULT_NEXT_LAUNCH,
+  );
   const [countdownText, setCountdownText] = useState('14:27:00');
+  // Periodic minute tick so subtle freshness labels ("עודכן לפני 3 דק׳") stay current
+  const [, setFreshnessTick] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = window.setInterval(() => setFreshnessTick((n) => n + 1), 30000);
+    return () => window.clearInterval(id);
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -163,44 +206,41 @@ export function LiveElaborationModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  const loadForecast = useCallback(async () => {
-    setLoadingForecast(true);
-    try {
-      const qs = new URLSearchParams({
-        city: cityHe || 'תל אביב-יפו',
-        lat: String(coords?.lat ?? 32.0853),
-        lng: String(coords?.lng ?? 34.7818),
-        destLat: String(destCoords.lat),
-        destLng: String(destCoords.lng),
-        destLabel: destLabelHe,
-      });
-      const res = await fetch(`/api/broker/forecast?${qs.toString()}`);
-      if (res.ok) {
-        const data = (await res.json()) as BrokerForecastPayload;
-        if (data?.ok) setForecast(data);
+  const loadForecast = useCallback(
+    async (force = false) => {
+      setLoadingForecast(true);
+      setForecastError(null);
+      try {
+        const entry = await prefetchForecastSnapshot(
+          { cityHe, coords, destLabelHe, destCoords },
+          force,
+        );
+        if (entry?.data) {
+          setForecast(entry.data);
+          setForecastUpdatedAt(entry.updatedAt);
+        } else if (!getCachedForecast(cityHe)?.data) {
+          setForecastError('נתוני התחזית אינם זמינים כרגע.');
+        }
+      } catch {
+        if (!getCachedForecast(cityHe)?.data) {
+          setForecastError('שגיאת חיבור בטעינת התחזית המלאה.');
+        }
+      } finally {
+        setLoadingForecast(false);
       }
-    } catch {
-      // ignore transient error
-    } finally {
-      setLoadingForecast(false);
-    }
-  }, [cityHe, coords?.lat, coords?.lng, destCoords.lat, destCoords.lng, destLabelHe]);
+    },
+    [cityHe, coords, destCoords, destLabelHe],
+  );
 
   const loadMarkets = useCallback(async (force = false) => {
     setLoadingMarkets(true);
     try {
-      const res = await fetch(`/api/broker/markets${force ? '?refresh=1' : ''}`);
-      if (res.ok) {
-        const data = (await res.json()) as {
-          ok?: boolean;
-          quotes?: BrokerMarketQuote[];
-          noteHe?: string;
-        };
-        if (Array.isArray(data.quotes)) setMarkets(data.quotes);
-        if (data.noteHe) setMarketsNote(data.noteHe);
+      const entry = await prefetchMarketsSnapshot(force);
+      if (entry?.data) {
+        if (Array.isArray(entry.data.quotes)) setMarkets(entry.data.quotes);
+        if (typeof entry.data.noteHe === 'string') setMarketsNote(entry.data.noteHe);
+        setMarketsUpdatedAt(entry.updatedAt);
       }
-    } catch {
-      // ignore
     } finally {
       setLoadingMarkets(false);
     }
@@ -208,20 +248,18 @@ export function LiveElaborationModal({
 
   const loadBroker = useCallback(
     async (cat: BrokerCategory, force = false) => {
+      const cached = getCachedBroker(cat, cityHe);
+      if (cached?.data && !force) {
+        setBrokerItems(cached.data);
+        setBrokerUpdatedAt(cached.updatedAt);
+      }
       setLoadingBroker(true);
       try {
-        const qs = new URLSearchParams({
-          category: cat,
-          city: cityHe || 'תל אביב-יפו',
-        });
-        if (force) qs.set('refresh', '1');
-        const res = await fetch(`/api/broker/live?${qs.toString()}`);
-        if (res.ok) {
-          const data = (await res.json()) as { items?: BrokerFeedItem[] };
-          if (Array.isArray(data.items)) setBrokerItems(data.items);
+        const entry = await prefetchBrokerSnapshot(cat, cityHe, force);
+        if (entry?.data) {
+          setBrokerItems(entry.data);
+          setBrokerUpdatedAt(entry.updatedAt);
         }
-      } catch {
-        // ignore
       } finally {
         setLoadingBroker(false);
       }
@@ -229,72 +267,60 @@ export function LiveElaborationModal({
     [cityHe],
   );
 
-  // Fetch real next SpaceX/rocket launch via existing /api/geek-live endpoint
-  const loadNextLaunch = useCallback(async () => {
-    try {
-      const res = await fetch('/api/geek-live');
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        launches?: Array<{
-          name?: string;
-          provider?: string;
-          net?: string;
-          location?: string;
-          mission?: string;
-          webcastUrl?: string;
-        }>;
-      };
-      const first = data.launches?.[0];
-      if (first?.name && first?.net) {
-        setNextLaunch({
-          name: first.name,
-          provider: first.provider || 'SpaceX',
-          netIso: first.net,
-          padLocation: first.location || 'אתר שיגור בינלאומי',
-          missionSummary: first.mission || 'שיגור חי לחלל — עקבו אחרי הספירה לאחור.',
-          webcastUrl:
-            first.webcastUrl && first.webcastUrl.includes('youtube')
-              ? first.webcastUrl
-              : 'https://www.youtube.com/watch?v=21X5lGlDOfg',
-        });
-      }
-    } catch {
-      // fallback remains active
+  const loadNextLaunch = useCallback(async (force = false) => {
+    const entry = await prefetchNextLaunchSnapshot(force);
+    if (entry?.data) {
+      setNextLaunch(entry.data);
     }
   }, []);
 
-  const loadAirportBoard = useCallback(async (iata: AirportIataCode) => {
+  const loadAirportBoard = useCallback(async (iata: AirportIataCode, force = false) => {
+    const cached = getCachedAirportBoard(iata);
+    if (cached?.data && !force) {
+      setAirportBoard(cached.data);
+      setAirportUpdatedAt(cached.updatedAt);
+    }
     setLoadingBoard(true);
     try {
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const data = await fetchAirportBoard(iata, todayIso);
-      setAirportBoard(data);
+      const entry = await prefetchAirportBoardSnapshot(iata, force);
+      if (entry?.data) {
+        setAirportBoard(entry.data);
+        setAirportUpdatedAt(entry.updatedAt);
+      }
     } finally {
       setLoadingBoard(false);
     }
   }, []);
 
+  // Re-hydrate city-scoped forecast synchronously when city changes
+  useEffect(() => {
+    const cachedForecast = getCachedForecast(cityHe);
+    if (cachedForecast?.data) {
+      setForecast(cachedForecast.data);
+      setForecastUpdatedAt(cachedForecast.updatedAt);
+    }
+  }, [cityHe]);
+
+  // Silent non-blocking refresh on open / tab change (instant cached render first!)
   useEffect(() => {
     if (!open) return;
-    if ((activeTab === 'weather' || activeTab === 'calendar') && !forecast) {
-      void loadForecast();
+    if (activeTab === 'weather' || activeTab === 'calendar') {
+      void loadForecast(false);
     }
-    if (activeTab === 'markets' && markets.length === 0) {
+    if (activeTab === 'markets') {
       void loadMarkets(false);
     }
     if (activeTab === 'broker') {
       void loadBroker(brokerCat, false);
     }
     if (activeTab === 'radar') {
-      void loadNextLaunch();
-      void loadAirportBoard(selectedAirport);
+      void loadNextLaunch(false);
+      void loadAirportBoard(selectedAirport, false);
     }
   }, [
     open,
     activeTab,
     brokerCat,
-    forecast,
-    markets.length,
     selectedAirport,
     loadForecast,
     loadMarkets,
@@ -427,26 +453,56 @@ export function LiveElaborationModal({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isAct = activeTab === tab.id;
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {tabs.map((tab) => {
+                const Icon = tab.icon;
+                const isAct = activeTab === tab.id;
+                const handleIntent = () =>
+                  prefetchTabSnapshotOnIntent(tab.id, {
+                    cityHe,
+                    coords,
+                    destLabelHe,
+                    destCoords,
+                    airportIata: selectedAirport,
+                    brokerCategory: brokerCat,
+                  });
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    onMouseEnter={handleIntent}
+                    onFocus={handleIntent}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                      isAct
+                        ? 'bg-[#0f5e43] text-white shadow-sm'
+                        : 'bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.labelHe}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {(() => {
+              const activeUpdatedAt =
+                activeTab === 'weather' || activeTab === 'calendar'
+                  ? forecastUpdatedAt
+                  : activeTab === 'markets'
+                    ? marketsUpdatedAt
+                    : activeTab === 'radar'
+                      ? airportUpdatedAt
+                      : brokerUpdatedAt;
+              const label = formatFreshnessHe(activeUpdatedAt);
+              if (!label) return null;
               return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                    isAct
-                      ? 'bg-[#0f5e43] text-white shadow-sm'
-                      : 'bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.labelHe}</span>
-                </button>
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap px-2">
+                  {label}
+                </span>
               );
-            })}
+            })()}
           </div>
         </div>
 
@@ -454,6 +510,7 @@ export function LiveElaborationModal({
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
           {/* 1. CALENDAR & HOLIDAYS */}
           {activeTab === 'calendar' && (
+            <ErrorBoundary key="tab-calendar" compact fallbackTitle="שגיאה זמנית בטעינת לוח השנה והחגים">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-3">
                 <div className="flex items-center justify-between">
@@ -461,9 +518,9 @@ export function LiveElaborationModal({
                     <div className="text-base font-extrabold text-slate-900 dark:text-white">
                       {monthLabelHe}
                     </div>
-                    {forecast?.calendar.todayHebrewHe && (
+                    {forecast?.calendar?.todayHebrewHe && (
                       <div className="text-xs font-semibold text-[#0f5e43] dark:text-emerald-400">
-                        היום: {forecast.calendar.todayHebrewHe}
+                        היום: {forecast?.calendar?.todayHebrewHe ?? '--'}
                       </div>
                     )}
                   </div>
@@ -501,7 +558,7 @@ export function LiveElaborationModal({
                   <span>חגים ומועדים קרובים בישראל</span>
                 </h3>
                 <div className="space-y-2">
-                  {(forecast?.calendar.upcomingHolidays || []).map((hol) => (
+                  {(forecast?.calendar?.upcomingHolidays ?? []).map((hol) => (
                     <div
                       key={hol.titleHe}
                       className="rounded-xl bg-[#f6f4ee] dark:bg-[#132922] px-3.5 py-2.5 flex items-center justify-between gap-2"
@@ -519,115 +576,156 @@ export function LiveElaborationModal({
                       </span>
                     </div>
                   ))}
-                  {loadingForecast && !forecast && (
-                    <div className="text-xs text-slate-500 py-4 text-center">טוען לוח שנה עברי ולועזי...</div>
+                  {(forecast?.calendar?.upcomingHolidays ?? []).length === 0 && (
+                    <div className="text-xs text-slate-500 py-3 text-center">
+                      {loadingForecast ? 'מרענן מועדים ברקע...' : 'מוצגים נתוני לוח השנה המקומיים.'}
+                    </div>
                   )}
                 </div>
               </div>
             </div>
+            </ErrorBoundary>
           )}
 
           {/* 2. FULL 7-DAY & HOURLY WEATHER FORECAST */}
           {activeTab === 'weather' && (
+            <ErrorBoundary key="tab-weather" compact fallbackTitle="שגיאה זמנית בטעינת תחזית מזג האוויר">
             <div className="space-y-4">
-              {loadingForecast && !forecast ? (
-                <div className="py-12 text-center text-sm text-slate-500">טוען תחזית מלאה ל-7 ימים...</div>
-              ) : forecast ? (
+              {forecast?.current ? (
                 <>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div className="md:col-span-2 rounded-2xl bg-gradient-to-l from-[#0f5e43] to-[#0a3c2b] text-white p-5 flex items-center justify-between gap-4 shadow-md">
                       <div className="space-y-1">
-                        <div className="text-xs font-semibold text-emerald-200">{forecast.cityHe} · עכשיו</div>
-                        <div className="text-4xl font-extrabold font-mono tabular-nums">
-                          {forecast.current.tempC}°C
+                        <div className="text-xs font-semibold text-emerald-200">
+                          {forecast?.cityHe || cityHe || 'ישראל'} · עכשיו
                         </div>
-                        <div className="text-sm font-bold text-amber-300">{forecast.current.conditionHe}</div>
+                        <div className="text-4xl font-extrabold font-mono tabular-nums">
+                          {formatTempDisplay(forecast?.current?.tempC, true)}
+                        </div>
+                        <div className="text-sm font-bold text-amber-300">
+                          {forecast?.current?.conditionHe || 'בהיר ונעים'}
+                        </div>
                       </div>
                       <div className="grid grid-cols-2 gap-3 text-xs bg-white/10 rounded-2xl p-3.5">
                         <div className="flex items-center gap-1.5">
                           <Droplets className="w-4 h-4 text-sky-300" />
-                          <span>לחות {forecast.current.humidity}%</span>
+                          <span>לחות {formatMetricDisplay(forecast?.current?.humidity, '%')}</span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <Wind className="w-4 h-4 text-emerald-200" />
-                          <span>רוח {forecast.current.windKmh} קמ״ש</span>
+                          <span>רוח {formatMetricDisplay(forecast?.current?.windKmh, ' קמ״ש')}</span>
                         </div>
                         <div className="col-span-2 text-emerald-100/90">
-                          מרגיש כמו {forecast.current.feelsLikeC}°C
+                          מרגיש כמו {formatTempDisplay(forecast?.current?.feelsLikeC, true)}
                         </div>
                       </div>
                     </div>
 
-                    {forecast.destCurrent && (
+                    {forecast?.destCurrent && (
                       <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-5 flex flex-col justify-between">
                         <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
                           <span className="inline-flex items-center gap-1">
                             <Globe className="w-3.5 h-3.5 text-[#c79236]" />
-                            {forecast.destCurrent.labelHe}
+                            {forecast?.destCurrent?.labelHe || 'יעד טיול'}
                           </span>
                           <span>יעד טיול</span>
                         </div>
                         <div className="text-3xl font-extrabold font-mono text-slate-900 dark:text-white my-2">
-                          {forecast.destCurrent.tempC}°C
+                          {formatTempDisplay(forecast?.destCurrent?.tempC, true)}
                         </div>
                         <div className="text-xs font-semibold text-[#0f5e43] dark:text-emerald-400">
-                          {forecast.destCurrent.conditionHe}
+                          {forecast?.destCurrent?.conditionHe || '--'}
                         </div>
                       </div>
                     )}
                   </div>
 
                   {/* Hourly strip */}
-                  <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2.5">
-                    <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                      תחזית שעתית להמשך היום
-                    </h3>
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                      {forecast.hourly.map((h) => (
-                        <div
-                          key={h.hour}
-                          className="rounded-xl bg-[#f6f4ee] dark:bg-[#132922] p-2.5 text-center space-y-1"
-                        >
-                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{h.hour}</div>
-                          <div className="text-base font-extrabold font-mono text-slate-900 dark:text-white">
-                            {h.tempC}°
+                  {(forecast?.hourly ?? []).length > 0 && (
+                    <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2.5">
+                      <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                        תחזית שעתית להמשך היום
+                      </h3>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                        {(forecast?.hourly ?? []).map((h, idx) => (
+                          <div
+                            key={`${h?.hour ?? idx}-${idx}`}
+                            className="rounded-xl bg-[#f6f4ee] dark:bg-[#132922] p-2.5 text-center space-y-1"
+                          >
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                              {h?.hour || '--:--'}
+                            </div>
+                            <div className="text-base font-extrabold font-mono text-slate-900 dark:text-white">
+                              {formatTempDisplay(h?.tempC)}
+                            </div>
+                            <div className="text-[10px] text-sky-600 dark:text-sky-400 inline-flex items-center gap-0.5">
+                              <CloudRain className="w-3 h-3" />
+                              <span>{formatMetricDisplay(h?.rainProb, '%')}</span>
+                            </div>
                           </div>
-                          <div className="text-[10px] text-sky-600 dark:text-sky-400 inline-flex items-center gap-0.5">
-                            <CloudRain className="w-3 h-3" />
-                            <span>{h.rainProb}%</span>
-                          </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* 7-day forecast */}
-                  <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2">
-                    <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                      תחזית ל-7 ימים קרובים
-                    </h3>
-                    <div className="divide-y divide-slate-100 dark:divide-[#1c352c]">
-                      {forecast.daily.map((d) => (
-                        <div key={d.dateIso} className="py-2.5 flex items-center justify-between text-xs gap-3">
-                          <div className="font-bold text-slate-900 dark:text-white w-28">{d.dayNameHe}</div>
-                          <div className="text-slate-500 dark:text-slate-400 flex-1">{d.conditionHe}</div>
-                          <div className="text-sky-600 dark:text-sky-400 font-mono w-12 text-center">
-                            {d.rainProb}%
+                  {(forecast?.daily ?? []).length > 0 && (
+                    <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2">
+                      <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                        תחזית ל-7 ימים קרובים
+                      </h3>
+                      <div className="divide-y divide-slate-100 dark:divide-[#1c352c]">
+                        {(forecast?.daily ?? []).map((d, idx) => (
+                          <div
+                            key={`${d?.dateIso ?? idx}-${idx}`}
+                            className="py-2.5 flex items-center justify-between text-xs gap-3"
+                          >
+                            <div className="font-bold text-slate-900 dark:text-white w-28">
+                              {d?.dayNameHe || '--'}
+                            </div>
+                            <div className="text-slate-500 dark:text-slate-400 flex-1">
+                              {d?.conditionHe || '--'}
+                            </div>
+                            <div className="text-sky-600 dark:text-sky-400 font-mono w-12 text-center">
+                              {formatMetricDisplay(d?.rainProb, '%')}
+                            </div>
+                            <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-white w-20 text-left">
+                              {formatTempDisplay(d?.maxC)} /{' '}
+                              <span className="text-slate-400">{formatTempDisplay(d?.minC)}</span>
+                            </div>
                           </div>
-                          <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-white w-20 text-left">
-                            {d.maxC}° / <span className="text-slate-400">{d.minC}°</span>
-                          </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </>
-              ) : null}
+              ) : (
+                <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-6 text-center space-y-3">
+                  <CloudSun className="w-8 h-8 mx-auto text-amber-500" />
+                  <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                    {forecastError || 'נתוני התחזית המלאה אינם זמינים כרגע'}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    ייתכן ששרת מזג האוויר עמוס או שאין חיבור רגעי — אפשר לנסות שוב בלחיצה אחת.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadForecast(true)}
+                    disabled={loadingForecast}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0b4934] text-white text-xs font-bold transition-colors disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingForecast ? 'animate-spin' : ''}`} />
+                    <span>רענן תחזית</span>
+                  </button>
+                </div>
+              )}
             </div>
+            </ErrorBoundary>
           )}
 
           {/* 3. FULL LIVE MARKETS, STOCKS, FX & CRYPTO */}
           {activeTab === 'markets' && (
+            <ErrorBoundary key="tab-markets" compact fallbackTitle="שגיאה זמנית בטעינת נתוני השווקים">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs text-slate-500 dark:text-slate-400">{marketsNote}</div>
@@ -643,44 +741,66 @@ export function LiveElaborationModal({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {markets.map((q) => {
-                  const up = q.changePct >= 0;
-                  return (
-                    <div
-                      key={q.symbol}
-                      className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                          {q.nameHe}
+                {markets.length === 0 ? (
+                  <div className="col-span-full rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                    {loadingMarkets
+                      ? 'אוסף נתוני שווקים ברקע — הערכים יופיעו מיד עם קבלתם.'
+                      : 'אין ציטוטי שוק זמינים כרגע. אפשר ללחוץ על רענן שערים.'}
+                  </div>
+                ) : (
+                  markets.map((q, idx) => {
+                    const pct =
+                      typeof q?.changePct === 'number' && Number.isFinite(q.changePct)
+                        ? q.changePct
+                        : 0;
+                    const up = pct >= 0;
+                    return (
+                      <div
+                        key={q?.symbol || `quote-${idx}`}
+                        className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 flex items-center justify-between gap-3 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                            {q?.nameHe || q?.symbol || '--'}
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-400 truncate">
+                            {q?.symbol || ''}
+                          </div>
                         </div>
-                        <div className="text-[11px] font-mono text-slate-400">{q.symbol}</div>
+                        <div className="text-left shrink-0">
+                          <div className="text-base font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
+                            {q?.priceDisplay || '--'}
+                          </div>
+                          <div
+                            className={`text-xs font-mono font-bold tabular-nums inline-flex items-center gap-0.5 ${
+                              up
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {up ? (
+                              <TrendingUp className="w-3 h-3" />
+                            ) : (
+                              <TrendingDown className="w-3 h-3" />
+                            )}
+                            <span>
+                              {up ? '+' : ''}
+                              {pct.toFixed(2)}%
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-left">
-                        <div className="text-base font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
-                          {q.priceDisplay}
-                        </div>
-                        <div
-                          className={`text-xs font-mono font-bold inline-flex items-center gap-0.5 ${
-                            up ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {up ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                          <span>
-                            {up ? '+' : ''}
-                            {q.changePct.toFixed(2)}%
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             </div>
+            </ErrorBoundary>
           )}
 
           {/* 4. LIVE FLIGHT, NAVAL, SATELLITE RADARS & SPACEX COUNTDOWN */}
           {activeTab === 'radar' && (
+            <ErrorBoundary key="tab-radar" compact fallbackTitle="שגיאה זמנית בטעינת המכ״מים ונתוני הטיסות">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -736,6 +856,8 @@ export function LiveElaborationModal({
                               key={ap.iata}
                               type="button"
                               onClick={() => setSelectedAirport(ap.iata)}
+                              onMouseEnter={() => void prefetchAirportBoardSnapshot(ap.iata, false)}
+                              onFocus={() => void prefetchAirportBoardSnapshot(ap.iata, false)}
                               aria-pressed={active}
                               className={`h-8 px-3 rounded-xl text-xs font-extrabold transition-all ${
                                 active
@@ -779,7 +901,7 @@ export function LiveElaborationModal({
 
                         <button
                           type="button"
-                          onClick={() => void loadAirportBoard(selectedAirport)}
+                          onClick={() => void loadAirportBoard(selectedAirport, true)}
                           disabled={loadingBoard}
                           aria-label="רענן לוח טיסות"
                           className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-600 dark:text-slate-200 hover:text-[#0f5e43] flex items-center justify-center transition-colors"
@@ -796,8 +918,10 @@ export function LiveElaborationModal({
                           <span className="font-extrabold text-slate-900 dark:text-white">
                             {boardDirection === 'arrivals' ? 'לוח נחיתות היום' : 'לוח המראות היום'} · {activeAirportSpec.shortHe} ({activeAirportSpec.iata})
                           </span>
-                          <span className="font-mono text-slate-500 dark:text-slate-400">
-                            {airportBoard?.updatedAtHHMM ? `עודכן ${airportBoard.updatedAtHHMM}` : 'טוען...'}
+                          <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                            {airportBoard?.updatedAtHHMM
+                              ? `עודכן ${airportBoard.updatedAtHHMM}`
+                              : formatFreshnessHe(airportUpdatedAt) || 'מתעדכן ברקע'}
                           </span>
                         </div>
 
@@ -868,8 +992,10 @@ export function LiveElaborationModal({
                               ))}
                               {activeBoardRows.length === 0 && (
                                 <tr>
-                                  <td colSpan={5} className="py-8 text-center text-slate-500">
-                                    טוען נתוני טיסות...
+                                  <td colSpan={5} className="py-8 text-center text-xs text-slate-500">
+                                    {loadingBoard
+                                      ? 'לוח הטיסות מתעדכן ברקע...'
+                                      : 'אין טיסות מוצגות כרגע לשדה זה.'}
                                   </td>
                                 </tr>
                               )}
@@ -952,10 +1078,12 @@ export function LiveElaborationModal({
                 </div>
               )}
             </div>
+            </ErrorBoundary>
           )}
 
           {/* 5. AUTONOMOUS LIVE GOOGLE DATA BROKER FEED */}
           {activeTab === 'broker' && (
+            <ErrorBoundary key="tab-broker" compact fallbackTitle="שגיאה זמנית בטעינת פיד לייב מהעולם">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -964,6 +1092,8 @@ export function LiveElaborationModal({
                       key={c.id}
                       type="button"
                       onClick={() => setBrokerCat(c.id)}
+                      onMouseEnter={() => void prefetchBrokerSnapshot(c.id, cityHe, false)}
+                      onFocus={() => void prefetchBrokerSnapshot(c.id, cityHe, false)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                         brokerCat === c.id
                           ? 'bg-[#0f5e43] text-white'
@@ -985,42 +1115,48 @@ export function LiveElaborationModal({
                 </button>
               </div>
 
-              {loadingBroker && brokerItems.length === 0 ? (
-                <div className="py-12 text-center text-sm text-slate-500">
-                  אוסף עדכונים חיים מכל המקורות ברשת...
+              {brokerItems.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {loadingBroker
+                    ? 'מרענן עדכונים חיים ברקע — התוצאות יוצגו מיד.'
+                    : 'אין עדכונים להצגה בקטגוריה זו כרגע.'}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {brokerItems.map((item) => (
+                  {brokerItems.map((item, idx) => (
                     <article
-                      key={item.id}
+                      key={item?.id || `broker-${idx}`}
                       className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 flex flex-col justify-between gap-3 hover:shadow-md transition-shadow"
                     >
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-[11px]">
                           <span className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200">
-                            <span className={`w-2 h-2 rounded-full ${BEAM_DOT[item.beamColor]}`} />
-                            <span>{item.categoryLabelHe}</span>
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                BEAM_DOT[item?.beamColor] || 'bg-emerald-500'
+                              }`}
+                            />
+                            <span>{item?.categoryLabelHe || 'עדכון'}</span>
                           </span>
-                          <span className="text-slate-400">{item.publishedHintHe}</span>
+                          <span className="text-slate-400">{item?.publishedHintHe || ''}</span>
                         </div>
                         <h3 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
-                          {item.titleHe}
+                          {item?.titleHe || '--'}
                         </h3>
                         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                          {item.summaryHe}
+                          {item?.summaryHe || ''}
                         </p>
                       </div>
 
                       <div className="pt-2.5 border-t border-slate-100 dark:border-[#1c352c] flex items-center justify-between gap-2 text-xs">
                         <a
-                          href={item.sourceUrl}
+                          href={item?.sourceUrl || '#'}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 font-bold text-[#0f5e43] dark:text-emerald-400 hover:underline truncate"
                         >
                           <Flame className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">{item.sourceName}</span>
+                          <span className="truncate">{item?.sourceName || 'מקור'}</span>
                           <ExternalLink className="w-3 h-3 shrink-0" />
                         </a>
                         {onStartTopicFromHeadline && (
@@ -1028,7 +1164,7 @@ export function LiveElaborationModal({
                             type="button"
                             onClick={() => {
                               onClose();
-                              onStartTopicFromHeadline(item.titleHe, item.sourceUrl);
+                              onStartTopicFromHeadline(item?.titleHe || '', item?.sourceUrl || '');
                             }}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#132922] hover:bg-emerald-100 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 font-bold shrink-0"
                           >
@@ -1042,6 +1178,7 @@ export function LiveElaborationModal({
                 </div>
               )}
             </div>
+            </ErrorBoundary>
           )}
         </div>
       </div>

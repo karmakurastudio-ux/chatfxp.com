@@ -129,6 +129,7 @@ interface YouAccountViewProps {
   cookieDomainLabel: string;
   jungleAudioOn?: boolean;
   crittersVisible?: boolean;
+  ambientWindowEnabled?: boolean;
   travelZoneId?: GlobalTravelZoneId;
   initialSection?: ProfileMainTab;
   initialSettingsSection?: ProfileSettingsSection;
@@ -146,6 +147,7 @@ interface YouAccountViewProps {
   onShareProfile?: () => void;
   onToggleJungleAudio?: () => void;
   onToggleCritters?: () => void;
+  onToggleAmbientWindow?: () => void;
   onSignInGoogle: () => void;
   onSignOut: () => void;
   onOpenEditProfile: () => void;
@@ -244,6 +246,7 @@ export function YouAccountView({
   ambianceId,
   jungleAudioOn = false,
   crittersVisible = true,
+  ambientWindowEnabled = true,
   travelZoneId = 'israel',
   initialSection = 'overview',
   initialSettingsSection = 'profile',
@@ -261,6 +264,7 @@ export function YouAccountView({
   onShareProfile,
   onToggleJungleAudio,
   onToggleCritters,
+  onToggleAmbientWindow,
   onSignInGoogle,
   onSignOut,
   onOpenEditProfile,
@@ -293,6 +297,7 @@ export function YouAccountView({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [liveStatus, setLiveStatus] = useState<string>(() => {
     try {
       return window.localStorage.getItem(STATUS_STORAGE_KEY) || LIVE_STATUS_OPTIONS[0];
@@ -317,6 +322,54 @@ export function YouAccountView({
   useEffect(() => {
     setSettingsTab(initialSettingsSection);
   }, [initialSettingsSection]);
+
+  const PROFILE_TAB_ORDER: readonly ProfileMainTab[] = useMemo(
+    () => ['overview', 'setup', 'external', 'circle', 'posts', 'upvotes', 'saved', 'settings'],
+    [],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        !!target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (mobileNavOpen) {
+          setMobileNavOpen(false);
+          return;
+        }
+        if (deleteModalOpen) {
+          setDeleteModalOpen(false);
+          return;
+        }
+        if (isTyping && target) target.blur();
+        return;
+      }
+
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey || deleteModalOpen) return;
+
+      if (e.key === '[' || e.key === ']') {
+        e.preventDefault();
+        const idx = PROFILE_TAB_ORDER.indexOf(activeTab);
+        const nextIdx =
+          e.key === ']'
+            ? (idx + 1) % PROFILE_TAB_ORDER.length
+            : (idx - 1 + PROFILE_TAB_ORDER.length) % PROFILE_TAB_ORDER.length;
+        setActiveTab(PROFILE_TAB_ORDER[nextIdx]);
+        return;
+      }
+
+      const digit = Number(e.key);
+      if (digit >= 1 && digit <= PROFILE_TAB_ORDER.length) {
+        setActiveTab(PROFILE_TAB_ORDER[digit - 1]);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, deleteModalOpen, mobileNavOpen, PROFILE_TAB_ORDER]);
 
   const activeZone = getGlobalTravelZone(travelZoneId);
   const isPoliticalBlocked = blockedTags.includes('פוליטיקה');
@@ -652,8 +705,17 @@ export function YouAccountView({
           )}
         </div>
 
-        {/* Facebook / Reddit / 9GAG Horizontal Profile Tabs */}
+        {/* Facebook / Reddit / 9GAG Horizontal Profile Tabs + Mobile Slide-Out Drawer Trigger */}
         <div className="px-4 border-t border-[#e2e5dc] dark:border-[#1c352c] flex items-center gap-1 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="פתח תפריט ניווט פרופיל"
+            className="sm:hidden min-h-[34px] px-2.5 ml-1 rounded-xl bg-[#eff3ee] dark:bg-[#132922] text-slate-800 dark:text-slate-100 text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+            <span>מדורים</span>
+          </button>
           {(
             [
               { id: 'overview', label: 'סקירה', count: null },
@@ -690,8 +752,121 @@ export function YouAccountView({
               </button>
             );
           })}
+          <span
+            title="קיצורים: מקשי 1–8 או [ / ] למעבר בין לשוניות"
+            className="hidden lg:inline-flex mr-auto text-[10px] font-mono text-slate-400 px-2 shrink-0"
+          >
+            [ / ] · 1-8
+          </span>
         </div>
       </div>
+
+      {/* Mobile Slide-Out Account Sections Drawer */}
+      {mobileNavOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="ניווט בפרופיל ובהגדרות"
+          className="fixed inset-0 z-50 sm:hidden bg-black/50 flex justify-end"
+          onClick={() => setMobileNavOpen(false)}
+        >
+          <aside
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="w-[84vw] max-w-[330px] h-full bg-white dark:bg-[#0b1b16] border-r border-[#e2e5dc] dark:border-[#1c352c] flex flex-col shadow-2xl"
+          >
+            <div className="px-4 py-3.5 border-b border-[#e2e5dc] dark:border-[#1c352c] flex items-center justify-between">
+              <h2 className="text-sm font-extrabold text-slate-950 dark:text-white">
+                אזור אישי ומדורים
+              </h2>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="סגור תפריט"
+                className="p-1.5 rounded-lg bg-[#eff3ee] dark:bg-[#132922] text-slate-700 dark:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-4">
+              <div className="space-y-1">
+                <div className="px-2 text-[11px] font-bold text-slate-400">לשוניות פרופיל</div>
+                {(
+                  [
+                    { id: 'overview', label: 'סקירה', count: null },
+                    { id: 'setup', label: 'הגדרה מהירה ובאנר', count: null },
+                    { id: 'external', label: 'איך אחרים רואים אותי', count: null },
+                    { id: 'circle', label: 'חברים, פרחים ו-3D', count: null },
+                    { id: 'posts', label: 'פוסטים שלי', count: myPostsCount },
+                    { id: 'upvotes', label: 'הצבעות ואהבתי', count: upvotedPosts.length },
+                    { id: 'saved', label: 'שמורים', count: savedCount },
+                    { id: 'settings', label: 'הגדרות ופרטיות', count: null },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`w-full min-h-[42px] px-3 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
+                      activeTab === tab.id
+                        ? 'bg-[#0f5e43] text-white'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {typeof tab.count === 'number' && tab.count > 0 && (
+                      <span
+                        className={`font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-md ${
+                          activeTab === tab.id
+                            ? 'bg-white/20 text-white'
+                            : 'bg-[#eff3ee] dark:bg-[#132922]'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-1 pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c]">
+                <div className="px-2 text-[11px] font-bold text-slate-400">הגדרות מהירות</div>
+                {(
+                  [
+                    { id: 'account', label: 'חשבון וחיבור' },
+                    { id: 'profile', label: 'פרופיל ותצוגה' },
+                    { id: 'content', label: 'תוכן ותגיות' },
+                    { id: 'privacy', label: 'פרטיות ובטיחות' },
+                    { id: 'preferences', label: 'אווירה וג׳ונגל' },
+                  ] as const
+                ).map((sec) => (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('settings');
+                      setSettingsTab(sec.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`w-full min-h-[38px] px-3 rounded-xl text-xs font-semibold flex items-center justify-between ${
+                      activeTab === 'settings' && settingsTab === sec.id
+                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
+                    }`}
+                  >
+                    <span>{sec.label}</span>
+                    <ChevronLeft className="w-3.5 h-3.5 opacity-50" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {/* ── EXTERNAL VISITOR PREVIEW ("HOW OTHERS SEE ME") FULL-WIDTH MODE ── */}
       {activeTab === 'external' ? (
@@ -1610,6 +1785,21 @@ export function YouAccountView({
                         >
                           <Trees className="w-3.5 h-3.5" />
                           <span>{crittersVisible ? 'חיות בשול: פעיל' : 'חיות בשול: מוסתר'}</span>
+                        </button>
+                      )}
+
+                      {onToggleAmbientWindow && (
+                        <button
+                          type="button"
+                          onClick={onToggleAmbientWindow}
+                          className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                            ambientWindowEnabled
+                              ? 'theme-accent-btn'
+                              : 'bg-[#f4f2eb] dark:bg-[#132922] text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{ambientWindowEnabled ? 'חלון אווירה חכם: פעיל' : 'חלון אווירה חכם: כבוי'}</span>
                         </button>
                       )}
                     </div>
