@@ -11,8 +11,22 @@ export interface MegamixLineupItem {
   externalUrl: string;
   /** Official embed URL only when permitted (Mixcloud/SoundCloud widget); null renders a sleek external show card. */
   embedUrl: string | null;
+  /** Optional legal direct MP3/audio stream URL for native <audio> deck playback inside the mixer. */
+  audioUrl?: string;
   category: Exclude<PlayerStationCategoryId, 'favorites'>;
   fallbackRadioId?: string;
+}
+
+export function isSafeDirectAudioUrl(raw?: string | null): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1000) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 export interface LastPlayedMixRecord {
@@ -34,7 +48,8 @@ export const FM_1075_MEGAMIX_ITEM: MegamixLineupItem = {
   titleHe: 'מגה-מיקס סופ״ש · רדיו חיפה 107.5',
   djOrScheduleHe: 'תוכנית #1342 · פרק 193431 · שידור מיוחד',
   externalUrl: FM_1075_EPISODE_URL,
-  // 1075.fm does not expose a guaranteed public iframe embed policy; show a legal pop-out card instead of scraping/proxying.
+  // 1075.fm does not expose a guaranteed public iframe embed policy or static CORS MP3 URL;
+  // leave audioUrl omitted so the mixer cleanly displays the legal pop-out card or SomaFM live lane.
   embedUrl: null,
   category: 'party_megamix',
   fallbackRadioId: 'radio-beat-blender',

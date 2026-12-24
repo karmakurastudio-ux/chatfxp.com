@@ -4,13 +4,16 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Flame,
   Gift,
   HelpCircle,
   MapPin,
   Sparkles,
   TrendingUp,
+  X,
 } from 'lucide-react';
+import type { SemanticMatchResult } from '../config/affiliates';
 import { SUBSITES, type PortalPost, type SubsiteId } from '../types/portal';
 
 interface DailyDigestStreakCardProps {
@@ -21,6 +24,10 @@ interface DailyDigestStreakCardProps {
   claimedToday: boolean;
   justCelebrated?: boolean;
   posts: PortalPost[];
+  digestOffer?: SemanticMatchResult | null;
+  isDigestChipDismissed?: boolean;
+  onDismissDigestChip?: (offerId?: string) => void;
+  onClickAffiliateOffer?: (offerId: string, cooldownHours: number) => void;
   onClaimDailyStreak: () => boolean;
   onOpenPost: (post: PortalPost) => void;
   onSelectSubsite: (subsite: SubsiteId) => void;
@@ -41,6 +48,10 @@ export function DailyDigestStreakCard({
   claimedToday,
   justCelebrated = false,
   posts,
+  digestOffer = null,
+  isDigestChipDismissed = false,
+  onDismissDigestChip,
+  onClickAffiliateOffer,
   onClaimDailyStreak,
   onOpenPost,
   onSelectSubsite,
@@ -179,6 +190,38 @@ export function DailyDigestStreakCard({
           </button>
         </div>
       </div>
+
+      {/* Spot C: Single-line Semantic Need-Matched Recommendation Chip (Dismissible for 24h) */}
+      {digestOffer && !isDigestChipDismissed && (
+        <div className="px-3.5 py-1.5 sm:px-4 border-t border-[#e6ece4] dark:border-[#1c352c] bg-[#fafcf9] dark:bg-[#0b1b16] flex items-center justify-between gap-2 text-[11px]">
+          <a
+            href={digestOffer.offer.url}
+            target="_blank"
+            rel="noopener noreferrer sponsored"
+            onClick={() =>
+              onClickAffiliateOffer?.(digestOffer.offer.id, digestOffer.offer.cooldownHours)
+            }
+            className="min-w-0 flex-1 flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors"
+          >
+            <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 text-[9.5px] font-bold shrink-0">
+              {digestOffer.offer.badgeHe}
+            </span>
+            <span className="font-semibold truncate">{digestOffer.offer.titleHe}</span>
+            <ExternalLink className="w-3 h-3 shrink-0 opacity-65" />
+          </a>
+          {onDismissDigestChip && (
+            <button
+              type="button"
+              onClick={() => onDismissDigestChip(digestOffer.offer.id)}
+              aria-label="הסתר המלצה זו ל-24 שעות"
+              title="הסתר ל-24 שעות"
+              className="w-5 h-5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-[#173027] flex items-center justify-center shrink-0 transition-colors"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 3 Personalized Hebrew Daily Picks */}
       {expanded && digestPicks.length > 0 && (

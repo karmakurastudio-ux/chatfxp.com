@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Clock,
   Compass,
+  ExternalLink,
   Film,
   Pause,
   Play,
@@ -14,6 +15,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
+import type { SemanticMatchResult } from '../config/affiliates';
 import type { PublicProfile, SubsiteId } from '../types/portal';
 import {
   DISCOVERY_OPEN_GROUPS,
@@ -33,6 +35,8 @@ interface ZeroFriendsDashboardProps {
   liveRefreshPaused: boolean;
   realFriendsCount?: number;
   communityMembers?: PublicProfile[];
+  dealsOffers?: readonly SemanticMatchResult[];
+  onClickAffiliateOffer?: (offerId: string, cooldownHours: number) => void;
   onStartDirectChat?: (uid: string, displayName: string, prompt?: string) => void;
   onOpenProfilePeek?: (profile: PublicProfile) => void;
   onChangeRefreshInterval: (sec: number) => void;
@@ -49,6 +53,8 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
   liveRefreshPaused,
   realFriendsCount = 0,
   communityMembers = [],
+  dealsOffers = [],
+  onClickAffiliateOffer,
   onStartDirectChat,
   onOpenProfilePeek,
   onChangeRefreshInterval,
@@ -59,6 +65,7 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
   onNotify,
 }) => {
   const [joinedIds, setJoinedIds] = useState<string[]>(loadDiscoveryJoinedIds);
+  const [dealsOfferIdx, setDealsOfferIdx] = useState(0);
   const [headlines, setHeadlines] = useState<LiveRssHeadline[]>([]);
   const [forex, setForex] = useState<ForexSnapshot | null>(null);
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>(() =>
@@ -66,6 +73,9 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
   );
   const [refreshing, setRefreshing] = useState(false);
   const [expanded, setExpanded] = useState(() => realFriendsCount === 0);
+
+  const activeDealMatch =
+    dealsOffers.length > 0 ? dealsOffers[dealsOfferIdx % dealsOffers.length] : null;
 
   const spotlightMembers =
     communityMembers.length > 0 ? communityMembers.slice(0, 6) : [...SYSTEM_DISCOVERY_PROFILES];
@@ -389,6 +399,43 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
                   <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
                     {item.subtitleHe}
                   </p>
+
+                  {/* Spot B: Native need-matched community tip inside the existing Deals card */}
+                  {item.id === 'disc-grp-deals' && activeDealMatch && (
+                    <div className="mt-1.5 rounded-lg bg-white/90 dark:bg-[#0b1914] border border-[#dce4d9] dark:border-[#1e3a30] p-2 space-y-1">
+                      <div className="flex items-center justify-between gap-1 text-[9.5px]">
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 font-bold">
+                          {activeDealMatch.offer.badgeHe}
+                        </span>
+                        {dealsOffers.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setDealsOfferIdx((i) => i + 1)}
+                            className="text-slate-500 dark:text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-300 font-semibold"
+                          >
+                            הטיפ הבא ↻
+                          </button>
+                        )}
+                      </div>
+                      <a
+                        href={activeDealMatch.offer.url}
+                        target="_blank"
+                        rel="noopener noreferrer sponsored"
+                        onClick={() =>
+                          onClickAffiliateOffer?.(
+                            activeDealMatch.offer.id,
+                            activeDealMatch.offer.cooldownHours,
+                          )
+                        }
+                        className="block text-[11px] font-bold text-slate-900 dark:text-white hover:text-[#0f5e43] dark:hover:text-emerald-300 leading-snug"
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          <span>{activeDealMatch.offer.titleHe}</span>
+                          <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                        </span>
+                      </a>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1.5">

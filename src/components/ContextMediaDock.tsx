@@ -1,25 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
-  Disc3,
   ExternalLink,
-  Headphones,
-  Heart,
-  History,
-  Link2,
-  Lock,
-  Maximize2,
-  MessageSquarePlus,
-  Minimize2,
-  MoreHorizontal,
+  ListMusic,
+  Minus,
   Music2,
   Pause,
   Play,
+  Plus,
   Radio,
   RotateCcw,
-  Shuffle,
-  SlidersHorizontal,
-  Unlock,
+  SkipForward,
   Volume2,
   VolumeX,
   X,
@@ -28,34 +19,33 @@ import {
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 import { useMediaPlayerContext } from '../contexts/MediaPlayerContext';
 import {
-  EXTERNAL_MEGAMIX_LINEUP,
-  loadLastWorkingMix,
-  loadVibeLock,
-  parseOfficialExternalEmbedUrl,
-  saveLastWorkingMix,
-  saveVibeLock,
+  FM_1075_MEGAMIX_ITEM,
+  isSafeDirectAudioUrl,
   subscribeExternalLineupPlayback,
-  type LastPlayedMixRecord,
   type MegamixLineupItem,
 } from '../utils/megamixLineup';
+import { emitSocialInteraction } from '../hooks/useMaslowSocialCircle';
+import type { MusicMoodCue } from '../hooks/useLivingProfile';
 import type { ContextMediaSetting, SubsiteId } from '../types/portal';
 import {
   CURATED_PLAYER_STATIONS,
-  PLAYER_STATION_CATEGORIES,
+  SPOTIFY_SHELVES,
+  SPOTIFY_SHELF_ITEMS,
+  YOUTUBE_MEGAMIX_POOL,
   claimMediaFocus,
-  loadSavedFavoriteStations,
+  getMoodMatchedUpcomingQueue,
+  getSubsiteUpcomingQueue,
   parseZeroApiMediaUrl,
-  requestTopicFromMedia,
   resolveContextMediaForView,
-  saveFavoriteStations,
   subscribeDockPlayback,
   subscribeMediaFocus,
-  type PlayerStationCategoryId,
-  type SavedFavoriteStation,
+  type PlayerQueuePreset,
+  type SpotifyShelfId,
   type ZeroApiMediaRef,
 } from '../utils/zeroApiMedia';
 
 export type MediaDockMode = 'closed' | 'hidden_playing' | 'minimized' | 'expanded';
+export type ActiveMusicSource = 'youtube' | 'fm1075' | 'spotify' | 'somafm';
 
 export interface MediaPlaybackStatus {
   isPlaying: boolean;
@@ -70,6 +60,7 @@ interface ContextMediaDockProps {
   activeRoomId: string | null;
   chatOpen: boolean;
   dbSettings: readonly ContextMediaSetting[];
+  musicMoodCue?: MusicMoodCue;
   externalRequest?: { url: string; title?: string; nonce: number } | null;
   canManageContextMedia?: boolean;
   onOpenContextMediaEditor?: () => void;
@@ -84,63 +75,87 @@ interface ContextMediaDockProps {
 }
 
 const DOCK_FOCUS_ID = 'cfxp_persistent_media_dock';
-const MEGAMIX_STORAGE_KEY = 'chatfxp-megamix-state-v1';
+const STORAGE_KEY = 'chatfxp-single-slot-player-v3';
 
-// Default nonstop YouTube Megamix so autoplay works immediately in minimized mode
-const DEFAULT_MEGAMIX_STATION =
-  CURATED_PLAYER_STATIONS.find((s) => s.id === 'st-party-edm-live') ||
-  CURATED_PLAYER_STATIONS[1] ||
-  CURATED_PLAYER_STATIONS[0];
+const DEFAULT_SPOTIFY_PRESET = SPOTIFY_SHELF_ITEMS.background[0];
 
-const DEFAULT_MEGAMIX_REF: ZeroApiMediaRef =
+const DEFAULT_SPOTIFY_REF: ZeroApiMediaRef =
   parseZeroApiMediaUrl(
-    DEFAULT_MEGAMIX_STATION.url,
-    DEFAULT_MEGAMIX_STATION.titleHe,
-    DEFAULT_MEGAMIX_STATION.subtitleHe,
+    DEFAULT_SPOTIFY_PRESET.url,
+    DEFAULT_SPOTIFY_PRESET.titleHe,
+    DEFAULT_SPOTIFY_PRESET.subtitleHe,
   ) || {
-    id: 'yt_yj-9VFpM2DQ',
-    provider: 'youtube',
-    mediaKind: 'video',
-    sourceUrl: 'https://www.youtube.com/watch?v=yj-9VFpM2DQ',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/yj-9VFpM2DQ?rel=0&modestbranding=1',
-    titleHe: 'סט DJ דאנס ואפרו-האוס לייב · מגה-מיקס',
-    subtitleHe: 'מגה-מיקס רציף לגלישה ואנרגיה גבוהה',
-    kindLabelHe: 'וידאו · YouTube',
+    id: 'sp_default_chillout',
+    provider: 'spotify',
+    mediaKind: 'playlist',
+    sourceUrl: DEFAULT_SPOTIFY_PRESET.url,
+    embedUrl: DEFAULT_SPOTIFY_PRESET.url.replace('open.spotify.com/', 'open.spotify.com/embed/'),
+    titleHe: DEFAULT_SPOTIFY_PRESET.titleHe,
+    subtitleHe: DEFAULT_SPOTIFY_PRESET.subtitleHe,
+    kindLabelHe: 'פלייליסט · Spotify',
   };
 
-interface PersistedMegamixState {
-  url?: string;
-  titleHe?: string;
-  subtitleHe?: string;
-  contextLabelHe?: string;
-  autoplayEnabled?: boolean;
-  mode?: MediaDockMode;
+function pickRandomYouTubeMegamix(excludeUrl?: string): ZeroApiMediaRef {
+  const candidates = YOUTUBE_MEGAMIX_POOL.filter((item) => item.url !== excludeUrl);
+  const pool = candidates.length > 0 ? candidates : YOUTUBE_MEGAMIX_POOL;
+  const chosen = pool[Math.floor(Math.random() * pool.length)] || YOUTUBE_MEGAMIX_POOL[0];
+  return (
+    parseZeroApiMediaUrl(chosen.url, chosen.titleHe, chosen.subtitleHe) || {
+      id: 'yt_yj-9VFpM2DQ',
+      provider: 'youtube',
+      mediaKind: 'video',
+      sourceUrl: 'https://www.youtube.com/watch?v=yj-9VFpM2DQ',
+      embedUrl: 'https://www.youtube-nocookie.com/embed/yj-9VFpM2DQ?rel=0&modestbranding=1',
+      titleHe: 'סט DJ דאנס ואפרו-האוס לייב · מגה-מיקס',
+      subtitleHe: 'מגה-מיקס רציף · YouTube',
+      kindLabelHe: 'וידאו · YouTube',
+    }
+  );
 }
 
-function loadPersistedMegamixState(): PersistedMegamixState {
+interface PersistedSingleSlotState {
+  activeSource?: ActiveMusicSource;
+  spotifyUrl?: string;
+  spotifyTitle?: string;
+  spotifyShelf?: SpotifyShelfId;
+  youtubeUrl?: string;
+  youtubeTitle?: string;
+  mode?: MediaDockMode;
+  volume?: number;
+  muted?: boolean;
+}
+
+function loadState(): PersistedSingleSlotState {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(MEGAMIX_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as PersistedMegamixState) : {};
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as PersistedSingleSlotState) : {};
   } catch {
     return {};
   }
 }
 
+// Strict requested source priority order:
+// (1) YouTube Live/Non-Live Megamix -> (2) 107.5 FM Megamix -> (3) Spotify Shelves -> (4) SomaFM Live
+const SOURCE_PILLS: Array<{ id: ActiveMusicSource; labelHe: string }> = [
+  { id: 'youtube', labelHe: 'YouTube' },
+  { id: 'fm1075', labelHe: '107.5 FM' },
+  { id: 'spotify', labelHe: 'Spotify' },
+  { id: 'somafm', labelHe: 'SomaFM' },
+];
+
 /**
- * Persistent Zero-API Megamix, Music, Standup & Podcast Dock.
- * - Defaults to Nonstop Megamix Autoplay in sleek Minimized Bar mode so music is always visible and flowing.
- * - Supports Minimized Bar (always visible slim strip), Expanded Station Sheet, and Hidden Background listening
- *   WITHOUT unmounting or interrupting the active YouTube/Spotify iframe.
+ * Single-Slot Persistent Music Player with strict single-owner lock,
+ * priority fallback chain (YouTube -> SomaFM), Spotify shelves,
+ * non-hijacking subsite upcoming queue, and truthful volume control.
  */
 export function ContextMediaDock({
   activeSubsite,
   activeRoomId,
   chatOpen,
   dbSettings,
+  musicMoodCue = 'steady_flow',
   externalRequest,
-  canManageContextMedia = false,
-  onOpenContextMediaEditor,
   onModeChange,
   onPlaybackStatusChange,
   panelOpen,
@@ -151,6 +166,7 @@ export function ContextMediaDock({
   chromeHidden = false,
 }: ContextMediaDockProps) {
   const {
+    queue: radioQueue,
     isPlaying: radioIsPlaying,
     currentTrack: radioTrack,
     volume: radioVolume,
@@ -160,6 +176,7 @@ export function ContextMediaDock({
     setVolume: setRadioVolume,
     toggleMute: toggleRadioMute,
   } = useMediaPlayerContext();
+
   const contextBundle = useMemo(
     () =>
       resolveContextMediaForView({
@@ -171,206 +188,513 @@ export function ContextMediaDock({
     [activeSubsite, activeRoomId, chatOpen, dbSettings],
   );
 
-  const [savedState] = useState<PersistedMegamixState>(() => loadPersistedMegamixState());
+  const [saved] = useState<PersistedSingleSlotState>(loadState);
 
-  // Start with persisted station OR default nonstop Megamix
-  const [activeMedia, setActiveMedia] = useState<ZeroApiMediaRef>(() => {
-    if (savedState.url) {
-      const parsed = parseZeroApiMediaUrl(savedState.url, savedState.titleHe, savedState.subtitleHe);
-      if (parsed) return parsed;
+  // Source priority default: (1) YouTube Live/Non-Live Megamix
+  const [activeSource, setActiveSource] = useState<ActiveMusicSource>(() => {
+    if (
+      saved.activeSource === 'youtube' ||
+      saved.activeSource === 'fm1075' ||
+      saved.activeSource === 'spotify' ||
+      saved.activeSource === 'somafm'
+    ) {
+      return saved.activeSource;
     }
-    return DEFAULT_MEGAMIX_REF;
+    return 'youtube';
   });
-  const [activeContextLabel, setActiveContextLabel] = useState<string>(
-    () => savedState.contextLabelHe || 'מגה-מיקס אוטומטי · לייב',
-  );
 
-  // Default to hidden_playing so NO floating card overlaps the bottom-left of the feed content.
-  // Users control playback via the embedded bottom-bar mini-player and click to open the floating popover.
-  const [mode, setMode] = useState<MediaDockMode>(() => {
-    if (savedState.mode === 'closed') {
-      return 'closed';
+  const [spotifyShelf, setSpotifyShelf] = useState<SpotifyShelfId>(() => {
+    if (
+      saved.spotifyShelf === 'background' ||
+      saved.spotifyShelf === 'standup' ||
+      saved.spotifyShelf === 'megamix'
+    ) {
+      return saved.spotifyShelf;
     }
-    return 'hidden_playing';
+    return 'background';
   });
-  const [hasUserActivated, setHasUserActivated] = useState<boolean>(
-    () => savedState.autoplayEnabled !== false && savedState.mode !== 'closed',
-  );
-  const [ytPlayTrigger, setYtPlayTrigger] = useState<boolean>(
-    () => savedState.autoplayEnabled !== false && savedState.mode !== 'closed',
-  );
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [spotifyTall, setSpotifyTall] = useState<boolean>(false);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
-  // Station browser state
-  const [activeCategory, setActiveCategory] = useState<PlayerStationCategoryId>('party_megamix');
-  const [favorites, setFavorites] = useState<SavedFavoriteStation[]>(() =>
-    loadSavedFavoriteStations(),
-  );
-  const [pasteBarOpen, setPasteBarOpen] = useState<boolean>(false);
-  const [pasteUrl, setPasteUrl] = useState<string>('');
-  const [pasteError, setPasteError] = useState<string>('');
-  const [showStationsDrawer, setShowStationsDrawer] = useState<boolean>(true);
-  const [showMixerDecks, setShowMixerDecks] = useState<boolean>(false);
-  const [overflowMenuOpen, setOverflowMenuOpen] = useState<boolean>(false);
-  const [masterVolume, setMasterVolume] = useState<number>(() =>
-    typeof radioVolume === 'number' && Number.isFinite(radioVolume) ? radioVolume : 0.8,
-  );
+  const [spotifyRef, setSpotifyRef] = useState<ZeroApiMediaRef>(() => {
+    if (saved.spotifyUrl) {
+      const parsed = parseZeroApiMediaUrl(saved.spotifyUrl, saved.spotifyTitle);
+      if (parsed && parsed.provider === 'spotify') return parsed;
+    }
+    return DEFAULT_SPOTIFY_REF;
+  });
 
-  // Unified megamix lineup slot (107.5 FM show card, Mixcloud/SoundCloud official embeds, SomaFM live radio)
-  const [activeExternalItem, setActiveExternalItem] = useState<MegamixLineupItem | null>(null);
+  // Auto-pick a random valid YouTube megamix when no previous track is saved
+  const [youtubeRef, setYoutubeRef] = useState<ZeroApiMediaRef>(() => {
+    if (saved.youtubeUrl) {
+      const parsed = parseZeroApiMediaUrl(saved.youtubeUrl, saved.youtubeTitle);
+      if (parsed && parsed.provider === 'youtube') return parsed;
+    }
+    return pickRandomYouTubeMegamix();
+  });
 
-  // Fallback chain state (3 consecutive errors -> collapse video & switch to steady SomaFM radio)
-  const [skipNotice, setSkipNotice] = useState<string | null>(null);
-  const [videoCollapsedToRadio, setVideoCollapsedToRadio] = useState<boolean>(false);
-  const consecutiveFailuresRef = useRef<number>(0);
-  const skipNoticeTimerRef = useRef<number | null>(null);
-  const currentWorkingRef = useRef<LastPlayedMixRecord | null>(null);
+  const [fm1075Item, setFm1075Item] = useState<MegamixLineupItem>(FM_1075_MEGAMIX_ITEM);
+  const [directAudioFailedId, setDirectAudioFailedId] = useState<string | null>(null);
+  const [directAudioPlaying, setDirectAudioPlaying] = useState(false);
 
-  // Playability add-ons: vibe-lock toggle & last-played working mix history pill
-  const [vibeLocked, setVibeLocked] = useState<boolean>(loadVibeLock);
-  const [lastWorkingMix, setLastWorkingMix] = useState<LastPlayedMixRecord | null>(
-    loadLastWorkingMix,
+  const [mode, setMode] = useState<MediaDockMode>(() =>
+    saved.mode === 'closed' ? 'closed' : 'hidden_playing',
   );
-  const [previousWorkingMix, setPreviousWorkingMix] = useState<LastPlayedMixRecord | null>(
-    loadLastWorkingMix,
+  const [isPlayingIntent, setIsPlayingIntent] = useState<boolean>(
+    () => saved.mode !== 'closed',
   );
+  const [isMuted, setIsMuted] = useState<boolean>(() => Boolean(saved.muted ?? radioMuted));
+  const [masterVolume, setMasterVolume] = useState<number>(() => {
+    if (typeof saved.volume === 'number' && Number.isFinite(saved.volume)) {
+      return Math.max(0, Math.min(1, saved.volume));
+    }
+    return typeof radioVolume === 'number' && Number.isFinite(radioVolume) ? radioVolume : 0.75;
+  });
 
-  const showTransientSkipNotice = useCallback((message: string, durationMs = 4200) => {
-    setSkipNotice(message);
-    if (skipNoticeTimerRef.current) window.clearTimeout(skipNoticeTimerRef.current);
-    skipNoticeTimerRef.current = window.setTimeout(() => setSkipNotice(null), durationMs);
+  // Track whether the active YouTube iframe confirmed JS API handshake for real volume/mute commands
+  const [ytApiReady, setYtApiReady] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  // Upcoming Queue (populated softly by subsite + mood/energy cue — never hijacks current track!)
+  const [upcomingQueue, setUpcomingQueue] = useState<PlayerQueuePreset[]>([]);
+  const lastQueuedSubsiteRef = useRef<SubsiteId | null>(null);
+  const lastQueuedMoodRef = useRef<MusicMoodCue | null>(null);
+
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const directAudioRef = useRef<HTMLAudioElement | null>(null);
+  const consecutiveYtFailuresRef = useRef(0);
+  const noticeTimerRef = useRef<number | null>(null);
+  const directTimeoutRef = useRef<number | null>(null);
+
+  const showNotice = useCallback((msg: string, ms = 4200) => {
+    setStatusNotice(msg);
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setStatusNotice(null), ms);
   }, []);
 
   useEffect(() => {
     return () => {
-      if (skipNoticeTimerRef.current) window.clearTimeout(skipNoticeTimerRef.current);
+      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+      if (directTimeoutRef.current) window.clearTimeout(directTimeoutRef.current);
     };
   }, []);
 
-  const recordWorkingMix = useCallback((record: LastPlayedMixRecord) => {
-    const prev = currentWorkingRef.current;
-    if (prev && prev.id !== record.id) {
-      setPreviousWorkingMix(prev);
-      setLastWorkingMix(prev);
-      saveLastWorkingMix(prev);
-    } else if (!prev) {
-      setLastWorkingMix((existing) => (existing && existing.id !== record.id ? existing : record));
-      saveLastWorkingMix(record);
+  // Reset YouTube API ready flag whenever the active YouTube video changes or unmounts
+  useEffect(() => {
+    setYtApiReady(false);
+  }, [activeSource, youtubeRef.id]);
+
+  // Listen for genuine YouTube IFrame API readiness messages (no fake volume control if blocked)
+  useEffect(() => {
+    if (activeSource !== 'youtube') return;
+    const onMessage = (event: MessageEvent) => {
+      if (
+        typeof event.origin === 'string' &&
+        !event.origin.includes('youtube.com') &&
+        !event.origin.includes('youtube-nocookie.com')
+      ) {
+        return;
+      }
+      if (!event.data) return;
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (
+          data &&
+          (data.event === 'onReady' ||
+            data.event === 'infoDelivery' ||
+            data.event === 'initialDelivery')
+        ) {
+          setYtApiReady(true);
+        }
+      } catch {
+        // ignore non-JSON messages
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [activeSource]);
+
+  const stopDirectAudio = useCallback(() => {
+    if (directTimeoutRef.current) {
+      window.clearTimeout(directTimeoutRef.current);
+      directTimeoutRef.current = null;
     }
-    currentWorkingRef.current = record;
+    const el = directAudioRef.current;
+    if (el) {
+      try {
+        el.pause();
+        el.removeAttribute('src');
+      } catch {
+        // ignore
+      }
+    }
+    setDirectAudioPlaying(false);
   }, []);
 
-  const handleToggleVibeLock = () => {
-    setVibeLocked((prev) => {
-      const next = !prev;
-      saveVibeLock(next);
-      showTransientSkipNotice(
-        next ? 'נעילת וייב פעילה — דילוגים נשארים במוד הנוכחי' : 'נעילת וייב בוטלה — דילוג חופשי',
-        2600,
-      );
-      return next;
-    });
-  };
-
-  // Persist user's music bar state & chosen megamix
-  useEffect(() => {
+  const postYtCommand = useCallback((func: string, args: unknown[] = []) => {
     try {
-      const payload: PersistedMegamixState = {
-        url: activeMedia.sourceUrl,
-        titleHe: activeMedia.titleHe,
-        subtitleHe: activeMedia.subtitleHe,
-        contextLabelHe: activeContextLabel,
-        autoplayEnabled: hasUserActivated,
-        mode: mode === 'expanded' ? 'hidden_playing' : mode,
-      };
-      window.localStorage.setItem(MEGAMIX_STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // ignore
-    }
-  }, [activeMedia, activeContextLabel, hasUserActivated, mode]);
-
-  const userPausedRef = useRef<boolean>(false);
-
-  // Send postMessage command to YouTube iframe
-  const postYtCommand = (func: string, args: unknown[] = []) => {
-    try {
-      iframeRef.current?.contentWindow?.postMessage(
+      ytIframeRef.current?.contentWindow?.postMessage(
         JSON.stringify({ event: 'command', func, args }),
         '*',
       );
     } catch {
-      // ignore cross-origin restrictions
+      // ignore cross-origin restriction
     }
-  };
+  }, []);
 
-  // Sync YouTube IFrame API onStateChange (1 = playing, 2 = paused, 0 = ended)
-  const handleYtPlayerStateChange = (ytState: number) => {
-    if (ytState === 2 || ytState === 0) {
-      // User clicked Pause inside video overlay OR video ended -> STOP playback, never auto-resume
-      userPausedRef.current = true;
-      setHasUserActivated(false);
-      setYtPlayTrigger(false);
-      claimMediaFocus('', 'none');
-    } else if (ytState === 1) {
-      userPausedRef.current = false;
-      consecutiveFailuresRef.current = 0;
-      setVideoCollapsedToRadio(false);
-      if (radioIsPlaying) pauseRadio();
-      setHasUserActivated(true);
-      setYtPlayTrigger(true);
-      claimMediaFocus(DOCK_FOCUS_ID, 'youtube');
-      recordWorkingMix({
-        kind: 'zero_api',
-        id: activeMedia.id,
-        titleHe: activeMedia.titleHe,
-        subtitleHe: activeContextLabel,
-        url: activeMedia.sourceUrl,
-        category: activeCategory === 'favorites' ? 'party_megamix' : activeCategory,
+  // Sync SomaFM context mute state accurately with master mute when somafm is active
+  useEffect(() => {
+    if (activeSource === 'somafm' && radioMuted !== isMuted) {
+      toggleRadioMute();
+    }
+  }, [activeSource, isMuted, radioMuted, toggleRadioMute]);
+
+  // Persist lightweight state
+  useEffect(() => {
+    try {
+      const payload: PersistedSingleSlotState = {
+        activeSource,
+        spotifyUrl: spotifyRef.sourceUrl,
+        spotifyTitle: spotifyRef.titleHe,
+        spotifyShelf,
+        youtubeUrl: youtubeRef.sourceUrl,
+        youtubeTitle: youtubeRef.titleHe,
+        mode: mode === 'expanded' ? 'hidden_playing' : mode,
+        volume: masterVolume,
+        muted: isMuted,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+  }, [activeSource, spotifyRef, spotifyShelf, youtubeRef, mode, masterVolume, isMuted]);
+
+  const activeCurrentUrl =
+    activeSource === 'youtube'
+      ? youtubeRef.sourceUrl
+      : activeSource === 'spotify'
+        ? spotifyRef.sourceUrl
+        : activeSource === 'fm1075'
+          ? fm1075Item.externalUrl
+          : radioTrack.streamUrl;
+
+  // Subsite Context Queue (NO mid-track hijack! Only appends/prepends into upcomingQueue)
+  useEffect(() => {
+    if (lastQueuedSubsiteRef.current === activeSubsite) return;
+    lastQueuedSubsiteRef.current = activeSubsite;
+    const contextualItems = getSubsiteUpcomingQueue(activeSubsite);
+    if (contextualItems.length === 0) return;
+
+    setUpcomingQueue((prev) => {
+      const filteredContext = contextualItems.filter((item) => item.url !== activeCurrentUrl);
+      const contextUrls = new Set(filteredContext.map((item) => item.url));
+      const remainingPrev = prev.filter(
+        (item) => !contextUrls.has(item.url) && item.url !== activeCurrentUrl,
+      );
+      return [...filteredContext, ...remainingPrev].slice(0, 12);
+    });
+  }, [activeSubsite, activeCurrentUrl]);
+
+  // Mood-Matched Upcoming Queue (NO mid-track hijack! Pushes energy/mood-matched sets strictly behind current audio)
+  useEffect(() => {
+    if (lastQueuedMoodRef.current === musicMoodCue) return;
+    lastQueuedMoodRef.current = musicMoodCue;
+    const moodItems = getMoodMatchedUpcomingQueue(musicMoodCue);
+    if (moodItems.length === 0) return;
+
+    setUpcomingQueue((prev) => {
+      const filteredMood = moodItems.filter((item) => item.url !== activeCurrentUrl);
+      const moodUrls = new Set(filteredMood.map((item) => item.url));
+      const remainingPrev = prev.filter(
+        (item) => !moodUrls.has(item.url) && item.url !== activeCurrentUrl,
+      );
+      return [...filteredMood, ...remainingPrev].slice(0, 12);
+    });
+  }, [musicMoodCue, activeCurrentUrl]);
+
+  // Single-source switch helper: strictly stops all other engines cleanly before switching
+  const switchSource = useCallback(
+    (next: ActiveMusicSource, keepExpanded = true, somafmTrackIdOverride?: string) => {
+      consecutiveYtFailuresRef.current = 0;
+      if (next !== 'youtube') {
+        postYtCommand('pauseVideo');
+        postYtCommand('stopVideo');
+        setYtApiReady(false);
+      }
+      if (next !== 'somafm') {
+        pauseRadio();
+      }
+      if (next !== 'fm1075') {
+        stopDirectAudio();
+      }
+
+      setActiveSource(next);
+      setDirectAudioFailedId(null);
+
+      if (next === 'somafm') {
+        claimMediaFocus(DOCK_FOCUS_ID, 'somafm');
+        setRadioVolume(masterVolume);
+        setIsPlayingIntent(true);
+        selectRadioTrack(somafmTrackIdOverride || radioTrack.id || 'radio-beat-blender', true);
+      } else if (next === 'fm1075') {
+        claimMediaFocus(DOCK_FOCUS_ID, 'radio1075');
+        setIsPlayingIntent(isSafeDirectAudioUrl(fm1075Item.audioUrl));
+      } else {
+        claimMediaFocus(DOCK_FOCUS_ID, next);
+        setIsPlayingIntent(true);
+      }
+
+      if (keepExpanded) {
+        setMode('expanded');
+        onRequestPanelOpen?.(true);
+      } else if (mode === 'closed') {
+        setMode('hidden_playing');
+      }
+    },
+    [
+      postYtCommand,
+      pauseRadio,
+      stopDirectAudio,
+      setRadioVolume,
+      masterVolume,
+      selectRadioTrack,
+      radioTrack.id,
+      fm1075Item.audioUrl,
+      onRequestPanelOpen,
+      mode,
+    ],
+  );
+
+  const playPreset = useCallback(
+    (preset: PlayerQueuePreset, keepExpanded = true) => {
+      if (preset.url.includes('1075.fm')) {
+        setFm1075Item(FM_1075_MEGAMIX_ITEM);
+        setDirectAudioFailedId(null);
+        switchSource('fm1075', keepExpanded);
+        setUpcomingQueue((prev) => prev.filter((item) => item.url !== preset.url));
+        emitSocialInteraction({ kind: 'music', topic: preset.titleHe });
+        return;
+      }
+      const parsed = parseZeroApiMediaUrl(preset.url, preset.titleHe, preset.subtitleHe);
+      if (!parsed) return;
+      if (parsed.provider === 'youtube') {
+        setYoutubeRef(parsed);
+        switchSource('youtube', keepExpanded);
+      } else {
+        setSpotifyRef(parsed);
+        switchSource('spotify', keepExpanded);
+      }
+      setUpcomingQueue((prev) => prev.filter((item) => item.url !== preset.url));
+      emitSocialInteraction({ kind: 'music', topic: preset.titleHe });
+    },
+    [switchSource],
+  );
+
+  // Native <audio> direct MP3 attempt only for fm1075 when legal audioUrl is present
+  const fmHasValidDirectAudio =
+    activeSource === 'fm1075' &&
+    isSafeDirectAudioUrl(fm1075Item.audioUrl) &&
+    directAudioFailedId !== fm1075Item.id;
+
+  useEffect(() => {
+    const el = directAudioRef.current;
+    if (!fmHasValidDirectAudio || !fm1075Item.audioUrl || !el) {
+      if (el) {
+        try {
+          el.pause();
+        } catch {
+          // ignore
+        }
+      }
+      setDirectAudioPlaying(false);
+      return;
+    }
+    el.muted = isMuted;
+    el.volume = isMuted ? 0 : Math.max(0, Math.min(1, masterVolume));
+    if (el.src !== fm1075Item.audioUrl) {
+      el.src = fm1075Item.audioUrl;
+    }
+    if (directTimeoutRef.current) window.clearTimeout(directTimeoutRef.current);
+    directTimeoutRef.current = window.setTimeout(() => {
+      if (el.paused && el.readyState < 2) {
+        setDirectAudioFailedId(fm1075Item.id);
+        setDirectAudioPlaying(false);
+        showNotice('הזרם הישיר לא זמין — מוצג כרטיס 107.5 FM לפתיחה בטאב חדש');
+      }
+    }, 6000);
+    const p = el.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        setDirectAudioFailedId(fm1075Item.id);
+        setDirectAudioPlaying(false);
+        showNotice('הזרם הישיר נחסם בדפדפן — מוצג כרטיס 107.5 FM לפתיחה בטאב חדש');
       });
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fmHasValidDirectAudio, fm1075Item.id, fm1075Item.audioUrl]);
 
-  // Sync radio <audio> play -> pause YouTube so only one stream plays at a time
+  // Keep native <audio> element synced with real volume & mute
   useEffect(() => {
-    if (radioIsPlaying && hasUserActivated && activeMedia.provider === 'youtube') {
-      postYtCommand('pauseVideo');
-      setHasUserActivated(false);
-      setYtPlayTrigger(false);
-    }
-  }, [radioIsPlaying, hasUserActivated, activeMedia.provider]);
+    const el = directAudioRef.current;
+    if (!el) return;
+    el.muted = isMuted;
+    el.volume = isMuted ? 0 : Math.max(0, Math.min(1, masterVolume));
+  }, [isMuted, masterVolume]);
 
+  // Apply real YouTube volume once handshake confirms API is ready
+  useEffect(() => {
+    if (activeSource === 'youtube' && ytApiReady) {
+      if (isMuted || masterVolume === 0) {
+        postYtCommand('mute');
+      } else {
+        postYtCommand('unMute');
+        postYtCommand('setVolume', [Math.round(masterVolume * 100)]);
+      }
+    }
+  }, [activeSource, ytApiReady, isMuted, masterVolume, postYtCommand]);
+
+  // YouTube auto-skip fallback (max 3 consecutive failures -> SomaFM live audio)
+  const handleYouTubeError = useCallback(
+    (reason: 'error' | 'blocked' | 'timeout') => {
+      const nextCount = consecutiveYtFailuresRef.current + 1;
+      consecutiveYtFailuresRef.current = nextCount;
+      if (nextCount >= 3) {
+        showNotice('3 מיקסים לא זמינים ברצף — עברנו אוטומטית לרדיו SomaFM יציב', 6000);
+        switchSource('somafm', mode === 'expanded');
+        return;
+      }
+      const nextRef = pickRandomYouTubeMegamix(youtubeRef.sourceUrl);
+      showNotice(
+        reason === 'timeout'
+          ? 'הרצועה מתעכבת — מדלג למיקס הבא...'
+          : 'הרצועה לא זמינה — מדלג למיקס הבא...',
+        3200,
+      );
+      setYoutubeRef(nextRef);
+      setIsPlayingIntent(true);
+    },
+    [youtubeRef.sourceUrl, showNotice, switchSource, mode],
+  );
+
+  // Unified NEXT handler: advances through upcomingQueue first, then active source rotation
+  const handleNext = useCallback(() => {
+    if (upcomingQueue.length > 0) {
+      const [nextQueued, ...rest] = upcomingQueue;
+      setUpcomingQueue(rest);
+      if (nextQueued.url.includes('1075.fm')) {
+        setFm1075Item(FM_1075_MEGAMIX_ITEM);
+        setDirectAudioFailedId(null);
+        switchSource('fm1075', mode === 'expanded');
+        return;
+      }
+      const parsed = parseZeroApiMediaUrl(nextQueued.url, nextQueued.titleHe, nextQueued.subtitleHe);
+      if (parsed) {
+        if (parsed.provider === 'youtube') {
+          setYoutubeRef(parsed);
+          switchSource('youtube', mode === 'expanded');
+        } else {
+          setSpotifyRef(parsed);
+          switchSource('spotify', mode === 'expanded');
+        }
+        return;
+      }
+    }
+
+    if (activeSource === 'youtube') {
+      consecutiveYtFailuresRef.current = 0;
+      setYoutubeRef(pickRandomYouTubeMegamix(youtubeRef.sourceUrl));
+      setIsPlayingIntent(true);
+      return;
+    }
+
+    if (activeSource === 'spotify') {
+      const shelfList = SPOTIFY_SHELF_ITEMS[spotifyShelf];
+      const currentIdx = shelfList.findIndex((item) => item.url === spotifyRef.sourceUrl);
+      const nextItem = shelfList[(currentIdx + 1) % shelfList.length] || shelfList[0];
+      const parsed = parseZeroApiMediaUrl(nextItem.url, nextItem.titleHe, nextItem.subtitleHe);
+      if (parsed) {
+        setSpotifyRef(parsed);
+        setIsPlayingIntent(true);
+      }
+      return;
+    }
+
+    if (activeSource === 'somafm') {
+      const currentIdx = radioQueue.findIndex((t) => t.id === radioTrack.id);
+      const nextTrack = radioQueue[(currentIdx + 1) % radioQueue.length] || radioQueue[0];
+      claimMediaFocus(DOCK_FOCUS_ID, 'somafm');
+      selectRadioTrack(nextTrack.id, true);
+      setIsPlayingIntent(true);
+      return;
+    }
+
+    // fm1075 has single episode card — advancing moves to SomaFM live stream
+    switchSource('somafm', mode === 'expanded');
+  }, [
+    upcomingQueue,
+    activeSource,
+    youtubeRef.sourceUrl,
+    spotifyShelf,
+    spotifyRef.sourceUrl,
+    radioQueue,
+    radioTrack.id,
+    selectRadioTrack,
+    switchSource,
+    mode,
+  ]);
+
+  const activeTitleHe =
+    activeSource === 'somafm'
+      ? radioTrack.titleHe
+      : activeSource === 'fm1075'
+        ? fm1075Item.titleHe
+        : activeSource === 'youtube'
+          ? youtubeRef.titleHe
+          : spotifyRef.titleHe;
+
+  const effectiveIsPlaying =
+    mode !== 'closed' &&
+    (activeSource === 'somafm'
+      ? radioIsPlaying
+      : activeSource === 'fm1075'
+        ? directAudioPlaying
+        : isPlayingIntent);
+
+  // Determine truthful volume-control capability for the currently active engine
+  const volumeControlMode: 'live_native' | 'live_yt_api' | 'external_spotify' | 'external_yt' | 'external_fm1075' =
+    activeSource === 'somafm' || (activeSource === 'fm1075' && fmHasValidDirectAudio)
+      ? 'live_native'
+      : activeSource === 'youtube'
+        ? ytApiReady
+          ? 'live_yt_api'
+          : 'external_yt'
+        : activeSource === 'spotify'
+          ? 'external_spotify'
+          : 'external_fm1075';
+
+  const canControlVolume = volumeControlMode === 'live_native' || volumeControlMode === 'live_yt_api';
+
+  const externalVolumeLabelHe =
+    volumeControlMode === 'external_spotify'
+      ? 'עוצמה מנוהלת בתוך נגן Spotify'
+      : volumeControlMode === 'external_yt'
+        ? 'עוצמה מנוהלת בתוך נגן YouTube'
+        : 'עוצמה מנוהלת בחלון 107.5 FM';
+
+  // Notify parent bottom bar status
   useEffect(() => {
     onModeChange?.(mode);
   }, [mode, onModeChange]);
-
-  const effectiveIsPlaying = (hasUserActivated && mode !== 'closed') || radioIsPlaying;
 
   useEffect(() => {
     onPlaybackStatusChange?.({
       isPlaying: effectiveIsPlaying,
       isHidden: mode === 'hidden_playing',
       mode,
-      titleHe: radioIsPlaying
-        ? radioTrack.titleHe
-        : activeExternalItem
-          ? `${activeExternalItem.titleHe} · ${activeExternalItem.sourceLabelHe}`
-          : activeMedia.titleHe,
-      provider: activeMedia.provider,
+      titleHe: activeTitleHe,
+      provider: activeSource === 'youtube' ? 'youtube' : 'spotify',
     });
-  }, [
-    effectiveIsPlaying,
-    mode,
-    radioIsPlaying,
-    radioTrack.titleHe,
-    activeExternalItem,
-    activeMedia.titleHe,
-    activeMedia.provider,
-    onPlaybackStatusChange,
-  ]);
+  }, [effectiveIsPlaying, mode, activeTitleHe, activeSource, onPlaybackStatusChange]);
 
-  // Sync external Single-Active-Floating-Window state (panelOpen)
+  // Sync external panelOpen
   useEffect(() => {
     if (typeof panelOpen !== 'boolean') return;
     if (panelOpen) {
@@ -378,17 +702,15 @@ export function ContextMediaDock({
     } else {
       setMode((prev) => {
         if (prev !== 'expanded') return prev;
-        // Never auto-resume if user paused; keep running in background only if currently playing
-        return hasUserActivated || radioIsPlaying ? 'hidden_playing' : 'closed';
+        return effectiveIsPlaying ? 'hidden_playing' : 'closed';
       });
     }
-  }, [panelOpen, hasUserActivated, radioIsPlaying]);
+  }, [panelOpen, effectiveIsPlaying]);
 
-  // Header/Bottom music icon toggle: opens/closes the floating sheet above the bar without auto-resuming paused audio
   useEffect(() => {
     if (openSignalNonce <= 0) return;
     if (mode === 'expanded') {
-      setMode(hasUserActivated || radioIsPlaying ? 'hidden_playing' : 'closed');
+      setMode(effectiveIsPlaying ? 'hidden_playing' : 'closed');
       onRequestPanelOpen?.(false);
     } else {
       setMode('expanded');
@@ -397,567 +719,274 @@ export function ContextMediaDock({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openSignalNonce]);
 
-  // Bottom-bar unified Play/Pause button trigger
-  useEffect(() => {
-    if (togglePlaySignalNonce <= 0) return;
+  const handleTogglePlayPause = useCallback(() => {
     if (effectiveIsPlaying) {
-      userPausedRef.current = true;
       postYtCommand('pauseVideo');
       pauseRadio();
-      setHasUserActivated(false);
-      setYtPlayTrigger(false);
+      stopDirectAudio();
+      setIsPlayingIntent(false);
       claimMediaFocus('', 'none');
-    } else {
-      userPausedRef.current = false;
-      claimMediaFocus(DOCK_FOCUS_ID, activeMedia.provider);
-      setHasUserActivated(true);
-      setYtPlayTrigger(activeMedia.provider === 'youtube');
-      if (mode === 'closed') {
-        setMode('hidden_playing');
-      } else {
-        postYtCommand('playVideo');
-      }
+      return;
     }
+    if (activeSource === 'somafm') {
+      claimMediaFocus(DOCK_FOCUS_ID, 'somafm');
+      selectRadioTrack(radioTrack.id || 'radio-beat-blender', true);
+      setIsPlayingIntent(true);
+    } else if (activeSource === 'fm1075') {
+      claimMediaFocus(DOCK_FOCUS_ID, 'radio1075');
+      if (fmHasValidDirectAudio && directAudioRef.current) {
+        void directAudioRef.current.play().catch(() => {
+          setDirectAudioFailedId(fm1075Item.id);
+        });
+      } else {
+        showNotice('לשידור 107.5 FM — לחץ "פתח ב-107.5 FM" או עבור ל-SomaFM');
+        setMode('expanded');
+        onRequestPanelOpen?.(true);
+      }
+    } else {
+      claimMediaFocus(DOCK_FOCUS_ID, activeSource);
+      setIsPlayingIntent(true);
+      postYtCommand('playVideo');
+    }
+    if (mode === 'closed') setMode('hidden_playing');
+  }, [
+    effectiveIsPlaying,
+    activeSource,
+    fmHasValidDirectAudio,
+    fm1075Item.id,
+    postYtCommand,
+    pauseRadio,
+    stopDirectAudio,
+    selectRadioTrack,
+    radioTrack.id,
+    mode,
+    onRequestPanelOpen,
+    showNotice,
+  ]);
+
+  useEffect(() => {
+    if (togglePlaySignalNonce <= 0) return;
+    handleTogglePlayPause();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [togglePlaySignalNonce]);
 
-  // External stop signal
   useEffect(() => {
     if (stopSignalNonce <= 0) return;
-    userPausedRef.current = true;
     postYtCommand('pauseVideo');
     postYtCommand('stopVideo');
     pauseRadio();
-    setHasUserActivated(false);
-    setYtPlayTrigger(false);
+    stopDirectAudio();
+    setIsPlayingIntent(false);
     claimMediaFocus('', 'none');
     setMode('closed');
     onRequestPanelOpen?.(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopSignalNonce]);
 
-  // Respond to external track/video URL requests
+  // Listen to external requests (posts, reels, Nightlife DJ cards)
   useEffect(() => {
     if (!externalRequest?.url) return;
     const parsed = parseZeroApiMediaUrl(externalRequest.url, externalRequest.title);
     if (!parsed) return;
-    userPausedRef.current = false;
-    claimMediaFocus(DOCK_FOCUS_ID, parsed.provider);
-    setActiveExternalItem(null);
-    setVideoCollapsedToRadio(false);
-    setActiveMedia(parsed);
-    setActiveContextLabel(contextBundle.contextLabelHe);
-    setHasUserActivated(true);
-    setYtPlayTrigger(parsed.provider === 'youtube');
-    setMode('expanded');
-    onRequestPanelOpen?.(true);
+    if (parsed.provider === 'youtube') {
+      setYoutubeRef(parsed);
+      switchSource('youtube', true);
+    } else {
+      setSpotifyRef(parsed);
+      switchSource('spotify', true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalRequest?.nonce]);
 
-  // Listen for "Play in Dock" events from inline posts, stories, Nightlife DJ cards & chat
   useEffect(() => {
-    return subscribeDockPlayback(({ ref, contextLabelHe }) => {
-      userPausedRef.current = false;
-      consecutiveFailuresRef.current = 0;
-      setActiveExternalItem(null);
-      setVideoCollapsedToRadio(false);
-      claimMediaFocus(DOCK_FOCUS_ID, ref.provider);
-      setActiveMedia(ref);
-      setActiveContextLabel(contextLabelHe || contextBundle.contextLabelHe);
-      setHasUserActivated(true);
-      setYtPlayTrigger(ref.provider === 'youtube');
-      setMode('hidden_playing');
+    return subscribeDockPlayback(({ ref }) => {
+      if (ref.provider === 'youtube') {
+        setYoutubeRef(ref);
+        switchSource('youtube', false);
+      } else {
+        setSpotifyRef(ref);
+        switchSource('spotify', false);
+      }
     });
-  }, [contextBundle.contextLabelHe]);
+  }, [switchSource]);
 
-  // Listen for external radio/megamix lineup requests (e.g., 107.5 FM card in NightlifeSubsite)
   useEffect(() => {
     return subscribeExternalLineupPlayback((item) => {
-      userPausedRef.current = false;
-      consecutiveFailuresRef.current = 0;
       if (item.source === 'external_radio' && item.fallbackRadioId) {
-        setActiveExternalItem(item);
-        setVideoCollapsedToRadio(true);
-        setHasUserActivated(false);
-        setYtPlayTrigger(false);
-        selectRadioTrack(item.fallbackRadioId, true);
-        setMode('expanded');
-        onRequestPanelOpen?.(true);
-        recordWorkingMix({
-          kind: 'radio',
-          id: item.id,
-          titleHe: item.titleHe,
-          subtitleHe: item.sourceLabelHe,
-          radioId: item.fallbackRadioId,
-          category: item.category,
-        });
+        switchSource('somafm', true, item.fallbackRadioId);
         return;
       }
-      if (radioIsPlaying) pauseRadio();
-      setVideoCollapsedToRadio(false);
-      setActiveExternalItem(item);
-      setActiveContextLabel(`${item.sourceLabelHe} · ${item.djOrScheduleHe}`);
-      setHasUserActivated(Boolean(item.embedUrl));
-      setYtPlayTrigger(false);
-      setMode('expanded');
-      onRequestPanelOpen?.(true);
-      recordWorkingMix({
-        kind: 'external_lineup',
-        id: item.id,
-        titleHe: item.titleHe,
-        subtitleHe: item.sourceLabelHe,
-        url: item.externalUrl,
-        category: item.category,
-      });
+      setFm1075Item(item);
+      setDirectAudioFailedId(null);
+      switchSource('fm1075', true);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pauseRadio, radioIsPlaying, selectRadioTrack, recordWorkingMix]);
+  }, [switchSource]);
 
-  // Single audio-focus guard: if user plays an inline embed in the feed, pause dock playback cleanly
   useEffect(() => {
     return subscribeMediaFocus((detail) => {
       if (detail.ownerId !== DOCK_FOCUS_ID && detail.provider !== 'none') {
-        setHasUserActivated(false);
-        setYtPlayTrigger(false);
-        setMode((prev) => (prev === 'closed' ? 'closed' : 'minimized'));
+        postYtCommand('pauseVideo');
+        postYtCommand('stopVideo');
+        if (detail.provider !== 'somafm') {
+          pauseRadio();
+        }
+        stopDirectAudio();
+        setIsPlayingIntent(false);
+        // Unmount inactive dock embed (required so Spotify iframes stop audio completely)
+        setMode('closed');
+        onRequestPanelOpen?.(false);
       }
     });
-  }, []);
-
-  const activateMedia = (
-    ref: ZeroApiMediaRef,
-    labelHe: string,
-    targetMode: MediaDockMode = 'minimized',
-  ) => {
-    setActiveExternalItem(null);
-    setVideoCollapsedToRadio(false);
-    claimMediaFocus(DOCK_FOCUS_ID, ref.provider);
-    setActiveMedia(ref);
-    setActiveContextLabel(labelHe);
-    setHasUserActivated(true);
-    setYtPlayTrigger(ref.provider === 'youtube');
-    setIsMuted(false);
-    setMode(targetMode);
-  };
-
-  const handleActivateExternalItem = (item: MegamixLineupItem) => {
-    userPausedRef.current = false;
-    consecutiveFailuresRef.current = 0;
-    if (item.source === 'external_radio' && item.fallbackRadioId) {
-      setActiveExternalItem(item);
-      setVideoCollapsedToRadio(true);
-      setHasUserActivated(false);
-      setYtPlayTrigger(false);
-      postYtCommand('pauseVideo');
-      selectRadioTrack(item.fallbackRadioId, true);
-      setMode('expanded');
-      recordWorkingMix({
-        kind: 'radio',
-        id: item.id,
-        titleHe: item.titleHe,
-        subtitleHe: item.sourceLabelHe,
-        radioId: item.fallbackRadioId,
-        category: item.category,
-      });
-      return;
-    }
-    if (radioIsPlaying) pauseRadio();
-    setVideoCollapsedToRadio(false);
-    setActiveExternalItem(item);
-    setActiveContextLabel(`${item.sourceLabelHe} · ${item.djOrScheduleHe}`);
-    setHasUserActivated(Boolean(item.embedUrl));
-    setYtPlayTrigger(false);
-    setMode('expanded');
-    recordWorkingMix({
-      kind: 'external_lineup',
-      id: item.id,
-      titleHe: item.titleHe,
-      subtitleHe: item.sourceLabelHe,
-      url: item.externalUrl,
-      category: item.category,
-    });
-  };
-
-  const handlePlayStation = (
-    url: string,
-    titleHe: string,
-    subtitleHe: string,
-    vibeHe: string,
-    keepCurrentVisibility = false,
-  ) => {
-    const parsed = parseZeroApiMediaUrl(url, titleHe, subtitleHe);
-    if (!parsed) return;
-    consecutiveFailuresRef.current = 0;
-    const nextMode: MediaDockMode = keepCurrentVisibility
-      ? mode === 'closed'
-        ? 'minimized'
-        : mode
-      : 'expanded';
-    activateMedia(parsed, vibeHe, nextMode);
-  };
-
-  const pickNextStationInPool = (preferYouTubeOnly = false) => {
-    const lockedCat =
-      vibeLocked && activeCategory !== 'favorites' ? activeCategory : null;
-    let pool = CURATED_PLAYER_STATIONS.filter((st) => st.url !== activeMedia.sourceUrl);
-    if (lockedCat) {
-      const sameVibe = pool.filter((st) => st.category === lockedCat);
-      if (sameVibe.length > 0) pool = sameVibe;
-    }
-    if (preferYouTubeOnly) {
-      const ytOnly = pool.filter((st) => st.url.includes('youtube.com'));
-      if (ytOnly.length > 0) pool = ytOnly;
-    }
-    return pool[Math.floor(Math.random() * pool.length)] || DEFAULT_MEGAMIX_STATION;
-  };
-
-  const handleShuffleMegamix = (keepCurrentVisibility = true) => {
-    consecutiveFailuresRef.current = 0;
-    const chosen = pickNextStationInPool(false);
-    handlePlayStation(
-      chosen.url,
-      chosen.titleHe,
-      chosen.subtitleHe,
-      chosen.vibeHe,
-      keepCurrentVisibility,
-    );
-  };
-
-  // Fallback chain handler: 1-2 failures silently skip; 3rd collapses video & starts SomaFM live radio
-  const handleMediaPlaybackFailure = (reason: 'error' | 'blocked' | 'timeout') => {
-    const nextFailCount = consecutiveFailuresRef.current + 1;
-    consecutiveFailuresRef.current = nextFailCount;
-
-    if (nextFailCount >= 3) {
-      const fallbackRadioId =
-        activeCategory === 'chill_bg' || activeCategory === 'standup_podcasts'
-          ? 'radio-groove-salad'
-          : 'radio-beat-blender';
-      postYtCommand('pauseVideo');
-      setHasUserActivated(false);
-      setYtPlayTrigger(false);
-      setVideoCollapsedToRadio(true);
-      setActiveExternalItem(
-        EXTERNAL_MEGAMIX_LINEUP.find((it) => it.fallbackRadioId === fallbackRadioId) ||
-          EXTERNAL_MEGAMIX_LINEUP[1],
-      );
-      selectRadioTrack(fallbackRadioId, true);
-      showTransientSkipNotice(
-        '3 רצועות לא זמינות ברצף — עברנו לרדיו חי יציב (SomaFM)',
-        6500,
-      );
-      return;
-    }
-
-    const chosen = pickNextStationInPool(false);
-    showTransientSkipNotice(
-      reason === 'timeout'
-        ? 'הרצועה מתעכבת — מדלג למיקס הבא...'
-        : 'הרצועה לא זמינה — מדלג למיקס הבא...',
-      3600,
-    );
-    const parsed = parseZeroApiMediaUrl(chosen.url, chosen.titleHe, chosen.subtitleHe);
-    if (parsed) {
-      setActiveExternalItem(null);
-      setVideoCollapsedToRadio(false);
-      claimMediaFocus(DOCK_FOCUS_ID, parsed.provider);
-      setActiveMedia(parsed);
-      setActiveContextLabel(chosen.vibeHe);
-      setHasUserActivated(true);
-      setYtPlayTrigger(parsed.provider === 'youtube');
-    }
-  };
-
-  const handleRestorePreviousMix = () => {
-    const target = previousWorkingMix || lastWorkingMix;
-    if (!target) return;
-    consecutiveFailuresRef.current = 0;
-    if (target.kind === 'radio' && target.radioId) {
-      setVideoCollapsedToRadio(true);
-      setHasUserActivated(false);
-      setYtPlayTrigger(false);
-      selectRadioTrack(target.radioId, true);
-      setMode('expanded');
-      return;
-    }
-    if (target.kind === 'external_lineup' && target.url) {
-      const ext = parseOfficialExternalEmbedUrl(target.url);
-      if (ext) {
-        handleActivateExternalItem(ext);
-        return;
-      }
-    }
-    if (target.url) {
-      handlePlayStation(target.url, target.titleHe, target.subtitleHe, 'מיקס קודם', false);
-    }
-  };
-
-  const handleTogglePlayPause = () => {
-    if (effectiveIsPlaying) {
-      userPausedRef.current = true;
-      postYtCommand('pauseVideo');
-      pauseRadio();
-      setHasUserActivated(false);
-      setYtPlayTrigger(false);
-      claimMediaFocus('', 'none');
-    } else {
-      userPausedRef.current = false;
-      claimMediaFocus(DOCK_FOCUS_ID, activeMedia.provider);
-      setHasUserActivated(true);
-      setYtPlayTrigger(activeMedia.provider === 'youtube');
-      postYtCommand('playVideo');
-      if (mode === 'closed') setMode('minimized');
-    }
-  };
-
-  const isDeckRadioActive = videoCollapsedToRadio || activeExternalItem?.source === 'external_radio';
-  const isDeckSpotifyActive = !isDeckRadioActive && !activeExternalItem && activeMedia.provider === 'spotify';
-  const isDeckYoutubeActive = !isDeckRadioActive && !activeExternalItem && activeMedia.provider === 'youtube';
-  const isDeckExternalShowActive = !isDeckRadioActive && Boolean(activeExternalItem);
-
-  const activeDeckBadge = isDeckRadioActive
-    ? 'Deck C · SomaFM'
-    : isDeckExternalShowActive
-      ? `Deck C · ${activeExternalItem?.sourceLabelHe || 'רדיו'}`
-      : isDeckSpotifyActive
-        ? 'Deck A · Spotify'
-        : 'Deck B · YouTube';
-
-  const spotifyFallbackStation = useMemo(
-    () =>
-      CURATED_PLAYER_STATIONS.find((st) => st.url.includes('open.spotify.com')) ||
-      CURATED_PLAYER_STATIONS[0],
-    [],
-  );
-
-  const handleFocusDeck = (deck: 'spotify' | 'youtube' | 'radio') => {
-    consecutiveFailuresRef.current = 0;
-    setOverflowMenuOpen(false);
-    if (deck === 'radio') {
-      postYtCommand('pauseVideo');
-      setHasUserActivated(false);
-      setYtPlayTrigger(false);
-      setVideoCollapsedToRadio(true);
-      setActiveExternalItem(
-        EXTERNAL_MEGAMIX_LINEUP.find((it) => it.source === 'external_radio') || null,
-      );
-      selectRadioTrack(radioTrack.id || 'radio-beat-blender', true);
-      setMode('expanded');
-      return;
-    }
-    if (deck === 'spotify') {
-      if (radioIsPlaying) pauseRadio();
-      postYtCommand('pauseVideo');
-      if (activeMedia.provider === 'spotify' && !activeExternalItem && !videoCollapsedToRadio) {
-        setHasUserActivated(true);
-        setMode('expanded');
-        return;
-      }
-      handlePlayStation(
-        spotifyFallbackStation.url,
-        spotifyFallbackStation.titleHe,
-        spotifyFallbackStation.subtitleHe,
-        spotifyFallbackStation.vibeHe,
-        false,
-      );
-      return;
-    }
-    // Deck B: YouTube / Megamix
-    if (radioIsPlaying) pauseRadio();
-    if (activeMedia.provider === 'youtube' && !activeExternalItem && !videoCollapsedToRadio) {
-      setHasUserActivated(true);
-      setYtPlayTrigger(true);
-      setMode('expanded');
-      return;
-    }
-    handlePlayStation(
-      DEFAULT_MEGAMIX_STATION.url,
-      DEFAULT_MEGAMIX_STATION.titleHe,
-      DEFAULT_MEGAMIX_STATION.subtitleHe,
-      DEFAULT_MEGAMIX_STATION.vibeHe,
-      false,
-    );
-  };
+  }, [postYtCommand, pauseRadio, stopDirectAudio, onRequestPanelOpen]);
 
   const handleToggleMute = () => {
+    if (!canControlVolume) return;
     setIsMuted((prev) => {
       const next = !prev;
-      if (activeMedia.provider === 'youtube') {
+      if (activeSource === 'somafm' && radioMuted !== next) toggleRadioMute();
+      if (activeSource === 'youtube' && ytApiReady) {
         postYtCommand(next ? 'mute' : 'unMute');
       }
-      if (isDeckRadioActive && radioMuted !== next) {
-        toggleRadioMute();
+      if (activeSource === 'fm1075' && directAudioRef.current) {
+        directAudioRef.current.muted = next;
+        directAudioRef.current.volume = next ? 0 : masterVolume;
       }
       return next;
     });
   };
 
-  const handleMasterVolumeChange = (nextVol: number) => {
-    const clamped = Math.max(0, Math.min(1, nextVol));
+  const handleVolumeChange = (vol: number) => {
+    if (!canControlVolume) return;
+    const clamped = Math.max(0, Math.min(1, vol));
     setMasterVolume(clamped);
     setRadioVolume(clamped);
     if (clamped === 0) {
       setIsMuted(true);
-      postYtCommand('mute');
+      if (activeSource === 'youtube' && ytApiReady) postYtCommand('mute');
     } else {
       if (isMuted) {
         setIsMuted(false);
-        postYtCommand('unMute');
+        if (activeSource === 'youtube' && ytApiReady) postYtCommand('unMute');
       }
-      postYtCommand('setVolume', [Math.round(clamped * 100)]);
+      if (activeSource === 'youtube' && ytApiReady) {
+        postYtCommand('setVolume', [Math.round(clamped * 100)]);
+      }
+    }
+    if (activeSource === 'fm1075' && directAudioRef.current) {
+      directAudioRef.current.muted = clamped === 0;
+      directAudioRef.current.volume = clamped;
     }
   };
 
-  // ONLY Minimize ("מזער") keeps playback running in the background (never auto-resumes if paused!)
-  const handleMinimizeKeepPlaying = () => {
+  const handleMinimize = () => {
     onRequestPanelOpen?.(false);
-    if (effectiveIsPlaying) {
-      setMode('hidden_playing');
-    } else {
-      setMode('closed');
-    }
+    setMode(effectiveIsPlaying ? 'hidden_playing' : 'closed');
   };
 
-  // Close ("X") or Stop forces BOTH YouTube & <audio> playback to STOP and never auto-resumes
-  const handleStopAndClose = () => {
-    userPausedRef.current = true;
+  const handleClose = () => {
     postYtCommand('pauseVideo');
     postYtCommand('stopVideo');
     pauseRadio();
-    setHasUserActivated(false);
-    setYtPlayTrigger(false);
+    stopDirectAudio();
+    setIsPlayingIntent(false);
     claimMediaFocus('', 'none');
     setMode('closed');
     onRequestPanelOpen?.(false);
   };
 
-  const isCurrentFavorite = favorites.some((f) => f.url === activeMedia.sourceUrl);
-
-  const handleToggleFavorite = () => {
-    let next: SavedFavoriteStation[];
-    if (isCurrentFavorite) {
-      next = favorites.filter((f) => f.url !== activeMedia.sourceUrl);
-    } else {
-      next = [
-        {
-          id: activeMedia.id,
-          titleHe: activeMedia.titleHe,
-          url: activeMedia.sourceUrl,
-          provider: activeMedia.provider,
-        },
-        ...favorites,
-      ].slice(0, 24);
-    }
-    setFavorites(next);
-    saveFavoriteStations(next);
-  };
-
-  const handlePasteSubmit = () => {
-    const external = parseOfficialExternalEmbedUrl(pasteUrl);
-    if (external) {
-      setPasteError('');
-      setPasteUrl('');
-      setPasteBarOpen(false);
-      handleActivateExternalItem(external);
-      return;
-    }
-    const parsed = parseZeroApiMediaUrl(pasteUrl);
-    if (!parsed) {
-      setPasteError('הדבק קישור תקין של Spotify, YouTube, SoundCloud, Mixcloud או 107.5 FM');
-      return;
-    }
-    setPasteError('');
-    setPasteUrl('');
-    setPasteBarOpen(false);
-    activateMedia(parsed, 'קישור מותאם אישית', 'expanded');
-  };
-
-  const hasNewContextCueAvailable =
-    hasUserActivated && activeMedia.id !== contextBundle.primary.id;
-
-  // Build privacy-enhanced YouTube embed URL with enablejsapi=1 & autoplay=1 for minimized Megamix playback
-  const iframeSrc = useMemo(() => {
-    if (activeMedia.provider !== 'youtube') return activeMedia.embedUrl;
-    const sep = activeMedia.embedUrl.includes('?') ? '&' : '?';
-    const autoParam = ytPlayTrigger ? 'autoplay=1&' : '';
-    return `${activeMedia.embedUrl}${sep}${autoParam}enablejsapi=1&playsinline=1`;
-  }, [activeMedia.embedUrl, activeMedia.provider, ytPlayTrigger]);
-
-  const isAudioMounted = hasUserActivated && mode !== 'closed';
   const isExpanded = mode === 'expanded';
+  const isSlotMounted = mode !== 'closed';
   const expandedBottomClass = chromeHidden ? 'bottom-3' : 'bottom-[80px] md:bottom-[44px]';
 
-  const visibleStations = useMemo(() => {
-    if (activeCategory === 'favorites') return [];
-    return CURATED_PLAYER_STATIONS.filter((s) => s.category === activeCategory);
-  }, [activeCategory]);
+  const activeSpotifyShelfItems = SPOTIFY_SHELF_ITEMS[spotifyShelf];
+  const ytPickStations = useMemo(
+    () =>
+      YOUTUBE_MEGAMIX_POOL.length > 0
+        ? YOUTUBE_MEGAMIX_POOL
+        : CURATED_PLAYER_STATIONS.filter((s) => s.url.includes('youtube.com')).slice(0, 6),
+    [],
+  );
+
+  const ytIframeSrc = useMemo(() => {
+    const sep = youtubeRef.embedUrl.includes('?') ? '&' : '?';
+    return `${youtubeRef.embedUrl}${sep}${isPlayingIntent ? 'autoplay=1&' : ''}enablejsapi=1&playsinline=1`;
+  }, [youtubeRef.embedUrl, isPlayingIntent]);
+
+  const displayedVolumePct = isMuted ? 0 : Math.round(masterVolume * 100);
 
   return (
     <>
-      {/* Subtle tap-outside backdrop when expanded */}
+      {/* Hidden native <audio> deck ONLY for direct legal MP3 URLs on activeSource === 'fm1075' */}
+      {fmHasValidDirectAudio && (
+        <audio
+          ref={directAudioRef}
+          preload="none"
+          onPlaying={() => {
+            if (directTimeoutRef.current) window.clearTimeout(directTimeoutRef.current);
+            setDirectAudioPlaying(true);
+          }}
+          onPause={() => setDirectAudioPlaying(false)}
+          onEnded={() => {
+            setDirectAudioPlaying(false);
+            handleNext();
+          }}
+          onError={() => {
+            setDirectAudioFailedId(fm1075Item.id);
+            setDirectAudioPlaying(false);
+            showNotice('הזרם הישיר נכשל — מוצג כרטיס 107.5 FM לפתיחה בטאב חדש');
+          }}
+          className="hidden"
+        />
+      )}
+
       {isExpanded && (
         <div
           aria-hidden="true"
-          onClick={handleMinimizeKeepPlaying}
+          onClick={handleMinimize}
           className="fixed inset-0 z-30 bg-slate-950/25 backdrop-blur-[1px]"
         />
       )}
 
-      {/*
-        PERSISTENT AUDIO ENGINE & EXPANDED SHEET:
-        Stays mounted across expanded / minimized / hidden_playing so Megamix audio never drops!
-      */}
-      {(isExpanded || isAudioMounted) && (
+      {isSlotMounted && (
         <section
-          aria-label="נגן מוזיקה, מגה-מיקס, וידאו וסטנדאפ"
+          dir="rtl"
+          aria-label="נגן מוזיקה מאוחד"
           aria-hidden={!isExpanded}
           className={
             isExpanded
-              ? `fixed ${expandedBottomClass} inset-x-2.5 sm:inset-x-auto sm:left-4 z-40 sm:w-[460px] md:w-[490px] max-h-[78dvh] flex flex-col rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl overflow-hidden transition-opacity duration-150`
+              ? `fixed ${expandedBottomClass} inset-x-2.5 sm:inset-x-auto sm:left-4 z-40 sm:w-[440px] max-h-[78dvh] flex flex-col rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl overflow-hidden`
               : 'fixed -left-[9999px] -top-[9999px] w-[360px] h-[200px] opacity-0 pointer-events-none overflow-hidden'
           }
         >
-          {/* SINGLE MASTER TRANSPORT BAR (zero duplicate transports) */}
+          {/* ONE UNIFIED CONTROL STRIP (Title, Play/Pause, Next, Mute, Minimize, Close) */}
           {isExpanded && (
-            <div className="px-3.5 py-2.5 border-b border-[#e2e5dc] dark:border-[#1c352c] flex flex-col gap-2 shrink-0 bg-white dark:bg-[#091814]">
+            <div className="px-3.5 py-2.5 border-b border-[#e2e5dc] dark:border-[#1c352c] space-y-2 shrink-0 bg-white dark:bg-[#091814]">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl theme-accent-btn flex items-center justify-center shrink-0">
-                    {isDeckRadioActive || isDeckExternalShowActive ? (
-                      <Radio className="w-4 h-4" />
-                    ) : isDeckYoutubeActive ? (
-                      <Youtube className="w-4 h-4" />
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-lg theme-accent-btn flex items-center justify-center shrink-0">
+                    {activeSource === 'youtube' ? (
+                      <Youtube className="w-3.5 h-3.5" />
+                    ) : activeSource === 'spotify' ? (
+                      <Music2 className="w-3.5 h-3.5" />
                     ) : (
-                      <Music2 className="w-4 h-4" />
+                      <Radio className="w-3.5 h-3.5" />
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-[#0f5e43] dark:text-emerald-300 text-[10px] font-extrabold whitespace-nowrap shrink-0">
-                        {activeDeckBadge}
-                      </span>
-                      <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
-                        {videoCollapsedToRadio
-                          ? radioTrack.titleHe
-                          : activeExternalItem
-                            ? activeExternalItem.titleHe
-                            : activeMedia.titleHe}
-                      </div>
-                    </div>
+                  <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                    {activeTitleHe}
                   </div>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  {/* Single Master Play / Pause */}
                   <button
                     type="button"
                     onClick={handleTogglePlayPause}
-                    title={effectiveIsPlaying ? 'השהה ניגון' : 'הפעל ניגון'}
                     aria-label={effectiveIsPlaying ? 'השהה ניגון' : 'הפעל ניגון'}
-                    className={`min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center transition-colors ${
+                    title={effectiveIsPlaying ? 'השהה' : 'הפעל'}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
                       effectiveIsPlaying
-                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-100'
-                        : 'bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-slate-200'
+                        ? 'bg-[#0f5e43] text-white'
+                        : 'bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     {effectiveIsPlaying ? (
@@ -966,671 +995,417 @@ export function ContextMediaDock({
                       <Play className="w-3.5 h-3.5 fill-current" />
                     )}
                   </button>
-
-                  {/* Master Mute */}
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    aria-label="הבא"
+                    title={upcomingQueue.length > 0 ? `הבא בתור: ${upcomingQueue[0].titleHe}` : 'רצועה הבאה'}
+                    className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:text-[#0f5e43] flex items-center justify-center transition-colors"
+                  >
+                    <SkipForward className="w-3.5 h-3.5" />
+                  </button>
                   <button
                     type="button"
                     onClick={handleToggleMute}
-                    title={isMuted ? 'בטל השתקה' : 'השתק'}
-                    aria-label={isMuted ? 'בטל השתקה' : 'השתק'}
-                    className={`min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center transition-colors ${
-                      isMuted
-                        ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
-                        : 'bg-slate-100 dark:bg-[#132922] text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                    disabled={!canControlVolume}
+                    aria-label={
+                      !canControlVolume
+                        ? externalVolumeLabelHe
+                        : isMuted
+                          ? 'בטל השתקה'
+                          : 'השתק'
+                    }
+                    title={!canControlVolume ? externalVolumeLabelHe : isMuted ? 'בטל השתקה' : 'השתק'}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                      !canControlVolume
+                        ? 'bg-slate-100/60 dark:bg-[#132922]/50 text-slate-400 cursor-not-allowed'
+                        : 'bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200'
                     }`}
                   >
-                    {isMuted ? (
-                      <VolumeX className="w-3.5 h-3.5" />
+                    {isMuted && canControlVolume ? (
+                      <VolumeX className="w-3.5 h-3.5 text-amber-600" />
                     ) : (
                       <Volume2 className="w-3.5 h-3.5" />
                     )}
                   </button>
-
-                  {/* Mixer Decks Toggle */}
                   <button
                     type="button"
-                    onClick={() => setShowMixerDecks((v) => !v)}
-                    aria-expanded={showMixerDecks}
-                    className={`min-h-[34px] px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
-                      showMixerDecks
-                        ? 'bg-[#0f5e43] text-white'
-                        : 'bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
-                    }`}
-                  >
-                    <Disc3 className="w-3.5 h-3.5" />
-                    <span>מיקסר</span>
-                  </button>
-
-                  {/* Minimize to slim bottom bar */}
-                  <button
-                    type="button"
-                    onClick={handleMinimizeKeepPlaying}
-                    title="מזער והמשך להאזין ברקע"
+                    onClick={handleMinimize}
                     aria-label="מזער נגן"
-                    className="min-h-[34px] min-w-[34px] rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 hover:bg-slate-200 flex items-center justify-center transition-colors"
+                    title="מזער והמשך ברקע"
+                    className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 flex items-center justify-center"
                   >
                     <ChevronDown className="w-4 h-4" />
                   </button>
-
-                  {/* Close (X) stops playback completely */}
                   <button
                     type="button"
-                    onClick={handleStopAndClose}
-                    title="עצור ניגון וסגור נגן"
-                    aria-label="עצור ניגון וסגור"
-                    className="min-h-[34px] min-w-[34px] rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
+                    onClick={handleClose}
+                    aria-label="עצור וסגור נגן"
+                    title="עצור וסגור"
+                    className="w-8 h-8 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              {/* Compact Master Volume Rail */}
-              <div className="flex items-center gap-2 text-[10.5px] text-slate-500 dark:text-slate-400">
-                <span className="shrink-0 font-medium">עוצמה</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={isMuted ? 0 : masterVolume}
-                  onChange={(e) => handleMasterVolumeChange(Number(e.target.value))}
-                  aria-label="עוצמת שמע ראשית"
-                  className="flex-1 h-1 accent-[#0f5e43] cursor-pointer"
-                />
-                <span className="font-mono tabular-nums w-8 text-left shrink-0">
-                  {Math.round((isMuted ? 0 : masterVolume) * 100)}%
-                </span>
+              {/* Source Priority Selector Pills: YouTube -> 107.5 FM -> Spotify -> SomaFM */}
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {SOURCE_PILLS.map((pill) => {
+                  const active = activeSource === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => switchSource(pill.id, true)}
+                      aria-pressed={active}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors ${
+                        active
+                          ? 'bg-[#0f5e43] text-white'
+                          : 'bg-slate-100 dark:bg-[#132922] text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                      }`}
+                    >
+                      {pill.labelHe}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Collapsible DJ Source Mixer Deck Lanes (single active focus — zero overlapping audio) */}
-              {showMixerDecks && (
-                <div className="pt-1.5 border-t border-[#ebf0ea] dark:border-[#183027] space-y-1.5">
-                  {[
-                    {
-                      id: 'spotify' as const,
-                      label: 'Deck A · Spotify',
-                      title:
-                        isDeckSpotifyActive
-                          ? activeMedia.titleHe
-                          : spotifyFallbackStation.titleHe,
-                      active: isDeckSpotifyActive,
-                      icon: Music2,
-                    },
-                    {
-                      id: 'youtube' as const,
-                      label: 'Deck B · YouTube / מגה-מיקס',
-                      title:
-                        isDeckYoutubeActive
-                          ? activeMedia.titleHe
-                          : DEFAULT_MEGAMIX_STATION.titleHe,
-                      active: isDeckYoutubeActive,
-                      icon: Youtube,
-                    },
-                    {
-                      id: 'radio' as const,
-                      label: 'Deck C · רדיו / SomaFM + 107.5 FM',
-                      title: isDeckExternalShowActive
-                        ? `${activeExternalItem?.titleHe || '107.5 FM'}`
-                        : radioTrack.titleHe,
-                      active: isDeckRadioActive || isDeckExternalShowActive,
-                      icon: Radio,
-                    },
-                  ].map((lane) => {
-                    const LaneIcon = lane.icon;
-                    return (
-                      <div
-                        key={lane.id}
-                        className={`px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 transition-colors ${
-                          lane.active
-                            ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-[#0f5e43]/40 dark:border-emerald-700/60'
-                            : 'bg-[#f8faf7] dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <LaneIcon
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              lane.active
-                                ? 'text-[#0f5e43] dark:text-emerald-300'
-                                : 'text-slate-400'
-                            }`}
-                          />
-                          <div className="min-w-0">
-                            <div className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400">
-                              {lane.label}
-                            </div>
-                            <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                              {lane.title}
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleFocusDeck(lane.id)}
-                          className={`h-7 px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
-                            lane.active
-                              ? 'bg-[#0f5e43] text-white'
-                              : 'bg-white dark:bg-[#132922] border border-[#dce4dc] dark:border-[#214135] text-slate-700 dark:text-slate-200 hover:border-[#0f5e43]'
-                          }`}
-                        >
-                          {lane.active ? 'פעיל' : 'החלף'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 px-1">
-                    מצב מיקוד יחיד — החלפת דק משתיקה את המקור הקודם למניעת חפיפת שמע.
-                  </div>
+              {/* Truthful Volume Control: Live slider for native audio / verified YouTube API, disabled indicator for cross-origin embeds */}
+              {canControlVolume ? (
+                <div className="flex items-center gap-1.5 text-[10px] text-slate-600 dark:text-slate-300">
+                  <button
+                    type="button"
+                    onClick={() => handleVolumeChange(masterVolume - 0.1)}
+                    aria-label="הנמך עוצמה"
+                    className="w-5 h-5 rounded bg-slate-100 dark:bg-[#132922] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center justify-center shrink-0"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={isMuted ? 0 : masterVolume}
+                    onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                    aria-label="עוצמת שמע"
+                    className="flex-1 h-1.5 accent-[#0f5e43] cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleVolumeChange(masterVolume + 0.1)}
+                    aria-label="הגבר עוצמה"
+                    className="w-5 h-5 rounded bg-slate-100 dark:bg-[#132922] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center justify-center shrink-0"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                  <span className="font-mono tabular-nums w-8 text-left font-semibold">
+                    {displayedVolumePct}%
+                  </span>
+                </div>
+              ) : (
+                <div
+                  role="note"
+                  className="px-2.5 py-1 rounded-lg bg-slate-100/90 dark:bg-[#11241e] border border-[#e2e5dc] dark:border-[#1c352c] text-[10.5px] font-medium text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2"
+                >
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <Volume2 className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span className="truncate">{externalVolumeLabelHe}</span>
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400 shrink-0">חיצוני</span>
                 </div>
               )}
             </div>
           )}
 
-          {/* Subtle one-line fallback / skip status toast */}
-          {isExpanded && skipNotice && (
+          {/* Transient single-line fallback notice */}
+          {isExpanded && statusNotice && (
             <div
               role="status"
               aria-live="polite"
               className="px-3.5 py-1.5 bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200/80 dark:border-amber-800/60 text-[11px] font-semibold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2 shrink-0"
             >
-              <span className="truncate">{skipNotice}</span>
+              <span className="truncate">{statusNotice}</span>
               <button
                 type="button"
-                onClick={() => setSkipNotice(null)}
+                onClick={() => setStatusNotice(null)}
                 aria-label="סגור הודעה"
-                className="text-amber-700 dark:text-amber-300 hover:opacity-75 shrink-0"
+                className="shrink-0"
               >
                 <X className="w-3 h-3" />
               </button>
             </div>
           )}
 
-          {/* STABLE PERSISTENT EMBED SLOT — Supports YouTube, Spotify, Official Mixcloud/SoundCloud, 107.5 FM Show Card, & SomaFM Radio Collapse */}
+          {/* EXACTLY ONE RENDERED PLAYER AREA (mutually exclusive — previous embed fully unmounts on switch!) */}
           <div className="bg-slate-950 shrink-0">
-            {videoCollapsedToRadio ? (
-              <div className="px-3.5 py-3 bg-gradient-to-l from-[#0b2a1f] via-[#0d1e19] to-[#091814] text-white flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center shrink-0">
-                    <Radio className="w-4 h-4 text-emerald-300" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-white truncate">
-                      {radioTrack.titleHe}
-                    </div>
-                    <div className="text-[11px] text-emerald-200/85 truncate">
-                      רדיו חי יציב · SomaFM ({radioTrack.genreHe})
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    consecutiveFailuresRef.current = 0;
-                    setVideoCollapsedToRadio(false);
-                    setActiveExternalItem(null);
-                    pauseRadio();
-                    handleShuffleMegamix(false);
-                  }}
-                  className="min-h-[32px] px-2.5 rounded-lg bg-white/12 hover:bg-white/20 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>נסה וידאו שוב</span>
-                </button>
-              </div>
-            ) : activeExternalItem ? (
-              activeExternalItem.embedUrl ? (
-                <iframe
-                  key={activeExternalItem.id}
-                  src={activeExternalItem.embedUrl}
-                  title={activeExternalItem.titleHe}
-                  width="100%"
-                  height={activeExternalItem.source === 'soundcloud' ? 140 : 120}
-                  allow="autoplay"
-                  className="block w-full border-0"
-                />
-              ) : (
-                <div className="px-4 py-4 bg-gradient-to-l from-[#10253a] via-[#0c1e24] to-[#0a1915] text-white space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/35 text-[10px] font-bold text-amber-200">
-                        <Radio className="w-3 h-3" />
-                        <span>{activeExternalItem.sourceLabelHe}</span>
-                      </span>
-                      <div className="text-sm font-extrabold text-white leading-snug">
-                        {activeExternalItem.titleHe}
-                      </div>
-                      <div className="text-[11px] text-slate-300 leading-snug">
-                        {activeExternalItem.djOrScheduleHe}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <a
-                      href={activeExternalItem.externalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[34px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#071a13] text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>פתח שידור ב-{activeExternalItem.sourceLabelHe}</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVideoCollapsedToRadio(true);
-                        selectRadioTrack(activeExternalItem.fallbackRadioId || 'radio-beat-blender', true);
-                      }}
-                      className="min-h-[34px] px-3 rounded-xl bg-white/12 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                    >
-                      <Radio className="w-3.5 h-3.5 text-emerald-300" />
-                      <span>רדיו חי ברקע (SomaFM)</span>
-                    </button>
-                  </div>
-                </div>
-              )
-            ) : activeMedia.provider === 'youtube' ? (
-              <div className="aspect-video w-full bg-black">
-                {activeMedia.id.startsWith('yt_') && activeMedia.id.length === 14 ? (
+            {activeSource === 'spotify' && (
+              <iframe
+                key={`spotify:${spotifyRef.sourceUrl}`}
+                src={spotifyRef.embedUrl}
+                title={spotifyRef.titleHe}
+                width="100%"
+                height={152}
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                className="block w-full border-0"
+              />
+            )}
+
+            {activeSource === 'youtube' && (
+              <div key={`youtube:${youtubeRef.id}`} className="aspect-video w-full bg-black">
+                {youtubeRef.id.startsWith('yt_') && youtubeRef.id.length === 14 ? (
                   <ResilientYouTubeEmbed
-                    iframeRef={iframeRef}
-                    videoId={activeMedia.id.slice(3)}
-                    category={activeSubsite === 'news' ? 'news' : activeSubsite === 'meme' ? 'comedy' : activeSubsite === 'sector51' ? 'tech' : 'music'}
-                    title={activeMedia.titleHe}
-                    autoplay={ytPlayTrigger}
+                    iframeRef={ytIframeRef}
+                    videoId={youtubeRef.id.slice(3)}
+                    category="music"
+                    title={youtubeRef.titleHe}
+                    autoplay={isPlayingIntent}
                     muted={isMuted}
                     enableJsApi
-                    onPlayerStateChange={handleYtPlayerStateChange}
-                    onPlaybackError={handleMediaPlaybackFailure}
+                    onPlayerStateChange={(state) => {
+                      setYtApiReady(true);
+                      if (state === 1) {
+                        consecutiveYtFailuresRef.current = 0;
+                        setIsPlayingIntent(true);
+                      } else if (state === 2) {
+                        setIsPlayingIntent(false);
+                      } else if (state === 0) {
+                        handleNext();
+                      }
+                    }}
+                    onPlaybackError={handleYouTubeError}
                     className="w-full h-full"
                     iframeClassName="w-full h-full border-0"
                   />
                 ) : (
                   <iframe
-                    ref={iframeRef}
-                    key={activeMedia.id}
-                    src={iframeSrc}
-                    title={activeMedia.titleHe}
+                    ref={ytIframeRef}
+                    src={ytIframeSrc}
+                    title={youtubeRef.titleHe}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    onError={() => handleMediaPlaybackFailure('error')}
+                    onError={() => handleYouTubeError('error')}
                     className="w-full h-full border-0"
                   />
                 )}
               </div>
-            ) : (
-              <iframe
-                key={iframeSrc}
-                src={iframeSrc}
-                title={activeMedia.titleHe}
-                width="100%"
-                height={spotifyTall && isExpanded ? 320 : 152}
-                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                className="block w-full border-0"
-              />
+            )}
+
+            {activeSource === 'fm1075' && (
+              <div
+                key={`fm1075:${fm1075Item.id}`}
+                className="px-4 py-5 bg-gradient-to-l from-[#10253a] via-[#0c1e24] to-[#0a1915] text-white space-y-3"
+              >
+                <div className="space-y-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/35 text-[10px] font-bold text-amber-200">
+                    <Radio className="w-3 h-3" />
+                    <span>{fm1075Item.sourceLabelHe}</span>
+                  </span>
+                  <div className="text-sm font-extrabold leading-snug">{fm1075Item.titleHe}</div>
+                  <div className="text-[11px] text-slate-300">{fm1075Item.djOrScheduleHe}</div>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <a
+                    href={fm1075Item.externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[34px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#071a13] text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>פתח ב-107.5 FM</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => switchSource('somafm', true)}
+                    className="min-h-[34px] px-3 rounded-xl bg-white/12 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Radio className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>רדיו חי SomaFM</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeSource === 'somafm' && (
+              <div
+                key={`somafm:${radioTrack.id}`}
+                className="px-4 py-4 bg-gradient-to-l from-[#0b2a1f] via-[#0d1e19] to-[#091814] text-white flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center shrink-0">
+                    <Radio className="w-4 h-4 text-emerald-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate">{radioTrack.titleHe}</div>
+                    <div className="text-[11px] text-emerald-200/80 truncate">
+                      SomaFM חי · {radioTrack.genreHe}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => switchSource('youtube', true)}
+                  className="h-8 px-2.5 rounded-lg bg-white/12 hover:bg-white/20 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>YouTube</span>
+                </button>
+              </div>
             )}
           </div>
 
-          {/* Enriched Controls & Curated Self-Fulfilling Station Browser (only when expanded) */}
+          {/* Scrollable drawer body: Spotify Shelves / YouTube Mixes + Non-Hijacking Upcoming Queue */}
           {isExpanded && (
-            <div className="flex-1 min-h-0 flex flex-col bg-[#fbfaf6] dark:bg-[#071310]">
-              {/* Scannable Queue Toolbar — secondary actions tucked in overflow menu */}
-              <div className="px-3 py-2 border-y border-[#e2e5dc] dark:border-[#1c352c] flex items-center justify-between gap-1.5 text-xs shrink-0 relative">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleShuffleMegamix(false)}
-                    className="min-h-[32px] px-2.5 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200 hover:border-[#0f5e43] inline-flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors"
-                  >
-                    <Shuffle className="w-3.5 h-3.5" />
-                    <span>מיקס אקראי</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleToggleFavorite}
-                    aria-label={isCurrentFavorite ? 'הסר מהשמורים' : 'שמור למועדפים'}
-                    title={isCurrentFavorite ? 'הסר מהשמורים' : 'שמור תחנה למועדפים'}
-                    className={`min-h-[32px] min-w-[32px] rounded-xl border flex items-center justify-center transition-colors ${
-                      isCurrentFavorite
-                        ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400'
-                        : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Heart className={`w-3.5 h-3.5 ${isCurrentFavorite ? 'fill-current' : ''}`} />
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {activeMedia.provider === 'spotify' && (
-                    <button
-                      type="button"
-                      onClick={() => setSpotifyTall((v) => !v)}
-                      title={spotifyTall ? 'נגן קומפקטי' : 'הצג רשימת שירים ב-Spotify'}
-                      aria-label={spotifyTall ? 'נגן קומפקטי' : 'הרחב Spotify'}
-                      className="min-h-[32px] min-w-[32px] rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors"
-                    >
-                      {spotifyTall ? (
-                        <Minimize2 className="w-3.5 h-3.5" />
-                      ) : (
-                        <Maximize2 className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  )}
-
-                  {/* Overflow menu for secondary actions ("הסתר תחנות", history, vibe-lock, paste link, topic) */}
-                  <button
-                    type="button"
-                    onClick={() => setOverflowMenuOpen((v) => !v)}
-                    aria-expanded={overflowMenuOpen}
-                    aria-label="פעולות נוספות"
-                    className={`min-h-[32px] px-2.5 rounded-xl border inline-flex items-center gap-1 font-medium whitespace-nowrap transition-colors ${
-                      overflowMenuOpen
-                        ? 'bg-[#0f5e43] text-white border-transparent'
-                        : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-600 dark:text-slate-300 hover:border-[#0f5e43]'
-                    }`}
-                  >
-                    <MoreHorizontal className="w-3.5 h-3.5" />
-                    <span>עוד</span>
-                  </button>
-                </div>
-
-                {overflowMenuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute left-3 top-[calc(100%+4px)] z-50 w-56 rounded-xl bg-white dark:bg-[#0c1d18] border border-[#d6ddd3] dark:border-[#1f3b31] shadow-xl p-1.5 space-y-0.5 text-xs"
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        handleToggleVibeLock();
-                        setOverflowMenuOpen(false);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-lg text-right hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        {vibeLocked ? <Lock className="w-3.5 h-3.5 text-[#0f5e43]" /> : <Unlock className="w-3.5 h-3.5" />}
-                        <span>נעילת וייב</span>
-                      </span>
-                      <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-300">
-                        {vibeLocked ? 'פעיל' : 'כבוי'}
-                      </span>
-                    </button>
-
-                    {(previousWorkingMix || lastWorkingMix) && (
+            <div className="p-2.5 space-y-2.5 overflow-y-auto max-h-[240px] bg-[#fbfaf6] dark:bg-[#071310]">
+              {/* Spotify shelves: Background / Standup Podcasts / Megamix */}
+              {activeSource === 'spotify' && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1">
+                    {SPOTIFY_SHELVES.map((shelf) => (
                       <button
+                        key={shelf.id}
                         type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          handleRestorePreviousMix();
-                          setOverflowMenuOpen(false);
-                        }}
-                        className="w-full px-2.5 py-2 rounded-lg text-right hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-2 text-slate-700 dark:text-slate-200"
+                        onClick={() => setSpotifyShelf(shelf.id)}
+                        aria-pressed={spotifyShelf === shelf.id}
+                        className={`h-6 px-2.5 rounded-lg text-[10.5px] font-bold transition-colors ${
+                          spotifyShelf === shelf.id
+                            ? 'bg-[#0f5e43] text-white'
+                            : 'bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-slate-600 dark:text-slate-300'
+                        }`}
                       >
-                        <History className="w-3.5 h-3.5 shrink-0 text-[#0f5e43]" />
-                        <span className="truncate">
-                          קודם: {(previousWorkingMix || lastWorkingMix)?.titleHe}
-                        </span>
+                        {shelf.labelHe}
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setPasteBarOpen((v) => !v);
-                        setOverflowMenuOpen(false);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-lg text-right hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-2 text-slate-700 dark:text-slate-200"
-                    >
-                      <Link2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>הדבק קישור מותאם</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        requestTopicFromMedia(activeMedia);
-                        setOverflowMenuOpen(false);
-                        setMode('minimized');
-                      }}
-                      className="w-full px-2.5 py-2 rounded-lg text-right hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-2 text-slate-700 dark:text-slate-200"
-                    >
-                      <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
-                      <span>פתח דיון מהרצועה</span>
-                    </button>
-
-                    {canManageContextMedia && onOpenContextMediaEditor && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          onOpenContextMediaEditor();
-                          setOverflowMenuOpen(false);
-                        }}
-                        className="w-full px-2.5 py-2 rounded-lg text-right hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-2 text-slate-700 dark:text-slate-200"
-                      >
-                        <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                        <span>הגדרת הקשר ברירת מחדל</span>
-                      </button>
-                    )}
-
-                    <div className="my-1 border-t border-[#ebf0ea] dark:border-[#183027]" />
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setShowStationsDrawer((v) => !v);
-                        setOverflowMenuOpen(false);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-lg text-right hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 font-semibold"
-                    >
-                      {showStationsDrawer ? 'הסתר תחנות' : 'הצג תחנות'}
-                    </button>
+                    ))}
                   </div>
-                )}
-              </div>
-
-              {/* Optional Paste Custom Link Bar */}
-              {pasteBarOpen && (
-                <div className="px-3 py-2 border-b border-[#e2e5dc] dark:border-[#1c352c] space-y-1 shrink-0">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="url"
-                      dir="ltr"
-                      value={pasteUrl}
-                      onChange={(e) => {
-                        setPasteUrl(e.target.value);
-                        if (pasteError) setPasteError('');
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handlePasteSubmit();
-                        }
-                      }}
-                      placeholder="Spotify, YouTube, SoundCloud, Mixcloud או 107.5 FM..."
-                      className="flex-1 h-8 px-2.5 rounded-lg bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-mono text-slate-900 dark:text-slate-100"
-                    />
-                    <button
-                      type="button"
-                      onClick={handlePasteSubmit}
-                      className="h-8 px-3 rounded-lg theme-accent-btn text-xs font-semibold whitespace-nowrap"
-                    >
-                      נגן
-                    </button>
-                  </div>
-                  {pasteError && (
-                    <p className="text-[11px] text-rose-600 dark:text-rose-400">{pasteError}</p>
-                  )}
-                </div>
-              )}
-
-              {/* Curated Party / Megamix / Standup / Podcast Picker */}
-              {showStationsDrawer && (
-                <div className="flex-1 min-h-0 flex flex-col">
-                  <div className="px-2.5 pt-2 pb-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
-                    {PLAYER_STATION_CATEGORIES.map((cat) => {
-                      const active = activeCategory === cat.id;
-                      const countSuffix =
-                        cat.id === 'favorites' && favorites.length > 0
-                          ? ` (${favorites.length})`
-                          : '';
+                  <div className="space-y-1">
+                    {activeSpotifyShelfItems.map((st) => {
+                      const isCurrent = spotifyRef.sourceUrl === st.url;
                       return (
                         <button
-                          key={cat.id}
+                          key={st.id}
                           type="button"
-                          onClick={() => setActiveCategory(cat.id)}
-                          className={`h-7 px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
-                            active
-                              ? 'theme-accent-btn font-bold'
-                              : 'bg-white dark:bg-[#0d1e19] text-slate-600 dark:text-slate-300 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                          onClick={() => playPreset(st, true)}
+                          className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
+                            isCurrent
+                              ? 'theme-accent-btn border-transparent'
+                              : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-900 dark:text-slate-100 hover:border-[#0f5e43]'
                           }`}
                         >
-                          {cat.labelHe}
-                          {countSuffix}
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold truncate">{st.titleHe}</div>
+                            <div className="text-[10px] opacity-75 truncate">{st.subtitleHe}</div>
+                          </div>
+                          <Play className="w-3 h-3 shrink-0 opacity-75" />
                         </button>
                       );
                     })}
                   </div>
-
-                  <div className="px-2.5 pb-2.5 space-y-1 overflow-y-auto max-h-[188px]">
-                    {/* External Radio & Megamix Lineup Selector (starts with 107.5 FM episode) */}
-                    {activeCategory === 'party_megamix' && (
-                      <div className="space-y-1 pb-1.5 mb-1 border-b border-[#e2e5dc] dark:border-[#1c352c]">
-                        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 px-1">
-                          ליינאפ רדיו ומגה-מיקס (מקורות חיצוניים רשמיים)
-                        </div>
-                        {EXTERNAL_MEGAMIX_LINEUP.map((item) => {
-                          const isCurrent = activeExternalItem?.id === item.id;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => handleActivateExternalItem(item)}
-                              className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
-                                isCurrent
-                                  ? 'bg-[#10253a] dark:bg-amber-950/50 border-amber-400/50 text-white'
-                                  : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-900 dark:text-slate-100 hover:border-amber-400/60'
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold truncate">{item.titleHe}</div>
-                                <div className="text-[10px] opacity-75 truncate">
-                                  {item.sourceLabelHe} · {item.djOrScheduleHe}
-                                </div>
-                              </div>
-                              {item.source === 'external_radio' ? (
-                                <Radio className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
-                              ) : (
-                                <ExternalLink className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {hasNewContextCueAvailable && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          activateMedia(contextBundle.primary, contextBundle.contextLabelHe, 'expanded')
-                        }
-                        className="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43] flex items-center justify-between gap-2 text-right transition-colors"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                            פסקול המדור: {contextBundle.primary.titleHe}
-                          </div>
-                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                            {contextBundle.contextLabelHe}
-                          </div>
-                        </div>
-                        <Play className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                      </button>
-                    )}
-
-                    {activeCategory === 'favorites' ? (
-                      favorites.length === 0 ? (
-                        <div className="py-5 text-center text-xs text-slate-500 dark:text-slate-400">
-                          לחץ על הלב כדי לשמור תחנות, מיקסים או קישורים שהדבקת.
-                        </div>
-                      ) : (
-                        favorites.map((fav) => {
-                          const isCurrent = activeMedia.sourceUrl === fav.url;
-                          return (
-                            <button
-                              key={fav.id}
-                              type="button"
-                              onClick={() =>
-                                handlePlayStation(fav.url, fav.titleHe, 'תחנה שמורה', 'המועדפים שלי')
-                              }
-                              className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
-                                isCurrent
-                                  ? 'theme-accent-btn border-transparent'
-                                  : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-900 dark:text-slate-100 hover:border-[#0f5e43]'
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-medium truncate">{fav.titleHe}</div>
-                                <div className="text-[10px] opacity-75 truncate">
-                                  {fav.provider === 'youtube' ? 'YouTube' : 'Spotify'}
-                                </div>
-                              </div>
-                              <Play className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                            </button>
-                          );
-                        })
-                      )
-                    ) : (
-                      visibleStations.map((st) => {
-                        const isCurrent = activeMedia.sourceUrl === st.url;
-                        return (
-                          <button
-                            key={st.id}
-                            type="button"
-                            onClick={() =>
-                              handlePlayStation(st.url, st.titleHe, st.subtitleHe, st.vibeHe)
-                            }
-                            className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
-                              isCurrent
-                                ? 'theme-accent-btn border-transparent'
-                                : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-900 dark:text-slate-100 hover:border-[#0f5e43]'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold truncate">{st.titleHe}</div>
-                              <div className="text-[10px] opacity-75 truncate">
-                                {st.subtitleHe} · {st.vibeHe}
-                              </div>
-                            </div>
-                            {isCurrent && isAudioMounted ? (
-                              <span className="audio-eq-bars shrink-0" aria-hidden="true">
-                                <span />
-                                <span />
-                                <span />
-                              </span>
-                            ) : (
-                              <Play className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                            )}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
                 </div>
               )}
 
-              <div className="px-3.5 py-2 border-t border-[#e2e5dc] dark:border-[#1c352c] text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2 shrink-0">
-                <span className="truncate">
-                  מיקסר מקורות במצב מיקוד יחיד · מעבר אוטומטי לרדיו חי בתקלה
-                </span>
-                <Headphones className="w-3.5 h-3.5 shrink-0 text-[#0f5e43] dark:text-emerald-400" />
-              </div>
+              {/* YouTube quick megamix picks */}
+              {activeSource === 'youtube' && (
+                <div className="space-y-1">
+                  {ytPickStations.map((st) => {
+                    const isCurrent = youtubeRef.sourceUrl === st.url;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => {
+                          consecutiveYtFailuresRef.current = 0;
+                          playPreset(st, true);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
+                          isCurrent
+                            ? 'theme-accent-btn border-transparent'
+                            : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-900 dark:text-slate-100 hover:border-[#0f5e43]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate">{st.titleHe}</div>
+                          <div className="text-[10px] opacity-75 truncate">{st.subtitleHe}</div>
+                        </div>
+                        <Play className="w-3 h-3 shrink-0 opacity-75" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Context-Matched Upcoming Queue (never hijacks current track!) */}
+              {upcomingQueue.length > 0 && (
+                <div className="pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c] space-y-1">
+                  <div className="px-1 flex items-center justify-between text-[10.5px] font-bold text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1">
+                      <ListMusic className="w-3 h-3 text-[#0f5e43] dark:text-emerald-400" />
+                      <span>בתור הבא ({upcomingQueue.length})</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setUpcomingQueue([])}
+                      className="text-[10px] font-semibold text-slate-400 hover:text-rose-500"
+                    >
+                      נקה תור
+                    </button>
+                  </div>
+                  {upcomingQueue.slice(0, 5).map((item) => (
+                    <div
+                      key={item.id}
+                      className="px-2 py-1.5 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] flex items-center justify-between gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => playPreset(item, true)}
+                        className="min-w-0 flex-1 text-right"
+                      >
+                        <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {item.titleHe}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {item.contextBadgeHe ? `${item.contextBadgeHe} · ` : ''}
+                          {item.subtitleHe}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUpcomingQueue((prev) => prev.filter((q) => q.id !== item.id))
+                        }
+                        aria-label={`הסר מהתור: ${item.titleHe}`}
+                        className="w-6 h-6 rounded-lg text-slate-400 hover:text-rose-500 flex items-center justify-center shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Offer current hub's soundtrack as an optional queue/play button */}
+              {contextBundle?.primary &&
+                contextBundle.primary.sourceUrl !== activeCurrentUrl &&
+                !upcomingQueue.some((q) => q.url === contextBundle.primary.sourceUrl) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setUpcomingQueue((prev) => [
+                        {
+                          id: `ctx-${contextBundle.primary.id}`,
+                          titleHe: contextBundle.primary.titleHe,
+                          subtitleHe: contextBundle.primary.subtitleHe,
+                          url: contextBundle.primary.sourceUrl,
+                          contextBadgeHe: contextBundle.contextLabelHe,
+                        },
+                        ...prev,
+                      ])
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-xl text-[11px] text-[#0f5e43] dark:text-emerald-300 font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-right truncate"
+                  >
+                    + הוסף לתור: {contextBundle.primary.titleHe}
+                  </button>
+                )}
             </div>
           )}
         </section>

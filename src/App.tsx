@@ -249,10 +249,14 @@ import type { BrokerTrendsPayload } from './server/googleDataBroker';
 import type { EditPostPayload, NewPostDraft } from './components/PostFeedSubsite';
 import type { DatingConnectionIntent } from './components/DatingSubsite';
 import { ContextMediaDock, type MediaPlaybackStatus } from './components/ContextMediaDock';
+import { AmbientNaturePopover } from './components/AmbientNaturePopover';
 import { FloatingTtsPill } from './components/SpeechControls';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingDmDock } from './components/FloatingDmDock';
 import { FriendsRequestsPopover } from './components/FriendsRequestsPopover';
+import { useLivingProfile } from './hooks/useLivingProfile';
+import { useMaslowSocialCircle } from './hooks/useMaslowSocialCircle';
+import { SocialCircleInviteToast } from './components/SocialCircleInviteToast';
 import { ContextRssAutoFlipBar, HeaderCompactPulseChip } from './components/LivePulseAndRssBar';
 import { usePortalI18n } from './i18n/portalI18n';
 import {
@@ -731,6 +735,17 @@ export function App() {
     provider: 'spotify',
   });
 
+  const livingProfile = useLivingProfile();
+
+  const socialCircle = useMaslowSocialCircle({
+    activeSubsite,
+    currentTrackTitle: mediaPlayback.isPlaying ? mediaPlayback.titleHe : undefined,
+    livingProfile: livingProfile.profile,
+    onIngestMemory: livingProfile.ingestText,
+    onMarkOppositeNudgeDelivered: livingProfile.markOppositeNudgeDelivered,
+    onRecordPersonaTurn: livingProfile.recordPersonaTurn,
+  });
+
   // ── Persona Alias (18+ Dating & Nightlife) ────────────────────────
   const [personaAlias, setPersonaAlias] = useState<PersonaAliasState>(loadPersonaAlias);
 
@@ -768,6 +783,7 @@ export function App() {
 
   // ── 25 Interests, Unified Reddit/9GAG Sorting & Global Travel Passport ──
   const [travelZoneId, setTravelZoneId] = useState<GlobalTravelZoneId>(loadSavedTravelZone);
+  const [explicitTravelZoneSelected, setExplicitTravelZoneSelected] = useState(false);
   const [globalSortMode, setGlobalSortMode] = useState<UnifiedFeedSortMode>(
     () => initialPlace.globalSortMode ?? 'best',
   );
@@ -2948,6 +2964,7 @@ export function App() {
   const handleSelectTravelZone = useCallback(
     (nextZoneId: GlobalTravelZoneId) => {
       setTravelZoneId(nextZoneId);
+      setExplicitTravelZoneSelected(true);
       saveTravelZone(nextZoneId);
       const zone = getGlobalTravelZone(nextZoneId);
       notify(`דרכון גלובלי עודכן: ${zone.labelHe}`);
@@ -3439,13 +3456,17 @@ export function App() {
           // ignore
         }
         notify('הצבעתך נקלטה בסקר');
+        socialCircle.recordInteraction('poll', post.title);
         return;
       }
 
       const alreadyLiked = likedPostIds.has(postId);
       const next = new Set(likedPostIds);
       if (alreadyLiked) next.delete(postId);
-      else next.add(postId);
+      else {
+        next.add(postId);
+        socialCircle.recordInteraction('reaction', post.title);
+      }
       setLikedPostIds(next);
       try {
         window.localStorage.setItem(LIKES_STORAGE_KEY, JSON.stringify(Array.from(next)));
@@ -3476,7 +3497,7 @@ export function App() {
         }
       }
     },
-    [authUser, likedPostIds, votedPollMap, notify],
+    [authUser, likedPostIds, votedPollMap, notify, socialCircle.recordInteraction],
   );
 
   const handleLikePostById = useCallback(
@@ -4120,6 +4141,10 @@ export function App() {
           void handleStartDirectChat(profile.uid, profile.displayName, msgText);
         }}
         onOpenProfilePeek={setPeekProfile}
+        circleMessages={socialCircle.state.messages}
+        circleTyping={socialCircle.typingIndicator}
+        onUserTypingSignal={socialCircle.signalUserTyping}
+        onUserChatInteraction={(msgText) => socialCircle.recordInteraction('chat', activeHub.shortLabelHe, msgText)}
       />
     </Suspense>
   );
@@ -4127,12 +4152,26 @@ export function App() {
   // ── Adaptive Center Feed Renderer (Swaps ONLY Center Feed Per Subdomain) ──
   const renderAdaptiveSubsiteFeed = () => {
     if (showHomeHubOverview) {
+      const passportMatches = livingProfile.getMatchedOffers(
+        'passport',
+        explicitTravelZoneSelected ? travelZoneId : null,
+        1,
+      );
+      const dealsMatches = livingProfile.getMatchedOffers('deals', null, 4);
+      const digestMatches = livingProfile.getMatchedOffers('digest', null, 1);
+
       return (
         <PortalHomeHub
           profile={effectiveProfile}
           isSignedIn={isEffectivelySignedIn}
           detectedCity={detectedCity}
           travelZoneId={travelZoneId}
+          passportOffer={passportMatches[0] || null}
+          dealsOffers={dealsMatches}
+          digestOffer={digestMatches[0] || null}
+          isDigestChipDismissed={livingProfile.isDigestChipDismissed}
+          onDismissDigestChip={livingProfile.dismissDigestChip}
+          onClickAffiliateOffer={livingProfile.markOfferCooldown}
           onSelectTravelZone={handleSelectTravelZone}
           onLaunchTravelGroup={(zoneId, groupName) => {
             const zone = getGlobalTravelZone(zoneId);
@@ -4244,6 +4283,7 @@ export function App() {
           }}
           onReportPost={openReportModalForPost}
           onQuickPublishAnonymous={async ({ mood, title, body, city }) => {
+            livingProfile.ingestText(`${title} ${body}`, 'post');
             if (!authUser) {
               setLoginV3ModalOpen(true);
               return;
@@ -5336,6 +5376,14 @@ export function App() {
                 onOpenProfile={(prof) => setPeekProfile(prof)}
                 onOpenInviteModal={() => {
                   setOnboardingOpen(true);
+                }}
+                circlePendingInvite={socialCircle.pendingInvite}
+                circleAcceptedFriends={socialCircle.acceptedProfiles}
+                onAcceptCircleInvite={socialCircle.acceptFriendRequest}
+                onDeferCircleInvite={socialCircle.deferFriendRequest}
+                onOpenCircleChat={() => {
+                  setDesktopChatDocked(true);
+                  openPanel('chat');
                 }}
               />
             </div>
@@ -6503,7 +6551,9 @@ export function App() {
               <span className="hidden xl:inline">צ׳אט</span>
             </button>
 
-            <div className="inline-flex items-center rounded-lg border border-transparent hover:border-emerald-300/60 dark:hover:border-emerald-700/60 transition-colors shrink-0">
+            <AmbientNaturePopover />
+
+            <div className="inline-flex items-center rounded-lg border border-transparent hover:border-emerald-300/60 dark:hover:border-emerald-700/60 transition-all duration-150 hover:-translate-y-0.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setDockTogglePlaySignal((n) => n + 1)}
@@ -6530,7 +6580,11 @@ export function App() {
                     ? 'portal-nav-tab-active font-bold'
                     : 'text-slate-700 dark:text-slate-200'
                 }`}
-                title="פתח / סגור חלון נגן מוזיקה"
+                title={
+                  mediaPlayback.isPlaying && mediaPlayback.titleHe
+                    ? mediaPlayback.titleHe
+                    : 'נגן מוזיקה · לחץ לפתיחה'
+                }
               >
                 {mediaPlayback.isPlaying ? (
                   <span className="audio-eq-bars" aria-hidden="true">
@@ -6541,8 +6595,12 @@ export function App() {
                 ) : (
                   <Headphones className="w-3.5 h-3.5 shrink-0" />
                 )}
-                <span className="hidden xl:inline max-w-[110px] truncate">
-                  {mediaPlayback.isPlaying && mediaPlayback.titleHe ? mediaPlayback.titleHe : 'מוזיקה'}
+                <span className="hidden xl:inline max-w-[130px] truncate">
+                  {mediaPlayback.isPlaying && mediaPlayback.titleHe
+                    ? mediaPlayback.titleHe
+                    : mediaPlayback.mode === 'hidden_playing'
+                      ? 'מושהה'
+                      : 'מוזיקה'}
                 </span>
               </button>
             </div>
@@ -6824,6 +6882,7 @@ export function App() {
           activeRoomId={activeRoomId}
           chatOpen={chatDrawerOpen || desktopChatDocked}
           dbSettings={contextMediaSettings}
+          musicMoodCue={livingProfile.musicMoodCue}
           externalRequest={dockExternalRequest}
           canManageContextMedia={canManageContextMedia}
           onOpenContextMediaEditor={() => setContextMediaModalOpen(true)}
@@ -6846,6 +6905,19 @@ export function App() {
           chromeHidden={false}
         />
       </ErrorBoundary>
+
+      <SocialCircleInviteToast
+        pendingInvite={socialCircle.pendingInvite}
+        latestMessage={socialCircle.latestBubbleToast}
+        stage={socialCircle.state.stage}
+        onAccept={socialCircle.acceptFriendRequest}
+        onDefer={socialCircle.deferFriendRequest}
+        onDismissMessage={socialCircle.dismissBubbleToast}
+        onOpenChat={() => {
+          setDesktopChatDocked(true);
+          openPanel('chat');
+        }}
+      />
 
       <Suspense fallback={null}>
         <ArticleReaderModal onStartTopicFromHeadline={handleStartTopicFromHeadline} />
@@ -6929,6 +7001,7 @@ export function App() {
                   setMilkGlassEnabled((v) => {
                     const next = !v;
                     notify(next ? 'זכוכית חלבית נוזלית הופעלה ✨' : 'עברת לכרטיסים אטומים');
+                    socialCircle.recordInteraction('aura', next ? 'זכוכית חלבית' : 'אווירה נקייה');
                     return next;
                   });
                 }}
@@ -7107,6 +7180,7 @@ export function App() {
                 }).catch(() => {});
               }
               notify('המרחב האישי נשמר');
+              socialCircle.recordInteraction('aura', 'המרחב האישי והאווטאר');
             }}
             onPlayMusicUrl={(url, title) => handlePlayMediaUrl(url, title)}
             onOpenFullProfileSettings={() => {

@@ -224,6 +224,7 @@ export type ContextMediaKind =
   | 'playlist'
   | 'episode'
   | 'show'
+  | 'artist'
   | 'video'
   | 'short'
   | 'live';

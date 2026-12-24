@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
+import { claimMediaFocus, subscribeMediaFocus } from '../utils/zeroApiMedia';
 import {
   Check,
   Flame,
@@ -104,6 +105,14 @@ export function MyPersonalSpaceModal({
     setPlayingVideoId(null);
     setVideoError('');
   }, [open, initialTab, personalSpace, profile?.avatarUrl, profile?.city, profile?.gender, googlePhotoUrl, detectedCity]);
+
+  useEffect(() => {
+    return subscribeMediaFocus((detail) => {
+      if (detail.ownerId !== 'cfxp_personal_space_yt' && detail.provider !== 'none') {
+        setPlayingVideoId(null);
+      }
+    });
+  }, []);
 
   if (!open) return null;
 
@@ -684,7 +693,10 @@ export function MyPersonalSpaceModal({
                   >
                     <button
                       type="button"
-                      onClick={() => setPlayingVideoId(vid.youtubeId)}
+                      onClick={() => {
+                        claimMediaFocus('cfxp_personal_space_yt', 'youtube');
+                        setPlayingVideoId(vid.youtubeId);
+                      }}
                       className="flex items-center gap-2.5 text-right min-w-0 flex-1"
                     >
                       <div className="w-9 h-9 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">

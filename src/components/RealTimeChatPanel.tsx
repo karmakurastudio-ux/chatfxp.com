@@ -74,6 +74,8 @@ import {
   emitSocialStorageUpdate,
   resolvePublicProfileForPeek,
 } from '../utils/profileLookup';
+import type { CircleChatMessage, CircleTypingIndicator } from '../hooks/useMaslowSocialCircle';
+import { CircleVoiceNoteBubble } from './SocialCircleInviteToast';
 
 interface RealTimeChatPanelProps {
   currentUserProfile: PublicProfile | null;
@@ -113,6 +115,10 @@ interface RealTimeChatPanelProps {
     senderName: string;
     text: string;
   }) => void;
+  circleMessages?: CircleChatMessage[];
+  circleTyping?: CircleTypingIndicator | null;
+  onUserTypingSignal?: () => void;
+  onUserChatInteraction?: (text: string) => void;
 }
 
 const FRIENDS_STORAGE_KEY = 'chatfxp-friends-v1';
@@ -191,6 +197,10 @@ export function RealTimeChatPanel({
   onMentionProfile,
   onOpenProfilePeek,
   onIncomingChatMessage,
+  circleMessages = [],
+  circleTyping = null,
+  onUserTypingSignal,
+  onUserChatInteraction,
 }: RealTimeChatPanelProps) {
   const handlePeekMember = (uid?: string, name?: string, avatar?: string) => {
     if (!onOpenProfilePeek) return;
@@ -241,15 +251,45 @@ export function RealTimeChatPanel({
     return tUid ? findSimulatedProfile(tUid) || null : null;
   }, [isSimRoom, activeRoom?.id]);
   const simTypingName = (activeRoom?.id && simTypingByRoom[activeRoom.id]) || '';
+  const circleVoiceNoteById = useMemo(() => {
+    const map = new Map<string, CircleChatMessage['voiceNote']>();
+    for (const cm of circleMessages) {
+      if (cm.voiceNote) map.set(cm.id, cm.voiceNote);
+    }
+    return map;
+  }, [circleMessages]);
   const displayedMessages = useMemo(() => {
     const base =
       isSimRoom && activeRoom?.id
         ? localMessagesToChatMessages(simMessagesMap[activeRoom.id] || [])
         : messages;
-    return base.map((m) =>
+    const mappedBase = base.map((m) =>
       editOverrides[m.id] ? { ...m, text: editOverrides[m.id] } : m,
     );
-  }, [isSimRoom, activeRoom?.id, simMessagesMap, messages, editOverrides]);
+    if (isSimRoom || circleMessages.length === 0) return mappedBase;
+    const roomId = activeRoom?.id || 'topic-general';
+    const circleAsChat: ChatMessage[] = circleMessages.slice(-14).map((cm) => ({
+      id: cm.id,
+      roomId,
+      senderId: cm.senderId,
+      senderName: cm.senderName,
+      senderAvatar: cm.senderAvatar,
+      text: cm.text,
+      createdAt: new Date(cm.createdAtMs).toISOString(),
+    }));
+    const toMs = (ts: ChatMessage['createdAt']): number => {
+      if (!ts) return 0;
+      if (typeof ts === 'string') {
+        const parsed = Date.parse(ts);
+        return Number.isNaN(parsed) ? 0 : parsed;
+      }
+      if (typeof (ts as Timestamp).toMillis === 'function') {
+        return (ts as Timestamp).toMillis();
+      }
+      return 0;
+    };
+    return [...mappedBase, ...circleAsChat].sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+  }, [isSimRoom, activeRoom?.id, simMessagesMap, messages, editOverrides, circleMessages]);
 
   const activeRoomFailedMessages = useMemo(
     () => (activeRoom ? failedMessages.filter((f) => f.roomId === activeRoom.id) : []),
@@ -266,16 +306,17 @@ export function RealTimeChatPanel({
     }
   }, [activeRoom?.id]);
 
-  // Brief debounced "writing..." feedback while composing a message
+  // Brief debounced "writing..." feedback while composing a message + PC-First signal
   useEffect(() => {
     if (!inputText.trim()) {
       setIsSelfTyping(false);
       return;
     }
     setIsSelfTyping(true);
+    onUserTypingSignal?.();
     const timer = window.setTimeout(() => setIsSelfTyping(false), 2200);
     return () => window.clearTimeout(timer);
-  }, [inputText]);
+  }, [inputText, onUserTypingSignal]);
 
   // Real-time Firestore listener for active room messages (skipped for in-house sim_dm rooms)
   useEffect(() => {
@@ -463,7 +504,7 @@ export function RealTimeChatPanel({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [displayedMessages.length, simTypingName]);
+  }, [displayedMessages.length, simTypingName, circleTyping?.personaId]);
 
   const filteredRooms = useMemo(() => {
     const list = rooms.filter((r) => r.type === (tab === 'friends' ? 'direct' : tab));
@@ -669,6 +710,7 @@ export function RealTimeChatPanel({
     // Route simulated 50-profile DM threads locally (instant send + typing indicator + Hebrew auto-reply!)
     if (isSimulatedDmRoomId(activeRoom.id) && onSendSimMessage) {
       onSendSimMessage(activeRoom.id, cleanText);
+      onUserChatInteraction?.(cleanText);
       if (!retryId) {
         setInputText('');
         setReplyingTo(null);
@@ -720,6 +762,7 @@ export function RealTimeChatPanel({
       });
 
       await batch.commit();
+      onUserChatInteraction?.(cleanText);
       const mentioned = extractMentionedSimProfile(cleanText);
       if (mentioned && onMentionProfile) {
         onMentionProfile(mentioned, cleanText);
@@ -1371,7 +1414,16 @@ export function RealTimeChatPanel({
                                 </div>
                               </div>
                             ) : (
-                              <RichContentRenderer text={msg.text} compact inverted={isMine} />
+                              <>
+                                <RichContentRenderer text={msg.text} compact inverted={isMine} />
+                                {circleVoiceNoteById.get(msg.id) && (
+                                  <CircleVoiceNoteBubble
+                                    messageId={msg.id}
+                                    senderName={msg.senderName}
+                                    voiceNote={circleVoiceNoteById.get(msg.id)!}
+                                  />
+                                )}
+                              </>
                             )}
                           </div>
 
@@ -1500,8 +1552,8 @@ export function RealTimeChatPanel({
             <div ref={endRef} />
           </div>
 
-          {/* Subtle Live "Writing..." Indicator (Simulated Peer, Live Peer, or Self) */}
-          {(isSelfTyping || simTypingName || liveTypingHint) && (
+          {/* Subtle Live "Writing..." Indicator (Circle Friend, Simulated Peer, Live Peer, or Self) */}
+          {(isSelfTyping || simTypingName || circleTyping || liveTypingHint) && (
             <div
               aria-live="polite"
               className="px-3 py-1.5 bg-emerald-50/90 dark:bg-emerald-950/40 border-t border-emerald-100 dark:border-emerald-900/50 flex items-center gap-2 text-[11px] text-emerald-900 dark:text-emerald-200"
@@ -1512,11 +1564,13 @@ export function RealTimeChatPanel({
                 <span />
               </span>
               <span className="truncate font-semibold">
-                {simTypingName
-                  ? `${simTypingName} מקליד/ה לך תשובה...`
-                  : isSelfTyping
-                    ? 'כותב/ת הודעה...'
-                    : `${liveTypingHint?.memberName} כותב/ת...`}
+                {circleTyping
+                  ? circleTyping.labelHe
+                  : simTypingName
+                    ? `${simTypingName} מקליד/ה לך תשובה...`
+                    : isSelfTyping
+                      ? 'כותב/ת הודעה...'
+                      : `${liveTypingHint?.memberName} כותב/ת...`}
               </span>
             </div>
           )}

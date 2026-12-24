@@ -67,6 +67,8 @@ import {
   AnonymousConfessionCard,
   QuickAnonymousConfessionBox,
 } from './AnonymousConfessionCard';
+import type { SemanticMatchResult } from '../config/affiliates';
+import { emitLivingMemorySignal } from '../hooks/useLivingProfile';
 
 import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.jpg';
 import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.jpg';
@@ -159,6 +161,12 @@ interface PortalHomeHubProps {
   liveRefreshPaused?: boolean;
   onChangeLiveRefreshInterval?: (sec: number) => void;
   onToggleLiveRefreshPaused?: () => void;
+  passportOffer?: SemanticMatchResult | null;
+  dealsOffers?: readonly SemanticMatchResult[];
+  digestOffer?: SemanticMatchResult | null;
+  isDigestChipDismissed?: boolean;
+  onDismissDigestChip?: (offerId?: string) => void;
+  onClickAffiliateOffer?: (offerId: string, cooldownHours: number) => void;
   onNotify?: (msg: string) => void;
 }
 
@@ -542,6 +550,12 @@ export function PortalHomeHub({
   liveRefreshPaused = false,
   onChangeLiveRefreshInterval,
   onToggleLiveRefreshPaused,
+  passportOffer = null,
+  dealsOffers = [],
+  digestOffer = null,
+  isDigestChipDismissed = false,
+  onDismissDigestChip,
+  onClickAffiliateOffer,
   onNotify,
 }: PortalHomeHubProps) {
   const [feedView, setFeedView] = useState<HomeFeedViewId>('open_feed');
@@ -968,6 +982,10 @@ export function PortalHomeHub({
               claimedToday={claimedToday}
               justCelebrated={justCelebratedStreak}
               posts={recentPosts}
+              digestOffer={digestOffer}
+              isDigestChipDismissed={isDigestChipDismissed}
+              onDismissDigestChip={onDismissDigestChip}
+              onClickAffiliateOffer={onClickAffiliateOffer}
               onClaimDailyStreak={onClaimDailyStreak}
               onOpenPost={onOpenPost}
               onSelectSubsite={onSelectSubsite}
@@ -1263,6 +1281,10 @@ export function PortalHomeHub({
                                 key={trend.id}
                                 type="button"
                                 onClick={() => {
+                                  emitLivingMemorySignal({
+                                    text: `${trend.tagHe} ${trend.headlineHe}`,
+                                    source: 'feed',
+                                  });
                                   setTopicsMenuOpen(false);
                                   onOpenElaboration?.('broker');
                                 }}
@@ -1694,6 +1716,8 @@ export function PortalHomeHub({
                   liveRefreshPaused={liveRefreshPaused}
                   realFriendsCount={realFriendsCount}
                   communityMembers={communityMembers}
+                  dealsOffers={dealsOffers}
+                  onClickAffiliateOffer={onClickAffiliateOffer}
                   onStartDirectChat={onStartDirectChat}
                   onOpenProfilePeek={onOpenProfilePeek}
                   onChangeRefreshInterval={(sec) => onChangeLiveRefreshInterval?.(sec)}
@@ -1904,6 +1928,37 @@ export function PortalHomeHub({
                 {activeZone.shortHe}
               </span>
             </div>
+
+            {/* Spot A: Contextual Passport Card — shown ONLY for an explicitly selected destination */}
+            {passportOffer && (
+              <a
+                href={passportOffer.offer.url}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                onClick={() =>
+                  onClickAffiliateOffer?.(
+                    passportOffer.offer.id,
+                    passportOffer.offer.cooldownHours,
+                  )
+                }
+                className="block p-2 rounded-xl bg-[#f7faf5] dark:bg-[#0e231c] border border-[#dce4d9] dark:border-[#1e3a30] hover:border-[#0f5e43] dark:hover:border-emerald-400 text-right space-y-1 transition-colors"
+              >
+                <div className="flex items-center justify-between gap-1 text-[9.5px]">
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 font-bold">
+                    {passportOffer.offer.badgeHe}
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                    {passportOffer.offer.ctaHe} ←
+                  </span>
+                </div>
+                <div className="text-[11.5px] font-bold text-slate-900 dark:text-white leading-snug">
+                  {passportOffer.offer.titleHe}
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                  {passportOffer.offer.subtitleHe}
+                </div>
+              </a>
+            )}
 
             <button
               type="button"

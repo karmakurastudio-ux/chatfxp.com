@@ -6,13 +6,28 @@ import { useSocialContext } from '../contexts/SocialContext';
 import { SYSTEM_SIMULATED_PROFILES_50 } from '../data/systemProfiles50';
 import type { PublicProfile } from '../types/portal';
 import { UserAvatar } from './PortalLogo';
+import type { CirclePersonaProfile, PendingCircleInvite } from '../hooks/useMaslowSocialCircle';
+import { CirclePendingPopoverCard } from './SocialCircleInviteToast';
 
 interface FriendsRequestsPopoverProps {
   onOpenProfile?: (profile: PublicProfile) => void;
   onOpenInviteModal?: () => void;
+  circlePendingInvite?: { invite: PendingCircleInvite; persona: CirclePersonaProfile } | null;
+  circleAcceptedFriends?: CirclePersonaProfile[];
+  onAcceptCircleInvite?: () => void;
+  onDeferCircleInvite?: () => void;
+  onOpenCircleChat?: () => void;
 }
 
-export function FriendsRequestsPopover({ onOpenProfile, onOpenInviteModal }: FriendsRequestsPopoverProps) {
+export function FriendsRequestsPopover({
+  onOpenProfile,
+  onOpenInviteModal,
+  circlePendingInvite = null,
+  circleAcceptedFriends = [],
+  onAcceptCircleInvite,
+  onDeferCircleInvite,
+  onOpenCircleChat,
+}: FriendsRequestsPopoverProps) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'requests' | 'online' | 'suggestions'>('requests');
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -70,7 +85,7 @@ export function FriendsRequestsPopover({ onOpenProfile, onOpenInviteModal }: Fri
       .slice(0, 6);
   }, [location.city, getFriendState]);
 
-  const badgeCount = incomingRequests.length;
+  const badgeCount = incomingRequests.length + (circlePendingInvite ? 1 : 0);
 
   return (
     <div ref={rootRef} className="relative shrink-0">
@@ -143,20 +158,29 @@ export function FriendsRequestsPopover({ onOpenProfile, onOpenInviteModal }: Fri
 
           <div className="max-h-80 overflow-y-auto p-2.5 space-y-2">
             {tab === 'requests' && (
-              incomingRequests.length === 0 ? (
-                <div className="py-6 text-center text-slate-600 dark:text-slate-300 space-y-2">
-                  <UserCheck className="w-6 h-6 mx-auto opacity-50" />
-                  <p>אין בקשות חברות ממתינות כרגע</p>
-                  <button
-                    type="button"
-                    onClick={() => setTab('suggestions')}
-                    className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline"
-                  >
-                    ראה אנשים שאולי תכיר ←
-                  </button>
-                </div>
-              ) : (
-                incomingRequests.map((req) => {
+              <>
+                {circlePendingInvite && onAcceptCircleInvite && onDeferCircleInvite && (
+                  <CirclePendingPopoverCard
+                    persona={circlePendingInvite.persona}
+                    reasonHe={circlePendingInvite.invite.reasonHe}
+                    onAccept={onAcceptCircleInvite}
+                    onDefer={onDeferCircleInvite}
+                  />
+                )}
+                {incomingRequests.length === 0 && !circlePendingInvite ? (
+                  <div className="py-6 text-center text-slate-600 dark:text-slate-300 space-y-2">
+                    <UserCheck className="w-6 h-6 mx-auto opacity-50" />
+                    <p>אין בקשות חברות ממתינות כרגע</p>
+                    <button
+                      type="button"
+                      onClick={() => setTab('suggestions')}
+                      className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline"
+                    >
+                      ראה אנשים שאולי תכיר ←
+                    </button>
+                  </div>
+                ) : (
+                  incomingRequests.map((req) => {
                   const prof = profileByUid.get(req.uid);
                   const displayName = prof?.displayName || 'חבר קהילה';
                   return (
@@ -201,11 +225,48 @@ export function FriendsRequestsPopover({ onOpenProfile, onOpenInviteModal }: Fri
                     </div>
                   );
                 })
-              )
+              )}
+              </>
             )}
 
-            {tab === 'online' &&
-              onlineFriends.map((p) => (
+            {tab === 'online' && (
+              <>
+                {circleAcceptedFriends.map((person) => (
+                  <div
+                    key={person.uid}
+                    className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-800/50"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 text-right flex-1">
+                      <div className="relative shrink-0">
+                        <img src={person.avatarUrl} alt={person.nameHe} className="w-7 h-7 rounded-full" />
+                        <span className="absolute -bottom-0.5 -left-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0d221c]" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-white truncate">
+                          {person.nameHe} · החבר׳ה
+                        </div>
+                        <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                          {person.roleHe}
+                        </div>
+                      </div>
+                    </div>
+                    {onOpenCircleChat && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          onOpenCircleChat();
+                        }}
+                        aria-label={`פתח שיחה עם ${person.nameHe}`}
+                        className="h-7 px-2 rounded-lg bg-[#0f5e43]/12 text-[#0f5e43] dark:text-emerald-300 text-[10.5px] font-bold inline-flex items-center gap-1 shrink-0"
+                      >
+                        <MessageCircle className="w-3 h-3" />
+                        <span>צ׳אט</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {onlineFriends.map((p) => (
                 <div
                   key={p.uid}
                   className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-white/70 dark:bg-[#0d221c]/80 border border-black/5 dark:border-white/10"
@@ -246,6 +307,8 @@ export function FriendsRequestsPopover({ onOpenProfile, onOpenInviteModal }: Fri
                   </button>
                 </div>
               ))}
+              </>
+            )}
 
             {tab === 'suggestions' &&
               peopleYouMayKnow.map((p) => {

@@ -18,12 +18,13 @@ export interface ZeroApiMediaRef {
   isShort?: boolean;
 }
 
-const SPOTIFY_KIND_LABELS: Record<'track' | 'album' | 'playlist' | 'episode' | 'show', string> = {
+const SPOTIFY_KIND_LABELS: Record<'track' | 'album' | 'playlist' | 'episode' | 'show' | 'artist', string> = {
   track: 'שיר · Spotify',
   album: 'אלבום · Spotify',
   playlist: 'פלייליסט · Spotify',
   episode: 'פרק פודקאסט · Spotify',
   show: 'פודקאסט · Spotify',
+  artist: 'אמן · Spotify',
 };
 
 const YOUTUBE_KIND_LABELS: Record<'video' | 'short' | 'live' | 'playlist', string> = {
@@ -34,12 +35,12 @@ const YOUTUBE_KIND_LABELS: Record<'video' | 'short' | 'live' | 'playlist', strin
 };
 
 const SPOTIFY_SINGLE_URL_RE =
-  /^(?:https?:\/\/)?(?:open|play)\.spotify\.com\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(?:embed\/)?(track|album|playlist|episode|show)\/([a-zA-Z0-9]{22})(?:[/?#].*)?$/i;
+  /^(?:https?:\/\/)?(?:open|play)\.spotify\.com\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(?:embed\/)?(track|album|playlist|episode|show|artist)\/([a-zA-Z0-9]{22})(?:[/?#].*)?$/i;
 
-const SPOTIFY_URI_RE = /^spotify:(track|album|playlist|episode|show):([a-zA-Z0-9]{22})$/i;
+const SPOTIFY_URI_RE = /^spotify:(track|album|playlist|episode|show|artist):([a-zA-Z0-9]{22})$/i;
 
 const SPOTIFY_INLINE_RE =
-  /(?:https?:\/\/(?:open|play)\.spotify\.com\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(?:embed\/)?(track|album|playlist|episode|show)\/([a-zA-Z0-9]{22})(?:[^\s<>"']*)|spotify:(track|album|playlist|episode|show):([a-zA-Z0-9]{22}))/gi;
+  /(?:https?:\/\/(?:open|play)\.spotify\.com\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(?:embed\/)?(track|album|playlist|episode|show|artist)\/([a-zA-Z0-9]{22})(?:[^\s<>"']*)|spotify:(track|album|playlist|episode|show|artist):([a-zA-Z0-9]{22}))/gi;
 
 const YOUTUBE_INLINE_RE =
   /(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?[^\s<>"']*v=([a-zA-Z0-9_-]{11})[^\s<>"']*|shorts\/([a-zA-Z0-9_-]{11})(?:[^\s<>"']*)|live\/([a-zA-Z0-9_-]{11})(?:[^\s<>"']*)|embed\/([a-zA-Z0-9_-]{11})(?:[^\s<>"']*)|playlist\?[^\s<>"']*list=([a-zA-Z0-9_-]{10,64})[^\s<>"']*)|youtu\.be\/([a-zA-Z0-9_-]{11})(?:[^\s<>"']*))/gi;
@@ -65,7 +66,7 @@ export function parseZeroApiMediaUrl(
   // 1. Spotify URL or URI
   const spMatch = trimmed.match(SPOTIFY_SINGLE_URL_RE) || trimmed.match(SPOTIFY_URI_RE);
   if (spMatch) {
-    const kind = spMatch[1].toLowerCase() as 'track' | 'album' | 'playlist' | 'episode' | 'show';
+    const kind = spMatch[1].toLowerCase() as 'track' | 'album' | 'playlist' | 'episode' | 'show' | 'artist';
     const id = spMatch[2];
     const kindLabelHe = SPOTIFY_KIND_LABELS[kind];
     return {
@@ -201,15 +202,19 @@ export function extractYouTubeMediaRefs(text: string, maxItems = 2): ZeroApiMedi
 const FOCUS_EVENT = 'cfxp:media-focus';
 const DOCK_PLAY_EVENT = 'cfxp:dock-play';
 
+export type MediaFocusProvider = ContextMediaProvider | 'radio1075' | 'somafm' | 'none';
+
 export interface MediaFocusDetail {
   ownerId: string;
-  provider: ContextMediaProvider | 'none';
+  provider: MediaFocusProvider;
 }
 
 let currentFocusOwner = '';
+let currentFocusProvider: MediaFocusProvider = 'none';
 
-export function claimMediaFocus(ownerId: string, provider: ContextMediaProvider | 'none'): void {
+export function claimMediaFocus(ownerId: string, provider: MediaFocusProvider): void {
   currentFocusOwner = ownerId;
+  currentFocusProvider = provider;
   if (typeof window === 'undefined') return;
   window.dispatchEvent(
     new CustomEvent<MediaFocusDetail>(FOCUS_EVENT, {
@@ -220,6 +225,10 @@ export function claimMediaFocus(ownerId: string, provider: ContextMediaProvider 
 
 export function getCurrentMediaFocusOwner(): string {
   return currentFocusOwner;
+}
+
+export function getCurrentMediaFocusProvider(): MediaFocusProvider {
+  return currentFocusProvider;
 }
 
 export function subscribeMediaFocus(listener: (detail: MediaFocusDetail) => void): () => void {
@@ -683,4 +692,355 @@ export function saveFavoriteStations(list: SavedFavoriteStation[]): void {
     // ignore
   }
 }
+
+// ============================================================================
+// Source Priority Helpers: YouTube Megamix Pool, Spotify Shelves & Subsite Queues
+// ============================================================================
+
+export type SpotifyShelfId = 'background' | 'standup' | 'megamix';
+
+export interface SpotifyShelfMeta {
+  id: SpotifyShelfId;
+  labelHe: string;
+}
+
+export const SPOTIFY_SHELVES: readonly SpotifyShelfMeta[] = [
+  { id: 'background', labelHe: 'רקע' },
+  { id: 'standup', labelHe: 'סטנדאפ ופודקאסטים' },
+  { id: 'megamix', labelHe: 'מגה-מיקס' },
+] as const;
+
+export interface PlayerQueuePreset {
+  id: string;
+  titleHe: string;
+  subtitleHe: string;
+  url: string;
+  contextBadgeHe?: string;
+}
+
+export const YOUTUBE_MEGAMIX_POOL: readonly PlayerQueuePreset[] = [
+  {
+    id: 'yt-mix-sairex',
+    titleHe: 'סט DJ דאנס ואפרו-האוס לייב · מגה-מיקס',
+    subtitleHe: 'מגה-מיקס רציף · YouTube',
+    url: 'https://www.youtube.com/watch?v=yj-9VFpM2DQ',
+  },
+  {
+    id: 'yt-mix-summer',
+    titleHe: 'מגה-מיקס קיץ, חוף ורייב צעיר',
+    subtitleHe: 'רמיקסים ברצף · YouTube',
+    url: 'https://www.youtube.com/watch?v=UbLIF8xuR1s',
+  },
+  {
+    id: 'yt-mix-synth-live',
+    titleHe: 'שידור סינת׳ וגיימינג לייב 24/7',
+    subtitleHe: '24/7 Live · YouTube',
+    url: 'https://www.youtube.com/watch?v=4xDzrJKXOOY',
+  },
+  {
+    id: 'yt-mix-lofi-live',
+    titleHe: 'רדיו Lofi וצ׳יל חי 24/7',
+    subtitleHe: 'רקע רציף · YouTube',
+    url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+  },
+  {
+    id: 'yt-mix-lidor',
+    titleHe: 'סט רמיקסים מזרחית ולועזית · DJ Lidor',
+    subtitleHe: 'קלאב והאוס · YouTube',
+    url: 'https://www.youtube.com/watch?v=L1Z3Rc7_jDw',
+  },
+  {
+    id: 'yt-mix-mizrahit',
+    titleHe: 'סט מזרחית ודאנס מקפיץ',
+    subtitleHe: 'מיקס רציף · YouTube',
+    url: 'https://www.youtube.com/watch?v=lkdHOzXEdHc',
+  },
+] as const;
+
+export const SPOTIFY_SHELF_ITEMS: Record<SpotifyShelfId, readonly PlayerQueuePreset[]> = {
+  background: [
+    {
+      id: 'sp-bg-chill-lounge',
+      titleHe: 'צ׳יל, אקוסטי ולאונג׳ רגוע',
+      subtitleHe: 'פסקול נקי לגלישה ושיחה · Spotify',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DX4WYpdgoIcn6',
+    },
+    {
+      id: 'sp-bg-peaceful-piano',
+      titleHe: 'פסנתר שקט לקריאה ורוגע',
+      subtitleHe: 'אינסטרומנטלי רך · Spotify',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO',
+    },
+    {
+      id: 'sp-bg-lofi-beats',
+      titleHe: 'lofi beats · ריכוז וגלישה',
+      subtitleHe: 'ביטים שקטים ברקע · Spotify',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DWWQRwui0ExPn',
+    },
+    {
+      id: 'sp-bg-study-focus',
+      titleHe: 'מוזיקת ריכוז ולמידה',
+      subtitleHe: 'אינסטרומנטלי נקי · Spotify',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DX8NTLI2TtZa6',
+    },
+  ],
+  standup: [
+    {
+      id: 'sp-st-amiram',
+      titleHe: 'אמירם וחברים טובים',
+      subtitleHe: 'פודקאסט סטנדאפ והומור ישראלי · Spotify',
+      url: 'https://open.spotify.com/show/6FMwhXdlY3KTmKalpA0Oj5',
+    },
+    {
+      id: 'sp-st-comedy-hits',
+      titleHe: 'מרתון סטנדאפ וקומדיה',
+      subtitleHe: 'קטעי סטנדאפ להאזנה ברקע · Spotify',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DX2m1mQ8w9E0C',
+    },
+    {
+      id: 'sp-st-comedy-club',
+      titleHe: 'פודקאסט סטנדאפ ושיחות מצחיקות',
+      subtitleHe: 'פרקים מלאים להאזנה · Spotify',
+      url: 'https://open.spotify.com/show/4rOoJ6Egrf8K2IrywzwOMk',
+    },
+    {
+      id: 'sp-st-lex',
+      titleHe: 'Lex Fridman Podcast · שיחות עומק',
+      subtitleHe: 'טכנולוגיה, רעיונות ושיחות ארוכות · Spotify',
+      url: 'https://open.spotify.com/show/2MAi0BvDc6GTFvKFPXnkCL',
+    },
+  ],
+  megamix: [
+    {
+      id: 'sp-mix-dance-club',
+      titleHe: 'Dance Party & Club House',
+      subtitleHe: 'קלאב האוס וביטים למסיבה · Spotify',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DXaXB8fQg7xif',
+    },
+    {
+      id: 'sp-mix-party-pop',
+      titleHe: 'להיטי מסיבה ודאנס פופ 24/7',
+      subtitleHe: 'אנרגיה גבוהה ברצף · Spotify',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DX0BcQWzuB7ZO',
+    },
+    {
+      id: 'sp-mix-mint',
+      titleHe: 'mint · House & Electronic',
+      subtitleHe: 'פלייליסט אלקטרוני מוביל · Spotify',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DX4dyzvuaRJ0n',
+    },
+    {
+      id: 'sp-mix-viral',
+      titleHe: 'ויראלי וחם עכשיו · טרנדים',
+      subtitleHe: 'הלהיטים המובילים · Spotify',
+      url: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
+    },
+  ],
+};
+
+/**
+ * Context-matched UPCOMING QUEUE builder per subsite.
+ * Never interrupts the currently playing track — callers enqueue these as upcoming items only.
+ */
+export function getSubsiteUpcomingQueue(subsite: SubsiteId): PlayerQueuePreset[] {
+  if (subsite === 'proud') {
+    return [
+      {
+        id: 'q-proud-offer-2026',
+        titleHe: 'Offer Nissim · This Is Pride 2026',
+        subtitleHe: 'סט גאווה רשמי · YouTube',
+        url: 'https://www.youtube.com/watch?v=ePrhPpw0Eyo',
+        contextBadgeHe: 'מותאם לגאווה',
+      },
+      {
+        id: 'q-proud-lady-gaga',
+        titleHe: 'Lady Gaga · להיטי פופ וגאווה',
+        subtitleHe: 'אמן רשמי · Spotify',
+        url: 'https://open.spotify.com/artist/1HY2Jd0NmPvamShAr6KMpc',
+        contextBadgeHe: 'מותאם לגאווה',
+      },
+      {
+        id: 'q-proud-madonna',
+        titleHe: 'Madonna · קלאסיקות דאנס ורמיקסים',
+        subtitleHe: 'אמן רשמי · Spotify',
+        url: 'https://open.spotify.com/artist/6tbjWDEIzxoDsBA1FuhfPW',
+        contextBadgeHe: 'מותאם לגאווה',
+      },
+      {
+        id: 'q-proud-peter-rauhofer-club',
+        titleHe: 'Peter Rauhofer & Club Classics',
+        subtitleHe: 'האוס ורמיקסים למועדונים · Spotify',
+        url: 'https://open.spotify.com/playlist/37i9dQZF1DXaXB8fQg7xif',
+        contextBadgeHe: 'מותאם לגאווה',
+      },
+      {
+        id: 'q-proud-offer-set',
+        titleHe: 'Offer Nissim · Tel Aviv Pride Set',
+        subtitleHe: 'סט הופעה חיה · YouTube',
+        url: 'https://www.youtube.com/watch?v=RXNLWHhu_Ow',
+        contextBadgeHe: 'מותאם לגאווה',
+      },
+    ];
+  }
+
+  if (subsite === 'shlish') {
+    return [
+      {
+        id: 'q-shlish-piano',
+        titleHe: 'פסנתר שקט ורוגע לשבת ולימוד',
+        subtitleHe: 'אינסטרומנטלי עדין ומכבד · Spotify',
+        url: 'https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO',
+        contextBadgeHe: 'מותאם לשליש דתיים',
+      },
+      {
+        id: 'q-shlish-ambient',
+        titleHe: 'אמביינט וריכוז לשיחות עומק',
+        subtitleHe: 'מוזיקת רקע שקטה · Spotify',
+        url: 'https://open.spotify.com/playlist/37i9dQZF1DX8NTLI2TtZa6',
+        contextBadgeHe: 'מותאם לשליש דתיים',
+      },
+      {
+        id: 'q-shlish-lofi-calm',
+        titleHe: 'רקע שקט ונקי לגלישה 24/7',
+        subtitleHe: 'שידור רציף ללא מילים · YouTube',
+        url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+        contextBadgeHe: 'מותאם לשליש דתיים',
+      },
+      {
+        id: 'q-shlish-deep-talk',
+        titleHe: 'שיחות עומק והשראה · פודקאסט',
+        subtitleHe: 'תוכן מדובר ומכבד · Spotify',
+        url: 'https://open.spotify.com/show/2MAi0BvDc6GTFvKFPXnkCL',
+        contextBadgeHe: 'מותאם לשליש דתיים',
+      },
+    ];
+  }
+
+  if (subsite === 'dating') {
+    return [
+      {
+        id: 'q-dating-romantic',
+        titleHe: 'פלייליסט לדייט ערב ואווירה רומנטית',
+        subtitleHe: 'מצב רוח רגוע ונעים · Spotify',
+        url: 'https://open.spotify.com/playlist/3nNOdnXiQh1gOLscCcd8O3',
+        contextBadgeHe: 'מותאם להיכרויות',
+      },
+      {
+        id: 'q-dating-lounge',
+        titleHe: 'לאונג׳, צ׳יל אקוסטי ושיחות ערב',
+        subtitleHe: 'מושלם להיכרות ראשונה · Spotify',
+        url: 'https://open.spotify.com/playlist/37i9dQZF1DX4WYpdgoIcn6',
+        contextBadgeHe: 'מותאם להיכרויות',
+      },
+      {
+        id: 'q-dating-feelgood',
+        titleHe: 'פופ כיפי ומצב רוח טוב לדייט',
+        subtitleHe: 'אנרגיה חיובית וקלילה · Spotify',
+        url: 'https://open.spotify.com/playlist/37i9dQZF1DX3rxVfibe1L0',
+        contextBadgeHe: 'מותאם להיכרויות',
+      },
+      {
+        id: 'q-dating-live-chill',
+        titleHe: 'שידור לאונג׳ וצ׳יל חי · YouTube',
+        subtitleHe: 'רקע נעים לשיחה · YouTube',
+        url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+        contextBadgeHe: 'מותאם להיכרויות',
+      },
+    ];
+  }
+
+  return [];
+}
+
+/**
+ * Mood & Energy-Matched UPCOMING QUEUE builder — never interrupts currently playing audio.
+ * Shifts upcoming playlists organically based on the user's current energy & sentiment
+ * (e.g., calming ambient if stressed or awake late, upbeat celebration for milestones).
+ */
+export function getMoodMatchedUpcomingQueue(
+  moodCue: 'calm_winddown' | 'uplift_focus' | 'celebration' | 'steady_flow',
+): PlayerQueuePreset[] {
+  switch (moodCue) {
+    case 'calm_winddown':
+      return [
+        {
+          id: 'q-mood-calm-piano',
+          titleHe: 'פסנתר שקט להורדת דופק ושינה טובה',
+          subtitleHe: 'אינסטרומנטלי רך ומרגיע · Spotify',
+          url: 'https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO',
+          contextBadgeHe: 'הרגעה ומנוחה',
+        },
+        {
+          id: 'q-mood-calm-lofi',
+          titleHe: 'צלילי ערב רגועים 24/7',
+          subtitleHe: 'רקע שקט ללא מילים · YouTube',
+          url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+          contextBadgeHe: 'הרגעה ומנוחה',
+        },
+        {
+          id: 'q-mood-calm-acoustic',
+          titleHe: 'צ׳יל אקוסטי ונשימה עמוקה',
+          subtitleHe: 'אווירה נעימה לסוף יום · Spotify',
+          url: 'https://open.spotify.com/playlist/37i9dQZF1DX4WYpdgoIcn6',
+          contextBadgeHe: 'הרגעה ומנוחה',
+        },
+      ];
+
+    case 'uplift_focus':
+      return [
+        {
+          id: 'q-mood-uplift-feelgood',
+          titleHe: 'בוסט מצב רוח ואנרגיה חיובית',
+          subtitleHe: 'קצב נעים שירים את האנרגיה · Spotify',
+          url: 'https://open.spotify.com/playlist/37i9dQZF1DX3rxVfibe1L0',
+          contextBadgeHe: 'רענון ואנרגיה',
+        },
+        {
+          id: 'q-mood-uplift-synth',
+          titleHe: 'ביט נקי לפוקוס והליכה',
+          subtitleHe: 'שידור רציף · YouTube',
+          url: 'https://www.youtube.com/watch?v=4xDzrJKXOOY',
+          contextBadgeHe: 'רענון ואנרגיה',
+        },
+        {
+          id: 'q-mood-uplift-lofi',
+          titleHe: 'lofi beats · חזרה לקצב',
+          subtitleHe: 'ביטים בהירים · Spotify',
+          url: 'https://open.spotify.com/playlist/37i9dQZF1DWWQRwui0ExPn',
+          contextBadgeHe: 'רענון ואנרגיה',
+        },
+      ];
+
+    case 'celebration':
+      return [
+        {
+          id: 'q-mood-celeb-1075',
+          titleHe: '107.5 FM מגה-מיקס חגיגי',
+          subtitleHe: 'מרימים אנרגיה · 107.5 FM',
+          url: 'https://1075.fm/shows/1342/episode/193431',
+          contextBadgeHe: 'אנרגיה גבוהה',
+        },
+        {
+          id: 'q-mood-celeb-dj',
+          titleHe: 'סט DJ דאנס ואפרו-האוס לייב',
+          subtitleHe: 'מגה-מיקס שמח · YouTube',
+          url: 'https://www.youtube.com/watch?v=yj-9VFpM2DQ',
+          contextBadgeHe: 'אנרגיה גבוהה',
+        },
+        {
+          id: 'q-mood-celeb-party',
+          titleHe: 'להיטי מסיבה ואנרגיה גבוהה 24/7',
+          subtitleHe: 'פופ ודאנס מרים · Spotify',
+          url: 'https://open.spotify.com/playlist/37i9dQZF1DX0BcQWzuB7ZO',
+          contextBadgeHe: 'אנרגיה גבוהה',
+        },
+      ];
+
+    default:
+      return [];
+  }
+}
+
+
+
 

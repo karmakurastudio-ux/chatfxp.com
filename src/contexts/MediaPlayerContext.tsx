@@ -1,5 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { readTtlCache, writeTtlCache } from '../services/ttlCache';
+import {
+  claimMediaFocus,
+  getCurrentMediaFocusProvider,
+  subscribeMediaFocus,
+} from '../utils/zeroApiMedia';
+
+const SOMAFM_FOCUS_OWNER = 'cfxp_somafm_radio';
 
 export interface LiveRadioTrack {
   id: string;
@@ -202,6 +209,17 @@ export function MediaPlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [volume, muted]);
 
+  // Enforce strict mutual exclusion: pause SomaFM immediately if any non-somafm owner claims focus
+  useEffect(() => {
+    return subscribeMediaFocus((detail) => {
+      if (detail.provider !== 'somafm' && detail.provider !== 'none') {
+        audioRef.current?.pause();
+        setIsPlaying(false);
+        setIsBuffering(false);
+      }
+    });
+  }, []);
+
   const loadAndPlayIndex = useCallback(async (idx: number, shouldPlay: boolean) => {
     const audio = audioRef.current;
     const target = LIVE_RADIO_QUEUE[idx] || LIVE_RADIO_QUEUE[0];
@@ -210,6 +228,9 @@ export function MediaPlayerProvider({ children }: { children: ReactNode }) {
     setCurrentTime(0);
     setDuration(0);
     if (!audio) return;
+    if (shouldPlay && getCurrentMediaFocusProvider() !== 'somafm') {
+      claimMediaFocus(SOMAFM_FOCUS_OWNER, 'somafm');
+    }
     if (audio.src !== target.streamUrl) {
       audio.src = target.streamUrl;
       audio.load();
