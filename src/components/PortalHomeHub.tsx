@@ -69,6 +69,7 @@ import {
 } from './AnonymousConfessionCard';
 import type { SemanticMatchResult } from '../config/affiliates';
 import { emitLivingMemorySignal } from '../hooks/useLivingProfile';
+import { observePostInView, sendCoreOsEvent } from '../lib/coreOsClient';
 
 import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.jpg';
 import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.jpg';
@@ -581,6 +582,13 @@ export function PortalHomeHub({
       const exists = prev.includes(channelId);
       const next = exists ? prev.filter((id) => id !== channelId) : [...prev, channelId];
       saveDiscoveryJoinedIds(next);
+      if (!exists) {
+        void sendCoreOsEvent('group_joined', {
+          groupId: channelId,
+          titleHe,
+          kind: 'channel',
+        });
+      }
       onNotify?.(exists ? `עזבת את הערוץ "${titleHe}"` : `הצטרפת לערוץ הציבורי "${titleHe}"!`);
       return next;
     });
@@ -636,13 +644,22 @@ export function PortalHomeHub({
 
   const toggleJoinGroup = (groupId: string) => {
     setJoinedGroupIds((prev) => {
-      const next = prev.includes(groupId)
+      const exists = prev.includes(groupId);
+      const next = exists
         ? prev.filter((id) => id !== groupId)
         : [...prev, groupId];
       try {
         window.localStorage.setItem(JOINED_GROUPS_STORAGE_KEY, JSON.stringify(next));
       } catch {
         // ignore
+      }
+      if (!exists) {
+        const matchedGrp = COMMUNITY_GROUPS.find((g) => g.id === groupId);
+        void sendCoreOsEvent('group_joined', {
+          groupId,
+          titleHe: matchedGrp?.titleHe || groupId,
+          kind: 'group',
+        });
       }
       return next;
     });
@@ -1758,6 +1775,14 @@ export function PortalHomeHub({
                 return (
                   <article
                     key={post.id}
+                    ref={(el) =>
+                      observePostInView(el, {
+                        postId: post.id,
+                        title: post.title,
+                        subsite: post.subsite,
+                        authorName: post.authorName,
+                      })
+                    }
                     className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs overflow-hidden"
                   >
                     {/* Post Author & Hub Header (Airy RTL Spacing, Zero Avatar/Headline Overlap) */}

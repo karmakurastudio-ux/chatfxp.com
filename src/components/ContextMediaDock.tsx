@@ -26,6 +26,7 @@ import {
 } from '../utils/megamixLineup';
 import { emitSocialInteraction } from '../hooks/useMaslowSocialCircle';
 import type { MusicMoodCue } from '../hooks/useLivingProfile';
+import { sendCoreOsEvent } from '../lib/coreOsClient';
 import type { ContextMediaSetting, SubsiteId } from '../types/portal';
 import {
   CURATED_PLAYER_STATIONS,
@@ -484,6 +485,11 @@ export function ContextMediaDock({
       }
       setUpcomingQueue((prev) => prev.filter((item) => item.url !== preset.url));
       emitSocialInteraction({ kind: 'music', topic: preset.titleHe });
+      void sendCoreOsEvent('track_shared', {
+        titleHe: preset.titleHe,
+        url: preset.url,
+        provider: parsed.provider,
+      });
     },
     [switchSource],
   );

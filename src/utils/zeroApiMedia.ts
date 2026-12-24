@@ -4,6 +4,7 @@ import type {
   ContextMediaSetting,
   SubsiteId,
 } from '../types/portal';
+import { sendCoreOsEvent } from '../lib/coreOsClient';
 
 export interface ZeroApiMediaRef {
   id: string;
@@ -276,6 +277,11 @@ export interface TopicFromMediaDetail {
  */
 export function requestTopicFromMedia(ref: ZeroApiMediaRef): void {
   if (typeof window === 'undefined') return;
+  void sendCoreOsEvent('track_shared', {
+    titleHe: ref.titleHe,
+    url: ref.sourceUrl,
+    provider: ref.provider,
+  });
   window.dispatchEvent(
     new CustomEvent<TopicFromMediaDetail>(TOPIC_FROM_MEDIA_EVENT, {
       detail: {

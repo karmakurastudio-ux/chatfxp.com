@@ -5,6 +5,7 @@ import {
   type LivingMemoryFact,
   type LivingProfileState,
 } from './useLivingProfile';
+import { subscribeCoreOsEvents } from '../lib/coreOsClient';
 import type { SubsiteId } from '../types/portal';
 
 export type MaslowStage = 1 | 2 | 3 | 4 | 5;
@@ -754,6 +755,81 @@ export function useMaslowSocialCircle(options: {
     window.addEventListener(INTERACTION_EVENT, handler);
     return () => window.removeEventListener(INTERACTION_EVENT, handler);
   }, [recordInteraction]);
+
+  // Listen for incoming Core OS events (persona_typing, persona_message, voice_note, friend_request)
+  useEffect(() => {
+    return subscribeCoreOsEvents((ev) => {
+      if (ev.type === 'persona_typing') {
+        const persona = CIRCLE_PERSONAS[ev.personaId] || CIRCLE_PERSONAS.noa;
+        const name = ev.displayNameHe || persona.nameHe;
+        const gender = ev.gender || persona.gender;
+        const verb = gender === 'f' ? 'מקלידה...' : 'מקליד...';
+        setTypingIndicator({
+          personaId: persona.id,
+          displayName: name,
+          labelHe: `${name} ${verb}`,
+        });
+        if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
+        typingTimerRef.current = window.setTimeout(() => {
+          setTypingIndicator((curr) => (curr?.personaId === persona.id ? null : curr));
+        }, ev.durationMs ?? 3500);
+        return;
+      }
+
+      if (ev.type === 'persona_message' || ev.type === 'voice_note') {
+        const persona = CIRCLE_PERSONAS[ev.personaId] || CIRCLE_PERSONAS.noa;
+        setTypingIndicator(null);
+        const msg: CircleChatMessage = {
+          id: ev.id || `core-${persona.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          personaId: persona.id,
+          senderId: persona.uid,
+          senderName: persona.nameHe,
+          senderAvatar: persona.avatarUrl,
+          text:
+            ev.type === 'voice_note'
+              ? ev.text || 'שלחתי לך הודעה קולית קצרה:'
+              : ev.text,
+          voiceNote:
+            ev.type === 'voice_note'
+              ? {
+                  durationLabel: ev.durationLabel || '0:04',
+                  spokenText: ev.spokenText,
+                }
+              : undefined,
+          stage: stateRef.current.stage,
+          createdAtMs: ev.createdAtMs || Date.now(),
+        };
+        setState((prev) => ({
+          ...prev,
+          messages: [...prev.messages, msg].slice(-40),
+        }));
+        setLatestBubbleToast(msg);
+        if (bubbleToastTimerRef.current) window.clearTimeout(bubbleToastTimerRef.current);
+        bubbleToastTimerRef.current = window.setTimeout(() => {
+          setLatestBubbleToast((curr) => (curr?.id === msg.id ? null : curr));
+        }, 7500);
+        return;
+      }
+
+      if (ev.type === 'friend_request') {
+        const persona = CIRCLE_PERSONAS[ev.personaId] || CIRCLE_PERSONAS.noa;
+        const now = Date.now();
+        setState((prev) => {
+          if (prev.acceptedFriends.includes(persona.id)) return prev;
+          return {
+            ...prev,
+            pendingFriendRequest: {
+              personaId: persona.id,
+              stage: Math.max(prev.stage, 2) as MaslowStage,
+              reasonHe: ev.reasonHe || persona.inviteReasonHe,
+              createdAt: now,
+            },
+            lastInviteAt: now,
+          };
+        });
+      }
+    });
+  }, []);
 
   // React softly when user actively switches to a new playing music track (deduplicated)
   useEffect(() => {

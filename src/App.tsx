@@ -257,6 +257,7 @@ import { FriendsRequestsPopover } from './components/FriendsRequestsPopover';
 import { useLivingProfile } from './hooks/useLivingProfile';
 import { useMaslowSocialCircle } from './hooks/useMaslowSocialCircle';
 import { SocialCircleInviteToast } from './components/SocialCircleInviteToast';
+import { sendCoreOsEvent, setCoreOsUserId } from './lib/coreOsClient';
 import { ContextRssAutoFlipBar, HeaderCompactPulseChip } from './components/LivePulseAndRssBar';
 import { usePortalI18n } from './i18n/portalI18n';
 import {
@@ -771,6 +772,19 @@ export function App() {
   const [messengerPopoverOpen, setMessengerPopoverOpen] = useState(false);
   const [notificationsPopoverOpen, setNotificationsPopoverOpen] = useState(false);
   const [peekProfile, setPeekProfile] = useState<PublicProfile | null>(null);
+
+  useEffect(() => {
+    setCoreOsUserId(authUser?.uid || null);
+  }, [authUser?.uid]);
+
+  useEffect(() => {
+    if (!peekProfile) return;
+    void sendCoreOsEvent('profile_viewed', {
+      targetUid: peekProfile.uid,
+      displayName: peekProfile.displayName,
+      city: peekProfile.city,
+    });
+  }, [peekProfile]);
   const [liveFriendshipsCount, setLiveFriendshipsCount] = useState<number>(0);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState<1 | 2 | 3>(1);
@@ -3457,6 +3471,11 @@ export function App() {
         }
         notify('הצבעתך נקלטה בסקר');
         socialCircle.recordInteraction('poll', post.title);
+        void sendCoreOsEvent('poll_voted', {
+          postId: post.id,
+          title: post.title,
+          optionText: post.pollOptions?.[voteIndex],
+        });
         return;
       }
 
@@ -4144,7 +4163,14 @@ export function App() {
         circleMessages={socialCircle.state.messages}
         circleTyping={socialCircle.typingIndicator}
         onUserTypingSignal={socialCircle.signalUserTyping}
-        onUserChatInteraction={(msgText) => socialCircle.recordInteraction('chat', activeHub.shortLabelHe, msgText)}
+        onUserChatInteraction={(msgText) => {
+          socialCircle.recordInteraction('chat', activeHub.shortLabelHe, msgText);
+          void sendCoreOsEvent('chat_message', {
+            text: msgText,
+            roomId: activeRoomId || undefined,
+            subsite: activeSubsite,
+          });
+        }}
       />
     </Suspense>
   );

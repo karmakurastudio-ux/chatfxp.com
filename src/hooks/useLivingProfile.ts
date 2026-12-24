@@ -6,6 +6,7 @@ import {
   type SemanticAffiliateOffer,
   type SemanticMatchResult,
 } from '../config/affiliates';
+import { subscribeCoreOsEvents, toSemanticMatchFromCoreOffer } from '../lib/coreOsClient';
 
 export type MemoryFactKind =
   | 'relationship'
@@ -502,8 +503,23 @@ export function deriveMusicMoodCue(profile: LivingProfileState): MusicMoodCue {
 export function useLivingProfile() {
   const [state, setState] = useState<LivingProfileState>(loadState);
   const [remoteCatalog, setRemoteCatalog] = useState<SemanticAffiliateOffer[] | undefined>(undefined);
+  const [liveCoreOffers, setLiveCoreOffers] = useState<
+    Partial<Record<AffiliateSlot, SemanticMatchResult>>
+  >({});
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Listen for live Core OS `native_offer` events and slot them into Deals, Passport, or Daily Digest
+  useEffect(() => {
+    return subscribeCoreOsEvents((ev) => {
+      if (ev.type !== 'native_offer') return;
+      const match = toSemanticMatchFromCoreOffer(ev);
+      setLiveCoreOffers((prev) => ({
+        ...prev,
+        [ev.slot]: match,
+      }));
+    });
+  }, []);
 
   // Persist locally on every update
   useEffect(() => {
@@ -645,16 +661,26 @@ export function useLivingProfile() {
 
   const getMatchedOffers = useCallback(
     (slot: AffiliateSlot, explicitCountry?: GlobalTravelZoneId | null, limit = 4): SemanticMatchResult[] => {
-      return matchSemanticAffiliateOffers({
+      const now = Date.now();
+      const localMatches = matchSemanticAffiliateOffers({
         slot,
         recalledTerms,
         offerCooldowns: state.offerCooldowns,
         explicitCountry,
+        now,
         limit,
         remoteCatalog,
       });
+
+      const liveOffer = liveCoreOffers[slot];
+      if (liveOffer && (state.offerCooldowns[liveOffer.offer.id] || 0) <= now) {
+        const deduped = localMatches.filter((m) => m.offer.id !== liveOffer.offer.id);
+        return [liveOffer, ...deduped].slice(0, limit);
+      }
+
+      return localMatches;
     },
-    [recalledTerms, state.offerCooldowns, remoteCatalog],
+    [recalledTerms, state.offerCooldowns, remoteCatalog, liveCoreOffers],
   );
 
   const musicMoodCue = useMemo(() => deriveMusicMoodCue(state), [state]);

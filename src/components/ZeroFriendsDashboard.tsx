@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { SemanticMatchResult } from '../config/affiliates';
+import { sendCoreOsEvent } from '../lib/coreOsClient';
 import type { PublicProfile, SubsiteId } from '../types/portal';
 import {
   DISCOVERY_OPEN_GROUPS,
@@ -122,6 +123,14 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
       const exists = prev.includes(entityId);
       const next = exists ? prev.filter((id) => id !== entityId) : [...prev, entityId];
       saveDiscoveryJoinedIds(next);
+      if (!exists) {
+        const matched = DISCOVERY_OPEN_GROUPS.find((g) => g.id === entityId);
+        void sendCoreOsEvent('group_joined', {
+          groupId: entityId,
+          titleHe,
+          kind: matched?.kind || 'group',
+        });
+      }
       onNotify?.(exists ? `הוסרת מ-${titleHe}` : `הצטרפת בהצלחה אל "${titleHe}"!`);
       return next;
     });

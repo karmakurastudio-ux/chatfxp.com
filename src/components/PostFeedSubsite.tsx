@@ -7,6 +7,7 @@ import {
   query,
 } from 'firebase/firestore';
 import { motion, useReducedMotion } from 'motion/react';
+import { observePostInView } from '../lib/coreOsClient';
 import {
   ArrowBigDown,
   ArrowBigUp,
@@ -2222,6 +2223,14 @@ export function PostFeedSubsite({
               <article
                 id={`article-${post.id}`}
                 key={post.id}
+                ref={(el) =>
+                  observePostInView(el, {
+                    postId: post.id,
+                    title: post.title,
+                    subsite: post.subsite,
+                    authorName: post.authorName,
+                  })
+                }
                 className={`bg-white/95 dark:bg-[#111827]/95 border rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${
                   isExpanded
                     ? 'topic-raised-front border-blue-500/85 dark:border-blue-400/85 ring-2 ring-blue-500/20'
