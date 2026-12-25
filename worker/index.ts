@@ -682,30 +682,66 @@ export default {
       return assetRes;
     }
 
+    // Serve /index.html directly from EMBEDDED_INDEX_HTML with no-cache so Workbox & SPA never mismatch
+    if (path === '/index.html') {
+      const htmlRes = new Response(EMBEDDED_INDEX_HTML, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache, must-revalidate' },
+      });
+      return applyHtmlRewriter(htmlRes, url, rootDomain, meta);
+    }
+
     // Static asset proxy mode when deployed via inline Worker upload without env.ASSETS
     if (env.ASSET_ORIGIN_BASE && path !== '/' && /\.[a-z0-9]{2,8}$/i.test(path)) {
-      const primary = `${env.ASSET_ORIGIN_BASE.replace(/\/+$/, '')}${path}`;
+      const originBase = env.ASSET_ORIGIN_BASE.replace(/\/+$/, '');
+      const buildTag = originBase.split('/').pop() || 'v1';
+      const primary = `${originBase}${path}`;
       const fallback = env.ASSET_FALLBACK_BASE ? `${env.ASSET_FALLBACK_BASE.replace(/\/+$/, '')}${path}` : '';
-      const cacheKey = new Request(url.toString(), { method: 'GET' });
+      const isNoCachePwaFile =
+        path === '/sw.js' ||
+        path === '/registerSW.js' ||
+        path === '/push-sw.js' ||
+        path === '/manifest.webmanifest';
+      const isHashedAsset = path.startsWith('/assets/') || /^\/workbox-[a-z0-9_-]+\.js$/i.test(path);
+      const cacheKey = new Request(`${url.origin}${path}?__av=${encodeURIComponent(buildTag)}`, { method: 'GET' });
       const edgeCache = (caches as EdgeCacheStorage).default;
       const cached = await edgeCache.match(cacheKey);
-      if (cached) return cached;
+      if (cached) {
+        if (!isNoCachePwaFile) return cached;
+        const h = new Headers(cached.headers);
+        h.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+        return new Response(cached.body, { status: cached.status, headers: h });
+      }
       let res = await fetch(primary).catch(() => null);
       if ((!res || !res.ok) && fallback) res = await fetch(fallback).catch(() => null);
       if (res && res.ok) {
+        const mime = mimeTypeForPath(path);
         const headers = new Headers(res.headers);
-        headers.set('Content-Type', mimeTypeForPath(path));
-        headers.set('Cache-Control', path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
-        const out = new Response(res.body, { status: 200, headers });
-        await edgeCache.put(cacheKey, out.clone());
-        return out;
+        headers.set('Content-Type', mime);
+        headers.set(
+          'Cache-Control',
+          isHashedAsset ? 'public, max-age=31536000, immutable' : isNoCachePwaFile ? 'public, max-age=300' : 'public, max-age=3600',
+        );
+        const cacheable = new Response(res.body, { status: 200, headers });
+        ctx.waitUntil(edgeCache.put(cacheKey, cacheable.clone()).catch(() => undefined));
+        if (isNoCachePwaFile) {
+          const clientHeaders = new Headers(headers);
+          clientHeaders.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+          return new Response(cacheable.body, { status: 200, headers: clientHeaders });
+        }
+        return cacheable;
       }
+      // NEVER return SPA HTML (200 text/html) for missing static assets (.js, .css, images, etc.)
+      return new Response('Asset not found', {
+        status: 404,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
     }
 
-    // SPA HTML fallback with HTMLRewriter SEO injection
+    // SPA HTML fallback with HTMLRewriter SEO injection (always revalidate so fresh chunk hashes load)
     const htmlRes = new Response(EMBEDDED_INDEX_HTML, {
       status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache, must-revalidate' },
     });
     return applyHtmlRewriter(htmlRes, url, rootDomain, meta);
   },
