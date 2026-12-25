@@ -894,16 +894,16 @@ export function ContextRssAutoFlipBar({
         dir="rtl"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
-        className={`group/ticker relative flex items-center gap-2 min-w-0 overflow-hidden ${
+        className={`group/ticker relative flex items-center gap-2.5 min-w-0 overflow-hidden ${
           inlineBottom
-            ? 'flex-1 h-9 px-1'
+            ? 'flex-1 h-11 px-1'
             : compact
               ? 'px-3 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80'
               : 'px-3 sm:px-6 lg:px-8 h-10 border-b border-[#e2e5dc]/80 dark:border-[#1c352c]/80 bg-[#f8f7f2]/95 dark:bg-[#0a1915]/95'
         }`}
       >
-        {/* Compact Category Switcher */}
-        <div className="hidden sm:flex items-center gap-0.5 shrink-0 bg-emerald-950/[0.06] dark:bg-white/[0.06] rounded-lg p-0.5 border border-emerald-900/[0.08] dark:border-emerald-300/10">
+        {/* Spacious Category Switcher */}
+        <div className="hidden sm:flex items-center gap-1 shrink-0 bg-emerald-950/[0.06] dark:bg-white/[0.06] rounded-xl p-1 border border-emerald-900/[0.08] dark:border-emerald-300/12">
           {TICKER_TABS.map((t) => {
             const active = tab === t.id;
             return (
@@ -911,7 +911,7 @@ export function ContextRssAutoFlipBar({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`h-6.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors ${
+                className={`h-7 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-white dark:bg-[#143027] text-[#0b4f38] dark:text-emerald-300 shadow-xs'
                     : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -924,7 +924,7 @@ export function ContextRssAutoFlipBar({
         </div>
 
         {/* Main Content Slot — gets 100% of remaining horizontal space at rest */}
-        <div className="relative flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+        <div className="relative flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
           {isMarketTab ? (
             <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar px-1">
               {activeMarkets.map((q) => {
@@ -934,20 +934,20 @@ export function ContextRssAutoFlipBar({
                     key={q.id}
                     type="button"
                     onClick={onOpenNewsHub}
-                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white/85 dark:bg-[#10241e]/85 border border-black/10 dark:border-white/10 text-[11px] whitespace-nowrap shrink-0 hover:border-[#0f5e43] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/85 dark:bg-[#10241e]/85 border border-black/10 dark:border-white/10 text-xs whitespace-nowrap shrink-0 hover:border-[#0f5e43] transition-colors"
                   >
                     <span className="font-bold text-slate-950 dark:text-white">{q.symbol}</span>
                     <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100">
                       {formatMarketPrice(q)}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-0.5 font-mono font-bold tabular-nums text-[10px] px-1 rounded ${
+                      className={`inline-flex items-center gap-0.5 font-mono font-bold tabular-nums text-[11px] px-1.5 rounded ${
                         up
                           ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
                           : 'bg-rose-500/15 text-rose-800 dark:text-rose-300'
                       }`}
                     >
-                      {up ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
+                      {up ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
                       {up ? '+' : ''}
                       {q.changePct24h.toFixed(2)}%
                     </span>
@@ -965,21 +965,21 @@ export function ContextRssAutoFlipBar({
                 onClick={() => setHeadlinesPopoverOpen((v) => !v)}
                 aria-expanded={headlinesPopoverOpen}
                 title="הצג רשימת הכותרות האחרונות"
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 h-6.5 rounded-md text-[11px] font-bold text-[#0b4f38] dark:text-emerald-300 bg-emerald-500/14 hover:bg-emerald-500/24 border border-emerald-600/20 dark:border-emerald-400/20 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 h-8.5 rounded-xl text-xs lg:text-[13px] font-bold text-[#0b4f38] dark:text-emerald-300 bg-emerald-500/14 hover:bg-emerald-500/24 border border-emerald-600/20 dark:border-emerald-400/20 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
-                <Flame className="w-3 h-3 shrink-0" />
+                <Flame className="w-3.5 h-3.5 shrink-0" />
                 <span>{currentArticle.sourceName}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setHeadlinesPopoverOpen((v) => !v)}
                 aria-expanded={headlinesPopoverOpen}
-                className="flex-1 min-w-0 text-right py-1 px-1 cursor-pointer group/hl"
+                className="flex-1 min-w-0 text-right py-1 px-1.5 cursor-pointer group/hl"
                 title={`${currentArticle.title} — לחץ לרשימת הכותרות האחרונות`}
               >
                 <span
                   key={`${tab}-${currentArticle.id || index}`}
-                  className="block w-full truncate text-[12.5px] sm:text-[13px] font-semibold leading-snug text-slate-900 dark:text-[#eef5ee] group-hover/hl:text-[#0b4f38] dark:group-hover/hl:text-emerald-300 transition-colors"
+                  className="block w-full truncate text-[13.5px] lg:text-[14.5px] font-semibold leading-snug text-slate-900 dark:text-[#eef5ee] group-hover/hl:text-[#0b4f38] dark:group-hover/hl:text-emerald-300 transition-colors"
                 >
                   {currentArticle.title}
                 </span>

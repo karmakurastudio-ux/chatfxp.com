@@ -1747,9 +1747,422 @@ html.a11y-pause-motion[data-ambient-cue='heat'] :is(header.sticky, nav[aria-labe
   .ambient-heat-shimmer,
   .ambient-droplet-bead,
   .ambient-rain-ripple,
+  .skin-led-bulb,
+  .skin-costume-sway,
   html[data-ambient-cue='frost'] :is(header.sticky, nav[aria-label='ניווט תחתון'], .milk-glass-surface, .milk-glass-bar, article, aside),
   html[data-ambient-cue='heat'] :is(header.sticky, nav[aria-label='ניווט תחתון'], .milk-glass-surface, .milk-glass-bar, article, aside) {
     animation: none !important;
   }
 }
+
+/* ============================================================================
+   MONOGRAMMED 11-SKIN ENGINE: LIQUID GLASS WINDOWS, PALETTES & ORNAMENTS
+   ============================================================================ */
+
+@keyframes skinLedTwinkle {
+  0%, 100% {
+    opacity: 0.98;
+    filter: brightness(1.06);
+  }
+  50% {
+    opacity: 0.62;
+    filter: brightness(0.86);
+  }
+}
+
+@keyframes skinCostumeSway {
+  0%, 100% {
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.24));
+  }
+  50% {
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.34));
+  }
+}
+
+.skin-led-bulb {
+  animation: skinLedTwinkle 2.6s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.skin-costume-sway {
+  animation: skinCostumeSway 4.2s ease-in-out infinite;
+}
+
+html.a11y-pause-motion .skin-led-bulb,
+html.a11y-pause-motion .skin-costume-sway {
+  animation: none !important;
+}
+
+/* Dressed-up primary buttons gain subtle glass specular rim & hover lift */
+html[data-decorations='festive'] .theme-accent-btn {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 6px 18px -8px var(--skin-btn-glow, rgba(15, 94, 67, 0.55));
+}
+
+/* Subtle top specular rim highlight across liquid glass cards */
+html[data-milk-glass='on'] :is(article, section, aside):is(.rounded-2xl, .rounded-3xl) {
+  box-shadow: var(--milk-glass-shadow);
+}
+
+/* ── 1. CHRISTMAS & WINTER WONDERLAND (Frosted Ice-Pine Glass + Cranberry & Gold) ── */
+html[data-ambiance='christmas_winter'] {
+  --theme-accent: #b91c1c;
+  --theme-accent-hover: #991b1b;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(185, 28, 28, 0.12);
+  --theme-accent-text: #991b1b;
+  --skin-btn-glow: rgba(185, 28, 28, 0.52);
+  --scroller-thumb: linear-gradient(180deg, #dc2626 0%, #0f766e 100%);
+  --scroller-thumb-solid: #b91c1c;
+  --scroller-thumb-hover: #991b1b;
+  --milk-glass-surface: linear-gradient(155deg, rgba(247, 252, 254, 0.86) 0%, rgba(235, 247, 246, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(248, 253, 255, 0.94) 0%, rgba(236, 248, 247, 0.90) 100%);
+  --milk-glass-border: rgba(186, 230, 253, 0.78);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(10, 48, 46, 0.22),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+}
+html.dark[data-ambiance='christmas_winter'] {
+  --theme-accent: #ef4444;
+  --theme-accent-hover: #f87171;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(239, 68, 68, 0.20);
+  --theme-accent-text: #fca5a5;
+  --skin-btn-glow: rgba(239, 68, 68, 0.56);
+  --scroller-thumb: linear-gradient(180deg, #f87171 0%, #14b8a6 100%);
+  --scroller-thumb-solid: #ef4444;
+  --scroller-thumb-hover: #fca5a5;
+  --milk-glass-surface: linear-gradient(155deg, rgba(11, 31, 30, 0.80) 0%, rgba(8, 24, 26, 0.72) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(9, 27, 26, 0.93) 0%, rgba(7, 21, 22, 0.89) 100%);
+  --milk-glass-border: rgba(125, 211, 252, 0.26);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(2, 12, 14, 0.65),
+    inset 0 1px 0 rgba(224, 242, 254, 0.20);
+}
+
+/* ── 2. HALLOWEEN MIDNIGHT (Smoked Amethyst Glass + Pumpkin Ember) ── */
+html[data-ambiance='halloween_midnight'] {
+  --theme-accent: #ea580c;
+  --theme-accent-hover: #c2410c;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(234, 88, 12, 0.14);
+  --theme-accent-text: #c2410c;
+  --skin-btn-glow: rgba(234, 88, 12, 0.52);
+  --scroller-thumb: linear-gradient(180deg, #f97316 0%, #7e22ce 100%);
+  --scroller-thumb-solid: #ea580c;
+  --scroller-thumb-hover: #c2410c;
+  --milk-glass-surface: linear-gradient(155deg, rgba(252, 246, 255, 0.86) 0%, rgba(244, 234, 250, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(252, 247, 255, 0.94) 0%, rgba(245, 236, 252, 0.90) 100%);
+  --milk-glass-border: rgba(216, 180, 254, 0.68);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(59, 17, 94, 0.22),
+    inset 0 1.5px 0 rgba(255, 247, 237, 0.85);
+}
+html.dark[data-ambiance='halloween_midnight'] {
+  --theme-accent: #f97316;
+  --theme-accent-hover: #fb923c;
+  --theme-accent-fg: #1c0c04;
+  --theme-accent-soft: rgba(249, 115, 22, 0.22);
+  --theme-accent-text: #fdba74;
+  --skin-btn-glow: rgba(249, 115, 22, 0.58);
+  --scroller-thumb: linear-gradient(180deg, #fb923c 0%, #a855f7 100%);
+  --scroller-thumb-solid: #f97316;
+  --scroller-thumb-hover: #fdba74;
+  --milk-glass-surface: linear-gradient(155deg, rgba(28, 15, 44, 0.80) 0%, rgba(20, 10, 34, 0.72) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(24, 12, 38, 0.93) 0%, rgba(17, 8, 29, 0.90) 100%);
+  --milk-glass-border: rgba(251, 146, 60, 0.28);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(8, 3, 18, 0.70),
+    inset 0 1px 0 rgba(251, 146, 60, 0.22);
+}
+
+/* ── 3. HANUKKAH FESTIVAL OF LIGHTS (Sapphire Candlelight Glass + Gold) ── */
+html[data-ambiance='hanukkah_lights'] {
+  --theme-accent: #1d4ed8;
+  --theme-accent-hover: #1e40af;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(29, 78, 216, 0.12);
+  --theme-accent-text: #1e40af;
+  --skin-btn-glow: rgba(29, 78, 216, 0.48);
+  --scroller-thumb: linear-gradient(180deg, #f59e0b 0%, #1d4ed8 100%);
+  --scroller-thumb-solid: #1d4ed8;
+  --scroller-thumb-hover: #1e40af;
+  --milk-glass-surface: linear-gradient(155deg, rgba(247, 250, 255, 0.86) 0%, rgba(236, 243, 255, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(248, 251, 255, 0.94) 0%, rgba(238, 245, 255, 0.90) 100%);
+  --milk-glass-border: rgba(191, 219, 254, 0.80);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(15, 36, 94, 0.20),
+    inset 0 1.5px 0 rgba(254, 243, 199, 0.90);
+}
+html.dark[data-ambiance='hanukkah_lights'] {
+  --theme-accent: #f59e0b;
+  --theme-accent-hover: #fbbf24;
+  --theme-accent-fg: #120c02;
+  --theme-accent-soft: rgba(245, 158, 11, 0.20);
+  --theme-accent-text: #fde68a;
+  --skin-btn-glow: rgba(245, 158, 11, 0.56);
+  --scroller-thumb: linear-gradient(180deg, #fbbf24 0%, #3b82f6 100%);
+  --scroller-thumb-solid: #fbbf24;
+  --scroller-thumb-hover: #fde68a;
+  --milk-glass-surface: linear-gradient(155deg, rgba(13, 26, 58, 0.80) 0%, rgba(9, 19, 44, 0.72) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(11, 22, 50, 0.93) 0%, rgba(8, 16, 38, 0.90) 100%);
+  --milk-glass-border: rgba(251, 191, 36, 0.28);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(3, 8, 26, 0.70),
+    inset 0 1px 0 rgba(253, 230, 138, 0.22);
+}
+
+/* ── 4. PURIM CARNIVAL (Confetti Prism Glass + Royal Magenta & Gold) ── */
+html[data-ambiance='purim_carnival'] {
+  --theme-accent: #be185d;
+  --theme-accent-hover: #9d174d;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(190, 24, 93, 0.12);
+  --theme-accent-text: #9d174d;
+  --skin-btn-glow: rgba(219, 39, 119, 0.50);
+  --scroller-thumb: linear-gradient(180deg, #ec4899 0%, #fbbf24 100%);
+  --scroller-thumb-solid: #db2777;
+  --scroller-thumb-hover: #be185d;
+  --milk-glass-surface: linear-gradient(155deg, rgba(255, 248, 253, 0.86) 0%, rgba(251, 238, 247, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(255, 249, 253, 0.94) 0%, rgba(252, 240, 248, 0.90) 100%);
+  --milk-glass-border: rgba(249, 168, 212, 0.65);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(107, 19, 72, 0.20),
+    inset 0 1.5px 0 rgba(254, 249, 195, 0.88);
+}
+html.dark[data-ambiance='purim_carnival'] {
+  --theme-accent: #ec4899;
+  --theme-accent-hover: #f472b6;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(236, 72, 153, 0.22);
+  --theme-accent-text: #f9a8d4;
+  --skin-btn-glow: rgba(236, 72, 153, 0.56);
+  --scroller-thumb: linear-gradient(180deg, #f472b6 0%, #fbbf24 100%);
+  --scroller-thumb-solid: #ec4899;
+  --scroller-thumb-hover: #f9a8d4;
+  --milk-glass-surface: linear-gradient(155deg, rgba(40, 15, 50, 0.80) 0%, rgba(28, 10, 38, 0.72) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(35, 13, 44, 0.93) 0%, rgba(24, 8, 32, 0.90) 100%);
+  --milk-glass-border: rgba(244, 114, 182, 0.30);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(14, 4, 22, 0.70),
+    inset 0 1px 0 rgba(253, 224, 71, 0.20);
+}
+
+/* ── 5. ISRAEL INDEPENDENCE DAY (Mediterranean Crystal Glass + Azure & Silver) ── */
+html[data-ambiance='independence_day'] {
+  --theme-accent: #2563eb;
+  --theme-accent-hover: #1d4ed8;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(37, 99, 235, 0.12);
+  --theme-accent-text: #1d4ed8;
+  --skin-btn-glow: rgba(37, 99, 235, 0.48);
+  --scroller-thumb: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+  --scroller-thumb-solid: #2563eb;
+  --scroller-thumb-hover: #1d4ed8;
+  --milk-glass-surface: linear-gradient(155deg, rgba(248, 251, 255, 0.88) 0%, rgba(238, 246, 255, 0.80) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(250, 252, 255, 0.95) 0%, rgba(240, 247, 255, 0.91) 100%);
+  --milk-glass-border: rgba(147, 197, 253, 0.78);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(15, 42, 98, 0.20),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
+}
+html.dark[data-ambiance='independence_day'] {
+  --theme-accent: #3b82f6;
+  --theme-accent-hover: #60a5fa;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(59, 130, 246, 0.22);
+  --theme-accent-text: #93c5fd;
+  --skin-btn-glow: rgba(59, 130, 246, 0.56);
+  --scroller-thumb: linear-gradient(180deg, #60a5fa 0%, #e0f2fe 100%);
+  --scroller-thumb-solid: #3b82f6;
+  --scroller-thumb-hover: #93c5fd;
+  --milk-glass-surface: linear-gradient(155deg, rgba(11, 27, 52, 0.80) 0%, rgba(8, 20, 40, 0.72) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(9, 23, 46, 0.93) 0%, rgba(7, 17, 35, 0.90) 100%);
+  --milk-glass-border: rgba(147, 197, 253, 0.30);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(3, 10, 26, 0.70),
+    inset 0 1px 0 rgba(224, 242, 254, 0.22);
+}
+
+/* ── 6. ROSH HASHANAH (Warm Honey-Amber Glass + Pomegranate Ruby) ── */
+html[data-ambiance='rosh_hashanah'] {
+  --theme-accent: #b45309;
+  --theme-accent-hover: #92400e;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(180, 83, 9, 0.12);
+  --theme-accent-text: #92400e;
+  --skin-btn-glow: rgba(217, 119, 6, 0.48);
+  --scroller-thumb: linear-gradient(180deg, #f59e0b 0%, #be123c 100%);
+  --scroller-thumb-solid: #b45309;
+  --scroller-thumb-hover: #92400e;
+  --milk-glass-surface: linear-gradient(155deg, rgba(255, 251, 242, 0.86) 0%, rgba(252, 242, 224, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(255, 252, 244, 0.94) 0%, rgba(252, 244, 228, 0.90) 100%);
+  --milk-glass-border: rgba(252, 211, 77, 0.65);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(96, 36, 18, 0.20),
+    inset 0 1.5px 0 rgba(255, 251, 235, 0.94);
+}
+html.dark[data-ambiance='rosh_hashanah'] {
+  --theme-accent: #f59e0b;
+  --theme-accent-hover: #fbbf24;
+  --theme-accent-fg: #1c0f04;
+  --theme-accent-soft: rgba(245, 158, 11, 0.20);
+  --theme-accent-text: #fde68a;
+  --skin-btn-glow: rgba(245, 158, 11, 0.56);
+  --scroller-thumb: linear-gradient(180deg, #fbbf24 0%, #e11d48 100%);
+  --scroller-thumb-solid: #f59e0b;
+  --scroller-thumb-hover: #fde68a;
+  --milk-glass-surface: linear-gradient(155deg, rgba(38, 18, 18, 0.80) 0%, rgba(28, 13, 14, 0.72) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(34, 16, 16, 0.93) 0%, rgba(24, 11, 12, 0.90) 100%);
+  --milk-glass-border: rgba(251, 191, 36, 0.28);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(16, 5, 6, 0.70),
+    inset 0 1px 0 rgba(253, 230, 138, 0.20);
+}
+
+/* ── 7. SUMMER BEACH & TROPICAL FESTIVAL (Sun-Kissed Lagoon Glass + Coral) ── */
+html[data-ambiance='summer_beach'] {
+  --theme-accent: #0d9488;
+  --theme-accent-hover: #0f766e;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(13, 148, 136, 0.12);
+  --theme-accent-text: #0f766e;
+  --skin-btn-glow: rgba(13, 148, 136, 0.48);
+  --scroller-thumb: linear-gradient(180deg, #14b8a6 0%, #fb7185 100%);
+  --scroller-thumb-solid: #0d9488;
+  --scroller-thumb-hover: #0f766e;
+  --milk-glass-surface: linear-gradient(155deg, rgba(245, 253, 252, 0.86) 0%, rgba(235, 249, 248, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(247, 254, 253, 0.94) 0%, rgba(238, 250, 249, 0.90) 100%);
+  --milk-glass-border: rgba(153, 246, 228, 0.76);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(10, 62, 68, 0.20),
+    inset 0 1.5px 0 rgba(255, 251, 240, 0.94);
+}
+html.dark[data-ambiance='summer_beach'] {
+  --theme-accent: #14b8a6;
+  --theme-accent-hover: #2dd4bf;
+  --theme-accent-fg: #041d1c;
+  --theme-accent-soft: rgba(20, 184, 166, 0.22);
+  --theme-accent-text: #5eead4;
+  --skin-btn-glow: rgba(20, 184, 166, 0.56);
+  --scroller-thumb: linear-gradient(180deg, #2dd4bf 0%, #fb7185 100%);
+  --scroller-thumb-solid: #14b8a6;
+  --scroller-thumb-hover: #5eead4;
+  --milk-glass-surface: linear-gradient(155deg, rgba(9, 32, 38, 0.80) 0%, rgba(7, 24, 30, 0.72) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(8, 28, 34, 0.93) 0%, rgba(6, 20, 26, 0.90) 100%);
+  --milk-glass-border: rgba(45, 212, 191, 0.28);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(2, 12, 16, 0.70),
+    inset 0 1px 0 rgba(251, 113, 133, 0.20);
+}
+
+/* ── 8. NEON NIGHTLIFE (Cyber Obsidian Glass + Electric Cyan & Magenta) ── */
+html[data-ambiance='neon_nightlife'] {
+  --theme-accent: #0891b2;
+  --theme-accent-hover: #0e7490;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(8, 145, 178, 0.13);
+  --theme-accent-text: #0e7490;
+  --skin-btn-glow: rgba(6, 182, 212, 0.54);
+  --scroller-thumb: linear-gradient(180deg, #06b6d4 0%, #f43f5e 100%);
+  --scroller-thumb-solid: #0891b2;
+  --scroller-thumb-hover: #0e7490;
+  --milk-glass-surface: linear-gradient(155deg, rgba(246, 250, 255, 0.86) 0%, rgba(238, 243, 254, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(248, 251, 255, 0.94) 0%, rgba(240, 245, 255, 0.90) 100%);
+  --milk-glass-border: rgba(103, 232, 249, 0.68);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(15, 23, 58, 0.22),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94);
+}
+html.dark[data-ambiance='neon_nightlife'] {
+  --theme-accent: #06b6d4;
+  --theme-accent-hover: #22d3ee;
+  --theme-accent-fg: #03151d;
+  --theme-accent-soft: rgba(6, 182, 212, 0.22);
+  --theme-accent-text: #67e8f9;
+  --skin-btn-glow: rgba(34, 211, 238, 0.62);
+  --scroller-thumb: linear-gradient(180deg, #22d3ee 0%, #f43f5e 100%);
+  --scroller-thumb-solid: #06b6d4;
+  --scroller-thumb-hover: #67e8f9;
+  --milk-glass-surface: linear-gradient(155deg, rgba(11, 15, 32, 0.82) 0%, rgba(9, 12, 26, 0.74) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(9, 13, 28, 0.94) 0%, rgba(7, 10, 22, 0.91) 100%);
+  --milk-glass-border: rgba(34, 211, 238, 0.30);
+  --milk-glass-shadow:
+    0 14px 38px -14px rgba(2, 4, 16, 0.78),
+    inset 0 1px 0 rgba(34, 211, 238, 0.24);
+}
+
+/* ── 9. COZY CAFE (Velvety Espresso-Caramel Glass + Warm Edison Amber) ── */
+html[data-ambiance='cozy_cafe'] {
+  --theme-accent: #92400e;
+  --theme-accent-hover: #78350f;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(146, 64, 14, 0.12);
+  --theme-accent-text: #78350f;
+  --skin-btn-glow: rgba(180, 83, 9, 0.48);
+  --scroller-thumb: linear-gradient(180deg, #d97706 0%, #78350f 100%);
+  --scroller-thumb-solid: #92400e;
+  --scroller-thumb-hover: #78350f;
+  --milk-glass-surface: linear-gradient(155deg, rgba(254, 250, 243, 0.86) 0%, rgba(247, 239, 226, 0.79) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(255, 251, 245, 0.94) 0%, rgba(248, 241, 230, 0.90) 100%);
+  --milk-glass-border: rgba(217, 185, 145, 0.72);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(62, 34, 14, 0.20),
+    inset 0 1.5px 0 rgba(255, 252, 244, 0.94);
+}
+html.dark[data-ambiance='cozy_cafe'] {
+  --theme-accent: #d97706;
+  --theme-accent-hover: #f59e0b;
+  --theme-accent-fg: #1c0f04;
+  --theme-accent-soft: rgba(217, 119, 6, 0.22);
+  --theme-accent-text: #fde68a;
+  --skin-btn-glow: rgba(245, 158, 11, 0.56);
+  --scroller-thumb: linear-gradient(180deg, #fbbf24 0%, #92400e 100%);
+  --scroller-thumb-solid: #d97706;
+  --scroller-thumb-hover: #fbbf24;
+  --milk-glass-surface: linear-gradient(155deg, rgba(32, 22, 15, 0.82) 0%, rgba(24, 16, 11, 0.74) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(28, 19, 13, 0.93) 0%, rgba(21, 14, 9, 0.90) 100%);
+  --milk-glass-border: rgba(251, 191, 36, 0.24);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(10, 6, 3, 0.74),
+    inset 0 1px 0 rgba(253, 230, 138, 0.18);
+}
+
+/* ── 10. DESERT SUNSET (Sandstone Mirage Glass + Terracotta & Dusk Indigo) ── */
+html[data-ambiance='desert_sunset'] {
+  --theme-accent: #c2410c;
+  --theme-accent-hover: #9a3412;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(194, 65, 12, 0.12);
+  --theme-accent-text: #9a3412;
+  --skin-btn-glow: rgba(234, 88, 12, 0.48);
+  --scroller-thumb: linear-gradient(180deg, #fb923c 0%, #9333ea 100%);
+  --scroller-thumb-solid: #c2410c;
+  --scroller-thumb-hover: #9a3412;
+  --milk-glass-surface: linear-gradient(155deg, rgba(255, 249, 244, 0.86) 0%, rgba(250, 238, 232, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(255, 250, 246, 0.94) 0%, rgba(251, 240, 234, 0.90) 100%);
+  --milk-glass-border: rgba(253, 186, 116, 0.68);
+  --milk-glass-shadow:
+    0 12px 32px -14px rgba(88, 30, 42, 0.20),
+    inset 0 1.5px 0 rgba(255, 248, 240, 0.94);
+}
+html.dark[data-ambiance='desert_sunset'] {
+  --theme-accent: #fb923c;
+  --theme-accent-hover: #fdba74;
+  --theme-accent-fg: #1f0d05;
+  --theme-accent-soft: rgba(251, 146, 60, 0.22);
+  --theme-accent-text: #fed7aa;
+  --skin-btn-glow: rgba(251, 146, 60, 0.56);
+  --scroller-thumb: linear-gradient(180deg, #fb923c 0%, #c084fc 100%);
+  --scroller-thumb-solid: #fb923c;
+  --scroller-thumb-hover: #fed7aa;
+  --milk-glass-surface: linear-gradient(155deg, rgba(34, 20, 36, 0.80) 0%, rgba(25, 15, 28, 0.72) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(30, 17, 32, 0.93) 0%, rgba(22, 12, 24, 0.90) 100%);
+  --milk-glass-border: rgba(251, 146, 60, 0.28);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(12, 5, 16, 0.72),
+    inset 0 1px 0 rgba(253, 186, 116, 0.20);
+}
+
 

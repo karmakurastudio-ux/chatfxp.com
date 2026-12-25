@@ -58,7 +58,7 @@ const GRAVITY = 280;
 const COMBO_RESET_MS = 12_000;
 
 function measureActiveBottomDockHeight(): number {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return 38;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return 62;
   const docks = document.querySelectorAll<HTMLElement>('[data-bottom-dock]');
   for (const el of docks) {
     const rect = el.getBoundingClientRect();
@@ -66,7 +66,7 @@ function measureActiveBottomDockHeight(): number {
       return Math.round(rect.height);
     }
   }
-  return window.innerWidth < 768 ? 60 : 38;
+  return window.innerWidth < 768 ? 64 : 62;
 }
 
 function measureMailAnchor(dockHeight: number): MailAnchor {
@@ -210,7 +210,7 @@ function SinglePetSvg({
   if (petId === 'dog') {
     if (isSleeping) {
       return (
-        <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
           <FloatingZzzSvg phase={phase} />
           <g transform={`translate(15, 20) scale(${breath.toFixed(3)}, ${(2 - breath).toFixed(3)}) translate(-15, -20)`}>
             <ellipse cx="15" cy="22.8" rx="9.5" ry="1.5" fill="#062018" opacity="0.22" />
@@ -227,7 +227,7 @@ function SinglePetSvg({
       );
     }
     return (
-      <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+      <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
         {isMusic && <FloatingNotesSvg phase={phase} />}
         <ellipse cx="15" cy="23.6" rx="8.4" ry="1.3" fill="#062018" opacity="0.2" />
         <path
@@ -262,7 +262,7 @@ function SinglePetSvg({
   if (petId === 'cat') {
     if (isSleeping) {
       return (
-        <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
           <FloatingZzzSvg phase={phase} />
           <g transform={`translate(15, 20) scale(${breath.toFixed(3)}, ${(2 - breath).toFixed(3)}) translate(-15, -20)`}>
             <ellipse cx="15" cy="22.8" rx="8.6" ry="1.4" fill="#062018" opacity="0.22" />
@@ -279,7 +279,7 @@ function SinglePetSvg({
       );
     }
     return (
-      <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+      <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
         {isMusic && <FloatingNotesSvg phase={phase} />}
         <ellipse cx="15.5" cy="23.6" rx="7.6" ry="1.3" fill="#062018" opacity="0.2" />
         <path
@@ -319,7 +319,7 @@ function SinglePetSvg({
   // Tropical emerald-gold jungle bird (`צוף`)
   const wingFlap = moving ? Math.sin(phase * 3.4) * 5.2 : isMusic ? Math.sin(phase * 2) * 2 : -2.8;
   return (
-    <svg width="32" height="28" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+    <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
       {isMusic && <FloatingNotesSvg phase={phase} />}
       {isSleeping && <FloatingZzzSvg phase={phase} />}
       <ellipse cx="15.5" cy="23.4" rx="5.8" ry="1.1" fill="#062018" opacity="0.18" />
@@ -364,7 +364,7 @@ function MailBirdSvg({ phase }: { phase: number }) {
   const wing = Math.sin(phase * 3.8) * 2.2 - 1.2;
   const bob = Math.sin(phase * 2.2) * 0.6;
   return (
-    <svg width="28" height="24" viewBox="0 0 32 28" fill="none" aria-hidden="true">
+    <svg width="42" height="36" viewBox="0 0 32 28" fill="none" aria-hidden="true">
       <g transform={`translate(0, ${bob.toFixed(2)})`}>
         {/* Tail */}
         <path d="M8.5 14 L2 11.4 L4 15 L2.4 16.5 L9 15.4 Z" fill="#0284c7" />
@@ -776,8 +776,8 @@ export function JungleCrittersBar({
       {visible && (
         <div
           aria-hidden="true"
-          style={{ bottom: `${dockHeight - 1}px` }}
-          className="fixed left-0 right-0 h-[34px] z-[35] pointer-events-none select-none overflow-visible"
+          style={{ bottom: `${dockHeight - 2}px` }}
+          className="fixed left-0 right-0 h-[50px] z-[35] pointer-events-none select-none overflow-visible"
         >
           {/* Active Pet */}
           <div
@@ -788,7 +788,7 @@ export function JungleCrittersBar({
                 activeMood === 'sleepy' && !petRender.moving ? 1 : petRender.dir
               })`,
             }}
-            className="absolute bottom-0 drop-shadow-[0_2px_4px_rgba(6,24,18,0.3)]"
+            className="absolute bottom-0 drop-shadow-[0_3px_6px_rgba(6,24,18,0.38)]"
           >
             <SinglePetSvg
               petId={petId}
@@ -806,7 +806,7 @@ export function JungleCrittersBar({
                 bottom: `${thrown.y.toFixed(1)}px`,
                 transform: `translate(-50%, 0) rotate(${thrown.rotDeg.toFixed(0)}deg)`,
               }}
-              className="absolute text-base leading-none drop-shadow-md"
+              className="absolute text-xl leading-none drop-shadow-md"
             >
               {thrown.treat === 'mango' ? '🥭' : '🎾'}
             </div>

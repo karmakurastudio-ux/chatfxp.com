@@ -247,8 +247,53 @@ export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssAr
       }
     }
   } catch {
+    // Fall through to live public CORS RSS tier
+  }
+
+  // Tier 3: Live public Israeli RSS feeds via CORS-safe rss2json / allorigins XML
+  try {
+    const settled = await Promise.allSettled(
+      PUBLIC_RSS_SOURCES.map(async (src) => {
+        try {
+          const viaJson = await fetchViaRss2Json(src);
+          if (viaJson.length > 0) return viaJson;
+        } catch {
+          // try XML fallback below
+        }
+        try {
+          return await fetchViaAllOriginsXml(src);
+        } catch {
+          return [] as RssArticle[];
+        }
+      }),
+    );
+
+    const liveItems: RssArticle[] = [];
+    const seenTitles = new Set<string>();
+    for (const result of settled) {
+      if (result.status !== 'fulfilled') continue;
+      for (const art of result.value) {
+        const key = art.title.trim().toLowerCase();
+        if (!key || seenTitles.has(key)) continue;
+        seenTitles.add(key);
+        liveItems.push(art);
+      }
+    }
+
+    if (liveItems.length >= 3) {
+      // Interleave across sources so the ticker & feed mix ynet, calcalist, geektime, walla, globes, timeout
+      liveItems.sort((a, b) => {
+        const ta = Date.parse(a.publishedAt) || 0;
+        const tb = Date.parse(b.publishedAt) || 0;
+        return tb - ta;
+      });
+      writeTtlCache(RSS_CACHE_KEY, liveItems, RSS_TTL_MS);
+      return liveItems;
+    }
+  } catch {
     // Graceful fallback below
   }
 
   return cached?.value?.length ? cached.value : [...FALLBACK_RSS_HEADLINES];
 }
+

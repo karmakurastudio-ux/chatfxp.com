@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
+  ExternalLink,
   ListMusic,
   Minus,
   Music2,
@@ -8,9 +9,11 @@ import {
   Play,
   Plus,
   Radio,
+  RefreshCw,
   RotateCcw,
   SkipBack,
   SkipForward,
+  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -19,14 +22,18 @@ import {
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 import { useMediaPlayerContext } from '../contexts/MediaPlayerContext';
 import {
+  addFm1075EpisodeFromUrl,
   buildProxiedStreamUrl,
   episodeToLineupItem,
   FALLBACK_FM_1075_MEGAMIXES,
-  fetchFm1075Megamixes,
-  FM_1075_DEFAULT_EPISODE_ID,
+  FM_1075_LIVE_RADIO_EPISODE,
   FM_1075_MEGAMIX_ITEM,
+  FM_1075_SHOW_INDEX_URL,
+  isDirectPlayableMediaUrl,
   isSafeDirectAudioUrl,
+  resolveFm1075EpisodeAudioUrl,
   subscribeExternalLineupPlayback,
+  syncFm1075Megamixes,
   type Fm1075MegamixEpisode,
   type MegamixLineupItem,
 } from '../utils/megamixLineup';
@@ -250,6 +257,10 @@ export function ContextMediaDock({
     ...FALLBACK_FM_1075_MEGAMIXES,
   ]);
   const [fm1075Loading, setFm1075Loading] = useState(false);
+  const [fmResolvingAudio, setFmResolvingAudio] = useState(false);
+  const [fmLastSyncedAt, setFmLastSyncedAt] = useState<number | null>(null);
+  const [fmAddUrlInput, setFmAddUrlInput] = useState('');
+  const [fmAddingUrl, setFmAddingUrl] = useState(false);
   const [fm1075Item, setFm1075Item] = useState<MegamixLineupItem>(FM_1075_MEGAMIX_ITEM);
   const [fmUseStreamProxy, setFmUseStreamProxy] = useState(false);
   const [directAudioFailedId, setDirectAudioFailedId] = useState<string | null>(null);
@@ -301,33 +312,47 @@ export function ContextMediaDock({
     };
   }, []);
 
-  // Load 107.5 FM megamix episodes from GET /api/media/megamixes (defaulting to episode 191823)
-  useEffect(() => {
-    let active = true;
-    setFm1075Loading(true);
-    void fetchFm1075Megamixes().then((list) => {
-      if (!active) return;
-      setFm1075Loading(false);
-      if (list.length === 0) return;
-      setFm1075Episodes(list);
-      const preferred =
-        list.find(
-          (ep) =>
-            ep.episodeId === FM_1075_DEFAULT_EPISODE_ID ||
-            ep.pageUrl.includes(FM_1075_DEFAULT_EPISODE_ID),
-        ) || list[0];
-      setFm1075Item((prev) => {
-        // Replace fallback placeholder with the live playable episode URL while preserving explicit user choice
-        if (prev.id === FM_1075_MEGAMIX_ITEM.id || !prev.audioUrl || prev.audioUrl === prev.externalUrl) {
-          return episodeToLineupItem(preferred);
+  const runFm1075Sync = useCallback(
+    async (forceRefresh = false, announce = false) => {
+      setFm1075Loading(true);
+      try {
+        const res = await syncFm1075Megamixes({ forceRefresh });
+        setFm1075Episodes(res.episodes);
+        setFmLastSyncedAt(res.lastSyncedAt);
+        if (res.episodes.length > 0) {
+          const preferred =
+            res.episodes.find((ep) => !ep.isLiveStream && isDirectPlayableMediaUrl(ep.audioUrl)) ||
+            res.episodes[0];
+          setFm1075Item((prev) => {
+            if (prev.id === FM_1075_MEGAMIX_ITEM.id || !prev.audioUrl) {
+              return episodeToLineupItem(preferred);
+            }
+            const refreshed = res.episodes.find((ep) => ep.id === prev.id);
+            return refreshed ? episodeToLineupItem(refreshed) : prev;
+          });
         }
-        return prev;
-      });
-    });
+        if (res.newlyAddedCount > 0) {
+          showNotice(`נוספו אוטומטית ${res.newlyAddedCount} פרקי מגה-מיקס חדשים מ-107.5 FM! 🎧`, 5200);
+        } else if (announce) {
+          showNotice(`רשימת 107.5 FM מעודכנת (${res.episodes.length} פרקים זמינים)`, 3200);
+        }
+      } finally {
+        setFm1075Loading(false);
+      }
+    },
+    [showNotice],
+  );
+
+  // Auto-sync 107.5 FM megamix episodes on mount & every 30 minutes from https://1075.fm/shows/%D7%9E%D7%92%D7%94-%D7%9E%D7%99%D7%A7%D7%A1
+  useEffect(() => {
+    void runFm1075Sync(false, false);
+    const intervalId = window.setInterval(() => {
+      void runFm1075Sync(true, false);
+    }, 30 * 60 * 1000);
     return () => {
-      active = false;
+      window.clearInterval(intervalId);
     };
-  }, []);
+  }, [runFm1075Sync]);
 
   // Reset YouTube API ready flag whenever the active YouTube video changes or unmounts
   useEffect(() => {
@@ -574,9 +599,50 @@ export function ContextMediaDock({
       setFmCurrentTime(0);
       setFmDuration(0);
       switchSource('fm1075', keepExpanded);
+
+      // If this episode still points to a 1075.fm page URL instead of a direct .mp3, resolve the audio stream on demand!
+      if (!episode.isLiveStream && !isDirectPlayableMediaUrl(episode.audioUrl)) {
+        setFmResolvingAudio(true);
+        void resolveFm1075EpisodeAudioUrl(episode)
+          .then((resolvedUrl) => {
+            if (resolvedUrl) {
+              const upgraded: Fm1075MegamixEpisode = { ...episode, audioUrl: resolvedUrl };
+              setFm1075Episodes((prev) =>
+                prev.map((ep) => (ep.episodeId === episode.episodeId ? upgraded : ep)),
+              );
+              setFm1075Item((curr) =>
+                curr.id === episode.id ? episodeToLineupItem(upgraded) : curr,
+              );
+              setFmUseStreamProxy(false);
+              setDirectAudioFailedId(null);
+            }
+          })
+          .finally(() => {
+            setFmResolvingAudio(false);
+          });
+      }
     },
     [switchSource],
   );
+
+  const handleAddFm1075EpisodeUrl = useCallback(async () => {
+    const raw = fmAddUrlInput.trim();
+    if (!raw) return;
+    setFmAddingUrl(true);
+    try {
+      const { episode, episodes } = await addFm1075EpisodeFromUrl(raw);
+      if (!episode) {
+        showNotice('הדבק קישור תקין של פרק מ-1075.fm או קובץ MP3', 3800);
+        return;
+      }
+      setFm1075Episodes(episodes);
+      setFmAddUrlInput('');
+      selectFm1075Episode(episode, true);
+      showNotice(`נוסף פרק חדש לרשימה: ${episode.titleHe}`, 4000);
+    } finally {
+      setFmAddingUrl(false);
+    }
+  }, [fmAddUrlInput, selectFm1075Episode, showNotice]);
 
   const rawFmAudioUrl = fm1075Item.audioUrl || fm1075Item.externalUrl;
   const fmResolvedAudioSrc = useMemo(() => {
@@ -603,7 +669,7 @@ export function ContextMediaDock({
     }
     setDirectAudioFailedId(fm1075Item.id);
     setDirectAudioPlaying(false);
-    showNotice('המיקס מתעכב כרגע — אפשר לנסות שוב או לבחור פרק אחר מהרשימה');
+    showNotice('אפשר לנגן את השידור החי של 107.5 FM או לפתוח את הפרק המלא בלחיצה', 4500);
   }, [fmUseStreamProxy, rawFmAudioUrl, fm1075Item.id, showNotice]);
 
   useEffect(() => {
@@ -1077,7 +1143,7 @@ export function ContextMediaDock({
   const isSlotMounted = mode !== 'closed';
   const expandedBottomClass = chromeHidden
     ? 'bottom-3'
-    : 'bottom-[calc(env(safe-area-inset-bottom)+56px)] md:bottom-[48px]';
+    : 'bottom-[calc(env(safe-area-inset-bottom)+64px)] md:bottom-[70px]';
 
   const activeSpotifyShelfItems = SPOTIFY_SHELF_ITEMS[spotifyShelf];
   const ytPickStations = useMemo(
@@ -1143,7 +1209,7 @@ export function ContextMediaDock({
           aria-hidden={!isExpanded}
           className={
             isExpanded
-              ? `fixed ${expandedBottomClass} inset-x-0 sm:inset-x-auto sm:left-4 z-40 sm:w-[440px] max-h-[85dvh] sm:max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl overflow-hidden`
+              ? `fixed ${expandedBottomClass} inset-x-0 sm:inset-x-auto sm:left-4 z-40 sm:w-[480px] max-h-[85dvh] sm:max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl overflow-hidden`
               : 'fixed -left-[9999px] -top-[9999px] w-[360px] h-[200px] opacity-0 pointer-events-none overflow-hidden'
           }
         >
@@ -1388,41 +1454,73 @@ export function ContextMediaDock({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1 min-w-0">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/35 text-[10px] font-bold text-amber-200">
-                      <Radio className="w-3 h-3" />
-                      <span>107.5 FM · מגה-מיקס</span>
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/35 text-[10px] font-bold text-amber-200">
+                        <Radio className="w-3 h-3" />
+                        <span>107.5 FM · מגה-מיקס</span>
+                      </span>
+                      <a
+                        href={fm1075Item.externalUrl || FM_1075_SHOW_INDEX_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-slate-200 transition-colors"
+                      >
+                        <span>1075.fm</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    </div>
                     <div className="text-sm font-extrabold leading-snug truncate">
                       {fm1075Item.titleHe}
                     </div>
                     <div className="text-[11px] text-slate-300 truncate">
-                      {fm1075Item.djOrScheduleHe}
+                      {fmResolvingAudio ? 'מאתר זרם אודיו ישיר מהפרק...' : fm1075Item.djOrScheduleHe}
                     </div>
                   </div>
-                  {directAudioPlaying && (
+                  {directAudioPlaying ? (
                     <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-bold text-emerald-200 shrink-0">
                       מתנגן
                     </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => selectFm1075Episode(FM_1075_LIVE_RADIO_EPISODE, true)}
+                      className="px-2 py-0.5 rounded-md bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/40 text-[10px] font-extrabold text-rose-100 shrink-0 cursor-pointer"
+                    >
+                      שידור חי 107.5
+                    </button>
                   )}
                 </div>
 
-                {/* Native HTML5 Audio Transport Controls (Prev / Play-Pause / Next + Seek Bar) */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
+                {/* Full Playable Transport Controls (Prev / -15s / Play-Pause / +30s / Next + Seek Bar) */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <button
                       type="button"
                       onClick={handlePrevFm1075}
                       aria-label="פרק קודם"
                       title="מיקס קודם"
-                      className="w-8 h-8 rounded-xl bg-white/12 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors"
+                      className="w-8 h-8 rounded-xl bg-white/12 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                     >
                       <SkipBack className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
+                      onClick={() => {
+                        if (directAudioRef.current && fmDuration > 0) {
+                          directAudioRef.current.currentTime = Math.max(0, directAudioRef.current.currentTime - 15);
+                        }
+                      }}
+                      disabled={fmDuration <= 0}
+                      title="15 שניות אחורה"
+                      className="h-8 px-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-[10.5px] font-bold text-white shrink-0 transition-colors cursor-pointer"
+                    >
+                      -15s
+                    </button>
+                    <button
+                      type="button"
                       onClick={handleTogglePlayPause}
                       aria-label={directAudioPlaying ? 'השהה מיקס' : 'נגן מיקס'}
-                      className="h-8 px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#071a13] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                      className="h-8.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#071a13] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer shadow-sm"
                     >
                       {directAudioPlaying ? (
                         <>
@@ -1432,25 +1530,40 @@ export function ContextMediaDock({
                       ) : (
                         <>
                           <Play className="w-3.5 h-3.5 fill-current" />
-                          <span>נגן עכשיו</span>
+                          <span>נגן מיקס</span>
                         </>
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (directAudioRef.current && fmDuration > 0) {
+                          directAudioRef.current.currentTime = Math.min(fmDuration, directAudioRef.current.currentTime + 30);
+                        }
+                      }}
+                      disabled={fmDuration <= 0}
+                      title="30 שניות קדימה"
+                      className="h-8 px-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-[10.5px] font-bold text-white shrink-0 transition-colors cursor-pointer"
+                    >
+                      +30s
                     </button>
                     <button
                       type="button"
                       onClick={handleNext}
                       aria-label="פרק הבא"
                       title="מיקס הבא"
-                      className="w-8 h-8 rounded-xl bg-white/12 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors"
+                      className="w-8 h-8 rounded-xl bg-white/12 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                     >
                       <SkipForward className="w-3.5 h-3.5" />
                     </button>
                     <span className="mr-auto font-mono tabular-nums text-[10.5px] text-slate-300">
                       {`${Math.floor(fmCurrentTime / 60)}:${String(Math.floor(fmCurrentTime % 60)).padStart(2, '0')}`}
                       {' / '}
-                      {fmDuration > 0
+                      {fmDuration > 0 && Number.isFinite(fmDuration)
                         ? `${Math.floor(fmDuration / 60)}:${String(Math.floor(fmDuration % 60)).padStart(2, '0')}`
-                        : '--:--'}
+                        : fm1075Item.id === FM_1075_LIVE_RADIO_EPISODE.id
+                          ? 'LIVE'
+                          : '--:--'}
                     </span>
                   </div>
 
@@ -1458,9 +1571,13 @@ export function ContextMediaDock({
                     type="range"
                     dir="ltr"
                     min={0}
-                    max={fmDuration > 0 ? Math.floor(fmDuration) : 100}
-                    value={fmDuration > 0 ? Math.min(Math.floor(fmCurrentTime), Math.floor(fmDuration)) : 0}
-                    disabled={fmDuration <= 0}
+                    max={fmDuration > 0 && Number.isFinite(fmDuration) ? Math.floor(fmDuration) : 100}
+                    value={
+                      fmDuration > 0 && Number.isFinite(fmDuration)
+                        ? Math.min(Math.floor(fmCurrentTime), Math.floor(fmDuration))
+                        : 0
+                    }
+                    disabled={fmDuration <= 0 || !Number.isFinite(fmDuration)}
                     onChange={(e) => {
                       const nextSec = Number(e.target.value);
                       setFmCurrentTime(nextSec);
@@ -1568,48 +1685,113 @@ export function ContextMediaDock({
 
           {/* Scrollable drawer body: 107.5 FM Megamixes / Spotify Shelves / YouTube Mixes + Non-Hijacking Upcoming Queue */}
           {isExpanded && (
-            <div className="p-2.5 space-y-2.5 overflow-y-auto max-h-[240px] bg-[#fbfaf6] dark:bg-[#071310]">
-              {/* Compact scrollable list of all 107.5 FM Megamixes */}
+            <div className="p-3 space-y-2.5 overflow-y-auto max-h-[300px] bg-[#fbfaf6] dark:bg-[#071310]">
+              {/* Full Auto-Synced 107.5 FM Megamix Episode List + Quick Episode Adder */}
               {activeSource === 'fm1075' && (
-                <div className="space-y-1">
-                  <div className="px-1 flex items-center justify-between text-[10.5px] font-bold text-slate-600 dark:text-slate-300">
-                    <span className="inline-flex items-center gap-1">
-                      <Radio className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                <div className="space-y-2">
+                  <div className="px-1 flex items-center justify-between gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                      <Radio className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                       <span>פרקי מגה-מיקס 107.5 FM ({fm1075Episodes.length})</span>
                     </span>
-                    {fm1075Loading && (
-                      <span className="text-[10px] text-slate-400">מעדכן רשימה...</span>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => void runFm1075Sync(true, true)}
+                      disabled={fm1075Loading}
+                      title="סנכרן אוטומטית פרקים חדשים מעמוד המגה-מיקס של 1075.fm"
+                      className="h-6.5 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[10.5px] font-extrabold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${fm1075Loading ? 'animate-spin' : ''}`} />
+                      <span>{fm1075Loading ? 'מסנכרן...' : 'סנכרן פרקים חדשים'}</span>
+                    </button>
                   </div>
-                  {fm1075Episodes.map((ep) => {
-                    const isCurrent =
-                      fm1075Item.id === ep.id || fm1075Item.externalUrl === ep.pageUrl;
-                    return (
-                      <button
-                        key={ep.id}
-                        type="button"
-                        onClick={() => selectFm1075Episode(ep, true)}
-                        className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
-                          isCurrent
-                            ? 'theme-accent-btn border-transparent'
-                            : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-900 dark:text-slate-100 hover:border-[#0f5e43]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold truncate">{ep.titleHe}</div>
-                          <div className="text-[10px] opacity-75 truncate">
-                            {ep.dateHe ? `${ep.dateHe} · ` : ''}
-                            {ep.durationHe || ep.djOrScheduleHe}
+
+                  {/* Quick-Add Episode URL from 1075.fm */}
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={fmAddUrlInput}
+                      onChange={(e) => setFmAddUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleAddFm1075EpisodeUrl();
+                        }
+                      }}
+                      placeholder="הדבק קישור פרק מ-1075.fm להוספה מהירה..."
+                      aria-label="קישור פרק מגה-מיקס מ-1075.fm"
+                      className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-white dark:bg-[#0d1e19] border border-[#dce4da] dark:border-[#1c352c] text-[11px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleAddFm1075EpisodeUrl()}
+                      disabled={fmAddingUrl || !fmAddUrlInput.trim()}
+                      className="h-8 px-2.5 rounded-lg bg-[#0f5e43] hover:bg-[#0c4b35] disabled:opacity-45 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{fmAddingUrl ? 'מוסיף...' : 'הוסף'}</span>
+                    </button>
+                  </div>
+
+                  {fmLastSyncedAt && (
+                    <div className="px-1 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Sparkles className="w-2.5 h-2.5 text-emerald-500" />
+                        <span>סנכרון אוטומטי פעיל מ-1075.fm/shows/מגה-מיקס</span>
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {new Date(fmLastSyncedAt).toLocaleTimeString('he-IL', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    {fm1075Episodes.map((ep) => {
+                      const isCurrent =
+                        fm1075Item.id === ep.id || fm1075Item.externalUrl === ep.pageUrl;
+                      return (
+                        <button
+                          key={ep.id}
+                          type="button"
+                          onClick={() => selectFm1075Episode(ep, true)}
+                          className={`w-full px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors cursor-pointer ${
+                            isCurrent
+                              ? 'theme-accent-btn border-transparent'
+                              : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-900 dark:text-slate-100 hover:border-[#0f5e43]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold truncate">{ep.titleHe}</span>
+                              {ep.isLiveStream && (
+                                <span className="px-1.5 py-0.2 rounded bg-rose-500 text-white text-[9px] font-extrabold shrink-0">
+                                  LIVE
+                                </span>
+                              )}
+                              {ep.isNew && !ep.isLiveStream && (
+                                <span className="px-1.5 py-0.2 rounded bg-amber-400 text-[#071a13] text-[9px] font-extrabold shrink-0">
+                                  חדש!
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10.5px] opacity-75 truncate">
+                              {ep.dateHe ? `${ep.dateHe} · ` : ''}
+                              {ep.durationHe || ep.djOrScheduleHe}
+                            </div>
                           </div>
-                        </div>
-                        {isCurrent && directAudioPlaying ? (
-                          <Pause className="w-3 h-3 shrink-0" />
-                        ) : (
-                          <Play className="w-3 h-3 shrink-0 opacity-75" />
-                        )}
-                      </button>
-                    );
-                  })}
+                          {isCurrent && directAudioPlaying ? (
+                            <Pause className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Play className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
               {/* Spotify shelves: Background / Standup Podcasts / Megamix */}

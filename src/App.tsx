@@ -127,15 +127,18 @@ import {
   syncBrowserUrlForHub,
 } from './config/portalHubs';
 import {
-  AMBIANCE_THEMES,
   getAmbianceSpec,
-  loadSavedAmbiance,
   loadSavedMilkGlass,
-  saveAmbiance,
+  loadSkinPrefs,
+  resolveEffectiveSkin,
   saveMilkGlass,
+  saveSkinPrefs,
   type AmbianceThemeId,
+  type SkinUserPrefs,
 } from './config/ambianceThemes';
 import { JungleBackdropLayer } from './components/JungleBackdropLayer';
+import { TopBarStringLights } from './components/TopBarStringLights';
+import { SkinStudioModal } from './components/SkinStudioModal';
 import { useSmartAmbientWindow } from './hooks/useSmartAmbientWindow';
 import { prefetchAllElaborationSnapshotsIdle } from './services/liveSnapshotCache';
 import {
@@ -265,6 +268,7 @@ import type { DatingConnectionIntent } from './components/DatingSubsite';
 import { ContextMediaDock, type MediaPlaybackStatus } from './components/ContextMediaDock';
 import {
   AmbientNatureInlineControls,
+  SoundBarsIndicator,
   useAmbientNatureAudio,
 } from './components/AmbientNaturePopover';
 import { FloatingTtsPill } from './components/SpeechControls';
@@ -640,10 +644,74 @@ export function App() {
   }, []);
 
   const [theme, setTheme] = useState<'light' | 'dark'>(loadInitialTheme);
-  const [ambianceId, setAmbianceId] = useState<AmbianceThemeId>(loadSavedAmbiance);
+  const [skinPrefs, setSkinPrefs] = useState<SkinUserPrefs>(loadSkinPrefs);
+  const resolvedSkin = useMemo(() => resolveEffectiveSkin(skinPrefs), [skinPrefs]);
+  const ambianceId = resolvedSkin.skinId;
+  const activeAmbiance = resolvedSkin.spec;
   const [milkGlassEnabled, setMilkGlassEnabled] = useState<boolean>(loadSavedMilkGlass);
-  const activeAmbiance = useMemo(() => getAmbianceSpec(ambianceId), [ambianceId]);
   const [ambiancePickerOpen, setAmbiancePickerOpen] = useState(false);
+
+  const updateSkinPrefs = useCallback((updater: (prev: SkinUserPrefs) => SkinUserPrefs) => {
+    setSkinPrefs((prev) => {
+      const next = updater(prev);
+      saveSkinPrefs(next);
+      return next;
+    });
+  }, []);
+
+  const handleSelectSkin = useCallback(
+    (id: AmbianceThemeId) => {
+      updateSkinPrefs((prev) => ({
+        ...prev,
+        manualSkinId: id,
+      }));
+      const spec = getAmbianceSpec(id);
+      notify(spec.toastHe || `ערכת העיצוב עודכנה: ${spec.labelHe}`);
+    },
+    [updateSkinPrefs],
+  );
+
+  const handleResetSkinToAutoOrDefault = useCallback(() => {
+    updateSkinPrefs((prev) => ({
+      ...prev,
+      manualSkinId: null,
+    }));
+    notify(
+      skinPrefs.autoHolidayEnabled && resolvedSkin.activeHoliday
+        ? `חזרנו לעיצוב החג האוטומטי: ${resolvedSkin.activeHoliday.eventLabelHe}`
+        : 'חזרנו אל חופת הג׳ונגל המקורית 🌿',
+    );
+  }, [updateSkinPrefs, skinPrefs.autoHolidayEnabled, resolvedSkin.activeHoliday]);
+
+  const handleToggleAutoHoliday = useCallback(() => {
+    updateSkinPrefs((prev) => {
+      const nextAuto = !prev.autoHolidayEnabled;
+      notify(nextAuto ? 'התלבשות אוטומטית בחגים הופעלה ✨' : 'התלבשות אוטומטית בחגים כובתה');
+      return {
+        ...prev,
+        autoHolidayEnabled: nextAuto,
+        ...(nextAuto ? { manualSkinId: null } : {}),
+      };
+    });
+  }, [updateSkinPrefs]);
+
+  const handleToggleDecorationsMode = useCallback(() => {
+    updateSkinPrefs((prev) => {
+      const nextMode = prev.decorationsMode === 'festive' ? 'calm' : 'festive';
+      notify(
+        nextMode === 'festive'
+          ? 'תלבושת הלוגו ושרשרת נורות הבר הודלקו ✨'
+          : 'עברת למצב רגוע — רקע וזכוכית בלי קישוטים',
+      );
+      return { ...prev, decorationsMode: nextMode };
+    });
+  }, [updateSkinPrefs]);
+
+  const handleDismissHolidayNotice = useCallback(() => {
+    if (!resolvedSkin.activeHoliday) return;
+    const key = resolvedSkin.activeHoliday.key;
+    updateSkinPrefs((prev) => ({ ...prev, dismissedHolidayKey: key }));
+  }, [resolvedSkin.activeHoliday, updateSkinPrefs]);
 
   const [jungleAudioOn, setJungleAudioOn] = useState(false);
   const [crittersVisible, setCrittersVisible] = useState<boolean>(() => {
@@ -1346,6 +1414,10 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-ambiance', ambianceId);
   }, [ambianceId]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-decorations', skinPrefs.decorationsMode);
+  }, [skinPrefs.decorationsMode]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-milk-glass', milkGlassEnabled ? 'on' : 'off');
@@ -5565,14 +5637,14 @@ export function App() {
         subsiteTheme={activeSubsiteTheme}
       />
 
-      {/* ── SINGLE PRIMARY TOP HEADER (Strict 3-zone non-overlapping layout · top z-[60] layer) ── */}
+      {/* ── SINGLE PRIMARY TOP HEADER (Spacious 3-zone layout sized comfortably for big screens) ── */}
       <header
         data-viewport-widget="single-primary-header"
-        className="portal-top-header sticky top-0 z-[60] h-[52px] md:h-[56px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_1px_8px_rgba(7,19,16,0.05)]"
+        className="portal-top-header sticky top-0 z-[60] h-[60px] lg:h-[66px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_2px_12px_rgba(7,19,16,0.08)]"
       >
-        <div className="relative h-full max-w-[1880px] mx-auto px-2 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
-          {/* Zone 1 (RTL Start / Right): Drawer Button + Brand Mark + Search Bar (explicit z-10, opaque frosted bg) */}
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 max-w-[440px] shrink-0">
+        <div className="relative h-full max-w-[1920px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Zone 1 (RTL Start / Right): Drawer Button + Monogram Brand Mark (Compact so Nav gets full breathing room) */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onMouseEnter={handleAutoOpenDrawer}
@@ -5608,110 +5680,29 @@ export function App() {
                 setShowHomeHubOverview(true);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="flex items-center gap-1.5 min-w-0 text-right shrink-0"
-              aria-label="chatfxp · פורטל ראשי"
-              title="chatfxp · פורטל ראשי"
+              className="flex items-center gap-2 min-w-0 text-right shrink-0 group"
+              aria-label={`chatfxp · ${activeAmbiance.labelHe}`}
+              title={`chatfxp · ${activeAmbiance.labelHe}`}
             >
-              <ChatFxpMark className="w-8 h-8 shrink-0" />
-              <span className="font-display text-[15px] font-extrabold tracking-tight text-slate-950 dark:text-white whitespace-nowrap hidden sm:inline">
+              <ChatFxpMark
+                skin={activeAmbiance}
+                showCostume={skinPrefs.decorationsMode === 'festive' && !activeSubsiteTheme}
+                className="w-9 h-9 lg:w-10 lg:h-10 shrink-0 transition-transform duration-200 group-hover:scale-105"
+              />
+              <span
+                className="font-display text-[17px] lg:text-[19px] font-extrabold tracking-tight whitespace-nowrap hidden sm:inline transition-colors"
+                style={{
+                  color:
+                    theme === 'dark'
+                      ? activeAmbiance.logo.wordmarkTintDark
+                      : activeAmbiance.logo.wordmarkTintLight,
+                }}
+              >
                 chatfxp
               </span>
             </button>
 
-            {/* Non-Overlapping Rounded Search Bar (explicit z-10 + solid/frosted surface) */}
-            <div className="hidden sm:block relative z-10 flex-1 min-w-[160px] max-w-[300px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
-              <input
-                type="search"
-                value={searchQuery}
-                onFocus={() => setHeaderSearchFocused(true)}
-                onBlur={() => window.setTimeout(() => setHeaderSearchFocused(false), 180)}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setHeaderSearchFocused(true);
-                }}
-                placeholder={`חפש ב${showHomeHubOverview ? 'chatfxp' : activeHub.shortLabelHe}...`}
-                className="w-full h-9 pr-8 pl-7 rounded-full bg-[#f2f4ef] dark:bg-[#122820] border border-[#e2e5dc]/80 dark:border-[#1c352c] focus:border-[#0f5e43] dark:focus:border-emerald-400 focus:bg-white dark:focus:bg-[#0d1e19] text-xs text-slate-900 dark:text-white focus:outline-none transition-colors shadow-2xs"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="נקה חיפוש"
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-
-              {headerSearchFocused && (() => {
-                const q = searchQuery.trim().toLowerCase().replace(/^@/, '');
-                const matchedProfiles = (
-                  q
-                    ? communityMembers.filter(
-                        (m) =>
-                          m.displayName.toLowerCase().includes(q) ||
-                          m.handle.toLowerCase().includes(q) ||
-                          m.city.toLowerCase().includes(q) ||
-                          (m.occupation || '').toLowerCase().includes(q),
-                      )
-                    : dynamicOnlineEntries.map((e) => e.profile)
-                ).slice(0, 5);
-                if (matchedProfiles.length === 0) return null;
-                return (
-                  <div className="absolute top-11 right-0 w-[300px] z-50 rounded-2xl bg-white dark:bg-[#0b1b16] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden">
-                    <div className="px-3 py-2 border-b border-[#ecefe8] dark:border-[#173028] flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                      <span>{q ? 'חברים תואמים בקהילה' : 'מחוברים עכשיו'}</span>
-                      <span className="font-mono tabular-nums">{matchedProfiles.length}</span>
-                    </div>
-                    <div className="divide-y divide-[#f1f3ed] dark:divide-[#152d25] max-h-72 overflow-y-auto">
-                      {matchedProfiles.map((member) => (
-                        <div
-                          key={member.uid}
-                          className="px-3 py-2 hover:bg-[#f5f7f3] dark:hover:bg-[#122820] flex items-center justify-between gap-2 transition-colors"
-                        >
-                          <button
-                            type="button"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              setPeekProfile(member);
-                              setHeaderSearchFocused(false);
-                            }}
-                            className="flex items-center gap-2.5 min-w-0 flex-1 text-right"
-                          >
-                            <UserAvatar
-                              src={member.avatarUrl}
-                              name={member.displayName}
-                              size="xs"
-                            />
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-slate-950 dark:text-white truncate">
-                                {member.displayName}
-                              </div>
-                              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                                @{member.handle} · {member.city}
-                              </div>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              setHeaderSearchFocused(false);
-                              void handleStartDirectChat(member.uid, member.displayName);
-                            }}
-                            title={`הודעה פרטית ל${member.displayName}`}
-                            className="w-7 h-7 rounded-lg bg-[#eff3ee] dark:bg-[#142d24] hover:bg-[#0f5e43] hover:text-white text-[#0f5e43] dark:text-emerald-300 flex items-center justify-center shrink-0 transition-colors"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
+            {/* Search bar removed to keep the top bar spacious and all nav items comfortable */}
 
             {activeTab === 'home' && !showHomeHubOverview && (
               <div className="hidden 2xl:flex items-center gap-1.5 min-w-0 shrink-0">
@@ -5838,13 +5829,13 @@ export function App() {
                 onClick: () => handleOpenSpirituality(spiritualityModule),
               },
             ];
-            const anyOverflowActive = overflowNavTabs.some((t) => t.active);
+            const allNavTabs = [...primaryNavTabs, ...overflowNavTabs];
             return (
               <nav
                 aria-label="ניווט ראשי בפורטל"
-                className="relative hidden md:flex items-center justify-center gap-0.5 xl:gap-1 shrink-0 h-full"
+                className="relative hidden md:flex items-center justify-center gap-1 lg:gap-1.5 flex-1 min-w-0 h-full overflow-x-auto no-scrollbar px-1"
               >
-                {primaryNavTabs.map((tab) => {
+                {allNavTabs.map((tab) => {
                   const Icon = tab.icon;
                   return (
                     <button
@@ -5857,91 +5848,19 @@ export function App() {
                       title={tab.labelHe}
                       aria-label={tab.labelHe}
                       aria-current={tab.active ? 'page' : undefined}
-                      className={`relative h-[40px] px-2.5 xl:px-3.5 2xl:px-4 rounded-xl flex items-center justify-center shrink-0 transition-all ${
+                      className={`relative h-[44px] lg:h-[46px] px-3 xl:px-3.5 2xl:px-4 rounded-xl flex items-center justify-center gap-2 shrink-0 whitespace-nowrap transition-all cursor-pointer ${
                         tab.active
-                          ? 'tab-inner-trace-active'
-                          : 'text-slate-500 dark:text-slate-400 hover:bg-[#f2f4ef] dark:hover:bg-[#122820] hover:text-slate-900 dark:hover:text-white'
+                          ? 'tab-inner-trace-active font-bold'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#122820] hover:text-slate-950 dark:hover:text-white font-semibold'
                       }`}
                     >
-                      <Icon className="w-[18px] h-[18px]" />
+                      <Icon className="w-[20px] h-[20px] shrink-0" />
+                      <span className="hidden xl:inline text-[12.5px] 2xl:text-[13px] leading-none">
+                        {tab.shortHe}
+                      </span>
                     </button>
                   );
                 })}
-
-                {/* Expanded inline at xl+ (>= 1280px) */}
-                <div className="hidden xl:flex items-center gap-0.5 xl:gap-1 shrink-0">
-                  {overflowNavTabs.map((tab) => {
-                    const Icon = tab.icon;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={tab.onClick}
-                        title={tab.labelHe}
-                        aria-label={tab.labelHe}
-                        aria-current={tab.active ? 'page' : undefined}
-                        className={`relative h-[40px] px-3 2xl:px-4 rounded-xl flex items-center justify-center shrink-0 transition-all ${
-                          tab.active
-                            ? 'tab-inner-trace-active'
-                            : 'text-slate-500 dark:text-slate-400 hover:bg-[#f2f4ef] dark:hover:bg-[#122820] hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        <Icon className="w-[18px] h-[18px]" />
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Compact "עוד" dropdown below xl (< 1280px) so icons NEVER collide with search */}
-                <div
-                  className="relative xl:hidden shrink-0"
-                  onMouseLeave={() => setMoreNavOpen(false)}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMessengerPopoverOpen(false);
-                      setNotificationsPopoverOpen(false);
-                      setAccountMenuOpen(false);
-                      setMoreNavOpen((v) => !v);
-                    }}
-                    aria-expanded={moreNavOpen}
-                    aria-label="עוד מדורים"
-                    className={`h-[40px] px-2.5 rounded-xl flex items-center gap-1 text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
-                      anyOverflowActive || moreNavOpen
-                        ? 'tab-inner-trace-active'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#122820]'
-                    }`}
-                  >
-                    <span>עוד</span>
-                    <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                  </button>
-                  {moreNavOpen && (
-                    <div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 w-52 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-1.5 space-y-0.5">
-                      {overflowNavTabs.map((tab) => {
-                        const Icon = tab.icon;
-                        return (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => {
-                              setMoreNavOpen(false);
-                              tab.onClick();
-                            }}
-                            className={`w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-right text-xs font-semibold transition-colors ${
-                              tab.active
-                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-300'
-                                : 'text-slate-700 dark:text-slate-200 hover:bg-[#f2f4ef] dark:hover:bg-[#132922]'
-                            }`}
-                          >
-                            <Icon className="w-4 h-4 shrink-0" />
-                            <span className="truncate">{tab.shortHe}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
               </nav>
             );
           })()}
@@ -6521,10 +6440,19 @@ export function App() {
                           setAccountMenuOpen(false);
                           setAmbiancePickerOpen(true);
                         }}
-                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
-                        <Palette className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300/90 shrink-0" />
-                        <span>צבעים ורקע אישי</span>
+                        <span className="inline-flex items-center gap-3 min-w-0">
+                          <Palette className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300/90 shrink-0" />
+                          <span className="truncate">ערכות עיצוב ותלבושות</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/5 dark:bg-white/10 text-slate-700 dark:text-slate-200 shrink-0 max-w-[110px]">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: activeAmbiance.swatchPrimary }}
+                          />
+                          <span className="truncate">{activeAmbiance.labelHe}</span>
+                        </span>
                       </button>
 
                       <button
@@ -6683,7 +6611,51 @@ export function App() {
             )}
           </div>
         </div>
+        {skinPrefs.decorationsMode === 'festive' && (
+          <TopBarStringLights
+            skin={activeAmbiance}
+            isDark={theme === 'dark'}
+            softened={Boolean(activeSubsiteTheme)}
+          />
+        )}
       </header>
+
+      {/* Compact Auto-Holiday Arrival Greeting Bar (1-click Skin Studio or Dismiss) */}
+      {resolvedSkin.isAutoHolidayApplied &&
+        resolvedSkin.activeHoliday &&
+        skinPrefs.dismissedHolidayKey !== resolvedSkin.activeHoliday.key &&
+        !activeSubsiteTheme && (
+          <div className="relative z-[30] max-w-[1440px] mx-auto px-3 sm:px-5 pt-2.5">
+            <div className="milk-glass-surface rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2.5 text-xs border border-[var(--milk-glass-border)] shadow-sm">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: activeAmbiance.swatchPrimary }}
+                />
+                <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  {resolvedSkin.activeHoliday.greetingHe}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAmbiancePickerOpen(true)}
+                  className="h-7 px-2.5 rounded-xl theme-accent-btn text-[11px] font-bold whitespace-nowrap transition-opacity hover:opacity-90"
+                >
+                  החלף עיצוב
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDismissHolidayNotice}
+                  aria-label="סגור הודעת חג"
+                  className="w-7 h-7 rounded-xl inline-flex items-center justify-center text-slate-500 dark:text-slate-300 hover:bg-black/8 dark:hover:bg-white/10 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
       {/* Persistent floating right-edge tab removed — Hubs drawer opens cleanly from Top Bar */}
 
@@ -6975,11 +6947,7 @@ export function App() {
               onOpenMediaDock={() => setDockOpenSignal((n) => n + 1)}
               onOpenGovernance={() => setGovernanceOpen(true)}
               onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              onSelectAmbiance={(id) => {
-                setAmbianceId(id);
-                saveAmbiance(id);
-                notify(`רקע אישי עודכן: ${getAmbianceSpec(id).labelHe}`);
-              }}
+              onSelectAmbiance={handleSelectSkin}
               communityMembers={communityMembers}
               onOpenProfilePeek={setPeekProfile}
               onStartDirectChat={(uid, name, prompt) =>
@@ -7073,7 +7041,7 @@ export function App() {
       {desktopChatDocked && (
         <aside
           aria-label="צ׳אט חי"
-          className="hidden md:flex flex-col fixed left-0 top-[56px] bottom-[44px] z-35 w-[348px] bg-white dark:bg-[#071310] border-r border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
+          className="hidden md:flex flex-col fixed left-0 top-[60px] lg:top-[66px] bottom-[60px] lg:bottom-[64px] z-35 w-[352px] bg-white dark:bg-[#071310] border-r border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
         >
           <div className="flex-1 min-h-0 overflow-hidden">{chatPanelElement(false)}</div>
         </aside>
@@ -7311,19 +7279,19 @@ export function App() {
         </div>
       )}
 
-      {/* ── SLIM SINGLE BOTTOM NEWS TICKER BAR (h-11 = 44px Desktop · Sole mounted ticker on screen) ── */}
+      {/* ── ROOMY FULL-CONTROL BOTTOM BAR (h-[60px] lg:h-[64px] · Zero Hidden Features · Always-On Soundboard + Music + Fun) ── */}
       <nav
         data-bottom-dock="desktop"
         data-viewport-widget="single-news-ticker"
         aria-label="סרגל מבזקים וכלים מהירים"
-        className={`hidden md:block fixed bottom-0 left-0 right-0 z-30 h-11 ${
+        className={`hidden md:block fixed bottom-0 left-0 right-0 z-30 h-[60px] lg:h-[64px] ${
           milkGlassEnabled
             ? 'milk-glass-bar border-t'
-            : 'bg-[#fbfaf6]/95 dark:bg-[#071310]/95 backdrop-blur-xl border-t border-[#e2e5dc] dark:border-[#1c352c]'
-        } shadow-[0_-4px_16px_rgba(7,19,16,0.05)] overflow-hidden`}
+            : 'bg-[#fbfaf6]/96 dark:bg-[#071310]/96 backdrop-blur-xl border-t border-[#e2e5dc] dark:border-[#1c352c]'
+        } shadow-[0_-8px_28px_rgba(7,19,16,0.12)] overflow-hidden`}
       >
-        <div className="h-full max-w-[1880px] mx-auto px-4 lg:px-8 flex items-center justify-between gap-3 overflow-hidden">
-          {/* Start/Center: Inline Auto-Flip Breaking News & Hot Events */}
+        <div className="h-full max-w-[1920px] mx-auto px-4 lg:px-6 flex items-center justify-between gap-3.5 overflow-hidden">
+          {/* Right/Start: Generous Live News & Markets Ticker */}
           <div className="flex-1 min-w-0 flex items-center overflow-hidden">
             <ContextRssAutoFlipBar
               activeSubsite={activeSubsite}
@@ -7337,11 +7305,12 @@ export function App() {
 
           <span
             aria-hidden="true"
-            className="h-4 w-px bg-[#e2e5dc] dark:bg-[#1c352c] shrink-0"
+            className="h-7 w-px bg-[#d8dfd5] dark:bg-[#1c352c] shrink-0"
           />
 
-          {/* End: Super Compact Controls — Play/Pause, Pet Button, and Tiny "עוד" Menu */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Left/End: Full Direct Visible Controls — Zero Hidden Menus */}
+          <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+            {/* Play / Pause Music */}
             <button
               type="button"
               data-bird-perch="music"
@@ -7354,19 +7323,88 @@ export function App() {
                     : 'השהה מוזיקה'
                   : 'הפעל מוזיקה'
               }
-              className={`h-7 w-7 rounded-lg inline-flex items-center justify-center transition-colors shrink-0 ${
+              className={`h-10 w-10 rounded-xl inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
                 mediaPlayback.isPlaying
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
-                  : 'bg-emerald-500/12 dark:bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-500/22'
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm'
+                  : 'bg-emerald-500/16 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-500/28'
               }`}
             >
               {mediaPlayback.isPlaying ? (
-                <Pause className="w-3.5 h-3.5 fill-current" />
+                <Pause className="w-4.5 h-4.5 fill-current" />
               ) : (
-                <Play className="w-3.5 h-3.5 fill-current" />
+                <Play className="w-4.5 h-4.5 fill-current" />
               )}
             </button>
 
+            {/* Full Music & 107.5 FM Megamix Player Drawer */}
+            <button
+              type="button"
+              onClick={() => togglePanel('music')}
+              aria-pressed={activePanel === 'music'}
+              title={
+                mediaPlayback.isPlaying && mediaPlayback.titleHe
+                  ? `מתנגן: ${mediaPlayback.titleHe}`
+                  : 'פתח נגן מוזיקה, מגה-מיקס 107.5 FM ורדיו'
+              }
+              className={`h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activePanel === 'music' || mediaPlayback.isPlaying
+                  ? 'bg-emerald-500/18 text-[#0b4f38] dark:text-emerald-200 border border-emerald-500/35'
+                  : 'bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+              }`}
+            >
+              <Headphones className="w-4 h-4 shrink-0" />
+              <span className="max-w-[110px] truncate">
+                {mediaPlayback.isPlaying && mediaPlayback.titleHe ? mediaPlayback.titleHe : 'מוזיקה ומיקסים'}
+              </span>
+            </button>
+
+            {/* Full Always-On Nature & Birds Soundboard Control (Split: Open Board + 1-Tap Quick Mute) */}
+            <div className="inline-flex items-center rounded-xl overflow-hidden border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-500/14 shrink-0">
+              <button
+                ref={dockMoreBtnRef}
+                type="button"
+                onClick={() => {
+                  setPetPlayOpen(false);
+                  setDockMoreOpen((v) => !v);
+                }}
+                aria-expanded={dockMoreOpen}
+                title="פתח את לוח הסאונד המלא — מפל, ציפורים, גשם, ים ומדורה"
+                className={`h-10 px-3 lg:px-3.5 text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+                  dockMoreOpen
+                    ? 'bg-emerald-600 text-white'
+                    : ambientNature.anyActive
+                      ? 'text-[#0b4f38] dark:text-emerald-200 hover:bg-emerald-500/20'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-black/[0.06] dark:hover:bg-white/[0.1]'
+                }`}
+              >
+                <SoundBarsIndicator active={ambientNature.anyActive} />
+                <span>קולות וציפורים</span>
+                {ambientNature.anyActive && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/25 text-[10px] font-mono font-extrabold tabular-nums">
+                    {ambientNature.activeChannelCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => ambientNature.toggleMaster()}
+                aria-label={ambientNature.anyActive ? 'השתק קולות רקע וציפורים' : 'הפעל קולות רקע וציפורים'}
+                title={ambientNature.anyActive ? 'השתק קולות רקע וציפורים בלחיצה' : 'הפעל מחדש קולות רקע וציפורים'}
+                className={`h-10 w-9 border-r border-emerald-500/25 inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  ambientNature.anyActive
+                    ? 'text-[#0b4f38] dark:text-emerald-200 hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300'
+                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-emerald-500/20 hover:text-emerald-700 dark:hover:text-emerald-200'
+                }`}
+              >
+                {ambientNature.anyActive ? (
+                  <Volume2 className="w-4 h-4" />
+                ) : (
+                  <VolumeX className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+
+            {/* Companion Pet Play */}
             <button
               type="button"
               onClick={() => {
@@ -7374,127 +7412,37 @@ export function App() {
                 setPetPlayOpen((v) => !v);
               }}
               aria-expanded={petPlayOpen}
-              className={`portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 petPlayOpen
-                  ? 'portal-nav-tab-active font-bold text-amber-800 dark:text-amber-300'
-                  : 'text-amber-700 dark:text-[#e2b35b]'
+                  ? 'bg-amber-500/22 text-amber-900 dark:text-amber-200 border border-amber-500/40'
+                  : 'bg-black/[0.04] dark:bg-white/[0.07] text-amber-800 dark:text-[#f2c464] hover:bg-amber-500/15'
               }`}
-              title="החבר הקטן שלי — החלף חיה, זרוק פינוק או הפעל מצב שקט"
+              title="החבר הקטן שלי — החלף חיה או זרוק פינוק"
             >
-              <span aria-hidden="true" className="text-xs leading-none">
+              <span aria-hidden="true" className="text-base leading-none">
                 {crittersVisible ? COMPANION_PET_BY_ID[petId].emoji : '🥭'}
               </span>
-              <span className="hidden lg:inline">פנק חיה</span>
+              <span>פנק חיה</span>
             </button>
 
+            {/* Direct Skins & Holiday Costumes Studio Button */}
             <button
-              ref={dockMoreBtnRef}
               type="button"
               onClick={() => {
+                setDockMoreOpen(false);
                 setPetPlayOpen(false);
-                setDockMoreOpen((v) => !v);
+                setAmbiancePickerOpen(true);
               }}
-              aria-expanded={dockMoreOpen}
-              aria-label="עוד כלים מהירים"
-              title="עוד — קולות רקע, ג׳ונגל, וידאו והתקנת אפליקציה"
-              className={`relative portal-nav-tab h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                dockMoreOpen
-                  ? 'portal-nav-tab-active font-bold text-[#0f5e43] dark:text-emerald-300'
-                  : 'text-slate-700 dark:text-slate-200'
-              }`}
+              title={`ערכות עיצוב ותלבושות — פעיל עכשיו: ${activeAmbiance.labelHe}`}
+              className="h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
-              <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span>עוד</span>
-              {(ambientNature.anyActive || jungleAudioOn || callState.isInCall) && (
-                <span
-                  aria-hidden="true"
-                  className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"
-                />
-              )}
-            </button>
-          </div>
-        </div>
-      </nav>
-
-      {/* ── COMPACT DESKTOP DOCK "עוד" MENU (Holds קולות רקע, ג'ונגל, וידאו, התקן אפליקציה, נגן מוזיקה) ── */}
-      {dockMoreOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            ref={dockMoreMenuRef}
-            dir="rtl"
-            role="menu"
-            aria-label="כלים נוספים בסרגל התחתון"
-            className="hidden md:block fixed bottom-[52px] left-4 lg:left-8 z-[90] w-[264px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-116px)] overflow-y-auto overscroll-contain rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_22px_54px_rgba(2,12,9,0.58)] p-2 space-y-1 font-sans"
-          >
-            {/* קולות רקע (expandable inline controls) */}
-            <div className="rounded-xl bg-black/[0.03] dark:bg-emerald-950/35 px-2.5 py-2">
-              <button
-                type="button"
-                onClick={() => setDockAmbientExpanded((v) => !v)}
-                aria-expanded={dockAmbientExpanded}
-                className="w-full flex items-center justify-between gap-2 text-right text-[13px] font-semibold text-slate-900 dark:text-[#eef5ee]"
-              >
-                <span className="inline-flex items-center gap-2 min-w-0">
-                  <Waves className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
-                  <span>קולות רקע</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 shrink-0">
-                  <span
-                    className={`text-[10.5px] font-bold px-1.5 py-0.5 rounded-md ${
-                      ambientNature.anyActive
-                        ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {ambientNature.anyActive ? 'פועל' : 'כבוי'}
-                  </span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 text-slate-500 transition-transform ${
-                      dockAmbientExpanded ? 'rotate-180' : ''
-                    }`}
-                  />
-                </span>
-              </button>
-              {dockAmbientExpanded && (
-                <AmbientNatureInlineControls
-                  prefs={ambientNature.prefs}
-                  updatePrefs={ambientNature.updatePrefs}
-                />
-              )}
-            </div>
-
-            {/* ג'ונגל */}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={handleToggleJungleAudio}
-              aria-pressed={jungleAudioOn}
-              className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-right text-[13px] font-semibold text-slate-900 dark:text-[#eef5ee] hover:bg-emerald-500/12 dark:hover:bg-emerald-400/12 transition-colors"
-            >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                {jungleAudioOn ? (
-                  <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
-                ) : (
-                  <Trees className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                )}
-                <span>ג׳ונגל</span>
-              </span>
-              <span
-                className={`text-[10.5px] font-bold px-1.5 py-0.5 rounded-md ${
-                  jungleAudioOn
-                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {jungleAudioOn ? 'פועל' : 'כבוי'}
-              </span>
+              <Palette className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
+              <span className="hidden xl:inline">ערכות עיצוב</span>
             </button>
 
-            {/* וידאו */}
+            {/* Direct Video Room Button */}
             <button
               type="button"
-              role="menuitem"
               onClick={() => {
                 setDockMoreOpen(false);
                 setDesktopChatDocked(true);
@@ -7505,52 +7453,55 @@ export function App() {
                 if (viewedRoom) void callState.joinCall(viewedRoom, 'video');
               }}
               aria-pressed={callState.isInCall}
-              className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-right text-[13px] font-semibold text-slate-900 dark:text-[#eef5ee] hover:bg-emerald-500/12 dark:hover:bg-emerald-400/12 transition-colors"
+              title="הצטרף לשיחת וידאו בחדר"
+              className={`h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                callState.isInCall
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+              }`}
             >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <Video className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
-                <span>{callState.isInCall ? 'בווידאו עכשיו' : 'וידאו'}</span>
-              </span>
-              {callState.isInCall && (
-                <span className="text-[10.5px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
-                  פעיל
-                </span>
-              )}
+              <Video className="w-4 h-4 shrink-0" />
+              <span>{callState.isInCall ? 'בווידאו' : 'וידאו'}</span>
             </button>
 
-            {/* נגן מוזיקה מלא */}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setDockMoreOpen(false);
-                togglePanel('music');
-              }}
-              className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-right text-[13px] font-semibold text-slate-900 dark:text-[#eef5ee] hover:bg-emerald-500/12 dark:hover:bg-emerald-400/12 transition-colors"
-            >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <Headphones className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
-                <span className="truncate">
-                  {mediaPlayback.isPlaying && mediaPlayback.titleHe
-                    ? mediaPlayback.titleHe
-                    : 'נגן מוזיקה'}
-                </span>
+            {/* Direct Visible Install App Button (renders only when installable) */}
+            <PWAInstallButton />
+          </div>
+        </div>
+      </nav>
+
+      {/* ── FULL INTERACTIVE SOUNDBOARD DECK (Opens directly from "קולות וציפורים") ── */}
+      {dockMoreOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={dockMoreMenuRef}
+            dir="rtl"
+            role="dialog"
+            aria-label="לוח סאונד וטבע מלא"
+            className="hidden md:block fixed bottom-[72px] left-4 lg:left-6 z-[90] w-[460px] max-w-[calc(100vw-24px)] rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] backdrop-blur-xl border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_24px_60px_rgba(2,12,9,0.62)] p-4 space-y-2.5 font-sans"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-black/10 dark:border-white/10">
+              <span className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                <Waves className="w-4.5 h-4.5 text-[#0f5e43] dark:text-emerald-300" />
+                <span>לוח סאונד וטבע מלא · שליטה בזמן אמת</span>
               </span>
-              <span
-                className={`text-[10.5px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
-                  activePanel === 'music'
-                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
-                }`}
+              <button
+                type="button"
+                onClick={() => setDockMoreOpen(false)}
+                aria-label="סגור לוח סאונד"
+                className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer"
               >
-                {activePanel === 'music' ? 'מוצג' : 'פתח'}
-              </span>
-            </button>
-
-            <div className="my-1 border-t border-[#d8e3d5] dark:border-emerald-900/60" />
-
-            {/* התקן אפליקציה */}
-            <PWAInstallButton menuItem />
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <AmbientNatureInlineControls
+              prefs={ambientNature.prefs}
+              updatePrefs={ambientNature.updatePrefs}
+              toggleMaster={ambientNature.toggleMaster}
+              applyPreset={ambientNature.applyPreset}
+              triggerSfx={ambientNature.triggerSfx}
+            />
           </div>,
           document.body,
         )}
@@ -7668,13 +7619,13 @@ export function App() {
         onTogglePetVisible={handleToggleCritters}
         onThrowTreat={(treat) => emitPetPlayToss(treat)}
         comboCount={petCombo}
-        className="fixed left-3 bottom-[68px] md:left-4 md:bottom-[46px]"
+        className="fixed left-3 bottom-[68px] md:left-4 md:bottom-[72px]"
       />
       <JungleCrittersBar
         visible={crittersVisible}
         petId={petId}
         feedSignal={feedAnimalSignal}
-        audioPlaying={mediaPlayback.isPlaying || jungleAudioOn}
+        audioPlaying={mediaPlayback.isPlaying || jungleAudioOn || ambientNature.anyActive}
         subsiteMood={
           !showHomeHubOverview && activeTab === 'home' && activeSubsite === 'stage'
             ? 'cozy'
@@ -7759,14 +7710,14 @@ export function App() {
           />
         </Suspense>
       )}
-      <FloatingTtsPill offsetBottomClass="bottom-[88px] md:bottom-[52px]" />
+      <FloatingTtsPill offsetBottomClass="bottom-[88px] md:bottom-[74px]" />
 
       {/* Non-intrusive 1-tap contextual ambient sound suggestion pill (e.g. Grand Library fireplace + rain) */}
       {ambientPromptVisible && activeSubsiteTheme?.ambientSuggestion && !mediaPlayback.isPlaying && (
         <div
           role="status"
           dir="rtl"
-          className="fixed bottom-[76px] md:bottom-[50px] left-1/2 -translate-x-1/2 z-[36] max-w-[calc(100vw-24px)] sm:max-w-lg px-3.5 py-2 rounded-2xl bg-[#FCF7EE]/95 dark:bg-[#1c140e]/95 backdrop-blur-md border border-amber-700/30 dark:border-amber-400/30 shadow-[0_12px_32px_rgba(32,16,4,0.28)] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300"
+          className="fixed bottom-[76px] md:bottom-[72px] left-1/2 -translate-x-1/2 z-[36] max-w-[calc(100vw-24px)] sm:max-w-lg px-3.5 py-2 rounded-2xl bg-[#FCF7EE]/95 dark:bg-[#1c140e]/95 backdrop-blur-md border border-amber-700/30 dark:border-amber-400/30 shadow-[0_12px_32px_rgba(32,16,4,0.28)] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300"
         >
           <span className="text-xs font-semibold text-[#2d1a0b] dark:text-[#f8ebd2] truncate">
             {activeSubsiteTheme.ambientSuggestion.promptHe}
@@ -7841,175 +7792,35 @@ export function App() {
         <ArticleReaderModal onStartTopicFromHeadline={handleStartTopicFromHeadline} />
       </Suspense>
 
-      {/* ── LAYER -1 AMBIANCE PICKER MODAL ─────────────────────────── */}
-      {ambiancePickerOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setAmbiancePickerOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="רקע ואווירה אישית"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 sm:p-5 space-y-4 max-h-[85dvh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  רקע ואווירה אישית
-                </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  מרקם עדין בשכבה האחורית מאחורי התוכן — נקי ולא מסיח דעת
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAmbiancePickerOpen(false)}
-                aria-label="סגור"
-                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
-              <button
-                type="button"
-                onClick={() => setTheme('light')}
-                className={`h-9 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 ${
-                  theme === 'light'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <Sun className="w-3.5 h-3.5" />
-                <span>מצב בהיר</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme('dark')}
-                className={`h-9 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 ${
-                  theme === 'dark'
-                    ? 'bg-slate-800 text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <Moon className="w-3.5 h-3.5" />
-                <span>מצב כהה</span>
-              </button>
-            </div>
-
-            {/* Liquid Milk Glass Surfaces Toggle */}
-            <div className="rounded-xl bg-[#f4f7f2] dark:bg-[#10241e] border border-[#dce4d9] dark:border-[#1c352c] px-3 py-2.5 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-900 dark:text-white">
-                  זכוכית חלבית נוזלית (Liquid Milk Glass)
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  כרטיסי תוכן שקופים-חלביים שמרחפים מעל רקע הג׳ונגל
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={milkGlassEnabled}
-                aria-label="הפעל או כבה זכוכית חלבית נוזלית"
-                onClick={() => {
-                  setMilkGlassEnabled((v) => {
-                    const next = !v;
-                    notify(next ? 'זכוכית חלבית נוזלית הופעלה ✨' : 'עברת לכרטיסים אטומים');
-                    socialCircle.recordInteraction('aura', next ? 'זכוכית חלבית' : 'אווירה נקייה');
-                    return next;
-                  });
-                }}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                  milkGlassEnabled ? 'bg-[#0f5e43] dark:bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform ${
-                    milkGlassEnabled ? '-translate-x-5.5' : '-translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2">
-              {AMBIANCE_THEMES.map((item) => {
-                const selected = ambianceId === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setAmbianceId(item.id);
-                      saveAmbiance(item.id);
-                      notify(`רקע אישי עודכן: ${item.labelHe}`);
-                    }}
-                    className={`w-full px-3 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-right transition-colors ${
-                      selected
-                        ? 'border-[#0f5e43] dark:border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40'
-                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-slate-900/50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {item.backdropImageUrl ? (
-                        <img
-                          src={item.backdropImageUrl}
-                          alt={item.labelHe}
-                          referrerPolicy="no-referrer"
-                          className="w-11 h-9 rounded-xl object-cover border border-black/15 dark:border-white/15 shrink-0 shadow-xs"
-                        />
-                      ) : (
-                        <span
-                          aria-hidden="true"
-                          className="w-11 h-9 rounded-xl border border-slate-200/90 dark:border-slate-700 shrink-0 overflow-hidden flex"
-                        >
-                          <span className="w-1/2 h-full" style={{ backgroundColor: item.swatchPrimary }} />
-                          <span className="w-1/2 h-full" style={{ backgroundColor: item.swatchSecondary }} />
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                          {item.labelHe} ·{' '}
-                          <span className="font-normal text-slate-500 dark:text-slate-400">
-                            {item.audienceHe}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {item.subtitleHe}
-                        </div>
-                      </div>
-                    </div>
-                    {selected && (
-                      <Check className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {mediaPlayback.isPlaying && (
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
-                <span className="text-slate-600 dark:text-slate-300 truncate">
-                  מתנגן ברקע: {mediaPlayback.titleHe}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDockStopSignal((n) => n + 1);
-                    setAmbiancePickerOpen(false);
-                  }}
-                  className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap"
-                >
-                  עצור שמע
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* ── MONOGRAMMED SKINS & SEASONAL COSTUMES STUDIO ───────────── */}
+      <SkinStudioModal
+        open={ambiancePickerOpen}
+        onClose={() => setAmbiancePickerOpen(false)}
+        activeSkinId={ambianceId}
+        manualSkinId={skinPrefs.manualSkinId}
+        activeHoliday={resolvedSkin.activeHoliday}
+        isAutoHolidayApplied={resolvedSkin.isAutoHolidayApplied}
+        autoHolidayEnabled={skinPrefs.autoHolidayEnabled}
+        decorationsMode={skinPrefs.decorationsMode}
+        theme={theme}
+        milkGlassEnabled={milkGlassEnabled}
+        mediaPlaying={mediaPlayback.isPlaying}
+        mediaTitleHe={mediaPlayback.titleHe}
+        onSelectSkin={handleSelectSkin}
+        onResetToAutoOrDefault={handleResetSkinToAutoOrDefault}
+        onToggleAutoHoliday={handleToggleAutoHoliday}
+        onToggleDecorationsMode={handleToggleDecorationsMode}
+        onSetTheme={setTheme}
+        onToggleMilkGlass={() => {
+          setMilkGlassEnabled((v) => {
+            const next = !v;
+            notify(next ? 'זכוכית חלבית נוזלית הופעלה ✨' : 'עברת לכרטיסים אטומים');
+            socialCircle.recordInteraction('aura', next ? 'זכוכית חלבית' : 'אווירה נקייה');
+            return next;
+          });
+        }}
+        onStopMedia={() => setDockStopSignal((n) => n + 1)}
+      />
 
       {/* ── SHARED EDIT PROFILE & MY DATA MODAL ────────────────────── */}
       {profileModalOpen && (

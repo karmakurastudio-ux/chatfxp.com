@@ -82,6 +82,10 @@ export function JungleBackdropLayer({
   );
 
   useEffect(() => {
+    setImgFailed(false);
+  }, [ambiance.backdropImageUrl]);
+
+  useEffect(() => {
     if (subsiteTheme) {
       setRetainedSubsiteTheme(subsiteTheme);
       setSubsiteImgFailed(false);
@@ -205,13 +209,13 @@ export function JungleBackdropLayer({
         style={{ backgroundImage: dayPhaseOverlay }}
       />
 
-      {/* Soft Golden-Emerald Canopy Sunbeam Highlights */}
+      {/* Soft Skin-Matched Ambient Horizon Glow */}
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 transition-all duration-700"
         style={{
           backgroundImage: isDark
-            ? 'radial-gradient(900px 520px at 85% 8%, rgba(226, 179, 91, 0.12), transparent 62%), radial-gradient(820px 520px at 14% 92%, rgba(16, 185, 129, 0.14), transparent 64%)'
-            : 'radial-gradient(960px 520px at 84% 6%, rgba(255, 248, 224, 0.34), transparent 62%), radial-gradient(860px 500px at 12% 94%, rgba(15, 94, 67, 0.14), transparent 64%)',
+            ? `radial-gradient(900px 520px at 85% 8%, ${ambiance.swatchSecondary}22, transparent 62%), radial-gradient(820px 520px at 14% 92%, ${ambiance.swatchPrimary}26, transparent 64%)`
+            : `radial-gradient(960px 520px at 84% 6%, ${ambiance.swatchSecondary}33, transparent 62%), radial-gradient(860px 500px at 12% 94%, ${ambiance.swatchPrimary}20, transparent 64%)`,
         }}
       />
 

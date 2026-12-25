@@ -434,7 +434,7 @@ export function FloatingDmDock({ onOpenProfile, chromeHidden = false }: Floating
       {/* Desktop: up to 3 anchored floating windows along bottom-right edge */}
       <div
         className={`hidden md:flex fixed ${
-          chromeHidden ? 'bottom-0' : 'bottom-[46px]'
+          chromeHidden ? 'bottom-0' : 'bottom-[66px]'
         } right-4 z-35 items-end gap-2.5 pointer-events-none`}
       >
         {openDms.map((dm) => (

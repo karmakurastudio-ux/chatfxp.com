@@ -586,11 +586,11 @@ function buildNanoAnimalMesh(kind: AnimalKind): {
 }
 
 function scanSafePerchTargets(width: number, height: number): PerchTarget[] {
-  const bottomRimY = Math.max(120, height - (width < 768 ? 68 : 42));
+  const bottomRimY = Math.max(120, height - (width < 768 ? 72 : 66));
   const targets: PerchTarget[] = [
     // Outer top-bar corner perches — hummingbird only
-    { x: Math.max(48, width * 0.1), y: 28, minX: 24, maxX: Math.max(120, width * 0.22), label: 'top_sky' },
-    { x: Math.max(160, width * 0.9), y: 28, minX: Math.max(140, width * 0.78), maxX: Math.max(180, width - 24), label: 'top_sky' },
+    { x: Math.max(48, width * 0.1), y: 34, minX: 24, maxX: Math.max(120, width * 0.22), label: 'top_sky' },
+    { x: Math.max(160, width * 0.9), y: 34, minX: Math.max(140, width * 0.78), maxX: Math.max(180, width - 24), label: 'top_sky' },
     // Bottom bar rim targets — ground critters only
     { x: Math.max(48, width * 0.12), y: bottomRimY, minX: 28, maxX: Math.max(120, width * 0.3), label: 'bottom_rim' },
     { x: Math.max(120, width * 0.48), y: bottomRimY, minX: Math.max(80, width * 0.34), maxX: Math.max(180, width * 0.66), label: 'bottom_rim' },
@@ -923,7 +923,15 @@ export function NanoMicro3DAnimalsLayer({
     const activeSpecs = width < 640 ? ANIMAL_SPECS.slice(0, 3) : ANIMAL_SPECS;
     const animals: RiggedAnimal[] = activeSpecs.map((spec, idx) => {
       const built = buildNanoAnimalMesh(spec.kind);
-      built.root.scale.setScalar(width < 640 ? 0.88 : 1.05);
+      const baseScale =
+        spec.kind === 'hummingbird'
+          ? width < 640
+            ? 1.25
+            : 1.62
+          : width < 640
+            ? 1.15
+            : 1.5;
+      built.root.scale.setScalar(baseScale);
       scene.add(built.root);
 
       const zoneLabel = spec.kind === 'hummingbird' ? 'top_sky' : 'bottom_rim';
@@ -1073,8 +1081,8 @@ export function NanoMicro3DAnimalsLayer({
       if (isInteractiveDomTarget(e.target)) return;
       for (const a of animals) {
         const dx = e.clientX - a.x;
-        const dy = e.clientY - (a.y - 12);
-        if (Math.hypot(dx, dy) <= 34) {
+        const dy = e.clientY - (a.y - 16);
+        if (Math.hypot(dx, dy) <= 44) {
           triggerPet(a);
           break;
         }

@@ -65,9 +65,9 @@ import { formatHebrewTimeAgo } from '../utils/formatters';
 import { buildPetTreatMessage, emitPetHappyHop, loadSavedPetChoice } from '../utils/petCompanion';
 import { UserAvatar } from './PortalLogo';
 import { HUB_CASCADE_GROUPS, type HubSubItemAction } from './PortalHubsDrawer';
-import { LiveStoriesStrip } from './LiveStoriesStrip';
 import { PostReactionBar } from './PostReactionBar';
-import { DailyDigestStreakCard } from './DailyDigestStreakCard';
+import { MultiSourceLiveFeed } from './MultiSourceLiveFeed';
+import type { LiveFeedSourceCategory } from '../services/multiSourceFeedService';
 import { DailyPasukAndRabbiCard, ShabbatQuietBanner } from './DailyPasukAndRabbiCard';
 import { ZeroFriendsDashboard } from './ZeroFriendsDashboard';
 import { RightDrawerConsolidatedTools } from './drawer/RightDrawerConsolidatedTools';
@@ -76,14 +76,10 @@ import type { SemanticMatchResult } from '../config/affiliates';
 import { emitLivingMemorySignal } from '../hooks/useLivingProfile';
 import { observePostInView, sendCoreOsEvent } from '../lib/coreOsClient';
 import {
-  buildMicroDropGoHref,
-  FALLBACK_MICRO_DROPS,
-  fetchMicroDrops,
   getSideFeedClickScores,
   prioritizeByClickScores,
   recordSideFeedClick,
   SOLDIER_QUICK_POST_PROMPTS,
-  type MicroDropItem,
 } from '../lib/portalPulseAndDrops';
 
 import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.webp';
@@ -226,23 +222,6 @@ interface VisualHubBanner {
   icon: typeof Feather;
 }
 
-const SUBSITE_FALLBACK_PHOTO: Partial<Record<SubsiteId, string>> = {
-  stage: stageBannerImg,
-  dating: datingBannerImg,
-  ask: askBannerImg,
-  sector51: radarBannerImg,
-  forum: forumsBannerImg,
-  nightlife: nightlifeBannerImg,
-  partners: partnersBannerImg,
-  marketplace: marketplaceBannerImg,
-  meme: memeBannerImg,
-  news: techBannerImg,
-  proud: proudBannerImg,
-  hevre: thailandHeroImg,
-  tips: askBannerImg,
-  jobs: techBannerImg,
-  mekusharim: thailandHeroImg,
-};
 
 const VISUAL_HUB_BANNERS: readonly VisualHubBanner[] = [
   {
@@ -570,8 +549,8 @@ export function PortalHomeHub({
   onSelectTravelZone,
   onLaunchTravelGroup,
   userBelonging: _userBelonging,
-  streakDays,
-  karmaPoints,
+  streakDays: _streakDays,
+  karmaPoints: _karmaPoints,
   myOwnPostsCount: _myOwnPostsCount,
   recentPosts,
   unreadBySubsite,
@@ -606,9 +585,9 @@ export function PortalHomeHub({
   onOpenInviteFriends,
   userLocale,
   userTimeZone,
-  claimedToday = false,
-  justCelebratedStreak = false,
-  onClaimDailyStreak,
+  claimedToday: _claimedToday = false,
+  justCelebratedStreak: _justCelebratedStreak = false,
+  onClaimDailyStreak: _onClaimDailyStreak,
   onReportPost,
   onQuickPublishAnonymous: _onQuickPublishAnonymous,
   traditionLevel = 'secular',
@@ -622,15 +601,16 @@ export function PortalHomeHub({
   onToggleLiveRefreshPaused,
   passportOffer = null,
   dealsOffers = [],
-  digestOffer = null,
-  isDigestChipDismissed = false,
-  onDismissDigestChip,
+  digestOffer: _digestOffer = null,
+  isDigestChipDismissed: _isDigestChipDismissed = false,
+  onDismissDigestChip: _onDismissDigestChip,
   onClickAffiliateOffer,
   sortMode = 'best',
   onChangeSortMode,
   onNotify,
 }: PortalHomeHubProps) {
   const [feedView, setFeedView] = useState<HomeFeedViewId>('open_feed');
+  const [liveFeedCategory, setLiveFeedCategory] = useState<LiveFeedSourceCategory>('all');
   const [selectedBestOfId, setSelectedBestOfId] = useState<string>('all_best');
   const [locationScope, setLocationScope] = useState<'all' | 'near_me'>('all');
   const [expandedRailGroupId, setExpandedRailGroupId] = useState<string | null>(null);
@@ -646,22 +626,11 @@ export function PortalHomeHub({
   const [passportExpanded, setPassportExpanded] = useState(false);
   const [showAllPublicChannels, setShowAllPublicChannels] = useState(false);
   const [discoveryPanelOpen, setDiscoveryPanelOpen] = useState(false);
-  const [microDrops, setMicroDrops] = useState<MicroDropItem[]>(() => [...FALLBACK_MICRO_DROPS]);
   const [sideFeedScores, setSideFeedScores] = useState<Record<string, number>>(
     getSideFeedClickScores,
   );
   const topicsMenuRef = useRef<HTMLDivElement>(null);
   const sortMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let active = true;
-    void fetchMicroDrops().then((drops) => {
-      if (active && drops.length > 0) setMicroDrops(drops);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const trackSideFeedClick = (key: string) => {
     setSideFeedScores(recordSideFeedClick(key));
@@ -695,11 +664,6 @@ export function PortalHomeHub({
         sideFeedScores,
       ),
     [sideFeedScores],
-  );
-
-  const feedMicroDrops = useMemo(
-    () => microDrops.filter((d) => d.slot === 'feed' || d.slot === 'both'),
-    [microDrops],
   );
 
   const isObservantMode = traditionLevel === 'observant';
@@ -1283,25 +1247,6 @@ export function PortalHomeHub({
           <h1 className="sr-only">
             chatfxp.com — פורטל הקהילות הישראלי | Israeli Community Portal &amp; Live Feed
           </h1>
-          {/* Daily Personalized Hebrew Digest & Streak Rewards */}
-          {onClaimDailyStreak && (
-            <DailyDigestStreakCard
-              displayName={profile?.displayName}
-              detectedCity={detectedCity}
-              streakDays={streakDays}
-              karmaPoints={karmaPoints}
-              claimedToday={claimedToday}
-              justCelebrated={justCelebratedStreak}
-              posts={recentPosts}
-              digestOffer={digestOffer}
-              isDigestChipDismissed={isDigestChipDismissed}
-              onDismissDigestChip={onDismissDigestChip}
-              onClickAffiliateOffer={onClickAffiliateOffer}
-              onClaimDailyStreak={onClaimDailyStreak}
-              onOpenPost={onOpenPost}
-              onSelectSubsite={onSelectSubsite}
-            />
-          )}
 
           {/* 1. Compact Single-Row Post Composer (Expands Extra Options on Click/Focus) */}
           <div
@@ -2151,235 +2096,180 @@ export function PortalHomeHub({
                 />
               )}
 
-              {feedPosts.map((post, index) => {
-                if (post.isAnonymous || post.subsite === 'ask') {
-                  return (
-                    <AnonymousConfessionCard
-                      key={post.id}
-                      post={post}
-                      onOpenPost={onOpenPost}
-                      onSharePost={onSharePost}
-                      onReportPost={onReportPost}
-                    />
-                  );
-                }
-
-                const hubCfg = SUBSITES.find((s) => s.id === post.subsite);
-                const isLiked = likedPostIds?.has(post.id) ?? false;
-                const cleanAuthorName = sanitizePublicText(post.authorName) || 'חבר/ת קהילה';
-                const cleanPostTitle = sanitizePublicText(post.title);
-                const displayPhoto =
-                  post.imageUrl || (index < 6 ? SUBSITE_FALLBACK_PHOTO[post.subsite] : undefined);
-
-                return (
-                  <article
-                    key={post.id}
-                    ref={(el) =>
-                      observePostInView(el, {
-                        postId: post.id,
-                        title: cleanPostTitle,
-                        subsite: post.subsite,
-                        authorName: cleanAuthorName,
-                      })
+              {/* Real Multi-Source Fetched Live Stream (Israeli RSS, Hebrew Wikipedia, Space & Science, Hacker News, World & Markets) */}
+              {feedView === 'open_feed' && locationScope === 'all' && (
+                <MultiSourceLiveFeed
+                  communityPostsCount={feedPosts.length}
+                  userLocale={userLocale}
+                  userTimeZone={userTimeZone}
+                  activeCategory={liveFeedCategory}
+                  onChangeCategory={setLiveFeedCategory}
+                  onStartDiscussion={(item) => {
+                    if (onOpenQuickPost) {
+                      onOpenQuickPost('default', {
+                        subsite: 'forum',
+                        title: item.title,
+                        body: `${item.summary}\n\nמקור: ${item.url}`,
+                      });
+                    } else {
+                      onOpenNewPost();
                     }
-                    className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs overflow-hidden"
-                  >
-                    {/* Post Author & Hub Header (Airy RTL Spacing, Zero Avatar/Headline Overlap) */}
-                    <div className="ps-3.5 pe-3.5 pt-3 pb-2 flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <div className="shrink-0 pt-0.5">
-                          <UserAvatar
-                            src={post.authorAvatar || ''}
-                            name={cleanAuthorName}
-                            size="sm"
-                          />
+                  }}
+                />
+              )}
+
+              {/* Real Community Posts (Shown on the "קהילה" tab or dedicated filtered views — zero fake affiliate drops or stock filler) */}
+              {(feedView !== 'open_feed' || locationScope !== 'all' || liveFeedCategory === 'community') &&
+                feedPosts.map((post) => {
+                  if (post.isAnonymous || post.subsite === 'ask') {
+                    return (
+                      <AnonymousConfessionCard
+                        key={post.id}
+                        post={post}
+                        onOpenPost={onOpenPost}
+                        onSharePost={onSharePost}
+                        onReportPost={onReportPost}
+                      />
+                    );
+                  }
+
+                  const hubCfg = SUBSITES.find((s) => s.id === post.subsite);
+                  const isLiked = likedPostIds?.has(post.id) ?? false;
+                  const cleanAuthorName = sanitizePublicText(post.authorName) || 'חבר/ת קהילה';
+                  const cleanPostTitle = sanitizePublicText(post.title);
+                  const displayPhoto = post.imageUrl || undefined;
+
+                  return (
+                    <article
+                      key={post.id}
+                      ref={(el) =>
+                        observePostInView(el, {
+                          postId: post.id,
+                          title: cleanPostTitle,
+                          subsite: post.subsite,
+                          authorName: cleanAuthorName,
+                        })
+                      }
+                      className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs overflow-hidden"
+                    >
+                      {/* Post Author & Hub Header (Airy RTL Spacing, Zero Avatar/Headline Overlap) */}
+                      <div className="ps-3.5 pe-3.5 pt-3 pb-2 flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                          <div className="shrink-0 pt-0.5">
+                            <UserAvatar
+                              src={post.authorAvatar || ''}
+                              name={cleanAuthorName}
+                              size="sm"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1 text-right">
+                            <div className="text-xs sm:text-[13px] text-slate-900 dark:text-white leading-snug break-words">
+                              <span className="font-bold">{cleanAuthorName}</span>{' '}
+                              <span className="text-slate-500 dark:text-slate-400">במתחם</span>{' '}
+                              <button
+                                type="button"
+                                onClick={() => onSelectSubsite(post.subsite)}
+                                className="font-semibold text-[#0f5e43] dark:text-emerald-400 hover:underline"
+                              >
+                                {hubCfg?.shortLabelHe || post.category}
+                              </button>
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
+                              <span>{formatHebrewTimeAgo(post.createdAt, { locale: userLocale, timeZone: userTimeZone })}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{post.city || detectedCity}</span>
+                              <span aria-hidden="true">·</span>
+                              <Globe className="w-3 h-3 inline opacity-75 shrink-0" />
+                            </div>
+                          </div>
                         </div>
-                        <div className="min-w-0 flex-1 text-right">
-                          <div className="text-xs sm:text-[13px] text-slate-900 dark:text-white leading-snug break-words">
-                            <span className="font-bold">{cleanAuthorName}</span>{' '}
-                            <span className="text-slate-500 dark:text-slate-400">במתחם</span>{' '}
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {onReportPost && (
                             <button
                               type="button"
-                              onClick={() => onSelectSubsite(post.subsite)}
-                              className="font-semibold text-[#0f5e43] dark:text-emerald-400 hover:underline"
+                              onClick={() => onReportPost(post)}
+                              title="דווח או חסום פוסט"
+                              aria-label="דווח או חסום פוסט"
+                              className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
                             >
-                              {hubCfg?.shortLabelHe || post.category}
+                              <Flag className="w-3.5 h-3.5" />
                             </button>
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
-                            <span>{formatHebrewTimeAgo(post.createdAt, { locale: userLocale, timeZone: userTimeZone })}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{post.city || detectedCity}</span>
-                            <span aria-hidden="true">·</span>
-                            <Globe className="w-3 h-3 inline opacity-75 shrink-0" />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        {onReportPost && (
+                          )}
                           <button
                             type="button"
-                            onClick={() => onReportPost(post)}
-                            title="דווח או חסום פוסט"
-                            aria-label="דווח או חסום פוסט"
-                            className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
+                            onClick={() => onSelectSubsite(post.subsite)}
+                            className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400 hover:bg-[#eff3ee] dark:hover:bg-[#132922] whitespace-nowrap transition-colors"
                           >
-                            <Flag className="w-3.5 h-3.5" />
+                            למתחם ←
                           </button>
-                        )}
+                        </div>
+                      </div>
+
+                      {/* Post Title & Prose */}
+                      <div className="ps-3.5 pe-3.5 pb-2.5 space-y-1">
                         <button
                           type="button"
-                          onClick={() => onSelectSubsite(post.subsite)}
-                          className="h-7 px-2 rounded-lg text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400 hover:bg-[#eff3ee] dark:hover:bg-[#132922] whitespace-nowrap transition-colors"
+                          onClick={() => onOpenPost(post)}
+                          className="block text-right w-full group"
                         >
-                          למתחם ←
+                          <h3 className="font-display text-[15px] sm:text-base font-bold text-slate-950 dark:text-white group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 leading-snug break-words transition-colors">
+                            {cleanPostTitle}
+                          </h3>
                         </button>
+                        <p className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-2 break-words">
+                          {sanitizePublicText(post.body)}
+                        </p>
                       </div>
-                    </div>
 
-                    {/* Post Title & Prose */}
-                    <div className="ps-3.5 pe-3.5 pb-2.5 space-y-1">
-                      <button
-                        type="button"
-                        onClick={() => onOpenPost(post)}
-                        className="block text-right w-full group"
-                      >
-                        <h3 className="font-display text-[15px] sm:text-base font-bold text-slate-950 dark:text-white group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 leading-snug break-words transition-colors">
-                          {cleanPostTitle}
-                        </h3>
-                      </button>
-                      <p className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-2 break-words">
-                        {sanitizePublicText(post.body)}
-                      </p>
-                    </div>
-
-                    {/* Full-Bleed Crisp Photography / Media */}
-                    {displayPhoto && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenPost(post)}
-                        className="block w-full bg-[#071310] overflow-hidden"
-                      >
-                        <img
-                          src={displayPhoto}
-                          alt={`${post.title} — תמונת פוסט בקהילת chatfxp | community post image`}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className="w-full max-h-[260px] object-cover hover:scale-[1.01] transition-transform duration-300"
-                        />
-                      </button>
-                    )}
-
-                    {/* Upgraded Facebook-Level Reaction, Inline Nested Comments, Share & Bookmark Row */}
-                    <PostReactionBar
-                      post={post}
-                      isLikedFallback={isLiked}
-                      currentUserProfile={profile}
-                      onLikePost={onLikePost}
-                      onOpenPost={onOpenPost}
-                      onSharePost={onSharePost}
-                      onOpenProfilePeek={onOpenProfilePeek}
-                      onCommentAdded={() => onStoryReactionXp?.('תגובה חדשה בקהילה! (+5 XP)')}
-                    />
-                  </article>
-                );
-              }).flatMap((card, idx, arr) => {
-                const items = [card];
-                const insertStoriesIdx = Math.min(1, arr.length - 1);
-                if (idx === insertStoriesIdx) {
-                  items.push(
-                    <div key="inline-stories-strip" className="pt-0.5">
-                      <LiveStoriesStrip
-                        currentUserProfile={profile}
-                        onOpenProfilePeek={(p) => {
-                          if (onOpenProfilePeek) onOpenProfilePeek(p);
-                          else onStartDirectChat?.(p.uid, p.displayName);
-                        }}
-                        onStartDirectChat={(uid, name, prompt) => {
-                          if (onStartDirectChat) onStartDirectChat(uid, name, prompt);
-                          else onOpenChat?.();
-                        }}
-                        onStoryReactionXp={onStoryReactionXp}
-                      />
-                    </div>,
-                  );
-                }
-
-                // Subtle Easter-Egg Micro-Blog Cards (/api/micro-drops -> /go/:offerId) blended natively into the feed
-                const firstDropIdx = Math.min(3, arr.length - 1);
-                const secondDropIdx = arr.length >= 8 ? 7 : -1;
-                const dropToInsert =
-                  idx === firstDropIdx && feedMicroDrops[0]
-                    ? feedMicroDrops[0]
-                    : idx === secondDropIdx && feedMicroDrops[1]
-                      ? feedMicroDrops[1]
-                      : null;
-
-                if (dropToInsert) {
-                  items.push(
-                    <article
-                      key={`micro-drop-${dropToInsert.id}`}
-                      className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs px-4 py-3 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <UserAvatar
-                            src={dropToInsert.authorAvatar || ''}
-                            name={dropToInsert.authorName}
-                            size="sm"
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                              {dropToInsert.authorName}
-                            </div>
-                            <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
-                              {dropToInsert.authorCity} · {dropToInsert.topicTagHe}
-                            </div>
-                          </div>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 text-[10px] font-bold shrink-0">
-                          המלצה
-                        </span>
-                      </div>
-                      <p className="text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed">
-                        {dropToInsert.textHe}
-                      </p>
-                      <div className="pt-0.5">
-                        <a
-                          href={buildMicroDropGoHref(dropToInsert.offerId)}
-                          target="_blank"
-                          rel="noopener noreferrer sponsored"
-                          onClick={() => onClickAffiliateOffer?.(dropToInsert.offerId, 24)}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0f5e43] dark:text-emerald-300 hover:underline"
+                      {/* Real User Photography / Media Only */}
+                      {displayPhoto && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenPost(post)}
+                          className="block w-full bg-[#071310] overflow-hidden"
                         >
-                          <span>{dropToInsert.linkLabelHe}</span>
-                          <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
-                        </a>
-                      </div>
-                    </article>,
+                          <img
+                            src={displayPhoto}
+                            alt={`${post.title} — תמונת פוסט בקהילת chatfxp`}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full max-h-[260px] object-cover hover:scale-[1.01] transition-transform duration-300"
+                          />
+                        </button>
+                      )}
+
+                      {/* Reactions, Inline Nested Comments, Share & Bookmark Row */}
+                      <PostReactionBar
+                        post={post}
+                        isLikedFallback={isLiked}
+                        currentUserProfile={profile}
+                        onLikePost={onLikePost}
+                        onOpenPost={onOpenPost}
+                        onSharePost={onSharePost}
+                        onOpenProfilePeek={onOpenProfilePeek}
+                        onCommentAdded={() => onStoryReactionXp?.('תגובה חדשה בקהילה! (+5 XP)')}
+                      />
+                    </article>
                   );
-                }
+                })}
 
-                return items;
-              })}
-
-              {feedPosts.length === 0 && (
-                <div className="pt-1">
-                  <LiveStoriesStrip
-                    currentUserProfile={profile}
-                    onOpenProfilePeek={(p) => {
-                      if (onOpenProfilePeek) onOpenProfilePeek(p);
-                      else onStartDirectChat?.(p.uid, p.displayName);
-                    }}
-                    onStartDirectChat={(uid, name, prompt) => {
-                      if (onStartDirectChat) onStartDirectChat(uid, name, prompt);
-                      else onOpenChat?.();
-                    }}
-                    onStoryReactionXp={onStoryReactionXp}
-                  />
-                </div>
-              )}
+              {(feedView !== 'open_feed' || locationScope !== 'all' || liveFeedCategory === 'community') &&
+                feedPosts.length === 0 && (
+                  <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-6 text-center space-y-2">
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                      עדיין אין פוסטים של הקהילה בסינון הזה
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onOpenNewPost}
+                      className="h-9 px-4 rounded-xl theme-accent-btn text-xs font-extrabold inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>פתח פוסט חדש עכשיו</span>
+                    </button>
+                  </div>
+                )}
 
               {/* Quick Explore All Banners CTA at Bottom of Feed */}
               <button
