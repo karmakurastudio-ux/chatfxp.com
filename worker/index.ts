@@ -156,6 +156,7 @@ function isApiServiceRoute(path: string): boolean {
     path === '/api/feeds' ||
     path === '/api/markets' ||
     path === '/api/location/context' ||
+    path === '/api/cloudflare/ai' ||
     path === '/api/bootstrap' ||
     path === '/api/users/me' ||
     path === '/api/profile' ||
@@ -164,6 +165,11 @@ function isApiServiceRoute(path: string): boolean {
     path === '/api/messages' ||
     path === '/api/events' ||
     path === '/api/nightlife/tonight' ||
+    path === '/api/digest/weekly' ||
+    path === '/api/digest/unsubscribe' ||
+    path === '/api/invites' ||
+    path.startsWith('/api/invites/') ||
+    path.startsWith('/api/growth/') ||
     path.startsWith('/api/auth/') ||
     path === '/api/posts' ||
     path.startsWith('/api/posts/') ||
@@ -173,6 +179,7 @@ function isApiServiceRoute(path: string): boolean {
 
 function isIngestServiceRoute(path: string): boolean {
   return (
+    path === '/api/media/reels' ||
     path === '/api/media/megamixes' ||
     path === '/api/media/stream' ||
     path === '/api/daily-pulse' ||
@@ -215,8 +222,8 @@ function isCoreOsRoute(path: string): boolean {
     path.startsWith('/api/site/') ||
     path.startsWith('/api/tools/') ||
     path.startsWith('/api/data/') ||
-    (path.startsWith('/api/media/') && path !== '/api/media/megamixes' && path !== '/api/media/stream') ||
-    path.startsWith('/api/digest/') ||
+    (path.startsWith('/api/media/') && path !== '/api/media/reels' && path !== '/api/media/megamixes' && path !== '/api/media/stream') ||
+    (path.startsWith('/api/digest/') && path !== '/api/digest/weekly' && path !== '/api/digest/unsubscribe') ||
     path === '/api/living-profile' ||
     path === '/api/social-state' ||
     path.startsWith('/api/social-state/') ||
@@ -287,9 +294,35 @@ function mimeTypeForPath(pathname: string): string {
   return 'application/octet-stream';
 }
 
+const NOINDEX_SUBSITES = new Set(['dating', 'shlish', 'babylee', 'girls', 'schoolsux']);
+
+function isNoindexRequest(url: URL, meta: DomainMeta): boolean {
+  const path = url.pathname.toLowerCase();
+  const subParam = (url.searchParams.get('subsite') || '').trim().toLowerCase();
+  if (NOINDEX_SUBSITES.has(meta.subsite) || NOINDEX_SUBSITES.has(subParam)) return true;
+  if (url.searchParams.has('q')) return true;
+  return (
+    path.startsWith('/admin') ||
+    path.startsWith('/governance') ||
+    path.startsWith('/my-data') ||
+    path.startsWith('/settings') ||
+    path.startsWith('/inbox') ||
+    path.startsWith('/profile') ||
+    path.startsWith('/dating') ||
+    path.startsWith('/shlish') ||
+    path.startsWith('/babylee') ||
+    path.startsWith('/girls') ||
+    path.startsWith('/schoolsux')
+  );
+}
+
 function applyHtmlRewriter(response: Response, url: URL, rootDomain: string, meta: DomainMeta): Response {
   const canonical = `https://${url.hostname}${url.pathname === '/' ? '/' : url.pathname}`;
   const ogImage = `https://${rootDomain}${meta.imagePath}`;
+  const noindex = isNoindexRequest(url, meta);
+  const robotsValue = noindex
+    ? 'noindex, nofollow, noarchive'
+    : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
   const breadcrumbJson = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -299,9 +332,21 @@ function applyHtmlRewriter(response: Response, url: URL, rootDomain: string, met
     ],
   });
 
+  let sawRobotsMeta = false;
   const transformed = new HTMLRewriter()
     .on('title', { element(el) { el.setInnerContent(meta.titleHe); } })
     .on('meta[name="description"]', { element(el) { el.setAttribute('content', meta.descriptionHe); } })
+    .on('meta[name="robots"]', {
+      element(el) {
+        sawRobotsMeta = true;
+        el.setAttribute('content', robotsValue);
+      },
+    })
+    .on('meta[name="googlebot"]', {
+      element(el) {
+        el.setAttribute('content', robotsValue);
+      },
+    })
     .on('link[rel="canonical"]', { element(el) { el.setAttribute('href', canonical); } })
     .on('meta[property="og:title"]', { element(el) { el.setAttribute('content', meta.titleHe); } })
     .on('meta[property="og:description"]', { element(el) { el.setAttribute('content', meta.descriptionHe); } })
@@ -312,8 +357,13 @@ function applyHtmlRewriter(response: Response, url: URL, rootDomain: string, met
     .on('meta[name="twitter:image"]', { element(el) { el.setAttribute('content', ogImage); } })
     .on('head', {
       element(el) {
+        if (!sawRobotsMeta && noindex) {
+          el.append(`<meta name="robots" content="${robotsValue}" /><meta name="googlebot" content="${robotsValue}" />`, { html: true });
+        }
         el.append(`<meta name="chatfxp-subsite" content="${escapeXml(meta.subsite)}" />`, { html: true });
-        el.append(`<script type="application/ld+json">${breadcrumbJson}</script>`, { html: true });
+        if (!noindex) {
+          el.append(`<script type="application/ld+json">${breadcrumbJson}</script>`, { html: true });
+        }
       },
     })
     .transform(response);
@@ -322,6 +372,9 @@ function applyHtmlRewriter(response: Response, url: URL, rootDomain: string, met
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('X-ChatFXP-Subsite', meta.subsite);
   headers.set('X-ChatFXP-Domain', url.hostname);
+  if (noindex) {
+    headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  }
   return new Response(transformed.body, { status: transformed.status, headers });
 }
 
@@ -333,6 +386,7 @@ interface EdgeCachePolicy {
 function getPublicEdgeCachePolicy(path: string, method: string): EdgeCachePolicy | null {
   if (method !== 'GET') return null;
   if (path === '/api/media/megamixes') return { maxAge: 1800, swr: 7200 };
+  if (path === '/api/media/reels' || path === '/api/digest/weekly') return { maxAge: 300, swr: 1800 };
   if (path === '/api/nightlife/tonight') return { maxAge: 300, swr: 1800 };
   if (path === '/api/location/context') return { maxAge: 300, swr: 900 };
   if (path === '/api/posts/stats' || /^\/api\/posts\/[^/]+\/stats$/.test(path)) return { maxAge: 60, swr: 300 };
@@ -571,7 +625,8 @@ export default {
     }
 
     if ((path === '/api/cloudflare/ai' || path === '/ai') && request.method === 'POST') {
-      if (path === '/ai' && env.CLOUDFLARE_WORKER_SECRET && request.headers.get('Authorization') !== `Bearer ${env.CLOUDFLARE_WORKER_SECRET}`) {
+      const secret = env.CLOUDFLARE_WORKER_SECRET || '';
+      if (!secret || request.headers.get('Authorization') !== `Bearer ${secret}`) {
         return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
       }
       if (!env.AI) return Response.json({ ok: false, error: 'Missing AI binding' }, { status: 500 });

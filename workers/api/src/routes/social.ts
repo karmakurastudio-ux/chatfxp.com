@@ -268,6 +268,8 @@ export async function handleSocialAndAuthRoutes(
         created_at: user.created_at || new Date().toISOString(),
         updated_at: user.updated_at || new Date().toISOString(),
         is_active: user.is_active !== false,
+        onboarding_completed: Boolean(user.onboarding_completed),
+        preferred_topics: Array.isArray(user.preferred_topics) ? user.preferred_topics : [],
       },
     });
   }
@@ -285,6 +287,8 @@ export async function handleSocialAndAuthRoutes(
       use_alt_nickname_default?: boolean;
       auth_provider?: 'google' | 'email_otp';
       avatar_url?: string;
+      onboarding_completed?: boolean;
+      preferred_topics?: string[];
     }>(request);
 
     const fullName = (body?.full_name ?? user.full_name ?? user.displayName).trim().slice(0, 80);
@@ -299,6 +303,21 @@ export async function handleSocialAndAuthRoutes(
     const authProvider: 'google' | 'email_otp' =
       body?.auth_provider === 'google' || user.auth_provider === 'google' ? 'google' : 'email_otp';
     const avatarUrl = (body?.avatar_url ?? user.avatarUrl ?? '').trim().slice(0, 500);
+    const onboardingCompleted =
+      typeof body?.onboarding_completed === 'boolean'
+        ? body.onboarding_completed
+        : Boolean(user.onboarding_completed);
+    const preferredTopics = Array.isArray(body?.preferred_topics)
+      ? Array.from(
+          new Set(
+            body.preferred_topics
+              .map((t) => String(t ?? '').trim().slice(0, 40))
+              .filter((t) => t.length >= 2),
+          ),
+        ).slice(0, 10)
+      : Array.isArray(user.preferred_topics)
+        ? user.preferred_topics
+        : [];
 
     await env.DB.prepare(
       `UPDATE users
@@ -310,6 +329,8 @@ export async function handleSocialAndAuthRoutes(
            use_alt_nickname_default = ?,
            auth_provider = ?,
            avatar_url = ?,
+           onboarding_completed = ?,
+           preferred_topics_json = ?,
            updated_at = datetime('now')
        WHERE id = ?`,
     )
@@ -322,6 +343,8 @@ export async function handleSocialAndAuthRoutes(
         useAltDefault ? 1 : 0,
         authProvider,
         avatarUrl,
+        onboardingCompleted ? 1 : 0,
+        JSON.stringify(preferredTopics),
         user.id,
       )
       .run();
@@ -341,6 +364,8 @@ export async function handleSocialAndAuthRoutes(
         created_at: user.created_at || new Date().toISOString(),
         updated_at: new Date().toISOString(),
         is_active: true,
+        onboarding_completed: onboardingCompleted,
+        preferred_topics: preferredTopics,
       },
     });
   }

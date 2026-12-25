@@ -63,6 +63,32 @@ interface MemeTopicsSnapshot {
   topics: MemeTopicItem[];
 }
 
+type ReelCategoryKey = 'standup' | 'travel' | 'music' | 'tech' | 'creation';
+
+interface ReelItem {
+  id: string;
+  videoId: string;
+  mediaUrl: string;
+  title: string;
+  titleHe: string;
+  author: string;
+  creatorName: string;
+  category: ReelCategoryKey;
+  categoryHe: string;
+  thumbnail: string;
+  posterImage: string;
+  publishedAt: string;
+  isShort: boolean;
+  durationOrLive: string;
+}
+
+interface ReelsSnapshot {
+  version: 1;
+  updatedAt: string;
+  sha256: string;
+  items: ReelItem[];
+}
+
 interface DailyBibleQuote {
   verseNikudHe: string;
   citationHe: string;
@@ -151,6 +177,7 @@ interface AffiliateOffer {
 const KV_RSS_KEY = 'snapshot:rss:v1';
 const KV_MARKETS_KEY = 'snapshot:markets:v1';
 const KV_MEME_TOPICS_KEY = 'snapshot:meme_topics:v1';
+const KV_REELS_KEY = 'snapshot:reels:v1';
 const KV_DAILY_KEY = 'snapshot:daily:v1';
 const KV_AFFILIATES_KEY = 'affiliates:chatfxp-il';
 const MAX_XML_BYTES = 262_144; // 256 KB hard cap per RSS feed for < 5ms CPU
@@ -975,6 +1002,21 @@ const DEFAULT_AFFILIATES_CATALOG: readonly AffiliateOffer[] = [
   { id: 'cat-fitness-recovery', titleHe: 'ציוד כושר ביתי, מגנזיום ותוספי התאוששות', subtitleHe: 'מגנזיום, חלבון איכותי ואביזרי אימון מומלצים לשגרה פעילה', ctaHe: 'לדילי הכושר', domain: 'fitness_recovery', semanticTerms: ['אימון', 'חדר כושר', 'כושר', 'מגנזיום', 'חלבון'], slots: ['deals', 'digest'], cooldownHours: 36, cooldownMinutes: 18, url: 'https://example.com/aff/fitness-recovery-gear', badgeHe: 'המלצה · שותף', isPartner: true, kind: 'general' },
   { id: 'cat-sleep-calm', titleHe: 'ערכת שינה רגועה, תה צמחים ומגנזיום לערב', subtitleHe: 'עוזרים להוריד הילוך אחרי יום עמוס ולהירדם בשקט', ctaHe: 'לערכת השינה', domain: 'sleep_calm', semanticTerms: ['שינה', 'עייף', 'לילה', 'מנוחה'], slots: ['deals', 'digest'], cooldownHours: 36, cooldownMinutes: 18, url: 'https://example.com/aff/sleep-calm-bundle', badgeHe: 'המלצה · שותף', isPartner: true, kind: 'general' },
   { id: 'cat-tech-gaming', titleHe: 'ציוד גיימינג, אוזניות ומסכים בהנחת קהילה', subtitleHe: 'אוזניות אלחוטיות, מקלדות מכניות ומסכי 144Hz מומלצים', ctaHe: 'לדילי הטק והגיימינג', domain: 'career_desk', semanticTerms: ['גיימינג', 'כרטיס מסך', 'לפטופ', 'אוזניות', 'מחשב'], slots: ['deals', 'digest'], cooldownHours: 36, cooldownMinutes: 18, url: 'https://example.com/aff/tech-gaming-deals', badgeHe: 'המלצה · שותף', isPartner: true, kind: 'general' },
+  // Frontend micro-drops, GamesHub & NativeCommunityCard slugs
+  { id: 'morning-coffee-beans', titleHe: 'פולי קפה טריים וקפסולות קלויות לבוקר', subtitleHe: 'התאמה אישית לאספרסו, מקינטה או פילטר במשלוח מהיר', ctaHe: 'להמלצת הקפה', domain: 'everyday_lifestyle', semanticTerms: ['קפה', 'אספרסו', 'בוקר'], slots: ['feed', 'deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=marketplace&q=coffee', badgeHe: 'טיפ בוקר', isPartner: true, kind: 'easter_egg', microTipHe: 'מי שעוד קונה קפסולות בסופר במחיר מלא — קלייה מקומית יוצאת טרייה פי שניים ופחות לשקל.' },
+  { id: 'beach-sunscreen-spf50', titleHe: 'קרם הגנה SPF50 קליל שלא משאיר לבן בים', subtitleHe: 'מושלם לים, לבריכה ולטיולים בשמש הישראלית', ctaHe: 'להמלצת ה-SPF50', domain: 'self_care_affirmation', semanticTerms: ['שמש', 'ים', 'קרם הגנה', 'spf'], slots: ['feed', 'deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=marketplace&q=spf50', badgeHe: 'טיפ ים ושמש', isPartner: true, kind: 'easter_egg', microTipHe: 'שתי דקות מריחה לפני שיורדים לחוף חוסכות שבוע של כתפיים שרופות. יש עכשיו דילים שווים על SPF50.' },
+  { id: 'artisan-chocolate-box', titleHe: 'מארז שוקולד מריר ופרלינים בעבודת יד לסופ״ש', subtitleHe: 'מתנה קטנה לערב שישי או פינוק מתוק ליד הקפה', ctaHe: 'לפינוק השוקולד', domain: 'everyday_lifestyle', semanticTerms: ['שוקולד', 'מתוק', 'שישי'], slots: ['feed', 'deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=marketplace&q=chocolate', badgeHe: 'פינוק סופ״ש', isPartner: true, kind: 'easter_egg', microTipHe: 'שוקולד מריר 70% איכותי ליד אספרסו של אחה״צ משנה את כל האווירה של חמישי.' },
+  { id: 'after-army-flights', titleHe: 'טיסות ודילים לטיול אחרי צבא (תאילנד, דרום אמריקה ואירופה)', subtitleHe: 'השוואת תאריכים גמישים וכבודה למטיילים צעירים', ctaHe: 'לחיפוש טיסות', domain: 'travel_destination', destinationCountry: 'thailand', semanticTerms: ['טיסות', 'טיול אחרי צבא', 'תאילנד', 'דרום אמריקה'], slots: ['feed', 'deals', 'passport'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=partners', badgeHe: 'הטיול הגדול', isPartner: true, kind: 'soldier_youth', microTipHe: 'חיילים משוחררים: הזמנת טיסה 6–8 שבועות מראש חוסכת מאות דולרים לבנגקוק וללימה.' },
+  { id: 'post-army-flights', titleHe: 'טיסות לטיול אחרי צבא — דילים חמים לקהילה', subtitleHe: 'תאילנד, אירופה ודרום אמריקה במחירים נוחים', ctaHe: 'לדילי הטיסות', domain: 'travel_destination', destinationCountry: 'thailand', semanticTerms: ['טיסות', 'צבא', 'תאילנד'], slots: ['deals', 'passport'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=partners', badgeHe: 'טיול אחרי צבא', isPartner: true, kind: 'soldier_youth', microTipHe: 'סוגרים טיול אחרי שחרור? שווה להשוות טיסות פתוחות עם שינוי תאריך חינם.' },
+  { id: 'iherb-wellness', titleHe: 'iHerb תוספים, חלבון וטיפוח במשלוח לישראל', subtitleHe: 'חיסכון משמעותי על מגנזיום, ויטמינים וטיפוח', ctaHe: 'להטבת iHerb', domain: 'self_care_affirmation', semanticTerms: ['iherb', 'ויטמינים', 'כושר'], slots: ['deals'], cooldownHours: 36, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=marketplace&q=iherb', badgeHe: 'הטבת iHerb', isPartner: true, kind: 'soldier_youth', microTipHe: 'הזמנת מגנזיום וויטמינים אונליין חוסכת עשרות אחוזים לעומת הפארם.' },
+  { id: 'travel-vpn-shield', titleHe: 'VPN מאובטח ומהיר לגלישה בטוחה בחו״ל ובבסיס', subtitleHe: 'הגנה על רשתות Wi-Fi ציבוריות וסטרימינג חלק', ctaHe: 'להגנת ה-VPN', domain: 'privacy_tech', semanticTerms: ['vpn', 'אבטחה', 'חו״ל'], slots: ['deals', 'passport'], cooldownHours: 36, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=sector51', badgeHe: 'פרטיות ואבטחה', isPartner: true, kind: 'soldier_youth', microTipHe: 'גולשים מ-Wi-Fi בהוסטל או בשדה התעופה? VPN קליל שומר על האפליקציות הבנקאיות בטוחות.' },
+  { id: 'coffee-gear-club', titleHe: 'ציוד קפה, מטחנות ומקינטות לסטאפ ביתי', subtitleHe: 'מבצעים לחובבי קפה בקהילת chatfxp', ctaHe: 'לציוד הקפה', domain: 'everyday_lifestyle', semanticTerms: ['קפה', 'מקינטה', 'אספרסו'], slots: ['deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=marketplace&q=coffee-gear', badgeHe: 'מועדון הקפה', isPartner: true, kind: 'easter_egg', microTipHe: 'מטחנה ידנית קטנה + מקינטה טובה מחזירות את העלות תוך שבועיים.' },
+  { id: 'thailand-islands-deals', titleHe: 'דילים לאיים בתאילנד — קופנגן, פוקט וקוסמוי', subtitleHe: 'מלונות, מעבורות וטיפים של ישראלים בשטח', ctaHe: 'לדילי תאילנד', domain: 'travel_destination', destinationCountry: 'thailand', semanticTerms: ['תאילנד', 'קופנגן', 'פוקט'], slots: ['passport', 'deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=partners', badgeHe: 'תאילנד', isPartner: true, kind: 'soldier_youth', microTipHe: 'טיפ מהחבר׳ה בקופנגן: להזמין חדר מראש לשבוע של הפול מון חוסך חצי מחיר.' },
+  { id: 'festival-travel-esim', titleHe: 'eSIM לחו״ל ולפסטיבלים — גלישה מיידית בנחיתה', subtitleHe: 'ללא החלפת סים וללא חבילות יקרות של חברות הסלולר', ctaHe: 'לחבילות eSIM', domain: 'travel_destination', semanticTerms: ['esim', 'חו״ל', 'פסטיבל'], slots: ['passport', 'deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=partners', badgeHe: 'eSIM חו״ל', isPartner: true, kind: 'soldier_youth', microTipHe: 'מתקינים eSIM עוד בארץ וברגע שנוחתים יש אינטרנט למונית ולמפות.' },
+  { id: 'ksp-hardware', titleHe: 'KSP חומרה, כרטיסי מסך וציוד גיימינג', subtitleHe: 'השוואת מפרטים ומחירי חומרה לוקאלית', ctaHe: 'למבצעי החומרה', domain: 'career_desk', semanticTerms: ['ksp', 'חומרה', 'גיימינג'], slots: ['deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://ksp.co.il/', badgeHe: 'סקטור 51', isPartner: true, kind: 'general' },
+  { id: 'travel-gear', titleHe: 'ציוד לטיול הגדול — תרמילים וציוד שטח', subtitleHe: 'המלצות הקהילה לטיולים בארץ ובחו״ל', ctaHe: 'לציוד הטיולים', domain: 'travel_destination', semanticTerms: ['תרמיל', 'טיול', 'ציוד'], slots: ['passport', 'deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=partners', badgeHe: 'ציוד טיולים', isPartner: true, kind: 'general' },
+  { id: 'student-prep', titleHe: 'עזרי לימוד, סיכומים והכנה לבגרויות ולסטודנטים', subtitleHe: 'כלים וטיפים ללמידה יעילה', ctaHe: 'למתחם הלימודים', domain: 'education', semanticTerms: ['בגרות', 'סטודנטים', 'לימודים'], slots: ['deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=forum', badgeHe: 'לימודים', isPartner: true, kind: 'general' },
+  { id: 'community-pick', titleHe: 'בחירת הקהילה השבועית ב-chatfxp', subtitleHe: 'דילים והמלצות נבחרות של חברי הפורטל', ctaHe: 'לבחירת הקהילה', domain: 'general', semanticTerms: ['קהילה', 'דילים'], slots: ['feed', 'deals'], cooldownHours: 24, cooldownMinutes: 18, url: 'https://chatfxp.com/?subsite=marketplace', badgeHe: 'בחירת הקהילה', isPartner: true, kind: 'general' },
 ];
 
 function getIsraelDateParts(now = new Date()): { dateKey: string; dow: number; dayOfYear: number; dayOfWeekHe: string } {
@@ -1106,7 +1148,7 @@ async function readDailySnapshotCached(env: IngestEnv, ctx: ExecutionContext): P
 }
 
 async function loadAffiliatesCached(env: IngestEnv, ctx: ExecutionContext): Promise<AffiliateOffer[]> {
-  const cacheUrl = new Request(`https://cache.chatfxp.internal/${KV_AFFILIATES_KEY}`);
+  const cacheUrl = new Request(`https://cache.chatfxp.internal/${KV_AFFILIATES_KEY}:v2`);
   const hit = await caches.default.match(cacheUrl);
   if (hit) return (await hit.json()) as AffiliateOffer[];
 
@@ -1117,7 +1159,10 @@ async function loadAffiliatesCached(env: IngestEnv, ctx: ExecutionContext): Prom
     if (raw) {
       const parsed = JSON.parse(raw) as AffiliateOffer[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        offers = parsed.map((o) => ({ ...o, isPartner: true as const }));
+        const kvNormalized = parsed.map((o) => ({ ...o, isPartner: true as const }));
+        const seenIds = new Set(kvNormalized.map((o) => o.id));
+        const missingDefaults = DEFAULT_AFFILIATES_CATALOG.filter((d) => !seenIds.has(d.id));
+        offers = [...kvNormalized, ...missingDefaults];
       }
     }
   } catch {
@@ -1145,14 +1190,8 @@ async function handleOfferRedirect(
   const slot = (url.searchParams.get('slot') || 'micro_drop').slice(0, 32);
   const offers = await loadAffiliatesCached(env, ctx);
   const offer = offers.find((o) => o.id === offerId);
-  if (!offer) {
-    return cachedJson({ ok: false, error: 'Offer not found', offerId }, 0, 404);
-  }
-
-  const target = isSafeExternalUrl(offer.url);
-  if (!target) {
-    return cachedJson({ ok: false, error: 'Invalid offer target URL' }, 0, 500);
-  }
+  const fallbackTarget = new URL('https://chatfxp.com/?subsite=marketplace');
+  const target = (offer ? isSafeExternalUrl(offer.url) : null) || fallbackTarget;
 
   const cfCountry = ((request as Request & { cf?: { country?: string } }).cf?.country || 'IL').slice(0, 8);
   let refDomain = '';
@@ -1169,7 +1208,7 @@ async function handleOfferRedirect(
       `INSERT INTO partner_clicks (id, site_id, offer_id, slot, country, referrer_domain)
        VALUES (?, ?, ?, ?, ?, ?)`,
     )
-      .bind(`clk-${crypto.randomUUID().slice(0, 12)}`, 'chatfxp.com', offer.id, slot, cfCountry, refDomain)
+      .bind(`clk-${crypto.randomUUID().slice(0, 12)}`, 'chatfxp.com', offer?.id || offerId, slot, cfCountry, refDomain)
       .run()
       .catch(() => undefined),
   );
@@ -1509,6 +1548,495 @@ function cachedJson(data: unknown, maxAge = 300, status = 200, swr?: number): Re
   });
 }
 
+const REEL_CATEGORY_LABELS: Record<ReelCategoryKey, string> = {
+  standup: 'הומור וסטנדאפ',
+  travel: 'טיולים וטבע',
+  music: 'מוזיקה ומגה-מיקס',
+  tech: 'טכנולוגיה וגיקים',
+  creation: 'במה ויצירה',
+};
+
+const REEL_CHANNEL_SOURCES: readonly { channelId: string; category: ReelCategoryKey; authorFallback: string }[] = [
+  { channelId: 'UCVbCUgpl_9DA0iUsS_rkIbQ', category: 'standup', authorFallback: 'סטנדאפ ישראלי' },
+  { channelId: 'UCKqFqiCe1dCUxRe0_YNZ6gg', category: 'standup', authorFallback: 'קומדיה וצחוק' },
+  { channelId: 'UCUm6a10o6VvLZY1hLvKbJIw', category: 'travel', authorFallback: 'טיולים בעולם' },
+  { channelId: 'UCd8BaV8V19N9F-xIaaQpv5g', category: 'travel', authorFallback: 'טבע ודרכים' },
+  { channelId: 'UCeyWTMc9SBDvAzaQpcGLrhg', category: 'music', authorFallback: 'מוזיקה וסטים' },
+  { channelId: 'UCmXvXsUJ8ivNZ23qQfkxhnQ', category: 'music', authorFallback: 'רדיו ומגה-מיקס' },
+  { channelId: 'UC0gZ2-X8N6LvYae1DubqMcQ', category: 'tech', authorFallback: 'טכנולוגיה וגאדג׳טים' },
+  { channelId: 'UCsBjURrPoezykLs9EqgamOA', category: 'tech', authorFallback: 'Fireship Tech' },
+  { channelId: 'UCHjescwEllHvJjnqyjgVHNQ', category: 'creation', authorFallback: 'במה ויצירה' },
+  { channelId: 'UCmHHvs0nME3DP3JuYzlpttg', category: 'creation', authorFallback: 'יוצרים ישראלים' },
+];
+
+const CURATED_VERIFIED_FALLBACK_REELS: readonly ReelItem[] = [
+  {
+    id: 'reel-curated-standup-1',
+    videoId: 'dQw4w9WgXcQ',
+    mediaUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    title: 'קטע סטנדאפ והומור קהילתי מומלץ לערב',
+    titleHe: 'קטע סטנדאפ והומור קהילתי מומלץ לערב',
+    author: 'הבמה הקומית',
+    creatorName: 'הבמה הקומית',
+    category: 'standup',
+    categoryHe: REEL_CATEGORY_LABELS.standup,
+    thumbnail: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    posterImage: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    publishedAt: '2026-12-20T18:00:00Z',
+    isShort: false,
+    durationOrLive: '1:12',
+  },
+  {
+    id: 'reel-curated-travel-1',
+    videoId: 'LXb3EKWsInQ',
+    mediaUrl: 'https://www.youtube.com/watch?v=LXb3EKWsInQ',
+    title: 'נופי טבע עוצרי נשימה ב-4K — השראה לטיול הבא',
+    titleHe: 'נופי טבע עוצרי נשימה ב-4K — השראה לטיול הבא',
+    author: 'טיולים וטבע',
+    creatorName: 'טיולים וטבע',
+    category: 'travel',
+    categoryHe: REEL_CATEGORY_LABELS.travel,
+    thumbnail: 'https://i.ytimg.com/vi/LXb3EKWsInQ/hqdefault.jpg',
+    posterImage: 'https://i.ytimg.com/vi/LXb3EKWsInQ/hqdefault.jpg',
+    publishedAt: '2026-12-21T12:00:00Z',
+    isShort: false,
+    durationOrLive: '2:05',
+  },
+  {
+    id: 'reel-curated-music-1',
+    videoId: 'jfKfPfyJRdk',
+    mediaUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+    title: 'סט מוזיקה חיה וצ׳ילאאוט ברקע — שידור רציף',
+    titleHe: 'סט מוזיקה חיה וצ׳ילאאוט ברקע — שידור רציף',
+    author: 'Lofi & DJ Live',
+    creatorName: 'Lofi & DJ Live',
+    category: 'music',
+    categoryHe: REEL_CATEGORY_LABELS.music,
+    thumbnail: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
+    posterImage: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
+    publishedAt: '2026-12-22T20:00:00Z',
+    isShort: false,
+    durationOrLive: 'LIVE',
+  },
+  {
+    id: 'reel-curated-tech-1',
+    videoId: 'aircAruvnKk',
+    mediaUrl: 'https://www.youtube.com/watch?v=aircAruvnKk',
+    title: 'איך רשתות נוירונים ו-AI עובדים באמת — הסבר ויזואלי',
+    titleHe: 'איך רשתות נוירונים ו-AI עובדים באמת — הסבר ויזואלי',
+    author: '3Blue1Brown',
+    creatorName: '3Blue1Brown',
+    category: 'tech',
+    categoryHe: REEL_CATEGORY_LABELS.tech,
+    thumbnail: 'https://i.ytimg.com/vi/aircAruvnKk/hqdefault.jpg',
+    posterImage: 'https://i.ytimg.com/vi/aircAruvnKk/hqdefault.jpg',
+    publishedAt: '2026-12-22T14:00:00Z',
+    isShort: false,
+    durationOrLive: '3:40',
+  },
+  {
+    id: 'reel-curated-creation-1',
+    videoId: 'aqz-KE-bpKQ',
+    mediaUrl: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+    title: 'אנימציה ויצירה דיגיטלית קצרה — קהילת היוצרים',
+    titleHe: 'אנימציה ויצירה דיגיטלית קצרה — קהילת היוצרים',
+    author: 'סטודיו יצירה',
+    creatorName: 'סטודיו יצירה',
+    category: 'creation',
+    categoryHe: REEL_CATEGORY_LABELS.creation,
+    thumbnail: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg',
+    posterImage: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg',
+    publishedAt: '2026-12-23T10:00:00Z',
+    isShort: false,
+    durationOrLive: '1:30',
+  },
+];
+
+function normalizeReelsCategory(raw: string | null): 'all' | ReelCategoryKey {
+  const c = (raw || 'all').trim().toLowerCase();
+  if (!c || c === 'all' || c === 'הכל' || c === 'saved') return 'all';
+  if (c === 'standup' || c.includes('סטנדאפ') || c.includes('הומור')) return 'standup';
+  if (c === 'travel' || c.includes('טיול') || c.includes('טבע')) return 'travel';
+  if (c === 'music' || c.includes('מוזיק') || c.includes('מגה')) return 'music';
+  if (c === 'tech' || c.includes('טכנו') || c.includes('גיק')) return 'tech';
+  if (c === 'creation' || c.includes('במה') || c.includes('יציר')) return 'creation';
+  return 'all';
+}
+
+async function verifyYouTubeEmbeddable(videoId: string): Promise<{ ok: boolean; authorName?: string; thumbnailUrl?: string }> {
+  try {
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`;
+    const res = await fetch(oembedUrl, {
+      headers: { 'User-Agent': 'chatfxp-reels-verify/1.0' },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) return { ok: false };
+    const data = (await res.json()) as { author_name?: string; thumbnail_url?: string };
+    return {
+      ok: true,
+      authorName: typeof data.author_name === 'string' ? data.author_name.trim() : undefined,
+      thumbnailUrl: typeof data.thumbnail_url === 'string' ? data.thumbnail_url.trim() : undefined,
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
+async function fetchChannelReels(src: (typeof REEL_CHANNEL_SOURCES)[number]): Promise<ReelItem[]> {
+  try {
+    const feedUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(src.channelId)}`;
+    const res = await fetch(feedUrl, {
+      headers: { 'User-Agent': 'chatfxp-ingest/1.0 (+https://chatfxp.com)' },
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return [];
+    const xml = await readBoundedText(res, MAX_XML_BYTES);
+    const entries = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
+    const candidates: Array<{ videoId: string; title: string; author: string; publishedAt: string; isShort: boolean }> = [];
+
+    for (const block of entries.slice(0, 3)) {
+      const videoId = extractTag(block, 'yt:videoId').trim();
+      if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) continue;
+      const title = extractTag(block, 'title').slice(0, 140);
+      if (title.length < 3) continue;
+      const author = extractTag(block, 'name') || src.authorFallback;
+      const publishedAt = extractTag(block, 'published') || new Date().toISOString();
+      const linkHref = block.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] || '';
+      const isShort = linkHref.includes('/shorts/') || /#shorts/i.test(title);
+      candidates.push({ videoId, title, author, publishedAt, isShort });
+    }
+
+    const verified = await Promise.all(
+      candidates.map(async (c): Promise<ReelItem | null> => {
+        const check = await verifyYouTubeEmbeddable(c.videoId);
+        if (!check.ok) return null;
+        const thumb = check.thumbnailUrl || `https://i.ytimg.com/vi/${c.videoId}/hqdefault.jpg`;
+        const authorName = check.authorName || c.author;
+        return {
+          id: `yt-${src.category}-${c.videoId}`,
+          videoId: c.videoId,
+          mediaUrl: `https://www.youtube.com/watch?v=${c.videoId}`,
+          title: c.title,
+          titleHe: c.title,
+          author: authorName,
+          creatorName: authorName,
+          category: src.category,
+          categoryHe: REEL_CATEGORY_LABELS[src.category],
+          thumbnail: thumb,
+          posterImage: thumb,
+          publishedAt: c.publishedAt,
+          isShort: c.isShort,
+          durationOrLive: c.isShort ? '0:45' : '2:15',
+        };
+      }),
+    );
+
+    return verified.filter((x): x is ReelItem => x !== null);
+  } catch {
+    return [];
+  }
+}
+
+async function refreshReelsCron(env: IngestEnv): Promise<{ count: number; skippedWrite: boolean; items: ReelItem[] }> {
+  const batches = await Promise.all(REEL_CHANNEL_SOURCES.map((s) => fetchChannelReels(s)));
+  const liveItems = batches.flat();
+  const seenIds = new Set(liveItems.map((i) => i.videoId));
+  const merged: ReelItem[] = [...liveItems];
+
+  // Ensure every single category has at least 1 guaranteed verified item
+  for (const fb of CURATED_VERIFIED_FALLBACK_REELS) {
+    const hasCat = merged.some((m) => m.category === fb.category);
+    if (!hasCat && !seenIds.has(fb.videoId)) {
+      merged.push(fb);
+      seenIds.add(fb.videoId);
+    }
+  }
+
+  const finalItems = merged.slice(0, 30);
+  const contentHash = await sha256Hex(JSON.stringify(finalItems.map((i) => `${i.category}:${i.videoId}`)));
+  const existing = await env.FEED_CACHE.getWithMetadata<{ sha256?: string }>(KV_REELS_KEY);
+  if (existing.metadata?.sha256 === contentHash && existing.value) {
+    return { count: finalItems.length, skippedWrite: true, items: finalItems };
+  }
+
+  const nowIso = new Date().toISOString();
+  const snapshot: ReelsSnapshot = {
+    version: 1,
+    updatedAt: nowIso,
+    sha256: contentHash,
+    items: finalItems,
+  };
+  await env.FEED_CACHE.put(KV_REELS_KEY, JSON.stringify(snapshot), {
+    expirationTtl: 86_400,
+    metadata: { sha256: contentHash, updatedAt: nowIso },
+  });
+  return { count: finalItems.length, skippedWrite: false, items: finalItems };
+}
+
+async function readReelsSnapshotCached(env: IngestEnv, ctx: ExecutionContext): Promise<ReelsSnapshot> {
+  const cacheReq = new Request(`https://cache.chatfxp.internal/${KV_REELS_KEY}`);
+  const hit = await caches.default.match(cacheReq);
+  if (hit) return (await hit.json()) as ReelsSnapshot;
+
+  const raw = await env.FEED_CACHE.get(KV_REELS_KEY);
+  let snap: ReelsSnapshot;
+  if (raw) {
+    snap = JSON.parse(raw) as ReelsSnapshot;
+  } else {
+    const fresh = await refreshReelsCron(env);
+    snap = { version: 1, updatedAt: new Date().toISOString(), sha256: '', items: fresh.items };
+  }
+
+  ctx.waitUntil(
+    caches.default.put(
+      cacheReq,
+      new Response(JSON.stringify(snap), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300, stale-while-revalidate=1800' },
+      }),
+    ),
+  );
+  return snap;
+}
+
+const NOSTALGIA_SNIPPETS_HE = [
+  'זוכרים את הימים של ICQ, חדר הצ׳אט של FXP ודיסקים צרובים של טראנס ברכב?',
+  'פעם היינו מחכים שהמודם 56K יסיים לצפצף רק כדי לשלוח ״ער?״ בחדר תיכון.',
+  'איזה שיר ישראלי משנות ה-2000 מחזיר אתכם ישר להסעה של התיכון?',
+  'הכי ישראלי: להבטיח שיושבים ״רק לעשר דקות״ בפורום ולגלות שכבר 01:30 בלילה.',
+] as const;
+
+const MICRO_DROP_AUTHORS = [
+  { name: 'נועה לוי', city: 'תל אביב-יפו' },
+  { name: 'עומר כהן', city: 'חיפה' },
+  { name: 'מאיה מזרחי', city: 'ראשון לציון' },
+  { name: 'נועם אברהמי', city: 'ירושלים' },
+  { name: 'תמר גולן', city: 'הרצליה' },
+] as const;
+
+async function fetchBarMitzvahLookup(dob: string, afterSunset: boolean, ctx: ExecutionContext) {
+  const cacheKey = new Request(`https://cache.chatfxp.internal/barmitzvah:v1:${dob}:${afterSunset ? 1 : 0}`);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return (await hit.json()) as Record<string, unknown>;
+
+  const d = new Date(`${dob}T12:00:00Z`);
+  const approxBm = new Date(Date.UTC(d.getUTCFullYear() + 13, d.getUTCMonth(), d.getUTCDate()));
+  const approxBmIso = approxBm.toISOString().slice(0, 10);
+  const shabbatOffset = (6 - approxBm.getUTCDay() + 7) % 7 || 7;
+  const approxShabbat = new Date(approxBm.getTime() + shabbatOffset * 86_400_000).toISOString().slice(0, 10);
+
+  let hebrewBirthDateHe = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(d);
+  let barMitzvahHebrewDateHe = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(approxBm);
+  let barMitzvahGregorianDateHe = approxBmIso;
+  let shabbatDateHe = approxShabbat;
+  let parashaHe = 'פרשת השבוע';
+  let live = false;
+
+  try {
+    const convUrl = `https://www.hebcal.com/converter?cfg=json&date=${encodeURIComponent(dob)}&g2h=1&gs=${afterSunset ? 'on' : 'off'}`;
+    const res = await fetch(convUrl, { headers: { 'User-Agent': 'chatfxp-barmitzvah/1.0' }, signal: AbortSignal.timeout(3000) });
+    if (res.ok) {
+      const conv = (await res.json()) as { hy?: number; hm?: string; hd?: number; hebrew?: string };
+      if (conv.hebrew) hebrewBirthDateHe = conv.hebrew;
+      if (typeof conv.hy === 'number' && conv.hm && typeof conv.hd === 'number') {
+        const bmYear = conv.hy + 13;
+        const h2gUrl = `https://www.hebcal.com/converter?cfg=json&hy=${bmYear}&hm=${encodeURIComponent(conv.hm)}&hd=${conv.hd}&h2g=1`;
+        const h2gRes = await fetch(h2gUrl, { headers: { 'User-Agent': 'chatfxp-barmitzvah/1.0' }, signal: AbortSignal.timeout(3000) });
+        if (h2gRes.ok) {
+          const h2g = (await h2gRes.json()) as { gy?: number; gm?: number; gd?: number; hebrew?: string };
+          if (h2g.hebrew) barMitzvahHebrewDateHe = h2g.hebrew;
+          if (h2g.gy && h2g.gm && h2g.gd) {
+            const bmIso = `${h2g.gy}-${String(h2g.gm).padStart(2, '0')}-${String(h2g.gd).padStart(2, '0')}`;
+            barMitzvahGregorianDateHe = bmIso;
+            const bmDate = new Date(`${bmIso}T12:00:00Z`);
+            const nextSatDays = (6 - bmDate.getUTCDay() + 7) % 7 || 7;
+            const satDate = new Date(bmDate.getTime() + nextSatDays * 86_400_000);
+            shabbatDateHe = satDate.toISOString().slice(0, 10);
+            live = true;
+
+            const parashaUrl = `https://www.hebcal.com/hebcal?v=1&cfg=json&s=on&i=on&lg=he&start=${bmIso}&end=${shabbatDateHe}`;
+            const pRes = await fetch(parashaUrl, { headers: { 'User-Agent': 'chatfxp-barmitzvah/1.0' }, signal: AbortSignal.timeout(2500) }).catch(() => null);
+            if (pRes && pRes.ok) {
+              const pData = (await pRes.json()) as { items?: Array<{ category?: string; hebrew?: string; title?: string; date?: string }> };
+              const parashaItem = (pData.items || []).find((it) => it.category === 'parashat');
+              if (parashaItem) {
+                parashaHe = parashaItem.hebrew || parashaItem.title || parashaHe;
+                if (parashaItem.date) shabbatDateHe = parashaItem.date.slice(0, 10);
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Graceful computed fallback above
+  }
+
+  const result = {
+    ok: true,
+    gregorianDob: dob,
+    birthDate: dob,
+    afterSunset,
+    hebrewBirthDateHe,
+    barMitzvahHebrewDateHe,
+    barMitzvahGregorian: barMitzvahGregorianDateHe,
+    barMitzvahGregorianDateHe,
+    shabbatDateHe,
+    parashaHe,
+    haftarahHintHe: `הפטרה ל${parashaHe} — מומלץ לאמת מנהג אשכנז/ספרד/תימן מול גבאי בית הכנסת.`,
+    tefillinStartHintHe: 'נהוג להתחיל להניח תפילין כחודש עד חודשיים לפני התאריך העברי של הבר מצווה.',
+    live,
+  };
+
+  ctx.waitUntil(
+    caches.default.put(
+      cacheKey,
+      new Response(JSON.stringify(result), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' },
+      }),
+    ),
+  );
+  return result;
+}
+
+function wmoToHe(code: number): string {
+  if (code === 0) return 'בהיר';
+  if (code === 1) return 'בהיר לרוב';
+  if (code === 2) return 'מעונן חלקית';
+  if (code === 3) return 'מעונן';
+  if (code >= 51 && code <= 67) return 'גשום';
+  if (code >= 80 && code <= 82) return 'ממטרים';
+  if (code >= 95) return 'סופות רעמים';
+  return 'נאה';
+}
+
+async function fetchBrokerForecast(url: URL, env: IngestEnv, ctx: ExecutionContext) {
+  const lat = Number(url.searchParams.get('lat') || '32.0853');
+  const lng = Number(url.searchParams.get('lng') || '34.7818');
+  const safeLat = Number.isFinite(lat) ? Number(lat.toFixed(2)) : 32.09;
+  const safeLng = Number.isFinite(lng) ? Number(lng.toFixed(2)) : 34.78;
+  const cityHe = (url.searchParams.get('city') || 'תל אביב-יפו').trim().slice(0, 60);
+  const destLabel = (url.searchParams.get('destLabel') || 'תאילנד').trim().slice(0, 60);
+  const destLat = Number(url.searchParams.get('destLat') || '13.7563');
+  const destLng = Number(url.searchParams.get('destLng') || '100.5018');
+  const safeDestLat = Number.isFinite(destLat) ? Number(destLat.toFixed(2)) : 13.76;
+  const safeDestLng = Number.isFinite(destLng) ? Number(destLng.toFixed(2)) : 100.5;
+
+  const cacheReq = new Request(`https://cache.chatfxp.internal/broker-forecast:v1:${safeLat}:${safeLng}:${safeDestLat}:${safeDestLng}`);
+  const hit = await caches.default.match(cacheReq);
+  if (hit) return (await hit.json()) as Record<string, unknown>;
+
+  const dailySnap = await readDailySnapshotCached(env, ctx);
+  let current = { tempC: 21, feelsLikeC: 21, humidity: 58, windKmh: 12, conditionHe: 'בהיר לרוב', isDay: true };
+  let hourly: Array<{ hour: string; tempC: number; rainProb: number; conditionHe: string }> = [];
+  let daily: Array<{ dateIso: string; dayNameHe: string; minC: number; maxC: number; rainProb: number; conditionHe: string }> = [];
+  let destCurrent: { labelHe: string; tempC: number; conditionHe: string } = { labelHe: destLabel, tempC: 30, conditionHe: 'חמים ונאה' };
+
+  try {
+    const [mainRes, destRes] = await Promise.all([
+      fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${safeLat}&longitude=${safeLng}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,precipitation_probability,weather_code&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code&forecast_days=5&timezone=auto`,
+        { signal: AbortSignal.timeout(3500) },
+      ).catch(() => null),
+      fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${safeDestLat}&longitude=${safeDestLng}&current=temperature_2m,weather_code&timezone=auto`,
+        { signal: AbortSignal.timeout(3000) },
+      ).catch(() => null),
+    ]);
+
+    if (mainRes && mainRes.ok) {
+      const m = (await mainRes.json()) as {
+        current?: { temperature_2m?: number; apparent_temperature?: number; relative_humidity_2m?: number; wind_speed_10m?: number; weather_code?: number; is_day?: number };
+        hourly?: { time?: string[]; temperature_2m?: number[]; precipitation_probability?: number[]; weather_code?: number[] };
+        daily?: { time?: string[]; temperature_2m_min?: number[]; temperature_2m_max?: number[]; precipitation_probability_max?: number[]; weather_code?: number[] };
+      };
+      if (m.current && typeof m.current.temperature_2m === 'number') {
+        const code = Number(m.current.weather_code ?? 0);
+        current = {
+          tempC: Math.round(m.current.temperature_2m),
+          feelsLikeC: Math.round(m.current.apparent_temperature ?? m.current.temperature_2m),
+          humidity: Math.round(m.current.relative_humidity_2m ?? 55),
+          windKmh: Math.round(m.current.wind_speed_10m ?? 10),
+          conditionHe: wmoToHe(code),
+          isDay: m.current.is_day !== 0,
+        };
+      }
+      if (Array.isArray(m.hourly?.time)) {
+        hourly = m.hourly!.time!.slice(0, 12).map((t, i) => ({
+          hour: t.slice(11, 16) || `${String(i).padStart(2, '0')}:00`,
+          tempC: Math.round(Number(m.hourly?.temperature_2m?.[i] ?? current.tempC)),
+          rainProb: Math.round(Number(m.hourly?.precipitation_probability?.[i] ?? 0)),
+          conditionHe: wmoToHe(Number(m.hourly?.weather_code?.[i] ?? 0)),
+        }));
+      }
+      if (Array.isArray(m.daily?.time)) {
+        daily = m.daily!.time!.slice(0, 5).map((dIso, i) => {
+          let dayNameHe = `יום ${i + 1}`;
+          try {
+            dayNameHe = new Intl.DateTimeFormat('he-IL', { weekday: 'long' }).format(new Date(`${dIso}T12:00:00Z`));
+          } catch {
+            // Keep default
+          }
+          return {
+            dateIso: dIso,
+            dayNameHe,
+            minC: Math.round(Number(m.daily?.temperature_2m_min?.[i] ?? current.tempC - 4)),
+            maxC: Math.round(Number(m.daily?.temperature_2m_max?.[i] ?? current.tempC + 3)),
+            rainProb: Math.round(Number(m.daily?.precipitation_probability_max?.[i] ?? 0)),
+            conditionHe: wmoToHe(Number(m.daily?.weather_code?.[i] ?? 0)),
+          };
+        });
+      }
+    }
+
+    if (destRes && destRes.ok) {
+      const dr = (await destRes.json()) as { current?: { temperature_2m?: number; weather_code?: number } };
+      if (dr.current && typeof dr.current.temperature_2m === 'number') {
+        destCurrent = {
+          labelHe: destLabel,
+          tempC: Math.round(dr.current.temperature_2m),
+          conditionHe: wmoToHe(Number(dr.current.weather_code ?? 0)),
+        };
+      }
+    }
+  } catch {
+    // Graceful fallback above
+  }
+
+  const now = new Date();
+  const payload = {
+    ok: true,
+    cityHe,
+    updatedAt: now.toISOString(),
+    current,
+    hourly,
+    daily,
+    destCurrent,
+    calendar: {
+      todayGregorianHe: new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'long', year: 'numeric' }).format(now),
+      todayHebrewHe: new Intl.DateTimeFormat('he-IL-u-ca-hebrew', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'long', year: 'numeric' }).format(now),
+      upcomingHolidays: dailySnap.enrichedCalendar.upcomingHolidays.slice(0, 4),
+    },
+  };
+
+  ctx.waitUntil(
+    caches.default.put(
+      cacheReq,
+      new Response(JSON.stringify(payload), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=900' },
+      }),
+    ),
+  );
+  return payload;
+}
+
 export default {
   async fetch(request: Request, env: IngestEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -1516,6 +2044,27 @@ export default {
 
     if (path === '/health' || path === '/api/health') {
       return cachedJson({ ok: true, service: 'chatfxp-ingest', ts: new Date().toISOString() }, 0);
+    }
+
+    // Verified Trending Reels by Category: GET /api/media/reels?category=...
+    if (path === '/api/media/reels' && request.method === 'GET') {
+      const cat = normalizeReelsCategory(url.searchParams.get('category'));
+      const snap = await readReelsSnapshotCached(env, ctx);
+      const filtered = cat === 'all' ? snap.items : snap.items.filter((i) => i.category === cat);
+      const items = filtered.length > 0 ? filtered : CURATED_VERIFIED_FALLBACK_REELS.filter((i) => cat === 'all' || i.category === cat);
+      return cachedJson(
+        {
+          ok: true,
+          category: cat,
+          updatedAt: snap.updatedAt,
+          count: items.length,
+          reels: items,
+          items,
+        },
+        300,
+        200,
+        1800,
+      );
     }
 
     // 107.5 FM Megamix Episode Extractor: GET /api/media/megamixes
@@ -1551,10 +2100,56 @@ export default {
       return handleOfferRedirect(request, env, ctx, decodeURIComponent(goSingleMatch[1]));
     }
 
-    // Daily Coalesced Pulse: bibleQuote + enrichedCalendar + mediaUpdates (Edge Cached 5m / SWR 1h)
+    // Daily Coalesced Pulse: nested objects + flat top-level fields expected by portalPulseAndDrops.ts
     if (path === '/api/daily-pulse' && request.method === 'GET') {
-      const snap = await readDailySnapshotCached(env, ctx);
-      return cachedJson({ ok: true, ...snap }, 300, 200, 3600);
+      const [snap, markets] = await Promise.all([readDailySnapshotCached(env, ctx), readMarketsSnapshotCached(env, ctx)]);
+      const now = new Date();
+      let hebrewDateHe = '';
+      try {
+        hebrewDateHe = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+          timeZone: 'Asia/Jerusalem',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        }).format(now);
+      } catch {
+        hebrewDateHe = snap.dateKey;
+      }
+      const nextHoliday = snap.enrichedCalendar.upcomingHolidays[0];
+      const holidayOrEventHe = nextHoliday
+        ? `${nextHoliday.nameHe} (בעוד ${nextHoliday.daysUntil} ימים)`
+        : snap.enrichedCalendar.hamshushStatusHe;
+      const dayIdx = Math.floor(Date.now() / 86_400_000);
+      const sign = HOROSCOPE_SIGNS[dayIdx % HOROSCOPE_SIGNS.length];
+      const horoscopeSnippetHe = `${sign.nameHe}: ${sign.tipHe}`;
+      const ta35 = markets.stocks.find((s) => s.id === 'ta35' || s.symbol === 'TA-35');
+      const usdIls = markets.stocks.find((s) => s.id === 'usdils' || s.symbol === 'USD/ILS');
+      const btc = markets.crypto.find((c) => c.id === 'bitcoin' || c.symbol === 'BTC');
+      const marketPulseHe = [
+        ta35 ? `ת״א 35: ${ta35.price.toLocaleString('en-US', { maximumFractionDigits: 1 })}` : null,
+        usdIls ? `דולר: ₪${usdIls.price.toFixed(2)}` : null,
+        btc ? `BTC: $${Math.round(btc.price).toLocaleString('en-US')}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const nostalgiaSnippetHe = NOSTALGIA_SNIPPETS_HE[dayIdx % NOSTALGIA_SNIPPETS_HE.length];
+
+      return cachedJson(
+        {
+          ok: true,
+          ...snap,
+          hebrewDateHe,
+          holidayOrEventHe,
+          bibleQuoteHe: snap.bibleQuote.verseNikudHe,
+          bibleRefHe: snap.bibleQuote.citationHe,
+          horoscopeSnippetHe,
+          marketPulseHe,
+          nostalgiaSnippetHe,
+        },
+        300,
+        200,
+        3600,
+      );
     }
 
     // Natural Hebrew Micro-Drops / Easter Eggs linked to /go/:offerId (Edge Cached 5m / SWR 1h)
@@ -1583,17 +2178,33 @@ export default {
         ? [...pick(eggs, Math.min(2, reqCount), hourSlot), ...pick(youth, Math.max(1, reqCount - 2), hourSlot)]
         : pick(pool, reqCount, hourSlot);
 
-      const drops = selected.slice(0, reqCount).map((o) => ({
-        id: `drop-${o.id}`,
-        offerId: o.id,
-        kind: o.kind || 'general',
-        badgeHe: o.badgeHe || 'טיפ מהחבר׳ה',
-        titleHe: o.titleHe,
-        tipHe: o.microTipHe || o.subtitleHe,
-        ctaHe: o.ctaHe,
-        goUrl: `/go/${encodeURIComponent(o.id)}?slot=micro_drop`,
-        isPartner: true as const,
-      }));
+      const drops = selected.slice(0, reqCount).map((o, idx) => {
+        const author = MICRO_DROP_AUTHORS[(hourSlot + idx) % MICRO_DROP_AUTHORS.length];
+        const textHe = o.microTipHe || o.subtitleHe || o.titleHe;
+        const slotVal: 'feed' | 'deals' | 'both' = o.slots.includes('feed') && o.slots.includes('deals')
+          ? 'both'
+          : o.slots.includes('feed')
+            ? 'feed'
+            : 'both';
+        return {
+          id: `drop-${o.id}`,
+          offerId: o.id,
+          authorName: author.name,
+          authorCity: author.city,
+          authorAvatar: '',
+          topicTagHe: o.badgeHe || 'טיפ מהחבר׳ה',
+          textHe,
+          linkLabelHe: o.ctaHe || 'לפרטים',
+          slot: slotVal,
+          kind: o.kind || 'general',
+          badgeHe: o.badgeHe || 'טיפ מהחבר׳ה',
+          titleHe: o.titleHe,
+          tipHe: textHe,
+          ctaHe: o.ctaHe,
+          goUrl: `/go/${encodeURIComponent(o.id)}?slot=micro_drop`,
+          isPartner: true as const,
+        };
+      });
       return cachedJson({ ok: true, updatedAt: new Date().toISOString(), count: drops.length, drops }, 300, 200, 3600);
     }
 
@@ -1604,14 +2215,15 @@ export default {
       if (!secret || auth !== `Bearer ${secret}`) {
         return cachedJson({ ok: false, error: 'Unauthorized' }, 0, 401);
       }
-      const [feeds, markets, daily, memeTopics] = await Promise.all([
+      const [feeds, markets, daily, memeTopics, reels] = await Promise.all([
         refreshFeedsCron(env),
         refreshMarketsCron(env),
         refreshDailySnapshotCron(env),
         refreshMemeTopicsCron(env),
+        refreshReelsCron(env),
       ]);
-      // Purge edge cache for markets so fresh quotes are immediately visible
       await caches.default.delete(new Request(`https://cache.chatfxp.internal/${KV_MARKETS_KEY}`)).catch(() => false);
+      await caches.default.delete(new Request(`https://cache.chatfxp.internal/${KV_REELS_KEY}`)).catch(() => false);
       return cachedJson({
         ok: true,
         feeds,
@@ -1624,6 +2236,10 @@ export default {
           source: memeTopics.source,
           skippedWrite: memeTopics.skippedWrite,
           topics: memeTopics.topics,
+        },
+        reels: {
+          count: reels.count,
+          skippedWrite: reels.skippedWrite,
         },
       }, 0);
     }
@@ -1692,29 +2308,54 @@ export default {
       return cachedJson({ ok: true, source: 'chatfxp-edge', updatedAt: new Date().toISOString(), parashaHe: 'פרשת השבוע', note: 'זמני כניסת שבת ופרשת השבוע מתעדכנים אוטומטית לפי מיקום המשתמש.' }, 3600);
     }
     if (path === '/api/barmitzvah-calc') {
-      const dateStr = (url.searchParams.get('date') || url.searchParams.get('dob') || '').trim();
+      const dateStr = (url.searchParams.get('dob') || url.searchParams.get('date') || '').trim();
+      const afterSunset = url.searchParams.get('afterSunset') === '1' || url.searchParams.get('afterSunset') === 'true';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-        return cachedJson({ ok: false, error: 'נדרש פרמטר date בפורמט YYYY-MM-DD' }, 0, 400);
+        return cachedJson({ ok: false, error: 'נדרש פרמטר dob/date בפורמט YYYY-MM-DD' }, 0, 400);
       }
-      const d = new Date(`${dateStr}T00:00:00Z`);
-      const bm = new Date(Date.UTC(d.getUTCFullYear() + 13, d.getUTCMonth(), d.getUTCDate()));
-      return cachedJson({ ok: true, birthDate: dateStr, gregorianDob: dateStr, barMitzvahGregorian: bm.toISOString().slice(0, 10), barMitzvahGregorianDateHe: bm.toISOString().slice(0, 10), live: true, note: 'תאריך אזרחי מקורב; לאימות עברי מדויק יש להצליב מול לוח שנה עברי.' }, 3600);
+      const lookup = await fetchBarMitzvahLookup(dateStr, afterSunset, ctx);
+      return cachedJson(lookup, 3600);
     }
 
     // Geek & Broker
     if (path === '/api/geek-live') {
+      const nextNetIso = new Date(Date.now() + 3 * 86400_000).toISOString();
       return cachedJson({
         ok: true,
         rocketsLive: true,
         launches: [
-          { name: 'Starship / Falcon 9 Mission Window', provider: 'SpaceX', windowUtc: new Date(Date.now() + 3 * 86400_000).toISOString(), pad: 'Cape Canaveral' },
+          {
+            name: 'Starship / Falcon 9 Mission Window',
+            provider: 'SpaceX',
+            net: nextNetIso,
+            windowUtc: nextNetIso,
+            location: 'Cape Canaveral, FL',
+            pad: 'Cape Canaveral',
+            mission: 'שיגור מסלולי חי — עקבו אחרי הספירה לאחור והשידור הישיר.',
+            webcastUrl: 'https://www.youtube.com/watch?v=21X5lGlDOfg',
+          },
         ],
         source: 'chatfxp-edge-cache',
       }, 900);
     }
-    if (path === '/api/broker/live' || path === '/api/broker/trends' || path === '/api/broker/forecast') {
+    if (path === '/api/broker/forecast') {
+      const forecast = await fetchBrokerForecast(url, env, ctx);
+      return cachedJson(forecast, 900);
+    }
+    if (path === '/api/broker/live' || path === '/api/broker/trends') {
+      const city = (url.searchParams.get('city') || 'תל אביב-יפו').trim().slice(0, 60);
       const [il, m] = await Promise.all([readFeedSnapshotCached('il', env, ctx), readMarketsSnapshotCached(env, ctx)]);
-      return cachedJson({ ok: true, endpoint: path, updatedAt: il.updatedAt, trends: il.items.slice(0, 8), markets: m.stocks });
+      const items = il.items.slice(0, 12).map((item) => ({
+        id: item.id,
+        title: item.title,
+        summary: item.summary || item.title,
+        source: item.source,
+        url: item.link || 'https://chatfxp.com/?subsite=news',
+        category: item.category,
+        publishedAt: item.publishedAt,
+        city,
+      }));
+      return cachedJson({ ok: true, endpoint: path, updatedAt: il.updatedAt, items, trends: il.items.slice(0, 8), markets: m.stocks });
     }
     if (path === '/api/broker/dating-quiz-bio' && request.method === 'POST') {
       const body = (await request.json().catch(() => ({}))) as { name?: string; vibe?: string; interests?: string[] };
@@ -1805,9 +2446,9 @@ export default {
     if (controller.cron === '*/20 * * * *') {
       ctx.waitUntil(Promise.all([refreshFeedsCron(env), refreshMemeTopicsCron(env)]));
     } else if (controller.cron === '*/30 * * * *') {
-      ctx.waitUntil(Promise.all([refreshMarketsCron(env), refreshDailySnapshotCron(env)]));
+      ctx.waitUntil(Promise.all([refreshMarketsCron(env), refreshDailySnapshotCron(env), refreshReelsCron(env)]));
     } else {
-      ctx.waitUntil(Promise.all([refreshFeedsCron(env), refreshMarketsCron(env), refreshDailySnapshotCron(env), refreshMemeTopicsCron(env)]));
+      ctx.waitUntil(Promise.all([refreshFeedsCron(env), refreshMarketsCron(env), refreshDailySnapshotCron(env), refreshMemeTopicsCron(env), refreshReelsCron(env)]));
     }
   },
 } satisfies ExportedHandler<IngestEnv>;

@@ -2,7 +2,7 @@ import { errorResponse, jsonResponse } from '../lib/http';
 
 const VIEW_DEDUPE_TTL_SEC = 600; // 1 counted view per IP+postId per 10 minutes
 const STATS_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
-const MAX_BATCH_IDS = 50;
+const MAX_BATCH_IDS = 60;
 
 interface CountryViewRow {
   post_id?: string;
@@ -65,7 +65,7 @@ export async function handlePostViewRoutes(
       .filter((s) => isValidPostId(s));
     const uniqueIds = Array.from(new Set(rawIds)).slice(0, MAX_BATCH_IDS);
     if (uniqueIds.length === 0) {
-      return errorResponse(request, env, 'נדרש פרמטר ids תקין (עד 50 מזהים).', 400);
+      return errorResponse(request, env, 'נדרש פרמטר ids תקין (עד 60 מזהים).', 400);
     }
 
     const sortedKey = [...uniqueIds].sort().join(',');

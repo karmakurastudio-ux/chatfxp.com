@@ -26,7 +26,9 @@ export interface AuthUser {
   created_at?: string;
   updated_at?: string;
   is_active?: boolean;
-  authMethod: 'session' | 'access_jwt' | 'dev_fallback';
+  onboarding_completed?: boolean;
+  preferred_topics?: string[];
+  authMethod: 'session' | 'access_jwt' | 'firebase_jwt' | 'dev_fallback';
 }
 
 export interface FeedSnapshotItem {

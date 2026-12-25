@@ -11,6 +11,20 @@ interface SessionPayload {
   exp: number;
 }
 
+export const FIREBASE_PROJECT_ID = 'rosy-bonbon-bvc14';
+export const FOUNDER_EMAIL = 'karmakurastudio@gmail.com';
+const FIREBASE_JWKS_URL =
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+
+export interface VerifiedFirebaseUser {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  name: string;
+  picture: string;
+  role: 'founder' | 'admin' | 'sub_admin' | 'system_user' | 'user';
+}
+
 interface UserDbRow {
   id: string;
   email: string;
@@ -31,6 +45,8 @@ interface UserDbRow {
   created_at?: string;
   updated_at?: string;
   is_active?: number;
+  onboarding_completed?: number;
+  preferred_topics_json?: string;
 }
 
 function getSessionSecret(env: Env): string {
@@ -200,6 +216,15 @@ function rowToAuthUser(row: UserDbRow, authMethod: AuthUser['authMethod']): Auth
   } catch {
     interests = [];
   }
+  let preferredTopics: string[] = [];
+  try {
+    const parsed = JSON.parse(row.preferred_topics_json || '[]') as unknown;
+    if (Array.isArray(parsed)) {
+      preferredTopics = parsed.filter((x): x is string => typeof x === 'string');
+    }
+  } catch {
+    preferredTopics = [];
+  }
   return {
     id: row.id,
     email: row.email,
@@ -219,8 +244,127 @@ function rowToAuthUser(row: UserDbRow, authMethod: AuthUser['authMethod']): Auth
     created_at: row.created_at,
     updated_at: row.updated_at,
     is_active: row.is_active !== 0,
+    onboarding_completed: Boolean(row.onboarding_completed),
+    preferred_topics: preferredTopics,
     authMethod,
   };
+}
+
+export function extractBearerToken(request: Request): string | null {
+  const authHeader = request.headers.get('Authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  return token.length > 0 ? token : null;
+}
+
+async function fetchFirebaseJwks(forceRefresh = false): Promise<Array<JsonWebKey & { kid?: string }>> {
+  const cache = caches.default;
+  const cacheKey = new Request(FIREBASE_JWKS_URL, { method: 'GET' });
+  if (!forceRefresh) {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      const data = (await cached.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
+      if (Array.isArray(data.keys) && data.keys.length > 0) return data.keys;
+    }
+  }
+  const fresh = await fetch(FIREBASE_JWKS_URL, { signal: AbortSignal.timeout(4000) });
+  if (!fresh.ok) return [];
+  const data = (await fresh.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  if (keys.length > 0) {
+    await cache.put(
+      cacheKey,
+      new Response(JSON.stringify({ keys }), {
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      }),
+    );
+  }
+  return keys;
+}
+
+/**
+ * Cryptographically verifies a Firebase Auth RS256 ID Token (`aud: rosy-bonbon-bvc14`)
+ * against Google's official JWKS (cached 1h in caches.default).
+ */
+export async function verifyFirebaseIdToken(rawToken: string): Promise<VerifiedFirebaseUser | null> {
+  if (!rawToken || rawToken.length > 8192) return null;
+  const parts = rawToken.split('.');
+  if (parts.length !== 3) return null;
+
+  try {
+    const header = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[0]))) as {
+      alg?: string;
+      kid?: string;
+    };
+    if (header.alg !== 'RS256' || !header.kid) return null;
+
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[1]))) as {
+      aud?: string;
+      iss?: string;
+      sub?: string;
+      exp?: number;
+      iat?: number;
+      email?: string;
+      email_verified?: boolean;
+      name?: string;
+      picture?: string;
+      role?: string;
+    };
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (payload.aud !== FIREBASE_PROJECT_ID) return null;
+    if (payload.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`) return null;
+    if (!payload.sub || typeof payload.sub !== 'string' || payload.sub.length > 128) return null;
+    if (typeof payload.exp !== 'number' || payload.exp <= nowSec) return null;
+    if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) return null;
+
+    let keys = await fetchFirebaseJwks(false);
+    let jwk = keys.find((k) => k.kid === header.kid);
+    if (!jwk) {
+      keys = await fetchFirebaseJwks(true);
+      jwk = keys.find((k) => k.kid === header.kid);
+    }
+    if (!jwk) return null;
+
+    const cryptoKey = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify'],
+    );
+    const verified = await crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5',
+      cryptoKey,
+      fromBase64Url(parts[2]),
+      new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
+    );
+    if (!verified) return null;
+
+    const email = typeof payload.email === 'string' ? payload.email.toLowerCase().trim() : '';
+    const emailVerified = payload.email_verified === true;
+    const role: VerifiedFirebaseUser['role'] =
+      emailVerified && email === FOUNDER_EMAIL
+        ? 'founder'
+        : payload.role === 'admin' || payload.role === 'sub_admin' || payload.role === 'system_user'
+          ? payload.role
+          : 'user';
+
+    return {
+      uid: payload.sub,
+      email,
+      emailVerified,
+      name: typeof payload.name === 'string' ? payload.name.trim().slice(0, 80) : '',
+      picture: typeof payload.picture === 'string' ? payload.picture.trim().slice(0, 500) : '',
+      role,
+    };
+  } catch (err) {
+    logError('firebase_jwt_verify_failed', err);
+    return null;
+  }
 }
 
 /**
@@ -298,10 +442,14 @@ async function verifyCloudflareAccessJwt(
   }
 }
 
+const USER_SELECT_COLS = `id, email, full_name, display_name, username, dob, alt_nickname,
+  use_alt_nickname_default, auth_provider, role, city, country,
+  avatar_url, bio, interests_json, password_hash, created_at, updated_at, is_active,
+  onboarding_completed, preferred_topics_json`;
+
 export async function getSessionUser(request: Request, env: Env): Promise<AuthUser | null> {
-  // 1. Check Authorization: Bearer <token> or session cookie
-  const authHeader = request.headers.get('Authorization') || '';
-  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  // 1. Check Authorization: Bearer <token> or session cookie (HMAC session token)
+  const bearer = extractBearerToken(request) || '';
   const cookies = parseCookieHeader(request.headers.get('Cookie'));
   const token = bearer || cookies[SESSION_COOKIE_NAME] || '';
 
@@ -309,24 +457,85 @@ export async function getSessionUser(request: Request, env: Env): Promise<AuthUs
     const payload = await verifySessionToken(token, env);
     if (payload) {
       const row = await env.DB.prepare(
-        `SELECT id, email, full_name, display_name, username, dob, alt_nickname,
-                use_alt_nickname_default, auth_provider, role, city, country,
-                avatar_url, bio, interests_json, password_hash, created_at, updated_at, is_active
-         FROM users WHERE id = ? AND is_active != 0 LIMIT 1`,
+        `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ? AND is_active != 0 LIMIT 1`,
       )
         .bind(payload.sub)
         .first<UserDbRow>();
       if (row) return rowToAuthUser(row, 'session');
     }
   }
+
+  // 2. Fallback: Firebase RS256 ID Token in Authorization: Bearer <idToken>
+  if (bearer) {
+    const fb = await verifyFirebaseIdToken(bearer);
+    if (fb) {
+      let row = await env.DB.prepare(
+        `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ? AND is_active != 0 LIMIT 1`,
+      )
+        .bind(fb.uid)
+        .first<UserDbRow>();
+
+      if (!row && fb.email) {
+        row = await env.DB.prepare(
+          `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? AND is_active != 0 LIMIT 1`,
+        )
+          .bind(fb.email)
+          .first<UserDbRow>();
+      }
+
+      if (row) return rowToAuthUser(row, 'firebase_jwt');
+
+      // Auto-provision verified Firebase user into D1 users table
+      const fallbackEmail = fb.email || `${fb.uid}@firebase.chatfxp.local`;
+      const displayName = fb.name || (fb.email ? fb.email.split('@')[0] : 'חבר קהילה');
+      const d1Role: 'user' | 'editor' | 'admin' =
+        fb.role === 'founder' || fb.role === 'admin' ? 'admin' : 'user';
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO users (
+           id, email, full_name, display_name, username, auth_provider, role,
+           city, country, avatar_url, bio, interests_json, onboarding_completed, preferred_topics_json
+         ) VALUES (?, ?, ?, ?, ?, 'google', ?, 'תל אביב-יפו', 'IL', ?, '', '[]', 0, '[]')`,
+      )
+        .bind(fb.uid, fallbackEmail, displayName, displayName, displayName.slice(0, 40), d1Role, fb.picture)
+        .run();
+
+      const created = await env.DB.prepare(
+        `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ? LIMIT 1`,
+      )
+        .bind(fb.uid)
+        .first<UserDbRow>();
+      if (created) return rowToAuthUser(created, 'firebase_jwt');
+
+      return {
+        id: fb.uid,
+        email: fallbackEmail,
+        full_name: displayName,
+        displayName,
+        username: displayName.slice(0, 40),
+        auth_provider: 'google',
+        role: d1Role,
+        city: 'תל אביב-יפו',
+        country: 'IL',
+        avatarUrl: fb.picture,
+        bio: '',
+        interests: [],
+        onboarding_completed: false,
+        preferred_topics: [],
+        is_active: true,
+        authMethod: 'firebase_jwt',
+      };
+    }
+  }
+
   return null;
 }
 
 /**
- * Resolves an admin/editor caller for /api/admin/* routes:
+ * Resolves an admin/editor caller for /api/admin/* & /api/growth/stats routes:
  * 1) Verified Cloudflare Zero Trust Access JWT (`Cf-Access-Jwt-Assertion`)
- * 2) Authenticated session user whose D1 role is `admin` or `editor`
- * 3) Local dev fallback header (`X-Dev-Admin-Email`) STRICTLY DISABLED in production (`ENV === 'production'`)
+ * 2) Verified Firebase RS256 Bearer token with founder/admin role
+ * 3) Authenticated session user whose D1 role is `admin` or `editor`
+ * 4) Local dev fallback header (`X-Dev-Admin-Email`) STRICTLY DISABLED in production (`ENV === 'production'`)
  */
 export async function requireAdminUser(request: Request, env: Env): Promise<AuthUser | null> {
   const isProduction = (env.ENV as string) === 'production';
@@ -337,14 +546,13 @@ export async function requireAdminUser(request: Request, env: Env): Promise<Auth
     const verified = await verifyCloudflareAccessJwt(accessJwt, env);
     if (verified) {
       const existing = await env.DB.prepare(
-        'SELECT id, email, display_name, role, city, country, avatar_url, bio, interests_json, password_hash FROM users WHERE email = ? LIMIT 1',
+        `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`,
       )
         .bind(verified.email)
         .first<UserDbRow>();
       if (existing) {
         return rowToAuthUser(existing, 'access_jwt');
       }
-      // Auto-provision authorized Zero Trust editor (<= 50 seats managed in Access)
       const newId = `cf-editor-${crypto.randomUUID().slice(0, 8)}`;
       const displayName = verified.email.split('@')[0];
       await env.DB.prepare(
@@ -368,18 +576,39 @@ export async function requireAdminUser(request: Request, env: Env): Promise<Auth
     }
   }
 
-  // Tier 2: HMAC session user with admin/editor role in D1
+  // Tier 2: Verified Firebase RS256 Bearer token (Founder or Admin)
+  const bearer = extractBearerToken(request);
+  if (bearer) {
+    const fb = await verifyFirebaseIdToken(bearer);
+    if (fb && fb.emailVerified && (fb.role === 'founder' || fb.role === 'admin')) {
+      return {
+        id: fb.uid,
+        email: fb.email,
+        full_name: fb.name || fb.email.split('@')[0],
+        displayName: fb.name || fb.email.split('@')[0],
+        role: 'admin',
+        city: 'תל אביב-יפו',
+        country: 'IL',
+        avatarUrl: fb.picture,
+        bio: '',
+        interests: [],
+        authMethod: 'firebase_jwt',
+      };
+    }
+  }
+
+  // Tier 3: HMAC session user with admin/editor role in D1
   const sessionUser = await getSessionUser(request, env);
   if (sessionUser && (sessionUser.role === 'admin' || sessionUser.role === 'editor')) {
     return sessionUser;
   }
 
-  // Tier 3: Local dev fallback header — STRICTLY DISABLED when ENV === 'production'
+  // Tier 4: Local dev fallback header — STRICTLY DISABLED when ENV === 'production'
   if (!isProduction) {
     const devEmail = (request.headers.get('X-Dev-Admin-Email') || '').trim().toLowerCase();
     if (devEmail) {
       const existing = await env.DB.prepare(
-        'SELECT id, email, display_name, role, city, country, avatar_url, bio, interests_json, password_hash FROM users WHERE email = ? LIMIT 1',
+        `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`,
       )
         .bind(devEmail)
         .first<UserDbRow>();

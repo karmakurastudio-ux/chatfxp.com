@@ -51,35 +51,63 @@ function resolveDomainMeta(hostname: string): DomainMeta {
   return prefix || DOMAIN_CATALOG[0];
 }
 
+const EXCLUDED_PRIVATE_SUBSITES = new Set(['dating', 'shlish', 'babylee', 'girls', 'schoolsux']);
+
+const CLEAN_PUBLIC_PATHS = [
+  { path: '/', titleHe: 'פורומים וצ׳אט חי בעברית | chatfxp', descriptionHe: 'פורטל הקהילות הישראלי העצמאי בעברית', imagePath: '/images/portal_hero_tech.jpg', priority: '1.0' },
+  { path: '/forum', titleHe: 'פורומים ודיונים | chatfxp', descriptionHe: 'דיונים פתוחים, טכנולוגיה, רכב, צרכנות והומור ישראלי', imagePath: '/images/portal_hero_tech.jpg', priority: '0.9' },
+  { path: '/news', titleHe: 'חדשות וכלכלה | chatfxp', descriptionHe: 'מבזקי חדשות ישראליים, כלכלה, שווקים וטכנולוגיה', imagePath: '/images/portal_hero_tech.jpg', priority: '0.9' },
+  { path: '/nightlife', titleHe: 'חיי לילה והופעות | chatfxp', descriptionHe: 'ברים, מועדונים, רופטופים וליינים חמים בישראל ובחו״ל', imagePath: '/images/nightlife_tlv_club.jpg', priority: '0.85' },
+  { path: '/travel', titleHe: 'טיולים ושותפים | chatfxp', descriptionHe: 'מציאת שותפים לטיול הגדול בתאילנד, אירופה ודרום אמריקה', imagePath: '/images/partners_thailand_beach.jpg', priority: '0.85' },
+  { path: '/shabbat', titleHe: 'פרשת השבוע וזמני שבת | chatfxp', descriptionHe: 'זמני הדלקת נרות, יציאת שבת ופרשת השבוע בישראל', imagePath: '/images/portal_hero_tech.jpg', priority: '0.85' },
+] as const;
+
+const PUBLIC_THREAD_SLUGS = [
+  { slug: 'best-local-ai-pc-build-israel-2026', titleHe: 'מדריך קהילתי: מפרט מחשב AI לוקאלי משתלם בישראל', imagePath: '/images/portal_hero_tech.jpg' },
+  { slug: 'thailand-after-army-budget-route-2026', titleHe: 'מסלול תאילנד 3 שבועות לטיול הגדול — עלויות וטיפים', imagePath: '/images/partners_thailand_beach.jpg' },
+  { slug: 'tel-aviv-haifa-weekend-rooftops-guide', titleHe: 'מדריך סופ״ש: רופטופים, ברים ומסיבות חמשוש בישראל', imagePath: '/images/nightlife_tlv_club.jpg' },
+  { slug: 'israel-hitech-hybrid-salary-trends-2026', titleHe: 'עבודה היברידית וסקר שכר בהייטק הישראלי', imagePath: '/images/portal_hero_tech.jpg' },
+  { slug: 'safe-second-hand-buying-checklist-israel', titleHe: 'צ׳ק-ליסט לקנייה בטוחה ביד שנייה בישראל', imagePath: '/images/market_apartment_tlv.jpg' },
+  { slug: 'best-hebrew-tech-humor-and-ayalon-memes', titleHe: 'הרגעים הכי ישראליים של השבוע: איילון, וולט ובאגים', imagePath: '/images/meme_cat_coder.jpg' },
+] as const;
+
 function buildRobotsTxt(hostname: string): string {
   const host = hostname || 'chatfxp.com';
-  return [
-    'User-agent: *',
+  const sharedRules = [
     'Allow: /',
     'Allow: /images/',
     'Disallow: /api/',
+    'Disallow: /admin',
+    'Disallow: /governance',
+    'Disallow: /my-data',
+    'Disallow: /settings',
+    'Disallow: /inbox',
+    'Disallow: /profile',
+    'Disallow: /dating',
+    'Disallow: /shlish',
+    'Disallow: /babylee',
+    'Disallow: /girls',
+    'Disallow: /schoolsux',
+    'Disallow: /*?q=',
+    'Disallow: /*&q=',
+    'Disallow: /*?subsite=dating',
+    'Disallow: /*?subsite=shlish',
+    'Disallow: /*?subsite=babylee',
+    'Disallow: /*?subsite=girls',
+    'Disallow: /*?subsite=schoolsux',
+  ];
+  return [
+    '# chatfxp.com — Search Discovery & Privacy Crawl Policy',
+    '# Identical private, dating, girls-only, and teen disallow rules for EVERY crawler group.',
+    '',
+    'User-agent: *',
+    ...sharedRules,
     '',
     'User-agent: Googlebot',
-    'Allow: /',
-    '',
-    'User-agent: Googlebot-Image',
-    'Allow: /',
-    'Allow: /images/',
+    ...sharedRules,
     '',
     'User-agent: Bingbot',
-    'Allow: /',
-    '',
-    'User-agent: GPTBot',
-    'Allow: /',
-    '',
-    'User-agent: OAI-SearchBot',
-    'Allow: /',
-    '',
-    'User-agent: ClaudeBot',
-    'Allow: /',
-    '',
-    'User-agent: PerplexityBot',
-    'Allow: /',
+    ...sharedRules,
     '',
     `Sitemap: https://${host}/sitemap.xml`,
     `Sitemap: https://${host}/sitemap-forums.xml`,
@@ -93,12 +121,18 @@ function buildRobotsTxt(hostname: string): string {
 function buildMainSitemap(rootDomain: string): string {
   const nowIso = new Date().toISOString().split('T')[0];
   const baseImg = `https://${rootDomain}`;
-  const urls = DOMAIN_CATALOG.map((d) => {
-    const loc = `https://${d.defaultDomain}/`;
-    const prio = d.subsite === 'portal' ? '1.0' : '0.9';
-    return `  <url><loc>${escapeXml(loc)}</loc><lastmod>${nowIso}</lastmod><changefreq>hourly</changefreq><priority>${prio}</priority><image:image><image:loc>${escapeXml(baseImg + d.imagePath)}</image:loc><image:title>${escapeXml(d.titleHe)}</image:title><image:caption>${escapeXml(d.imageCaption)}</image:caption></image:image></url>`;
-  });
-  urls.push(`  <url><loc>${escapeXml(`https://${rootDomain}/explore`)}</loc><lastmod>${nowIso}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`);
+  const publicDomains = DOMAIN_CATALOG.filter((d) => !EXCLUDED_PRIVATE_SUBSITES.has(d.subsite));
+  const urls = [
+    ...CLEAN_PUBLIC_PATHS.map((p) =>
+      `  <url><loc>${escapeXml(`${baseImg}${p.path}`)}</loc><lastmod>${nowIso}</lastmod><changefreq>daily</changefreq><priority>${p.priority}</priority><image:image><image:loc>${escapeXml(baseImg + p.imagePath)}</image:loc><image:title>${escapeXml(p.titleHe)}</image:title></image:image></url>`,
+    ),
+    ...publicDomains.filter((d) => d.subsite !== 'portal').map((d) =>
+      `  <url><loc>${escapeXml(`https://${d.defaultDomain}/`)}</loc><lastmod>${nowIso}</lastmod><changefreq>hourly</changefreq><priority>0.85</priority><image:image><image:loc>${escapeXml(baseImg + d.imagePath)}</image:loc><image:title>${escapeXml(d.titleHe)}</image:title><image:caption>${escapeXml(d.imageCaption)}</image:caption></image:image></url>`,
+    ),
+    ...PUBLIC_THREAD_SLUGS.map((t) =>
+      `  <url><loc>${escapeXml(`${baseImg}/threads/${t.slug}`)}</loc><lastmod>${nowIso}</lastmod><changefreq>daily</changefreq><priority>0.85</priority><image:image><image:loc>${escapeXml(baseImg + t.imagePath)}</image:loc><image:title>${escapeXml(t.titleHe)}</image:title></image:image></url>`,
+    ),
+  ];
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
@@ -109,15 +143,26 @@ function buildMainSitemap(rootDomain: string): string {
 
 function buildSubSitemap(kind: 'forums' | 'articles' | 'media', rootDomain: string): string {
   const nowIso = new Date().toISOString().split('T')[0];
-  const map: Record<typeof kind, string[]> = {
-    forums: ['forum', 'ask', 'tips', 'jobs', 'hevre', 'schoolsux', 'proud', 'girls'],
-    articles: ['news', 'sector51', 'stage', 'partners', 'mekusharim'],
-    media: ['nightlife', 'meme', 'marketplace', 'dating', 'shlish', 'babylee'],
+  const baseImg = `https://${rootDomain}`;
+  if (kind === 'articles') {
+    const urls = PUBLIC_THREAD_SLUGS.map((t) =>
+      `  <url><loc>${escapeXml(`${baseImg}/threads/${t.slug}`)}</loc><lastmod>${nowIso}</lastmod><changefreq>daily</changefreq><priority>0.85</priority><image:image><image:loc>${escapeXml(baseImg + t.imagePath)}</image:loc><image:title>${escapeXml(t.titleHe)}</image:title></image:image></url>`,
+    );
+    return [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+      ...urls,
+      '</urlset>',
+    ].join('\n');
+  }
+  const map: Record<'forums' | 'media', string[]> = {
+    forums: ['forum', 'ask', 'tips', 'jobs', 'hevre', 'proud'],
+    media: ['nightlife', 'meme', 'marketplace', 'stage', 'sector51'],
   };
-  const selected = DOMAIN_CATALOG.filter((d) => map[kind].includes(d.subsite));
+  const selected = DOMAIN_CATALOG.filter((d) => !EXCLUDED_PRIVATE_SUBSITES.has(d.subsite) && map[kind].includes(d.subsite));
   const urls = selected.map((d) => {
     const loc = `https://${d.defaultDomain}/`;
-    const img = `https://${rootDomain}${d.imagePath}`;
+    const img = `${baseImg}${d.imagePath}`;
     return `  <url><loc>${escapeXml(loc)}</loc><lastmod>${nowIso}</lastmod><changefreq>hourly</changefreq><priority>0.85</priority><image:image><image:loc>${escapeXml(img)}</image:loc><image:title>${escapeXml(d.titleHe)}</image:title></image:image></url>`;
   });
   return [
@@ -129,13 +174,17 @@ function buildSubSitemap(kind: 'forums' | 'articles' | 'media', rootDomain: stri
 }
 
 function buildLlmsTxt(rootDomain: string): string {
+  const publicDomains = DOMAIN_CATALOG.filter((d) => !EXCLUDED_PRIVATE_SUBSITES.has(d.subsite));
   const lines = [
     '# chatfxp.com — פורטל הקהילות הישראלי',
     '',
-    '> Hebrew (RTL) Israeli multi-vertical community portal uniting forums, classifieds, dating, travel partners, nightlife galleries, news RSS, AI/hardware radar, creative writing, and live community chat.',
+    '> Hebrew (RTL) Israeli independent community portal offering open public forums, curated Israeli news, nightlife guides, travel partner guides, and weekly Shabbat times. Private messages, dating, girls-only rooms, and teen areas are excluded from indexing.',
     '',
-    '## Core Subsites',
-    ...DOMAIN_CATALOG.map((d) => `- [${d.titleHe}](https://${d.defaultDomain}/): ${d.descriptionHe}`),
+    '## Clean Public Pages',
+    ...CLEAN_PUBLIC_PATHS.map((p) => `- [${p.titleHe}](https://${rootDomain}${p.path}): ${p.descriptionHe}`),
+    '',
+    '## Public Community Verticals',
+    ...publicDomains.map((d) => `- [${d.titleHe}](https://${d.defaultDomain}/): ${d.descriptionHe}`),
     '',
     '## Machine-Readable Endpoints',
     `- [Full Directory](https://${rootDomain}/llms-full.txt)`,
@@ -150,6 +199,7 @@ function buildLlmsTxt(rootDomain: string): string {
 }
 
 function buildLlmsFullTxt(rootDomain: string): string {
+  const publicDomains = DOMAIN_CATALOG.filter((d) => !EXCLUDED_PRIVATE_SUBSITES.has(d.subsite));
   const lines = [
     '# chatfxp.com — Full AI & Crawler Index',
     '',
@@ -157,13 +207,16 @@ function buildLlmsFullTxt(rootDomain: string): string {
     'Language: he-IL (RTL) / en-US',
     'Architecture: Cloudflare Workers + Service Bindings + D1 + KV + Workers AI (Free-Tier First)',
     '',
-    '## Verticals & Canonical URLs',
-    ...DOMAIN_CATALOG.flatMap((d) => [
+    '## Public Verticals & Canonical URLs',
+    ...publicDomains.flatMap((d) => [
       `### ${d.subsite} — https://${d.defaultDomain}/`,
       `- Title: ${d.titleHe}`,
       `- Description: ${d.descriptionHe}`,
       '',
     ]),
+    '## Featured Public Threads',
+    ...PUBLIC_THREAD_SLUGS.map((t) => `- [${t.titleHe}](https://${rootDomain}/threads/${t.slug})`),
+    '',
     '## Sitemaps & Syndication',
     `- https://${rootDomain}/sitemap.xml`,
     `- https://${rootDomain}/sitemap-forums.xml`,
@@ -186,9 +239,16 @@ function buildAiTxt(rootDomain: string): string {
     `Directory: https://${rootDomain}/llms.txt`,
     `Full-Directory: https://${rootDomain}/llms-full.txt`,
     `Sitemap: https://${rootDomain}/sitemap.xml`,
-    'Disallow-Path: /api/admin/',
-    'Disallow-Path: /api/auth/',
-    'Disallow-Path: /api/users/',
+    'Disallow-Path: /api/',
+    'Disallow-Path: /admin',
+    'Disallow-Path: /governance',
+    'Disallow-Path: /my-data',
+    'Disallow-Path: /settings',
+    'Disallow-Path: /dating',
+    'Disallow-Path: /shlish',
+    'Disallow-Path: /babylee',
+    'Disallow-Path: /girls',
+    'Disallow-Path: /schoolsux',
     '',
   ].join('\n');
 }
@@ -197,16 +257,23 @@ async function buildRssXml(env: Env, rootDomain: string): Promise<string> {
   interface CachedItem { title: string; link: string; summary?: string; publishedAt?: string; source?: string; category?: string }
   let items: CachedItem[] = [];
   try {
-    const raw = await env.FEED_CACHE.get('feeds:il');
-    if (raw) {
-      const parsed = JSON.parse(raw) as { items?: CachedItem[] };
-      if (Array.isArray(parsed.items)) items = parsed.items.slice(0, 20);
+    const coalescedRaw = await env.FEED_CACHE.get('snapshot:rss:v1');
+    if (coalescedRaw) {
+      const parsed = JSON.parse(coalescedRaw) as { il?: CachedItem[] };
+      if (Array.isArray(parsed.il)) items = parsed.il.slice(0, 20);
+    }
+    if (items.length === 0) {
+      const raw = await env.FEED_CACHE.get('feeds:il');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { items?: CachedItem[] };
+        if (Array.isArray(parsed.items)) items = parsed.items.slice(0, 20);
+      }
     }
   } catch {
     items = [];
   }
   if (items.length === 0) {
-    items = DOMAIN_CATALOG.slice(1, 7).map((d) => ({
+    items = DOMAIN_CATALOG.filter((d) => !EXCLUDED_PRIVATE_SUBSITES.has(d.subsite)).slice(1, 7).map((d) => ({
       title: d.titleHe,
       link: `https://${d.defaultDomain}/`,
       summary: d.descriptionHe,

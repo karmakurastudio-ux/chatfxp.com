@@ -14,8 +14,13 @@ export interface LocationContextPayload {
     countryCode: string;
     countryNameHe: string;
     city: string | null;
+    cityAccurate: boolean;
     displayLabel: string;
     precision: 'city' | 'country';
+    coords: {
+      lat: number;
+      lng: number;
+    };
     timezone: string;
     localTimeIso: string;
   };
@@ -35,11 +40,13 @@ export interface LocationContextPayload {
   holidays: {
     nextHebrew: {
       nameHe: string;
+      titleHe: string;
       dateIso: string;
       daysUntil: number;
     };
     nextLocal: {
       name: string;
+      titleHe: string;
       dateIso: string;
       daysUntil: number;
     } | null;
@@ -466,6 +473,7 @@ async function resolveNextHebrewHoliday(
 
   return {
     nameHe: upcoming.nameHe,
+    titleHe: upcoming.nameHe,
     dateIso: upcoming.dateIso,
     daysUntil: computeDaysUntil(todayIso, upcoming.dateIso),
   };
@@ -523,6 +531,7 @@ async function resolveNextLocalHoliday(
   if (!upcoming) return null;
   return {
     name: upcoming.name,
+    titleHe: upcoming.name,
     dateIso: upcoming.dateIso,
     daysUntil: computeDaysUntil(todayIso, upcoming.dateIso),
   };
@@ -592,8 +601,13 @@ export async function handleLocationContextRoute(
       countryCode,
       countryNameHe,
       city: localizedCity,
+      cityAccurate: hasCityPrecision,
       displayLabel,
       precision,
+      coords: {
+        lat: Number(weatherLat.toFixed(4)),
+        lng: Number(weatherLng.toFixed(4)),
+      },
       timezone,
       localTimeIso,
     },

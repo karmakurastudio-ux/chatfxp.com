@@ -11,8 +11,11 @@ interface CityPreset {
   aliases: string[];
 }
 
+export type NightlifeSection = 'parties' | 'dancebars' | 'cafes' | 'thailand';
+
 interface ResolvedLocation {
   citySlug: string;
+  city: string;
   cityHe: string;
   country: string;
   lat: number;
@@ -24,15 +27,22 @@ export interface NightlifeVenue {
   id: string;
   name: string;
   category: NightlifeCategory;
+  section: NightlifeSection;
   typeLabelHe: string;
   address: string;
   cityHe: string;
+  lat: number;
+  lng: number;
   rating: number | null;
   ratingCount: number | null;
   statusHe: string;
+  scheduleHe: string;
+  openingHoursHe: string;
   isOpenNow: boolean;
+  openNow: boolean;
   distanceKm: number | null;
   vibeTags: string[];
+  musicVibeHe: string;
   mapsUrl: string;
   source: 'google_places' | 'osm_overpass' | 'curated';
 }
@@ -40,6 +50,8 @@ export interface NightlifeVenue {
 interface NightlifeSnapshot {
   category: NightlifeCategory;
   categoryLabelHe: string;
+  detectedCity: string;
+  cityHe: string;
   updatedAt: string;
   dataSource: 'google_places' | 'osm_overpass' | 'curated';
   location: ResolvedLocation;
@@ -145,10 +157,17 @@ const CURATED_VENUES: readonly CuratedSeed[] = [
   { id: 'cur-abr-ber-sisyphos', name: 'Sisyphos & Watergate (ברלין)', citySlug: 'berlin', cityHe: 'ברלין, גרמניה', categories: ['abroad', 'clubs'], typeLabelHe: 'מועדון טכנו ואלקטרוני', address: 'Hauptstraße 15, Berlin, Germany', lat: 52.4932, lng: 13.492, rating: 4.6, ratingCount: 4650, statusHe: 'מתחיל ב-23:00', vibeTags: ['טכנו ברלינאי', 'מסיבת סופ״ש ארוכה', 'חצר ורחבות'] },
 ];
 
+function categoryToSection(category: NightlifeCategory): NightlifeSection {
+  if (category === 'abroad') return 'thailand';
+  if (category === 'rooftops') return 'dancebars';
+  if (category === 'bars_cafes') return 'cafes';
+  return 'parties';
+}
+
 function normalizeCategory(raw: string | null): NightlifeCategory {
   const c = (raw || 'tonight').trim().toLowerCase();
   if (c === 'clubs' || c === 'rooftops' || c === 'bars_cafes' || c === 'abroad' || c === 'tonight') return c;
-  if (c.includes('club') || c.includes('party') || c.includes('מסיב') || c.includes('מועד')) return 'clubs';
+  if (c.includes('club') || c.includes('part') || c.includes('מסיב') || c.includes('מועד')) return 'clubs';
   if (c.includes('roof') || c.includes('dance') || c.includes('גג') || c.includes('דאנס')) return 'rooftops';
   if (c.includes('bar') || c.includes('cafe') || c.includes('בר') || c.includes('קפה')) return 'bars_cafes';
   if (c.includes('abroad') || c.includes('thai') || c.includes('תאילנד') || c.includes('חו')) return 'abroad';
@@ -203,9 +222,11 @@ function resolveLocation(request: Request, url: URL): ResolvedLocation {
     const lng = Number(rawLng);
     if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
       const nearest = findNearestPreset(lat, lng, 35);
+      const cityHe = nearest ? nearest.cityHe : `בקרבתך (${lat.toFixed(2)}, ${lng.toFixed(2)})`;
       return {
         citySlug: `gps_${lat.toFixed(2)}_${lng.toFixed(2)}`,
-        cityHe: nearest ? nearest.cityHe : `בקרבתך (${lat.toFixed(2)}, ${lng.toFixed(2)})`,
+        city: cityHe,
+        cityHe,
         country: nearest ? nearest.country : (request.headers.get('X-CF-Country') || 'IL').toUpperCase(),
         lat,
         lng,
@@ -221,6 +242,7 @@ function resolveLocation(request: Request, url: URL): ResolvedLocation {
     if (matched) {
       return {
         citySlug: matched.slug,
+        city: matched.cityHe,
         cityHe: matched.cityHe,
         country: matched.country,
         lat: matched.lat,
@@ -242,6 +264,7 @@ function resolveLocation(request: Request, url: URL): ResolvedLocation {
     if (matched) {
       return {
         citySlug: matched.slug,
+        city: matched.cityHe,
         cityHe: matched.cityHe,
         country: matched.country,
         lat: cfLat,
@@ -249,9 +272,11 @@ function resolveLocation(request: Request, url: URL): ResolvedLocation {
         source: 'cloudflare_ip',
       };
     }
+    const label = cfCity || (cfCountry === 'IL' ? 'ישראל' : cfCountry || 'בקרבתך');
     return {
       citySlug: slugifyCity(cfCity || cfCountry || 'nearby'),
-      cityHe: cfCity || (cfCountry === 'IL' ? 'ישראל' : cfCountry || 'בקרבתך'),
+      city: label,
+      cityHe: label,
       country: cfCountry || 'IL',
       lat: cfLat,
       lng: cfLng,
@@ -263,6 +288,7 @@ function resolveLocation(request: Request, url: URL): ResolvedLocation {
   const tlv = CITY_PRESETS[0];
   return {
     citySlug: tlv.slug,
+    city: tlv.cityHe,
     cityHe: tlv.cityHe,
     country: tlv.country,
     lat: tlv.lat,
@@ -330,22 +356,31 @@ async function fetchGooglePlacesVenues(
         const pLat = p.location?.latitude;
         const pLng = p.location?.longitude;
         const isOpenNow = Boolean(p.currentOpeningHours?.openNow);
+        const statusHe = isOpenNow ? 'פתוח עכשיו' : meta.defaultStartHe;
+        const vibeTags = [...meta.defaultVibes];
         return {
           id: `gp-${p.id || idx}`,
           name,
           category,
+          section: categoryToSection(category),
           typeLabelHe: p.primaryTypeDisplayName?.text || meta.labelHe,
           address,
           cityHe: loc.cityHe,
+          lat: typeof pLat === 'number' ? pLat : loc.lat,
+          lng: typeof pLng === 'number' ? pLng : loc.lng,
           rating: typeof p.rating === 'number' ? Number(p.rating.toFixed(1)) : null,
           ratingCount: typeof p.userRatingCount === 'number' ? p.userRatingCount : null,
-          statusHe: isOpenNow ? 'פתוח עכשיו' : meta.defaultStartHe,
+          statusHe,
+          scheduleHe: statusHe,
+          openingHoursHe: statusHe,
           isOpenNow,
+          openNow: isOpenNow,
           distanceKm:
             typeof pLat === 'number' && typeof pLng === 'number'
               ? haversineKm(loc.lat, loc.lng, pLat, pLng)
               : null,
-          vibeTags: [...meta.defaultVibes],
+          vibeTags,
+          musicVibeHe: vibeTags.join(' · '),
           mapsUrl: p.googleMapsUri || buildMapsUrl(name, address, pLat, pLng),
           source: 'google_places' as const,
         };
@@ -401,22 +436,31 @@ async function fetchOsmOverpassVenues(
             : amenity === 'pub'
               ? 'פאב ובר'
               : 'בר ודאנסבר';
+      const statusHe = meta.defaultStartHe;
+      const vibeTags = [...meta.defaultVibes];
       venues.push({
         id: `osm-${el.id}`,
         name,
         category,
+        section: amenity === 'cafe' ? 'cafes' : categoryToSection(category),
         typeLabelHe,
         address,
         cityHe: loc.cityHe,
+        lat: typeof eLat === 'number' ? eLat : loc.lat,
+        lng: typeof eLng === 'number' ? eLng : loc.lng,
         rating: null,
         ratingCount: null,
-        statusHe: meta.defaultStartHe,
+        statusHe,
+        scheduleHe: statusHe,
+        openingHoursHe: statusHe,
         isOpenNow: false,
+        openNow: false,
         distanceKm:
           typeof eLat === 'number' && typeof eLng === 'number'
             ? haversineKm(loc.lat, loc.lng, eLat, eLng)
             : null,
-        vibeTags: [...meta.defaultVibes],
+        vibeTags,
+        musicVibeHe: vibeTags.join(' · '),
         mapsUrl: buildMapsUrl(name, address, eLat, eLng),
         source: 'osm_overpass',
       });
@@ -428,24 +472,60 @@ async function fetchOsmOverpassVenues(
   }
 }
 
-function getCuratedFallbackVenues(category: NightlifeCategory, loc: ResolvedLocation): NightlifeVenue[] {
-  if (category === 'abroad') {
-    return CURATED_VENUES.filter((v) => v.categories.includes('abroad')).map((v) => ({
+function inferCuratedSection(v: (typeof CURATED_VENUES)[number], requestedCategory: NightlifeCategory): NightlifeSection {
+  if (v.categories.includes('abroad')) return 'thailand';
+  if (requestedCategory === 'rooftops' || (requestedCategory === 'tonight' && v.categories.includes('rooftops') && !v.categories.includes('clubs'))) return 'dancebars';
+  if (requestedCategory === 'bars_cafes' || (requestedCategory === 'tonight' && v.categories.includes('bars_cafes') && !v.categories.includes('clubs'))) return 'cafes';
+  return 'parties';
+}
+
+function getCuratedFallbackVenues(
+  category: NightlifeCategory,
+  loc: ResolvedLocation,
+  includeAllSections = false,
+): NightlifeVenue[] {
+  const mapCurated = (v: (typeof CURATED_VENUES)[number], cat: NightlifeCategory): NightlifeVenue => {
+    const isOpenNow = v.statusHe.includes('פתוח');
+    const isAbroad = v.categories.includes('abroad');
+    const vibeTags = [...v.vibeTags];
+    return {
       id: v.id,
       name: v.name,
-      category,
+      category: isAbroad ? 'abroad' : cat,
+      section: inferCuratedSection(v, cat),
       typeLabelHe: v.typeLabelHe,
       address: v.address,
       cityHe: v.cityHe,
+      lat: v.lat,
+      lng: v.lng,
       rating: v.rating,
       ratingCount: v.ratingCount,
       statusHe: v.statusHe,
-      isOpenNow: v.statusHe.includes('פתוח'),
-      distanceKm: null,
-      vibeTags: [...v.vibeTags],
+      scheduleHe: v.statusHe,
+      openingHoursHe: v.statusHe,
+      isOpenNow,
+      openNow: isOpenNow,
+      distanceKm:
+        !isAbroad && (loc.source === 'gps' || v.citySlug === loc.citySlug)
+          ? haversineKm(loc.lat, loc.lng, v.lat, v.lng)
+          : null,
+      vibeTags,
+      musicVibeHe: vibeTags.join(' · '),
       mapsUrl: buildMapsUrl(v.name, v.address, v.lat, v.lng),
       source: 'curated',
-    }));
+    };
+  };
+
+  if (category === 'abroad') {
+    return CURATED_VENUES.filter((v) => v.categories.includes('abroad')).map((v) => mapCurated(v, 'abroad'));
+  }
+
+  if (includeAllSections) {
+    const localCity = CURATED_VENUES.filter((v) => !v.categories.includes('abroad') && v.citySlug === loc.citySlug);
+    const localOther = CURATED_VENUES.filter((v) => !v.categories.includes('abroad') && v.citySlug !== loc.citySlug);
+    const abroad = CURATED_VENUES.filter((v) => v.categories.includes('abroad')).slice(0, 3);
+    const merged = [...localCity, ...localOther.slice(0, 4), ...abroad].slice(0, 12);
+    return merged.map((v) => mapCurated(v, 'tonight'));
   }
 
   const cityMatches = CURATED_VENUES.filter(
@@ -455,23 +535,7 @@ function getCuratedFallbackVenues(category: NightlifeCategory, loc: ResolvedLoca
     (v) => !v.categories.includes('abroad') && v.categories.includes(category),
   );
   const base = cityMatches.length >= 2 ? cityMatches : categoryMatches.length > 0 ? categoryMatches : CURATED_VENUES.slice(0, 6);
-
-  return base.map((v) => ({
-    id: v.id,
-    name: v.name,
-    category,
-    typeLabelHe: v.typeLabelHe,
-    address: v.address,
-    cityHe: v.cityHe,
-    rating: v.rating,
-    ratingCount: v.ratingCount,
-    statusHe: v.statusHe,
-    isOpenNow: v.statusHe.includes('פתוח'),
-    distanceKm: loc.source === 'gps' || v.citySlug === loc.citySlug ? haversineKm(loc.lat, loc.lng, v.lat, v.lng) : null,
-    vibeTags: [...v.vibeTags],
-    mapsUrl: buildMapsUrl(v.name, v.address, v.lat, v.lng),
-    source: 'curated',
-  }));
+  return base.map((v) => mapCurated(v, category));
 }
 
 export async function handleNightlifeRoutes(
@@ -484,9 +548,11 @@ export async function handleNightlifeRoutes(
     return null;
   }
 
-  const category = normalizeCategory(url.searchParams.get('category'));
+  const rawCategory = (url.searchParams.get('category') || 'tonight').trim().toLowerCase();
+  const isAllMode = rawCategory === 'all';
+  const category = normalizeCategory(rawCategory);
   const loc = resolveLocation(request, url);
-  const kvKey = `nightlife:${category === 'abroad' ? 'abroad' : loc.citySlug}:${category}`;
+  const kvKey = `nightlife:v2:${category === 'abroad' ? 'abroad' : loc.citySlug}:${isAllMode ? 'all' : category}`;
   const cacheReq = new Request(`https://nightlife-cache.chatfxp.internal/${encodeURIComponent(kvKey)}`);
 
   const edgeHit = await caches.default.match(cacheReq);
@@ -518,21 +584,23 @@ export async function handleNightlifeRoutes(
     }
   }
 
-  if (venues.length < 3) {
-    const curated = getCuratedFallbackVenues(category, loc);
+  if (venues.length < 3 || isAllMode) {
+    const curated = getCuratedFallbackVenues(category, loc, isAllMode);
     const existingNames = new Set(venues.map((v) => v.name.toLowerCase()));
     for (const c of curated) {
       if (!existingNames.has(c.name.toLowerCase())) {
         venues.push(c);
         existingNames.add(c.name.toLowerCase());
       }
-      if (venues.length >= 10) break;
+      if (venues.length >= 12) break;
     }
   }
 
   const snapshot: NightlifeSnapshot = {
     category,
     categoryLabelHe: CATEGORY_META[category].labelHe,
+    detectedCity: loc.cityHe,
+    cityHe: loc.cityHe,
     updatedAt: new Date().toISOString(),
     dataSource,
     location: loc,

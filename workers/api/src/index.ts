@@ -1,13 +1,21 @@
 import './types';
-import { requireAdminUser } from './lib/auth';
+import { getSessionUser, requireAdminUser } from './lib/auth';
+import {
+  AI_MODELS,
+  calculateExactNeurons,
+  estimateTokensFromText,
+  getAiQuotaSnapshot,
+  recordAiUsage,
+} from './lib/aiBudget';
 import {
   getCachedFeedSnapshot,
   getCachedMarketsSnapshot,
   refreshFeedsCron,
   refreshMarketsCron,
 } from './lib/feeds';
-import { errorResponse, handleOptions, jsonResponse, logError, logInfo } from './lib/http';
+import { errorResponse, handleOptions, jsonResponse, logError, logInfo, readJsonBody } from './lib/http';
 import { handleAdminAiRoutes } from './routes/adminAi';
+import { handleGrowthRoutes } from './routes/growth';
 import { handleLocationContextRoute } from './routes/locationContext';
 import { handleNightlifeRoutes } from './routes/nightlife';
 import { handlePostViewRoutes } from './routes/postViews';
@@ -34,9 +42,75 @@ export default {
         });
       }
 
+      // Authenticated & rate-limited Cloudflare AI endpoint (Firebase RS256 Bearer or HMAC session)
+      if (path === '/api/cloudflare/ai' && request.method === 'POST') {
+        const user = await getSessionUser(request, env);
+        if (!user) {
+          return errorResponse(request, env, 'נדרשת התחברות מאומתת לשימוש ב-Cloudflare AI.', 401);
+        }
+        try {
+          const rl = await env.USER_LIMITER.limit({ key: `cf_ai:${user.id}` });
+          if (!rl.success) {
+            return errorResponse(request, env, 'חרגת ממגבלת הבקשות לדקה. נסה שוב בעוד דקה.', 429);
+          }
+        } catch {
+          // Non-fatal in local dev
+        }
+        if (!env.AI) {
+          return errorResponse(request, env, 'Missing AI binding', 500);
+        }
+
+        const started = Date.now();
+        const body = (await readJsonBody<{ prompt?: string; mode?: string }>(request)) || {};
+        const model = AI_MODELS.fast;
+        const prompt = String(body.prompt || 'תגובה מצחיקה לקהילה בעברית').trim().slice(0, 240);
+        const maxTokens = body.mode === 'ping' ? 40 : 120;
+
+        const quota = await getAiQuotaSnapshot(env, user.id);
+        let reply = 'מחובר ישירות ל-Workers AI';
+        if (quota.globalRemaining >= 5) {
+          const aiRes = (await env.AI.run(model, {
+            messages: [{ role: 'user', content: prompt }],
+            max_tokens: maxTokens,
+          })) as { response?: string; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+          reply = String(aiRes?.response || '').trim() || reply;
+          const inTok = aiRes?.usage?.prompt_tokens ?? estimateTokensFromText(prompt);
+          const outTok = aiRes?.usage?.completion_tokens ?? estimateTokensFromText(reply);
+          const neurons = calculateExactNeurons(model, inTok, outTok);
+          ctx.waitUntil(recordAiUsage(env, user.id, neurons, false));
+        }
+
+        const qs = new URLSearchParams({
+          t: prompt.slice(0, 24),
+          c: reply.slice(0, 42),
+          e: '⚡',
+          th: 'cyber',
+          tag: 'CF AI',
+        });
+        const cardUrl = `/api/gifs/card?${qs.toString()}`;
+        return jsonResponse(request, env, {
+          ok: true,
+          connected: true,
+          model,
+          latencyMs: Date.now() - started,
+          reply,
+          gifCard: {
+            id: `cf-ai-${Date.now()}`,
+            title: reply,
+            previewUrl: cardUrl,
+            gifUrl: cardUrl,
+            source: 'cloudflare-ai',
+          },
+        });
+      }
+
       // Unified geo-localized context (city/country accuracy, Open-Meteo 15m cache, dual holidays)
       const locationContextResponse = await handleLocationContextRoute(request, url, env, ctx);
       if (locationContextResponse) return locationContextResponse;
+
+      // Growth funnel, invites attribution & weekly digest routes
+      const growthResponse = await handleGrowthRoutes(request, url, env);
+      if (growthResponse) return growthResponse;
 
       // Public edge-cached data exchange proxy endpoints (5-min Cache API -> KV snapshot)
       if (path === '/api/feeds' && request.method === 'GET') {
