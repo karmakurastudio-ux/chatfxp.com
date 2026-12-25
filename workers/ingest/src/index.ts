@@ -1256,7 +1256,13 @@ function isAllowlistedAudioHost(hostname: string): boolean {
     h === 'podcast.go77.link' ||
     h.endsWith('.go77.link') ||
     h === 'radiohaifa.co.il' ||
-    h.endsWith('.radiohaifa.co.il')
+    h.endsWith('.radiohaifa.co.il') ||
+    h === 'cdn.cybercdn.live' ||
+    h.endsWith('.cybercdn.live') ||
+    h === '1075.livecdn.biz' ||
+    h.endsWith('.livecdn.biz') ||
+    h === 'cdn88.mediacast.co.il' ||
+    h.endsWith('.mediacast.co.il')
   );
 }
 
@@ -1526,7 +1532,8 @@ async function handleMegamixStreamProxy(request: Request, url: URL): Promise<Res
     if (v) respHeaders.set(h, v);
   }
   respHeaders.set('Accept-Ranges', upstream.headers.get('Accept-Ranges') || 'bytes');
-  respHeaders.set('Cache-Control', 'public, max-age=3600');
+  const isLiveStream = /cybercdn\.live|livecdn\.biz|mediacast\.co\.il|icecast/i.test(target.toString());
+  respHeaders.set('Cache-Control', isLiveStream ? 'no-store' : 'public, max-age=3600');
   respHeaders.set('Access-Control-Allow-Origin', '*');
   respHeaders.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
 
