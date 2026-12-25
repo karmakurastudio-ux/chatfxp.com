@@ -5233,6 +5233,7 @@ export function App() {
             posts={curatedPosts}
             commentsByPost={combinedCommentsMap}
             currentUserUid={authUser?.uid || null}
+            currentUserProfile={effectiveProfile}
             searchQuery={searchQuery}
             onRequestAuth={() => void handleGoogleSignIn()}
             onStartDirectChat={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
