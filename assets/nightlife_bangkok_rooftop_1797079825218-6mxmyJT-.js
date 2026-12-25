@@ -1,0 +1,1 @@
+var e=`/assets/partners_thailand_beach_1797079825560-DFrGOnkT.webp`,t=`/assets/nightlife_bangkok_rooftop_1797079825218-BTykxTLK.webp`;export{e as n,t};
