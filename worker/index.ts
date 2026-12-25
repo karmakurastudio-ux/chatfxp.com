@@ -83,7 +83,7 @@ interface DomainMeta {
 }
 
 const DOMAIN_CATALOG: readonly DomainMeta[] = [
-  { subsite: 'portal', defaultDomain: 'chatfxp.com', titleHe: 'chatfxp.com — פורטל הקהילות הישראלי', descriptionHe: 'פורטל קהילות ישראלי בעברית: פורומים, לוח יד שנייה, היכרויות, טיפים, חדשות RSS, חיי לילה, חומרה ומימים עם צ׳אט חי.', imagePath: '/images/portal_hero_tech.jpg' },
+  { subsite: 'portal', defaultDomain: 'chatfxp.com', titleHe: 'chatfxp.com — פורטל קהילות חברתי מונע AI בעברית | פורומים, שאלות ותשובות, במה יוצרת וצ׳אט חי', descriptionHe: 'chatfxp.com הוא פורטל חברתי ישראלי בעברית מונע AI, בהשראת תרבות הקהילות הקלאסית של fxp.co.il, stage.co.il, askp.co.il, stips.co.il ו-fresh.co.il — פורומים פעילים, שאלות ותשובות, במה יוצרת, קהילות מקומיות וצ׳אט חי בזמן אמת.', imagePath: '/images/portal_hero_tech.jpg' },
   { subsite: 'forum', defaultDomain: 'forum.chatfxp.com', titleHe: 'פורומים, דיונים וקהילות — forum.chatfxp.com', descriptionHe: 'תיכון ובגרויות, צבא ומלש"בים, ויכוחים, מוטוריקה, טכנולוגיה ודיבורים ב-chatfxp.com', imagePath: '/images/portal_hero_tech.jpg' },
   { subsite: 'jobs', defaultDomain: 'jobs.chatfxp.com', titleHe: 'דרושים, עבודה לנוער, חיילים ו-Wanted — jobs.chatfxp.com', descriptionHe: 'לוח דרושים קהילתי לנוער 14-18, חיילים 18-21, הייטק ומודעות Wanted אישיות', imagePath: '/images/portal_hero_tech.jpg' },
   { subsite: 'partners', defaultDomain: 'partners.chatfxp.com', titleHe: 'שותפים לטיולים בארץ ובחו"ל — partners.chatfxp.com', descriptionHe: 'מציאת שותפים לתאילנד, דרום אמריקה, אירופה, אילת וטיולים בארץ', imagePath: '/images/partners_thailand_beach.jpg' },
@@ -723,7 +723,9 @@ export default {
           isHashedAsset ? 'public, max-age=31536000, immutable' : isNoCachePwaFile ? 'public, max-age=300' : 'public, max-age=3600',
         );
         const cacheable = new Response(res.body, { status: 200, headers });
-        ctx.waitUntil(edgeCache.put(cacheKey, cacheable.clone()).catch(() => undefined));
+        const putPromise = edgeCache.put(cacheKey, cacheable.clone()).catch(() => undefined);
+        if (ctx) ctx.waitUntil(putPromise);
+        else await putPromise;
         if (isNoCachePwaFile) {
           const clientHeaders = new Headers(headers);
           clientHeaders.set('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -739,9 +741,21 @@ export default {
     }
 
     // SPA HTML fallback with HTMLRewriter SEO injection (always revalidate so fresh chunk hashes load)
+    const isHoneypotPath =
+      path === '/_portal-archive-index' ||
+      path.startsWith('/_portal-archive-index/') ||
+      path === '/internal-crawler-trap' ||
+      path.startsWith('/internal-crawler-trap/');
+    const spaHeaders: Record<string, string> = {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache, must-revalidate',
+    };
+    if (isHoneypotPath) {
+      spaHeaders['X-Robots-Tag'] = 'noindex, nofollow';
+    }
     const htmlRes = new Response(EMBEDDED_INDEX_HTML, {
       status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache, must-revalidate' },
+      headers: spaHeaders,
     });
     return applyHtmlRewriter(htmlRes, url, rootDomain, meta);
   },

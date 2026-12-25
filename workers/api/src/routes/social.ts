@@ -123,7 +123,12 @@ export async function handleSocialAndAuthRoutes(
       displayName?: string;
       city?: string;
       turnstileToken?: string;
+      website?: string;
     }>(request);
+
+    if (typeof body?.website === 'string' && body.website.trim().length > 0) {
+      return errorResponse(request, env, 'לא ניתן להשלים את הבקשה כרגע.', 400);
+    }
 
     const turnstile = await verifyTurnstileIfEnabled(request, env, body?.turnstileToken);
     if (!turnstile.ok) {
@@ -185,7 +190,10 @@ export async function handleSocialAndAuthRoutes(
     );
     if (rl) return rl;
 
-    const body = await readJsonBody<{ email?: string; password?: string }>(request);
+    const body = await readJsonBody<{ email?: string; password?: string; website?: string }>(request);
+    if (typeof body?.website === 'string' && body.website.trim().length > 0) {
+      return errorResponse(request, env, 'לא ניתן להשלים את הבקשה כרגע.', 400);
+    }
     const email = (body?.email || '').trim().toLowerCase();
     const password = body?.password || '';
     if (!email || !password) {

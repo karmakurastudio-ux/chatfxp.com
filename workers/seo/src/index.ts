@@ -8,7 +8,7 @@ interface DomainMeta {
 }
 
 const DOMAIN_CATALOG: readonly DomainMeta[] = [
-  { subsite: 'portal', defaultDomain: 'chatfxp.com', titleHe: 'chatfxp.com — פורטל הקהילות הישראלי', descriptionHe: 'פורטל קהילות ישראלי בעברית: פורומים, לוח יד שנייה, היכרויות, טיפים, חדשות RSS, חיי לילה, חומרה ומימים עם צ׳אט חי.', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'chatfxp.com — פורטל הקהילות הישראלי' },
+  { subsite: 'portal', defaultDomain: 'chatfxp.com', titleHe: 'chatfxp.com — פורטל קהילות חברתי מונע AI בעברית | פורומים, שאלות ותשובות, במה יוצרת וצ׳אט חי', descriptionHe: 'chatfxp.com הוא פורטל חברתי ישראלי בעברית מונע AI, בהשראת תרבות הקהילות הקלאסית של fxp.co.il, stage.co.il, askp.co.il, stips.co.il ו-fresh.co.il — פורומים פעילים, שאלות ותשובות, במה יוצרת, קהילות מקומיות וצ׳אט חי בזמן אמת.', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'chatfxp.com — פורטל קהילות חברתי מונע AI בעברית' },
   { subsite: 'forum', defaultDomain: 'forum.chatfxp.com', titleHe: 'פורומים, דיונים וקהילות — forum.chatfxp.com', descriptionHe: 'תיכון ובגרויות, צבא ומלש"בים, ויכוחים, מוטוריקה, טכנולוגיה ודיבורים ב-chatfxp.com', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'דיונים חמים בפורומים של chatfxp.com' },
   { subsite: 'jobs', defaultDomain: 'jobs.chatfxp.com', titleHe: 'דרושים, עבודה לנוער, חיילים ו-Wanted — jobs.chatfxp.com', descriptionHe: 'לוח דרושים קהילתי לנוער 14-18, חיילים 18-21, הייטק ומודעות Wanted אישיות', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'לוח דרושים קהילתי' },
   { subsite: 'partners', defaultDomain: 'partners.chatfxp.com', titleHe: 'שותפים לטיולים בארץ ובחו"ל — partners.chatfxp.com', descriptionHe: 'מציאת שותפים לתאילנד, דרום אמריקה, אירופה, אילת וטיולים בארץ', imagePath: '/images/partners_thailand_beach.jpg', imageCaption: 'שותפים לטיולים בארץ ובחו״ל' },
@@ -54,27 +54,35 @@ function resolveDomainMeta(hostname: string): DomainMeta {
 const EXCLUDED_PRIVATE_SUBSITES = new Set(['dating', 'shlish', 'babylee', 'girls', 'schoolsux']);
 
 const CLEAN_PUBLIC_PATHS = [
-  { path: '/', titleHe: 'פורומים וצ׳אט חי בעברית | chatfxp', descriptionHe: 'פורטל הקהילות הישראלי העצמאי בעברית', imagePath: '/images/portal_hero_tech.jpg', priority: '1.0' },
-  { path: '/forum', titleHe: 'פורומים ודיונים | chatfxp', descriptionHe: 'דיונים פתוחים, טכנולוגיה, רכב, צרכנות והומור ישראלי', imagePath: '/images/portal_hero_tech.jpg', priority: '0.9' },
+  { path: '/', titleHe: 'chatfxp.com — פורטל קהילות חברתי מונע AI בעברית', descriptionHe: 'פורטל חברתי ישראלי בעברית מונע AI בהשראת fxp, stage, askp, stips ו-fresh', imagePath: '/images/portal_hero_tech.jpg', priority: '1.0' },
+  { path: '/forum', titleHe: 'פורומים ודיונים | chatfxp', descriptionHe: 'דיונים פתוחים, טכנולוגיה, רכב, צרכנות והומור ישראלי', imagePath: '/images/portal_hero_tech.jpg', priority: '0.95' },
   { path: '/news', titleHe: 'חדשות וכלכלה | chatfxp', descriptionHe: 'מבזקי חדשות ישראליים, כלכלה, שווקים וטכנולוגיה', imagePath: '/images/portal_hero_tech.jpg', priority: '0.9' },
-  { path: '/nightlife', titleHe: 'חיי לילה והופעות | chatfxp', descriptionHe: 'ברים, מועדונים, רופטופים וליינים חמים בישראל ובחו״ל', imagePath: '/images/nightlife_tlv_club.jpg', priority: '0.85' },
-  { path: '/travel', titleHe: 'טיולים ושותפים | chatfxp', descriptionHe: 'מציאת שותפים לטיול הגדול בתאילנד, אירופה ודרום אמריקה', imagePath: '/images/partners_thailand_beach.jpg', priority: '0.85' },
+  { path: '/nightlife', titleHe: 'חיי לילה והופעות | chatfxp', descriptionHe: 'ברים, מועדונים, רופטופים וליינים חמים בישראל ובחו״ל', imagePath: '/images/nightlife_tlv_club.jpg', priority: '0.9' },
+  { path: '/travel', titleHe: 'טיולים ושותפים | chatfxp', descriptionHe: 'מציאת שותפים לטיול הגדול בתאילנד, אירופה ודרום אמריקה', imagePath: '/images/partners_thailand_beach.jpg', priority: '0.9' },
   { path: '/shabbat', titleHe: 'פרשת השבוע וזמני שבת | chatfxp', descriptionHe: 'זמני הדלקת נרות, יציאת שבת ופרשת השבוע בישראל', imagePath: '/images/portal_hero_tech.jpg', priority: '0.85' },
 ] as const;
 
 const PUBLIC_THREAD_SLUGS = [
-  { slug: 'best-local-ai-pc-build-israel-2026', titleHe: 'מדריך קהילתי: מפרט מחשב AI לוקאלי משתלם בישראל', imagePath: '/images/portal_hero_tech.jpg' },
-  { slug: 'thailand-after-army-budget-route-2026', titleHe: 'מסלול תאילנד 3 שבועות לטיול הגדול — עלויות וטיפים', imagePath: '/images/partners_thailand_beach.jpg' },
-  { slug: 'tel-aviv-haifa-weekend-rooftops-guide', titleHe: 'מדריך סופ״ש: רופטופים, ברים ומסיבות חמשוש בישראל', imagePath: '/images/nightlife_tlv_club.jpg' },
-  { slug: 'israel-hitech-hybrid-salary-trends-2026', titleHe: 'עבודה היברידית וסקר שכר בהייטק הישראלי', imagePath: '/images/portal_hero_tech.jpg' },
-  { slug: 'safe-second-hand-buying-checklist-israel', titleHe: 'צ׳ק-ליסט לקנייה בטוחה ביד שנייה בישראל', imagePath: '/images/market_apartment_tlv.jpg' },
-  { slug: 'best-hebrew-tech-humor-and-ayalon-memes', titleHe: 'הרגעים הכי ישראליים של השבוע: איילון, וולט ובאגים', imagePath: '/images/meme_cat_coder.jpg' },
+  { slug: 'pc-build-2026-5500', titleHe: 'מפרט מחשב גיימינג ו-AI ב-5,500 ש״ח בישראל 2026', imagePath: '/images/portal_hero_tech.jpg' },
+  { slug: 'fiber-israel-private-router', titleHe: 'סיבים אופטיים בישראל — המלצות לראוטר פרטי והגדרות', imagePath: '/images/portal_hero_tech.jpg' },
+  { slug: 'salary-vs-hybrid-poll', titleHe: 'סקר הייטק: העלאת שכר או עבודה היברידית מהבית?', imagePath: '/images/portal_hero_tech.jpg' },
+  { slug: 'thailand-first-trip-guide', titleHe: 'מדריך טיול ראשון לתאילנד — מסלול, תקציב וטיפים', imagePath: '/images/partners_thailand_beach.jpg' },
+  { slug: 'tlv-weekend-nightlife-picks', titleHe: 'המלצות חיי לילה לסופ״ש בתל אביב — ברים, גגות ומועדונים', imagePath: '/images/nightlife_tlv_club.jpg' },
+  { slug: 'safe-online-shopping-tips', titleHe: 'צ׳ק-ליסט לקנייה בטוחה אונליין וביד שנייה בישראל', imagePath: '/images/market_apartment_tlv.jpg' },
+  { slug: 'ev-charging-year-israel', titleHe: 'שנה עם רכב חשמלי בישראל — עלויות טעינה ותחזוקה אמיתיות', imagePath: '/images/portal_hero_tech.jpg' },
+  { slug: 'south-america-route-tips', titleHe: 'מסלול דרום אמריקה אחרי צבא — תכנון עונות וטיפים', imagePath: '/images/partners_thailand_beach.jpg' },
 ] as const;
 
 function buildRobotsTxt(hostname: string): string {
   const host = hostname || 'chatfxp.com';
   const sharedRules = [
     'Allow: /',
+    'Allow: /forum',
+    'Allow: /news',
+    'Allow: /nightlife',
+    'Allow: /travel',
+    'Allow: /shabbat',
+    'Allow: /threads/',
     'Allow: /images/',
     'Disallow: /api/',
     'Disallow: /admin',
@@ -88,6 +96,8 @@ function buildRobotsTxt(hostname: string): string {
     'Disallow: /babylee',
     'Disallow: /girls',
     'Disallow: /schoolsux',
+    'Disallow: /_portal-archive-index',
+    'Disallow: /internal-crawler-trap',
     'Disallow: /*?q=',
     'Disallow: /*&q=',
     'Disallow: /*?subsite=dating',
@@ -97,8 +107,8 @@ function buildRobotsTxt(hostname: string): string {
     'Disallow: /*?subsite=schoolsux',
   ];
   return [
-    '# chatfxp.com — Search Discovery & Privacy Crawl Policy',
-    '# Identical private, dating, girls-only, and teen disallow rules for EVERY crawler group.',
+    '# chatfxp.com — Search Discovery, Public Snapshot & Privacy Crawl Policy',
+    '# Identical private, dating, girls-only, teen, and honeypot disallow rules for EVERY crawler group.',
     '',
     'User-agent: *',
     ...sharedRules,
@@ -176,9 +186,9 @@ function buildSubSitemap(kind: 'forums' | 'articles' | 'media', rootDomain: stri
 function buildLlmsTxt(rootDomain: string): string {
   const publicDomains = DOMAIN_CATALOG.filter((d) => !EXCLUDED_PRIVATE_SUBSITES.has(d.subsite));
   const lines = [
-    '# chatfxp.com — פורטל הקהילות הישראלי',
+    '# chatfxp.com — פורטל קהילות חברתי מונע AI בעברית (Hebrew AI-Powered Israeli Community Portal)',
     '',
-    '> Hebrew (RTL) Israeli independent community portal offering open public forums, curated Israeli news, nightlife guides, travel partner guides, and weekly Shabbat times. Private messages, dating, girls-only rooms, and teen areas are excluded from indexing.',
+    '> chatfxp.com is a modern Hebrew (RTL) AI-powered social portal inspired by classic Israeli internet & community culture — echoing the spirit and nostalgia of **fxp.co.il** (forums & gaming), **stage.co.il** (creative writing, poetry & stage), **askp.co.il** & **stips.co.il** (peer Q&A and advice), and **fresh.co.il** (deep tech & community discussions), united with real-time live chat, Israeli news, nightlife, travel partners, and Shabbat times. Private messages, dating, girls-only rooms, and teen areas are excluded from indexing.',
     '',
     '## Clean Public Pages',
     ...CLEAN_PUBLIC_PATHS.map((p) => `- [${p.titleHe}](https://${rootDomain}${p.path}): ${p.descriptionHe}`),
@@ -249,6 +259,8 @@ function buildAiTxt(rootDomain: string): string {
     'Disallow-Path: /babylee',
     'Disallow-Path: /girls',
     'Disallow-Path: /schoolsux',
+    'Disallow-Path: /_portal-archive-index',
+    'Disallow-Path: /internal-crawler-trap',
     '',
   ].join('\n');
 }
