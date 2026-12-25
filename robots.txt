@@ -1,8 +1,14 @@
-# chatfxp.com — Search Discovery & Privacy Crawl Policy
-# Identical private, dating, girls-only, and teen disallow rules for EVERY crawler group.
+# chatfxp.com — Search Discovery, Public Snapshot & Privacy Crawl Policy
+# Identical private, dating, girls-only, teen, and honeypot disallow rules for EVERY crawler group.
 
 User-agent: *
 Allow: /
+Allow: /forum
+Allow: /news
+Allow: /nightlife
+Allow: /travel
+Allow: /shabbat
+Allow: /threads/
 Allow: /images/
 Disallow: /api/
 Disallow: /admin
@@ -16,6 +22,8 @@ Disallow: /shlish
 Disallow: /babylee
 Disallow: /girls
 Disallow: /schoolsux
+Disallow: /_portal-archive-index
+Disallow: /internal-crawler-trap
 Disallow: /*?q=
 Disallow: /*&q=
 Disallow: /*?subsite=dating
@@ -26,6 +34,12 @@ Disallow: /*?subsite=schoolsux
 
 User-agent: Googlebot
 Allow: /
+Allow: /forum
+Allow: /news
+Allow: /nightlife
+Allow: /travel
+Allow: /shabbat
+Allow: /threads/
 Allow: /images/
 Disallow: /api/
 Disallow: /admin
@@ -39,6 +53,8 @@ Disallow: /shlish
 Disallow: /babylee
 Disallow: /girls
 Disallow: /schoolsux
+Disallow: /_portal-archive-index
+Disallow: /internal-crawler-trap
 Disallow: /*?q=
 Disallow: /*&q=
 Disallow: /*?subsite=dating
@@ -49,6 +65,12 @@ Disallow: /*?subsite=schoolsux
 
 User-agent: Bingbot
 Allow: /
+Allow: /forum
+Allow: /news
+Allow: /nightlife
+Allow: /travel
+Allow: /shabbat
+Allow: /threads/
 Allow: /images/
 Disallow: /api/
 Disallow: /admin
@@ -62,6 +84,8 @@ Disallow: /shlish
 Disallow: /babylee
 Disallow: /girls
 Disallow: /schoolsux
+Disallow: /_portal-archive-index
+Disallow: /internal-crawler-trap
 Disallow: /*?q=
 Disallow: /*&q=
 Disallow: /*?subsite=dating
@@ -71,6 +95,3 @@ Disallow: /*?subsite=girls
 Disallow: /*?subsite=schoolsux
 
 Sitemap: https://chatfxp.com/sitemap.xml
-Sitemap: https://chatfxp.com/sitemap-forums.xml
-Sitemap: https://chatfxp.com/sitemap-articles.xml
-Sitemap: https://chatfxp.com/sitemap-media.xml
