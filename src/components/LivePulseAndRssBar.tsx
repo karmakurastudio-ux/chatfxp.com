@@ -15,7 +15,6 @@ import {
   MapPin,
   MessageSquarePlus,
   Moon,
-  Navigation,
   RefreshCw,
   Sparkles,
   Sun,
@@ -25,7 +24,8 @@ import {
 } from 'lucide-react';
 import { useDataFeedContext } from '../contexts/DataFeedContext';
 import { useLocationContext } from '../contexts/LocationContext';
-import { LOCATION_PRESETS, type LocationPreset } from '../services/locationService';
+import { type LocationPreset } from '../services/locationService';
+import { GlobalLocationPicker } from './GlobalLocationPicker';
 import { formatMarketPrice } from '../services/marketsService';
 import { fetchShabbatAndZmanim, getDualDateInfo } from '../services/portalUtilitiesService';
 import { computeActivePrayerAlert } from '../services/traditionModeService';
@@ -608,33 +608,32 @@ export function HeaderCompactPulseChip({
             </div>
           )}
 
-          {/* City Switcher + GPS */}
-          <div className="flex items-center gap-1.5 pt-2 border-t border-emerald-950/10 dark:border-emerald-200/15">
-            <select
-              aria-label="בחר עיר או מדינה"
-              value={LOCATION_PRESETS.find((p) => p.city === effectiveCity)?.id || LOCATION_PRESETS[0].id}
-              onChange={(e) => {
-                const found = LOCATION_PRESETS.find((p) => p.id === e.target.value);
-                if (found) handleSelectPreset(found);
+          {/* Global City Search + GPS */}
+          <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/15">
+            <GlobalLocationPicker
+              inline
+              value={effectiveCity}
+              gpsBusy={effectiveGpsBusy}
+              onRequestGps={handleGpsClick}
+              onChange={(cityName, preset) => {
+                if (preset) {
+                  handleSelectPreset(preset);
+                } else {
+                  const next = selectLocationPreset(cityName);
+                  onSelectLocationPreset?.({
+                    id: `custom-${next.city}`,
+                    city: next.city,
+                    region: next.region,
+                    country: next.country,
+                    countryCode: next.countryCode,
+                    timeZone: next.timeZone,
+                    locale: next.locale,
+                    lat: next.coords.lat,
+                    lng: next.coords.lng,
+                  });
+                }
               }}
-              className="flex-1 min-w-0 h-8 px-2 rounded-lg bg-white/85 dark:bg-[#0d221c]/85 border border-emerald-950/12 dark:border-emerald-200/18 text-[11px] font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-[#0f5e43]"
-            >
-              {LOCATION_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.city} ({preset.country})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={effectiveGpsBusy}
-              onClick={handleGpsClick}
-              title="זהה מיקום מדויק עם GPS"
-              className="h-8 px-2.5 rounded-lg bg-[#0f5e43]/12 hover:bg-[#0f5e43]/20 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
-            >
-              <Navigation className="w-3 h-3" />
-              <span>{effectiveGpsBusy ? '...' : 'GPS'}</span>
-            </button>
+            />
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">

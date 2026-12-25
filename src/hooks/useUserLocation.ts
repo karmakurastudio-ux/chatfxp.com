@@ -48,9 +48,10 @@ export function useUserLocation() {
     [selectLocationPreset],
   );
 
-  const requestBrowserLocation = useCallback(() => {
-    void upgradeToBrowserGps();
-  }, [upgradeToBrowserGps]);
+  const requestBrowserLocation = useCallback(
+    () => upgradeToBrowserGps(),
+    [upgradeToBrowserGps],
+  );
 
   return {
     location: {

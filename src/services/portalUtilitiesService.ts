@@ -1,4 +1,5 @@
 import { ISRAEL_CITIES } from '../types/portal';
+import { findLocationPresetByName, getCachedLocation } from './locationService';
 import type {
   AirportLoadStatus,
   BabyNameEntry,
@@ -88,29 +89,75 @@ const CITY_FALLBACK_TEMP: Record<string, { tempC: number; conditionHe: string; i
   'נתניה': { tempC: 18, conditionHe: 'בהיר', icon: 'sun' },
   'פתח תקווה': { tempC: 18, conditionHe: 'מעונן חלקית', icon: 'partly' },
   'מודיעין-מכבים-רעות': { tempC: 16, conditionHe: 'נעים', icon: 'partly' },
+  'שנגחאי': { tempC: 14, conditionHe: 'מעונן חלקית', icon: 'partly' },
+  'בייג׳ינג': { tempC: 8, conditionHe: 'בהיר וקריר', icon: 'sun' },
+  'שנזן': { tempC: 22, conditionHe: 'נעים', icon: 'partly' },
+  'הונג קונג': { tempC: 21, conditionHe: 'מעונן חלקית', icon: 'partly' },
+  'טוקיו': { tempC: 12, conditionHe: 'בהיר', icon: 'sun' },
+  'בנגקוק': { tempC: 31, conditionHe: 'חם ולח', icon: 'sun' },
+  'לונדון': { tempC: 10, conditionHe: 'מעונן', icon: 'cloud' },
+  'ניו יורק': { tempC: 9, conditionHe: 'בהיר וקריר', icon: 'partly' },
 };
+
+function resolveTargetCoordinates(cityName: string): {
+  name: string;
+  lat: number;
+  lng: number;
+  timeZone: string;
+  isAbroad: boolean;
+} {
+  const clean = (cityName || '').trim();
+  const preset = findLocationPresetByName(clean);
+  if (preset) {
+    return {
+      name: preset.city,
+      lat: preset.lat,
+      lng: preset.lng,
+      timeZone: preset.timeZone || 'Asia/Jerusalem',
+      isAbroad: Boolean(preset.isAbroad),
+    };
+  }
+  const cached = getCachedLocation();
+  if (cached && (!clean || cached.city === clean || cached.displayLabel === clean)) {
+    return {
+      name: clean || cached.displayLabel || cached.city,
+      lat: cached.coords.lat,
+      lng: cached.coords.lng,
+      timeZone: cached.timeZone || 'Asia/Jerusalem',
+      isAbroad: cached.countryCode !== 'IL',
+    };
+  }
+  const fallbackCity =
+    ISRAEL_CITIES.find((c) => c.name === clean || (clean && clean.includes(c.name.split('-')[0]))) ||
+    ISRAEL_CITIES[0];
+  return {
+    name: clean || fallbackCity.name,
+    lat: fallbackCity.lat,
+    lng: fallbackCity.lng,
+    timeZone: fallbackCity.timeZone || 'Asia/Jerusalem',
+    isAbroad: Boolean(fallbackCity.isAbroad),
+  };
+}
 
 const weatherCache = new Map<string, { data: LocalizedWeatherInfo; ts: number }>();
 
 export async function fetchLocalizedWeather(cityName: string): Promise<LocalizedWeatherInfo> {
-  const normalizedCity = cityName || 'תל אביב-יפו';
+  const normalizedCity = (cityName || '').trim() || 'תל אביב-יפו';
   const cached = weatherCache.get(normalizedCity);
   if (cached && Date.now() - cached.ts < 10 * 60 * 1000) {
     return cached.data;
   }
 
-  const cityEntry =
-    ISRAEL_CITIES.find((c) => c.name === normalizedCity || normalizedCity.includes(c.name.split('-')[0])) ||
-    ISRAEL_CITIES[0];
+  const target = resolveTargetCoordinates(normalizedCity);
 
-  const fallbackMeta = CITY_FALLBACK_TEMP[cityEntry.name] || {
+  const fallbackMeta = CITY_FALLBACK_TEMP[target.name] || {
     tempC: 18,
     conditionHe: 'בהיר ונעים',
     icon: 'sun' as const,
   };
 
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${cityEntry.lat}&longitude=${cityEntry.lng}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Asia%2FJerusalem`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${target.lat}&longitude=${target.lng}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 3500);
     const res = await fetch(url, { signal: controller.signal });
@@ -129,7 +176,7 @@ export async function fetchLocalizedWeather(cityName: string): Promise<Localized
       if (json.current && typeof json.current.temperature_2m === 'number') {
         const mapped = mapWmoCodeToHebrew(Number(json.current.weather_code ?? 0));
         const liveData: LocalizedWeatherInfo = {
-          city: cityEntry.name,
+          city: target.name,
           tempC: Math.round(json.current.temperature_2m),
           feelsLikeC: Math.round(json.current.apparent_temperature ?? json.current.temperature_2m),
           conditionHe: mapped.conditionHe,
@@ -148,7 +195,7 @@ export async function fetchLocalizedWeather(cityName: string): Promise<Localized
   }
 
   const fallback: LocalizedWeatherInfo = {
-    city: cityEntry.name,
+    city: target.name,
     tempC: fallbackMeta.tempC,
     feelsLikeC: fallbackMeta.tempC,
     conditionHe: fallbackMeta.conditionHe,
@@ -174,30 +221,38 @@ const HEBCAL_CITY_GEONAMES: Record<string, { geonameid: number; candleOffsetMin:
   'ראשון לציון': { geonameid: 293703, candleOffsetMin: 18 },
 };
 
-function formatTimeIsoToHHMM(isoStr: string | undefined, fallback: string): string {
+function formatTimeIsoToHHMM(isoStr: string | undefined, fallback: string, timeZone = 'Asia/Jerusalem'): string {
   if (!isoStr) return fallback;
   const parsed = new Date(isoStr);
   if (Number.isNaN(parsed.getTime())) return fallback;
-  return parsed.toLocaleTimeString('he-IL', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Jerusalem',
-  });
+  try {
+    return parsed.toLocaleTimeString('he-IL', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone,
+    });
+  } catch {
+    return parsed.toLocaleTimeString('he-IL', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  }
 }
 
 export async function fetchShabbatAndZmanim(cityName: string): Promise<ShabbatZmanimInfo> {
-  const cityEntry =
-    ISRAEL_CITIES.find((c) => c.name === cityName || cityName.includes(c.name.split('-')[0])) ||
-    ISRAEL_CITIES[0];
-  const geo = HEBCAL_CITY_GEONAMES[cityEntry.name] || { geonameid: 293397, candleOffsetMin: 18 };
+  const target = resolveTargetCoordinates(cityName);
+  const geo = HEBCAL_CITY_GEONAMES[target.name];
+  const candleOffsetMin = geo?.candleOffsetMin ?? (target.name === 'ירושלים' ? 40 : 18);
   const todayIso = new Date().toISOString().slice(0, 10);
+  const tzEncoded = encodeURIComponent(target.timeZone);
 
   const fallback: ShabbatZmanimInfo = {
-    city: cityEntry.name,
+    city: target.name,
     parashaHe: 'פרשת השבוע',
-    candleLighting: cityEntry.name === 'ירושלים' ? '16:14' : cityEntry.name === 'חיפה' ? '16:22' : '16:33',
-    havdalah: cityEntry.name === 'ירושלים' ? '17:32' : '17:34',
+    candleLighting: target.name === 'ירושלים' ? '16:14' : target.name === 'חיפה' ? '16:22' : '16:33',
+    havdalah: target.name === 'ירושלים' ? '17:32' : '17:34',
     shabbatDateHe: 'שבת קודש הקרובה',
     zmanim: {
       alotHaShachar: '05:19',
@@ -215,13 +270,13 @@ export async function fetchShabbatAndZmanim(cityName: string): Promise<ShabbatZm
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 3800);
+    const shabbatUrl = geo
+      ? `https://www.hebcal.com/shabbat?cfg=json&geonameid=${geo.geonameid}&M=on&b=${candleOffsetMin}&lg=he`
+      : `https://www.hebcal.com/shabbat?cfg=json&geo=pos&latitude=${target.lat}&longitude=${target.lng}&tzid=${tzEncoded}&M=on&b=${candleOffsetMin}&lg=he`;
     const [shabbatRes, zmanimRes] = await Promise.all([
+      fetch(shabbatUrl, { signal: controller.signal }),
       fetch(
-        `https://www.hebcal.com/shabbat?cfg=json&geonameid=${geo.geonameid}&M=on&b=${geo.candleOffsetMin}&lg=he`,
-        { signal: controller.signal },
-      ),
-      fetch(
-        `https://www.hebcal.com/zmanim?cfg=json&latitude=${cityEntry.lat}&longitude=${cityEntry.lng}&tzid=Asia%2FJerusalem&date=${todayIso}`,
+        `https://www.hebcal.com/zmanim?cfg=json&latitude=${target.lat}&longitude=${target.lng}&tzid=${tzEncoded}&date=${todayIso}`,
         { signal: controller.signal },
       ),
     ]);
@@ -242,11 +297,11 @@ export async function fetchShabbatAndZmanim(cityName: string): Promise<ShabbatZm
       const havdalahItem = items.find((i) => i.category === 'havdalah');
       const parashaItem = items.find((i) => i.category === 'parashat');
       if (candleItem?.date) {
-        candleLighting = formatTimeIsoToHHMM(candleItem.date, candleLighting);
+        candleLighting = formatTimeIsoToHHMM(candleItem.date, candleLighting, target.timeZone);
         live = true;
       }
       if (havdalahItem?.date) {
-        havdalah = formatTimeIsoToHHMM(havdalahItem.date, havdalah);
+        havdalah = formatTimeIsoToHHMM(havdalahItem.date, havdalah, target.timeZone);
         shabbatDateHe = new Date(havdalahItem.date).toLocaleDateString('he-IL', {
           day: 'numeric',
           month: 'long',
@@ -261,19 +316,23 @@ export async function fetchShabbatAndZmanim(cityName: string): Promise<ShabbatZm
     if (zmanimRes.ok) {
       const zJson = (await zmanimRes.json()) as { times?: Record<string, string> };
       const t = zJson.times || {};
-      zmanim.alotHaShachar = formatTimeIsoToHHMM(t.alotHaShachar, zmanim.alotHaShachar);
-      zmanim.sunrise = formatTimeIsoToHHMM(t.sunrise, zmanim.sunrise);
-      zmanim.sofZmanShma = formatTimeIsoToHHMM(t.sofZmanShma, zmanim.sofZmanShma);
-      zmanim.chatzot = formatTimeIsoToHHMM(t.chatzot, zmanim.chatzot);
-      zmanim.minchaGedola = formatTimeIsoToHHMM(t.minchaGedola, zmanim.minchaGedola);
-      zmanim.plagHaMincha = formatTimeIsoToHHMM(t.plagHaMincha, zmanim.plagHaMincha);
-      zmanim.sunset = formatTimeIsoToHHMM(t.sunset, zmanim.sunset);
-      zmanim.tzeitHaKochavim = formatTimeIsoToHHMM(t.tzeit7083deg || t.tzeit85deg, zmanim.tzeitHaKochavim);
+      zmanim.alotHaShachar = formatTimeIsoToHHMM(t.alotHaShachar, zmanim.alotHaShachar, target.timeZone);
+      zmanim.sunrise = formatTimeIsoToHHMM(t.sunrise, zmanim.sunrise, target.timeZone);
+      zmanim.sofZmanShma = formatTimeIsoToHHMM(t.sofZmanShma, zmanim.sofZmanShma, target.timeZone);
+      zmanim.chatzot = formatTimeIsoToHHMM(t.chatzot, zmanim.chatzot, target.timeZone);
+      zmanim.minchaGedola = formatTimeIsoToHHMM(t.minchaGedola, zmanim.minchaGedola, target.timeZone);
+      zmanim.plagHaMincha = formatTimeIsoToHHMM(t.plagHaMincha, zmanim.plagHaMincha, target.timeZone);
+      zmanim.sunset = formatTimeIsoToHHMM(t.sunset, zmanim.sunset, target.timeZone);
+      zmanim.tzeitHaKochavim = formatTimeIsoToHHMM(
+        t.tzeit7083deg || t.tzeit85deg,
+        zmanim.tzeitHaKochavim,
+        target.timeZone,
+      );
       live = true;
     }
 
     return {
-      city: cityEntry.name,
+      city: target.name,
       parashaHe,
       candleLighting,
       havdalah,

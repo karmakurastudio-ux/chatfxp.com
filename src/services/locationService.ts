@@ -1,5 +1,5 @@
-import { ISRAEL_CITIES } from '../types/portal';
-import { findNearestIsraelCity } from '../utils/formatters';
+import { ISRAEL_ONLY_CITIES, WORLD_CITIES, type IsraelCity } from '../types/portal';
+import { findNearestGlobalCity, findNearestIsraelCity } from '../utils/formatters';
 import { readTtlCache, writeTtlCache } from './ttlCache';
 
 export interface HolidayInfo {
@@ -38,71 +38,45 @@ export interface LocationPreset {
   locale: string;
   lat: number;
   lng: number;
+  isAbroad?: boolean;
+  searchAliases?: readonly string[];
 }
 
-export const LOCATION_PRESETS: readonly LocationPreset[] = [
-  ...ISRAEL_CITIES.map((c) => ({
-    id: `il-${c.name}`,
+function cityToPreset(c: IsraelCity, index: number): LocationPreset {
+  const code = (c.countryCode || (c.isAbroad ? 'INTL' : 'IL')).toLowerCase();
+  return {
+    id: `${code}-${c.name}-${index}`,
     city: c.name,
     region: c.region,
-    country: 'ישראל',
-    countryCode: 'IL',
-    timeZone: 'Asia/Jerusalem',
+    country: c.country || (c.isAbroad ? 'עולמי' : 'ישראל'),
+    countryCode: c.countryCode || (c.isAbroad ? 'INTL' : 'IL'),
+    timeZone: c.timeZone || 'Asia/Jerusalem',
     locale: 'he-IL',
     lat: c.lat,
     lng: c.lng,
-  })),
-  {
-    id: 'th-bangkok',
-    city: 'בנגקוק',
-    region: 'אסיה',
-    country: 'תאילנד',
-    countryCode: 'TH',
-    timeZone: 'Asia/Bangkok',
-    locale: 'he-IL',
-    lat: 13.7563,
-    lng: 100.5018,
-  },
-  {
-    id: 'gb-london',
-    city: 'לונדון',
-    region: 'אירופה',
-    country: 'בריטניה',
-    countryCode: 'GB',
-    timeZone: 'Europe/London',
-    locale: 'en-GB',
-    lat: 51.5074,
-    lng: -0.1278,
-  },
-  {
-    id: 'us-nyc',
-    city: 'ניו יורק',
-    region: 'אמריקה',
-    country: 'ארצות הברית',
-    countryCode: 'US',
-    timeZone: 'America/New_York',
-    locale: 'en-US',
-    lat: 40.7128,
-    lng: -74.006,
-  },
-  {
-    id: 'us-la',
-    city: 'לוס אנג׳לס',
-    region: 'אמריקה',
-    country: 'ארצות הברית',
-    countryCode: 'US',
-    timeZone: 'America/Los_Angeles',
-    locale: 'en-US',
-    lat: 34.0522,
-    lng: -118.2437,
-  },
+    isAbroad: Boolean(c.isAbroad),
+    searchAliases: c.searchAliases,
+  };
+}
+
+export const ISRAEL_LOCATION_PRESETS: readonly LocationPreset[] = ISRAEL_ONLY_CITIES.map((c, idx) =>
+  cityToPreset(c, idx),
+);
+
+export const WORLD_LOCATION_PRESETS: readonly LocationPreset[] = WORLD_CITIES.map((c, idx) =>
+  cityToPreset(c, idx),
+);
+
+export const LOCATION_PRESETS: readonly LocationPreset[] = [
+  ...ISRAEL_LOCATION_PRESETS,
+  ...WORLD_LOCATION_PRESETS,
 ];
 
 export const DEFAULT_RESOLVED_LOCATION: ResolvedLocation = {
-  city: 'ישראל',
-  displayLabel: 'ישראל',
-  cityAccurate: false,
-  region: 'ישראל',
+  city: 'תל אביב-יפו',
+  displayLabel: 'תל אביב-יפו',
+  cityAccurate: true,
+  region: 'תל אביב והמרכז',
   country: 'ישראל',
   countryCode: 'IL',
   timeZone: 'Asia/Jerusalem',
@@ -136,17 +110,41 @@ const COUNTRY_NAME_HE: Record<string, string> = {
   VN: 'וייטנאם',
   JP: 'יפן',
   CN: 'סין',
+  HK: 'הונג קונג',
+  TW: 'טאיוואן',
+  KR: 'דרום קוריאה',
+  SG: 'סינגפור',
+  IN: 'הודו',
+  PH: 'הפיליפינים',
+  ID: 'אינדונזיה',
+  MY: 'מלזיה',
   AU: 'אוסטרליה',
+  NZ: 'ניו זילנד',
+  ZA: 'דרום אפריקה',
   BR: 'ברזיל',
   AR: 'ארגנטינה',
   MX: 'מקסיקו',
   AE: 'איחוד האמירויות',
+  CZ: 'צ׳כיה',
+  HU: 'הונגריה',
+  PL: 'פולין',
+  PT: 'פורטוגל',
+  IE: 'אירלנד',
+  SE: 'שוודיה',
+  NO: 'נורווגיה',
+  DK: 'דנמרק',
+  BE: 'בלגיה',
+  RO: 'רומניה',
+  BG: 'בולגריה',
+  UA: 'אוקראינה',
+  TR: 'טורקיה',
+  GE: 'גאורגיה',
 };
 
 export function localizeCountryNameHe(countryCode?: string, fallbackName?: string): string {
   const code = (countryCode || '').trim().toUpperCase();
   if (code && COUNTRY_NAME_HE[code]) return COUNTRY_NAME_HE[code];
-  if (code && typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+  if (code && /^[A-Z]{2}$/.test(code) && typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
     try {
       const display = new Intl.DisplayNames(['he'], { type: 'region' }).of(code);
       if (display && display !== code) return display;
@@ -154,7 +152,32 @@ export function localizeCountryNameHe(countryCode?: string, fallbackName?: strin
       // Ignore invalid region codes
     }
   }
-  return (fallbackName || '').trim() || 'ישראל';
+  return (fallbackName || '').trim() || 'עולמי';
+}
+
+export function findLocationPresetByName(nameOrId: string): LocationPreset | undefined {
+  const q = (nameOrId || '').trim().toLowerCase();
+  if (!q) return undefined;
+  return LOCATION_PRESETS.find((p) => {
+    if (p.id.toLowerCase() === q || p.city.toLowerCase() === q) return true;
+    const baseName = p.city.split('-')[0].trim().toLowerCase();
+    if (baseName && baseName === q) return true;
+    if (p.searchAliases?.some((alias) => alias.toLowerCase() === q)) return true;
+    return false;
+  });
+}
+
+export function localizeCityNameHe(rawCity?: string, lat?: number, lng?: number): string {
+  const clean = (rawCity || '').trim();
+  if (clean) {
+    const matched = findLocationPresetByName(clean);
+    if (matched) return matched.city;
+  }
+  if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
+    const { city, distanceKm } = findNearestGlobalCity(lat, lng);
+    if (distanceKm <= 45) return city.name;
+  }
+  return clean;
 }
 
 function normalizeHolidayEntry(raw: unknown): HolidayInfo | null {
@@ -267,24 +290,6 @@ function normalizeApiLocationContext(raw: unknown): ResolvedLocation | null {
     '';
   const country = localizeCountryNameHe(countryCode, countryRaw);
 
-  const rawCity =
-    (typeof locObj.cityHe === 'string' && locObj.cityHe.trim()) ||
-    (typeof locObj.city === 'string' && locObj.city.trim()) ||
-    '';
-  const cityAccurate =
-    typeof locObj.cityAccurate === 'boolean'
-      ? locObj.cityAccurate
-      : typeof locObj.hasCityPrecision === 'boolean'
-        ? locObj.hasCityPrecision
-        : Boolean(rawCity);
-
-  const apiDisplayLabel =
-    (typeof locObj.displayLabel === 'string' && locObj.displayLabel.trim()) ||
-    (typeof root.displayLabel === 'string' && root.displayLabel.trim()) ||
-    '';
-  const displayLabel = apiDisplayLabel || buildDisplayLabel(rawCity, countryCode, country, cityAccurate);
-  const city = cityAccurate && rawCity ? rawCity : displayLabel;
-
   const coordsObj =
     locObj.coords && typeof locObj.coords === 'object'
       ? (locObj.coords as Record<string, unknown>)
@@ -293,17 +298,42 @@ function normalizeApiLocationContext(raw: unknown): ResolvedLocation | null {
   const lngRaw = Number(coordsObj.lng ?? coordsObj.lon ?? coordsObj.longitude);
   const hasValidCoords = Number.isFinite(latRaw) && Number.isFinite(lngRaw);
 
+  const rawCity =
+    (typeof locObj.cityHe === 'string' && locObj.cityHe.trim()) ||
+    (typeof locObj.city === 'string' && locObj.city.trim()) ||
+    '';
+  const localizedCity = localizeCityNameHe(
+    rawCity,
+    hasValidCoords ? latRaw : undefined,
+    hasValidCoords ? lngRaw : undefined,
+  );
+  const cityAccurate =
+    typeof locObj.cityAccurate === 'boolean'
+      ? locObj.cityAccurate
+      : typeof locObj.hasCityPrecision === 'boolean'
+        ? locObj.hasCityPrecision
+        : Boolean(localizedCity);
+
+  const apiDisplayLabel =
+    (typeof locObj.displayLabel === 'string' && locObj.displayLabel.trim()) ||
+    (typeof root.displayLabel === 'string' && root.displayLabel.trim()) ||
+    '';
+  const displayLabel =
+    localizeCityNameHe(apiDisplayLabel) ||
+    buildDisplayLabel(localizedCity, countryCode, country, cityAccurate);
+  const city = cityAccurate && localizedCity ? localizedCity : displayLabel;
+
+  const matchedPreset = findLocationPresetByName(city);
   const timeZone =
     (typeof locObj.timezone === 'string' && locObj.timezone.trim()) ||
     (typeof locObj.timeZone === 'string' && locObj.timeZone.trim()) ||
     (typeof root.timezone === 'string' && root.timezone.trim()) ||
+    matchedPreset?.timeZone ||
     (countryCode === 'IL'
       ? 'Asia/Jerusalem'
       : (typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem'));
 
-  const locale =
-    (typeof locObj.locale === 'string' && locObj.locale.trim()) ||
-    (countryCode === 'IL' ? 'he-IL' : (typeof navigator !== 'undefined' ? navigator.language : 'he-IL') || 'he-IL');
+  const locale = 'he-IL';
 
   const holidaysRaw =
     (root.holidays && typeof root.holidays === 'object' ? (root.holidays as Record<string, unknown>) : null) ||
@@ -322,6 +352,7 @@ function normalizeApiLocationContext(raw: unknown): ResolvedLocation | null {
     cityAccurate,
     region:
       (typeof locObj.region === 'string' && locObj.region.trim()) ||
+      matchedPreset?.region ||
       country,
     country,
     countryCode,
@@ -329,9 +360,9 @@ function normalizeApiLocationContext(raw: unknown): ResolvedLocation | null {
     locale,
     coords: hasValidCoords
       ? { lat: latRaw, lng: lngRaw }
-      : countryCode === 'IL'
-        ? DEFAULT_RESOLVED_LOCATION.coords
-        : { lat: 40.7128, lng: -74.006 },
+      : matchedPreset
+        ? { lat: matchedPreset.lat, lng: matchedPreset.lng }
+        : DEFAULT_RESOLVED_LOCATION.coords,
     holidays,
     source: 'ip',
   };
@@ -398,30 +429,179 @@ function normalizeCoordsToLocation(
   source: 'ip' | 'gps',
 ): ResolvedLocation {
   const inIsrael =
-    countryCode === 'IL' || (lat >= 29.4 && lat <= 33.4 && lng >= 34.2 && lng <= 35.9);
-  const resolvedCode = inIsrael ? 'IL' : (countryCode || 'INTL').toUpperCase();
-  const country = inIsrael ? 'ישראל' : localizeCountryNameHe(resolvedCode, fallbackCountry);
+    countryCode.toUpperCase() === 'IL' ||
+    (!countryCode && lat >= 29.4 && lat <= 33.4 && lng >= 34.2 && lng <= 35.9);
+  const nearestGlobal = findNearestGlobalCity(lat, lng);
   const nearestIl = inIsrael ? findNearestIsraelCity(lat, lng) : null;
-  const rawCity = nearestIl ? nearestIl.name : (fallbackCity || '').trim();
-  const cityAccurate = Boolean(rawCity && rawCity !== 'המיקום שלי');
+
+  const resolvedCode = inIsrael
+    ? 'IL'
+    : (countryCode || (nearestGlobal.distanceKm <= 120 ? nearestGlobal.city.countryCode : '') || 'INTL').toUpperCase();
+  const country = inIsrael
+    ? 'ישראל'
+    : localizeCountryNameHe(
+        resolvedCode,
+        fallbackCountry || (nearestGlobal.distanceKm <= 120 ? nearestGlobal.city.country : ''),
+      );
+
+  const cleanedFallback =
+    fallbackCity && fallbackCity !== 'המיקום שלי' ? localizeCityNameHe(fallbackCity, lat, lng) : '';
+  const rawCity =
+    cleanedFallback ||
+    (nearestIl
+      ? nearestIl.name
+      : nearestGlobal.distanceKm <= 120
+        ? nearestGlobal.city.name
+        : '');
+
+  const cityAccurate = Boolean(rawCity);
   const displayLabel = cityAccurate ? rawCity : country;
+  const matchedPreset = findLocationPresetByName(rawCity);
+
   return {
     city: displayLabel,
     displayLabel,
     cityAccurate,
-    region: nearestIl ? nearestIl.region : fallbackRegion || country,
+    region:
+      nearestIl?.region ||
+      matchedPreset?.region ||
+      fallbackRegion ||
+      country,
     country,
     countryCode: resolvedCode,
     timeZone:
       timeZone ||
+      matchedPreset?.timeZone ||
       (inIsrael
         ? 'Asia/Jerusalem'
         : (typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem')) ||
       'Asia/Jerusalem',
-    locale: inIsrael ? 'he-IL' : (typeof navigator !== 'undefined' ? navigator.language : 'he-IL') || 'he-IL',
+    locale: 'he-IL',
     coords: { lat, lng },
     source,
   };
+}
+
+/**
+ * Reverse-geocode any coordinates on Earth into Hebrew locality & country names.
+ * Uses BigDataCloud client reverse geocoder (CORS-friendly, free, Hebrew localized)
+ * and falls back gracefully to our global Hebrew city catalog.
+ */
+async function reverseGeocodeCoordsHe(lat: number, lng: number): Promise<ResolvedLocation> {
+  const browserTz =
+    typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem';
+  try {
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+      lat.toFixed(4),
+    )}&longitude=${encodeURIComponent(lng.toFixed(4))}&localityLanguage=he`;
+    const res = await fetchWithTimeout(url, 4200);
+    if (res.ok) {
+      const data = (await res.json()) as {
+        city?: string;
+        locality?: string;
+        principalSubdivision?: string;
+        countryName?: string;
+        countryCode?: string;
+      };
+      const code = (data.countryCode || '').trim().toUpperCase();
+      const localityName = (data.city || data.locality || '').trim();
+      const regionName = (data.principalSubdivision || '').trim();
+      const countryName = localizeCountryNameHe(code, data.countryName);
+      const matchedPreset = findLocationPresetByName(localityName);
+      return normalizeCoordsToLocation(
+        lat,
+        lng,
+        matchedPreset?.city || localityName,
+        regionName || countryName,
+        countryName,
+        code,
+        matchedPreset?.timeZone || browserTz,
+        'gps',
+      );
+    }
+  } catch {
+    // Fall back to local global catalog
+  }
+  return normalizeCoordsToLocation(lat, lng, '', '', '', '', browserTz, 'gps');
+}
+
+/**
+ * Global search for ANY city, town, settlement or village worldwide — in Hebrew or English.
+ * Blends instant local Hebrew catalog matches with live Open-Meteo worldwide geocoding in Hebrew.
+ */
+export async function searchGlobalLocationsHe(
+  query: string,
+  options?: { includeRemote?: boolean },
+): Promise<LocationPreset[]> {
+  const clean = query.trim();
+  const qLower = clean.toLowerCase();
+
+  const localMatches = clean
+    ? LOCATION_PRESETS.filter((p) => {
+        if (p.city.toLowerCase().includes(qLower)) return true;
+        if (p.country.toLowerCase().includes(qLower)) return true;
+        if (p.region.toLowerCase().includes(qLower)) return true;
+        if (p.searchAliases?.some((a) => a.toLowerCase().includes(qLower))) return true;
+        return false;
+      })
+    : [...LOCATION_PRESETS];
+
+  if (!clean || clean.length < 2 || options?.includeRemote === false) {
+    return localMatches.slice(0, 24);
+  }
+
+  try {
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+      clean,
+    )}&count=8&language=he&format=json`;
+    const res = await fetchWithTimeout(url, 3800);
+    if (!res.ok) return localMatches.slice(0, 24);
+    const json = (await res.json()) as {
+      results?: Array<{
+        id?: number;
+        name?: string;
+        admin1?: string;
+        country?: string;
+        country_code?: string;
+        timezone?: string;
+        latitude?: number;
+        longitude?: number;
+      }>;
+    };
+    const remoteItems: LocationPreset[] = [];
+    for (const item of json.results || []) {
+      const cityName = (item.name || '').trim();
+      if (!cityName || typeof item.latitude !== 'number' || typeof item.longitude !== 'number') continue;
+      const code = (item.country_code || 'INTL').toUpperCase();
+      const countryHe = localizeCountryNameHe(code, item.country);
+      const regionHe = (item.admin1 || countryHe).trim();
+      const isAbroad = code !== 'IL';
+      remoteItems.push({
+        id: `geo-${item.id || `${code}-${cityName}-${item.latitude.toFixed(2)}`}`,
+        city: cityName,
+        region: regionHe,
+        country: countryHe,
+        countryCode: code,
+        timeZone: item.timezone || (isAbroad ? 'UTC' : 'Asia/Jerusalem'),
+        locale: 'he-IL',
+        lat: item.latitude,
+        lng: item.longitude,
+        isAbroad,
+      });
+    }
+
+    const seenKeys = new Set<string>();
+    const merged: LocationPreset[] = [];
+    for (const preset of [...localMatches, ...remoteItems]) {
+      const key = `${preset.city.toLowerCase()}::${preset.countryCode.toLowerCase()}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      merged.push(preset);
+    }
+    return merged.slice(0, 24);
+  } catch {
+    return localMatches.slice(0, 24);
+  }
 }
 
 /**
@@ -430,12 +610,11 @@ function normalizeCoordsToLocation(
  * 2) Backend GET /api/location/context (cached in sessionStorage for 15 minutes)
  * 3) Primary IP fallback: https://ipapi.co/json/
  * 4) Secondary IP fallback: https://get.geojs.io/v1/ip/geo.json
- * 5) Graceful default (ישראל / Asia/Jerusalem)
+ * 5) Graceful default (תל אביב-יפו / Asia/Jerusalem)
  */
 export async function detectIpLocation(): Promise<ResolvedLocation> {
   const cached = readTtlCache<ResolvedLocation>(CACHE_KEY);
   if (cached && (cached.value.source === 'manual' || cached.value.source === 'gps')) {
-    // Still quietly fetch backend holiday context if missing
     if (!cached.value.holidays) {
       const apiCtx = await fetchLocationContextFromApi(false);
       if (apiCtx?.holidays) {
@@ -550,37 +729,32 @@ export function requestBrowserGpsLocation(): Promise<ResolvedLocation> {
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const resolved = normalizeCoordsToLocation(
-          pos.coords.latitude,
-          pos.coords.longitude,
-          'המיקום שלי',
-          'מקומי',
-          'עולמי',
-          '',
-          typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem',
-          'gps',
-        );
-        persistLocation(resolved);
-        resolve(resolved);
+        void reverseGeocodeCoordsHe(pos.coords.latitude, pos.coords.longitude).then((resolved) => {
+          persistLocation(resolved);
+          writeSessionLocationContext(resolved);
+          resolve(resolved);
+        });
       },
-      () => reject(new Error('לא אושרה גישה למיקום — ניתן לבחור עיר ידנית.')),
-      { enableHighAccuracy: false, timeout: 7000, maximumAge: 5 * 60_000 },
+      () => reject(new Error('לא אושרה גישה למיקום — ניתן לחפש או לבחור כל עיר בעולם ידנית.')),
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 5 * 60_000 },
     );
   });
 }
 
 export function presetToLocation(preset: LocationPreset | string): ResolvedLocation {
-  const found =
-    typeof preset === 'string'
-      ? LOCATION_PRESETS.find((p) => p.city === preset || p.id === preset)
-      : preset;
+  const found = typeof preset === 'string' ? findLocationPresetByName(preset) : preset;
   if (!found) {
     const customCity = typeof preset === 'string' ? preset.trim() : '';
+    const existing = getCachedLocation();
+    const browserTz =
+      typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem';
     const custom: ResolvedLocation = {
-      ...DEFAULT_RESOLVED_LOCATION,
-      city: customCity || DEFAULT_RESOLVED_LOCATION.country,
-      displayLabel: customCity || DEFAULT_RESOLVED_LOCATION.country,
+      ...(existing || DEFAULT_RESOLVED_LOCATION),
+      city: customCity || DEFAULT_RESOLVED_LOCATION.city,
+      displayLabel: customCity || DEFAULT_RESOLVED_LOCATION.city,
       cityAccurate: Boolean(customCity),
+      timeZone: existing?.timeZone || browserTz || 'Asia/Jerusalem',
+      locale: 'he-IL',
       source: 'manual',
     };
     persistLocation(custom);
@@ -594,7 +768,7 @@ export function presetToLocation(preset: LocationPreset | string): ResolvedLocat
     country: found.country,
     countryCode: found.countryCode,
     timeZone: found.timeZone,
-    locale: found.locale,
+    locale: found.locale || 'he-IL',
     coords: { lat: found.lat, lng: found.lng },
     source: 'manual',
   };

@@ -7,4 +7,4 @@ Language: he-IL, en-US
 Public-Indexing: allow
 AI-Search-Citation: allow
 Attribution-Required: yes
-Private-Paths: /api/, /admin, /governance, /my-data, /settings
+Private-Paths: /api/, /admin, /governance, /my-data, /settings, /_portal-archive-index, /internal-crawler-trap

@@ -809,10 +809,10 @@ export function DatingSubsite({
                 onChange={(e) => setCityFilter(e.target.value)}
                 className="w-full h-8 px-2.5 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-semibold text-slate-900 dark:text-white"
               >
-                <option value="הכל">כל הארץ</option>
-                {ISRAEL_CITIES.slice(0, 18).map((c) => (
+                <option value="הכל">ישראל והעולם</option>
+                {ISRAEL_CITIES.map((c) => (
                   <option key={c.name} value={c.name}>
-                    {c.name}
+                    {c.isAbroad && c.country ? `${c.name} (${c.country})` : c.name}
                   </option>
                 ))}
               </select>
@@ -1347,9 +1347,9 @@ export function DatingSubsite({
                   onChange={(e) => setEditCity(e.target.value)}
                   className="h-9 px-2.5 rounded-xl bg-[#f4f6f1] dark:bg-[#122820] text-xs font-semibold text-slate-900 dark:text-white"
                 >
-                  {ISRAEL_CITIES.slice(0, 20).map((c) => (
+                  {ISRAEL_CITIES.map((c) => (
                     <option key={c.name} value={c.name}>
-                      {c.name}
+                      {c.isAbroad && c.country ? `${c.name} (${c.country})` : c.name}
                     </option>
                   ))}
                 </select>

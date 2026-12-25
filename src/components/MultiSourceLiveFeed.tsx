@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Clock,
@@ -21,6 +21,8 @@ import {
   type MultiSourceFeedSnapshot,
 } from '../services/multiSourceFeedService';
 import { formatHebrewTimeAgo } from '../utils/formatters';
+import { useDailyFeedNuggets } from '../hooks/useDailyFeedNuggets';
+import { DailyNuggetCard } from './DailyNuggetCard';
 
 interface MultiSourceLiveFeedProps {
   /** Optional real community posts to show inside the "קהילה" tab or blended sparingly */
@@ -182,6 +184,7 @@ export function MultiSourceLiveFeed({
   const [loading, setLoading] = useState<boolean>(() => !getCachedMultiSourceFeed());
   const [refreshing, setRefreshing] = useState(false);
   const [visibleCount, setVisibleCount] = useState(14);
+  const dailyNuggets = useDailyFeedNuggets();
 
   const loadFeed = useCallback(async (force = false) => {
     if (force) setRefreshing(true);
@@ -324,15 +327,43 @@ export function MultiSourceLiveFeed({
             </div>
           ) : filteredItems.length > 0 ? (
             <div className="space-y-3">
-              {filteredItems.slice(0, visibleCount).map((item) => (
-                <LiveStoryCard
-                  key={item.id}
-                  item={item}
-                  userLocale={userLocale}
-                  userTimeZone={userTimeZone}
-                  onStartDiscussion={onStartDiscussion}
-                />
-              ))}
+              {filteredItems.slice(0, visibleCount).map((item, idx) => {
+                const nugget = dailyNuggets.getNuggetAfterIndex(idx, {
+                  firstAfterIndex: 2,
+                  everyN: 5,
+                });
+                return (
+                  <Fragment key={item.id}>
+                    <LiveStoryCard
+                      item={item}
+                      userLocale={userLocale}
+                      userTimeZone={userTimeZone}
+                      onStartDiscussion={onStartDiscussion}
+                    />
+                    {nugget && (
+                      <DailyNuggetCard
+                        key={`nugget-${nugget.id}`}
+                        item={nugget}
+                        liked={Boolean(dailyNuggets.state.likedIds[nugget.id])}
+                        saved={Boolean(dailyNuggets.state.savedIds[nugget.id])}
+                        vote={dailyNuggets.state.votes[nugget.id]}
+                        quizResult={dailyNuggets.state.quizResults[nugget.id]}
+                        challengeAccepted={Boolean(
+                          dailyNuggets.state.acceptedChallenges[nugget.id],
+                        )}
+                        canShowAnother={dailyNuggets.getPoolCount(nugget.category) > 1}
+                        onToggleLike={dailyNuggets.toggleLike}
+                        onToggleSave={dailyNuggets.toggleSave}
+                        onVote={dailyNuggets.voteReaction}
+                        onAnswerQuiz={dailyNuggets.answerQuiz}
+                        onToggleChallenge={dailyNuggets.toggleChallengeAccepted}
+                        onShowAnother={dailyNuggets.showAnotherInCategory}
+                        onDismiss={dailyNuggets.dismissCategoryForToday}
+                      />
+                    )}
+                  </Fragment>
+                );
+              })}
 
               {filteredItems.length > visibleCount && (
                 <button

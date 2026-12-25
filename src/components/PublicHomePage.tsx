@@ -279,6 +279,18 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
                 {introText}
               </p>
 
+              {normalizedPath === '/' && (
+                <p className="text-xs sm:text-[13.5px] text-emerald-100/85 leading-relaxed max-w-2xl">
+                  פורטל קהילות חברתי בעברית מונע AI — ברוח הנוסטלגיה של תרבות האינטרנט הישראלית
+                  (<span className="font-semibold text-white">fxp.co.il</span>,{' '}
+                  <span className="font-semibold text-white">stage.co.il</span>,{' '}
+                  <span className="font-semibold text-white">askp.co.il</span>,{' '}
+                  <span className="font-semibold text-white">stips.co.il</span> ו-
+                  <span className="font-semibold text-white">fresh.co.il</span>): פורומים, שאלות ותשובות,
+                  במה יוצרת, קהילות מקומיות וצ׳אט חי בזמן אמת.
+                </p>
+              )}
+
               <div className="pt-1 flex flex-wrap items-center gap-2.5">
                 <a
                   href="/?auth=signup"
@@ -666,6 +678,45 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
                 </a>
               ))}
             </div>
+
+            {/* Classic Israeli Community Heritage & AI-Powered Portal Snapshot (Visible to Humans & Crawlers) */}
+            <div className="rounded-2xl bg-gradient-to-l from-[#0a3627] via-[#0e4a35] to-[#0c3f2d] text-white p-5 sm:p-6 border border-emerald-300/20 shadow-md space-y-4">
+              <div className="space-y-1">
+                <h3 className="font-display text-lg sm:text-xl font-extrabold text-white">
+                  תרבות הקהילות הישראלית הקלאסית — בדור חדש מונע AI
+                </h3>
+                <p className="text-xs sm:text-sm text-emerald-100/88 leading-relaxed max-w-3xl">
+                  chatfxp.com מאחד במקום אחד את הרוח החמה והנוסטלגית של הקהילות הישראליות שגדלנו עליהן,
+                  בשילוב כלי גילוי וסיכום מונעי בינה מלאכותית בעברית, צ׳אט חי ושיחות וידאו בחדרים.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-xl bg-white/10 border border-white/15 p-3.5 space-y-1">
+                  <div className="font-extrabold text-emerald-200">פורומים וגיימינג · רוח FXP ו-Fresh</div>
+                  <p className="text-emerald-50/85 leading-relaxed">
+                    דיוני חומרה, מחשבים, טכנולוגיה, רכב, גיימינג וסקרים פתוחים עם קהילה פעילה בעברית.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/10 border border-white/15 p-3.5 space-y-1">
+                  <div className="font-extrabold text-emerald-200">במה יוצרת · רוח Stage</div>
+                  <p className="text-emerald-50/85 leading-relaxed">
+                    מתחם שירה, סיפורים קצרים, הגיגים וכתיבה מקורית בעברית עם פידבק אמיתי מיוצרים.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/10 border border-white/15 p-3.5 space-y-1">
+                  <div className="font-extrabold text-emerald-200">שאלות וייעוץ · רוח AskP ו-Stips</div>
+                  <p className="text-emerald-50/85 leading-relaxed">
+                    שאלות יומיומיות, טיפים, לימודים, עבודה וצבא עם מענה מהיר ואפשרות לכתיבה דיסקרטית.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/10 border border-white/15 p-3.5 space-y-1">
+                  <div className="font-extrabold text-emerald-200">צ׳אט חי, מוזיקה וגילוי מונע AI</div>
+                  <p className="text-emerald-50/85 leading-relaxed">
+                    חדרי שיחה בזמן אמת, מדריכי טיולים, חיי לילה, רדיו חי ותקצירי חדשות חכמים בעברית.
+                  </p>
+                </div>
+              </div>
+            </div>
           </section>
         )}
 
@@ -750,6 +801,65 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
           </section>
         )}
 
+        {/* Public Hebrew FAQ Section (Matches FAQPage JSON-LD 1:1 with Zero Cloaking) */}
+        {normalizedPath === '/' && (
+          <section
+            aria-labelledby="public-faq-heading"
+            className="rounded-2xl bg-white border border-[#dce6df] p-5 sm:p-7 shadow-xs space-y-4"
+          >
+            <div>
+              <h2
+                id="public-faq-heading"
+                className="font-display text-xl sm:text-2xl font-extrabold text-slate-950"
+              >
+                שאלות נפוצות על chatfxp.com
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                מידע פתוח למבקרים ולמנועי חיפוש על מבנה הפורטל, הקהילות והפרטיות באתר.
+              </p>
+            </div>
+            <div className="divide-y divide-[#e8f0eb]">
+              <details className="py-3 group" open>
+                <summary className="cursor-pointer font-bold text-sm text-slate-900 group-open:text-[#0f5e43]">
+                  מהו אתר chatfxp.com?
+                </summary>
+                <p className="pt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  chatfxp.com הוא פורטל חברתי ישראלי בעברית מונע בינה מלאכותית (AI), המאחד פורומים פעילים,
+                  שאלות ותשובות, במה יוצרת לשירה וספרות, חדשות חיות, חיי לילה, טיולים וצ׳אט בזמן אמת.
+                </p>
+              </details>
+              <details className="py-3 group">
+                <summary className="cursor-pointer font-bold text-sm text-slate-900 group-open:text-[#0f5e43]">
+                  איך chatfxp מתחבר לתרבות הקהילות הישראלית הקלאסית?
+                </summary>
+                <p className="pt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  הפורטל נבנה בהשראת הנוסטלגיה והאווירה הקהילתית של אתרים ישראליים מיתולוגיים כמו
+                  fxp.co.il (פורומים וגיימינג), stage.co.il (במה יוצרת וכתיבה), askp.co.il ו-stips.co.il
+                  (שאלות, ייעוץ ועזרה הדדית) ו-fresh.co.il (דיוני עומק וטכנולוגיה) — במעטפת מודרנית, חכמה ומהירה.
+                </p>
+              </details>
+              <details className="py-3 group">
+                <summary className="cursor-pointer font-bold text-sm text-slate-900 group-open:text-[#0f5e43]">
+                  האם אפשר לקרוא תכנים ציבוריים בלי להירשם?
+                </summary>
+                <p className="pt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  כן. עמודי התצוגה הציבוריים של הפורומים, החדשות, חיי הלילה, מדריכי הטיולים וזמני השבת
+                  פתוחים לקריאה לכולם. ההתחברות נדרשת רק להשתתפות בצ׳אט החי, כתיבת תגובות, שיחות וידאו וגישה למתחמים הפרטיים.
+                </p>
+              </details>
+              <details className="py-3 group">
+                <summary className="cursor-pointer font-bold text-sm text-slate-900 group-open:text-[#0f5e43]">
+                  כיצד נשמרת הפרטיות בקהילה?
+                </summary>
+                <p className="pt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  המרחב הפעיל של המשתמשים, ההודעות הפרטיות, ההיכרויות והחדרים הפנימיים יושבים מאחורי כניסה
+                  מאובטחת ואינם מאונדקסים על ידי מנועי חיפוש.
+                </p>
+              </details>
+            </div>
+          </section>
+        )}
+
         {/* Opt-In Returning Loops (Reply Alerts + ONE Weekly Digest) */}
         <ReturningLoopsBar
           selectedInterests={selectedInterests}
@@ -788,6 +898,16 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
             </a>
             <a href="/rss.xml" className="hover:text-[#0f5e43] hover:underline">
               RSS
+            </a>
+            {/* Harmless anti-scraper honeypot link (disallowed in robots.txt; invisible & unclickable to humans) */}
+            <a
+              href="/_portal-archive-index"
+              rel="nofollow noindex"
+              aria-hidden="true"
+              tabIndex={-1}
+              className="sr-only pointer-events-none select-none"
+            >
+              אינדקס ארכיון מערכת פנימי
             </a>
           </div>
         </div>

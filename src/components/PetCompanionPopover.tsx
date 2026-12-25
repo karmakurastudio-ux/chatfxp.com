@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { VolumeX, Eye, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { VolumeX, Eye, Sparkles, X } from 'lucide-react';
 import {
   COMPANION_PET_BY_ID,
   COMPANION_PET_SPECS,
   type CompanionPetId,
 } from '../utils/petCompanion';
+import { AnchoredBottomPopover } from './AnchoredBottomPopover';
 
 interface PetCompanionPopoverProps {
   open: boolean;
   onClose: () => void;
+  anchorEl?: HTMLElement | null;
   petId: CompanionPetId;
   onSelectPet: (petId: CompanionPetId) => void;
   petVisible: boolean;
@@ -19,13 +21,14 @@ interface PetCompanionPopoverProps {
 }
 
 /**
- * Compact frosted sage/emerald mini-sheet opened from `פנק חיה`.
- * Lets users switch their single dock companion, throw a mango or toy for XP,
- * or toggle quiet/hide mode without cluttering the bottom dock.
+ * Compact frosted sage/emerald popover opened from `פנק חיה`.
+ * Rendered in a top-layer portal anchored directly above its trigger button,
+ * with no background blur or dimming so users keep interacting with the live feed.
  */
 export function PetCompanionPopover({
   open,
   onClose,
+  anchorEl = null,
   petId,
   onSelectPet,
   petVisible,
@@ -34,28 +37,7 @@ export function PetCompanionPopover({
   comboCount,
   className = '',
 }: PetCompanionPopoverProps) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const [recentThrow, setRecentThrow] = useState<'mango' | 'toy' | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onOutside = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('mousedown', onOutside);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onOutside);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open, onClose]);
-
-  if (!open) return null;
 
   const activePet = COMPANION_PET_BY_ID[petId];
 
@@ -67,11 +49,13 @@ export function PetCompanionPopover({
   };
 
   return (
-    <div
-      ref={rootRef}
-      role="dialog"
-      aria-label="החבר הקטן שלי — בחירת חיה ופינוק"
-      className={`z-50 w-[264px] max-w-[calc(100vw-24px)] rounded-2xl bg-[#f3f7f0]/95 dark:bg-[#0b2119]/94 backdrop-blur-xl border border-[#c3dbbf]/85 dark:border-emerald-700/45 shadow-2xl p-3 space-y-2.5 ${className}`}
+    <AnchoredBottomPopover
+      open={open}
+      onClose={onClose}
+      anchorEl={anchorEl}
+      preferredWidth={276}
+      ariaLabel="החבר הקטן שלי — בחירת חיה ופינוק"
+      className={`rounded-2xl bg-[#f3f7f0]/[0.98] dark:bg-[#0b2119]/[0.98] backdrop-blur-xl border border-[#c3dbbf]/90 dark:border-emerald-700/50 shadow-[0_20px_54px_rgba(2,14,10,0.46)] p-3 space-y-2.5 ${className}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#d7e5d4] dark:border-emerald-900/60">
@@ -84,11 +68,21 @@ export function PetCompanionPopover({
             משחק קטן עם בונוס XP למתחם המשחקים
           </div>
         </div>
-        {comboCount > 1 && petVisible && (
-          <span className="px-1.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold tabular-nums shrink-0">
-            x{comboCount}
-          </span>
-        )}
+        <div className="flex items-center gap-1 shrink-0">
+          {comboCount > 1 && petVisible && (
+            <span className="px-1.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold tabular-nums">
+              x{comboCount}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="סגור חלון פנק חיה"
+            className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Pet Switcher (Strictly 1 active companion) */}
@@ -108,7 +102,7 @@ export function PetCompanionPopover({
                   if (!petVisible) onTogglePetVisible();
                 }}
                 aria-pressed={selected}
-                className={`h-12 rounded-xl border text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
+                className={`h-12 rounded-xl border text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
                   selected
                     ? 'bg-emerald-600/18 dark:bg-emerald-500/22 border-[#0f5e43] dark:border-emerald-400 text-[#0f5e43] dark:text-emerald-200 shadow-xs'
                     : 'bg-white/60 dark:bg-[#081a14]/70 border-[#d5e3d2] dark:border-emerald-900/60 text-slate-700 dark:text-slate-200 hover:bg-emerald-500/10'
@@ -129,7 +123,7 @@ export function PetCompanionPopover({
         <button
           type="button"
           onClick={() => handleThrow('mango')}
-          className={`h-10 rounded-xl bg-amber-500/18 hover:bg-amber-500/28 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border border-amber-500/35 text-amber-900 dark:text-amber-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-transform active:scale-95 ${
+          className={`h-10 rounded-xl bg-amber-500/18 hover:bg-amber-500/28 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border border-amber-500/35 text-amber-900 dark:text-amber-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer ${
             recentThrow === 'mango' ? 'scale-95' : ''
           }`}
         >
@@ -140,7 +134,7 @@ export function PetCompanionPopover({
         <button
           type="button"
           onClick={() => handleThrow('toy')}
-          className={`h-10 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/24 dark:bg-emerald-500/20 dark:hover:bg-emerald-500/30 border border-emerald-600/30 text-[#0f5e43] dark:text-emerald-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-transform active:scale-95 ${
+          className={`h-10 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/24 dark:bg-emerald-500/20 dark:hover:bg-emerald-500/30 border border-emerald-600/30 text-[#0f5e43] dark:text-emerald-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer ${
             recentThrow === 'toy' ? 'scale-95' : ''
           }`}
         >
@@ -158,7 +152,7 @@ export function PetCompanionPopover({
         <button
           type="button"
           onClick={onTogglePetVisible}
-          className="h-7 px-2.5 rounded-lg bg-white/70 dark:bg-[#081a14]/75 hover:bg-emerald-500/12 border border-[#d5e3d2] dark:border-emerald-900/60 text-[10.5px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
+          className="h-7 px-2.5 rounded-lg bg-white/70 dark:bg-[#081a14]/75 hover:bg-emerald-500/12 border border-[#d5e3d2] dark:border-emerald-900/60 text-[10.5px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
         >
           {petVisible ? (
             <>
@@ -173,6 +167,7 @@ export function PetCompanionPopover({
           )}
         </button>
       </div>
-    </div>
+    </AnchoredBottomPopover>
   );
 }
+

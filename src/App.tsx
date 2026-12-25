@@ -139,6 +139,10 @@ import {
 import { JungleBackdropLayer } from './components/JungleBackdropLayer';
 import { TopBarStringLights } from './components/TopBarStringLights';
 import { SkinStudioModal } from './components/SkinStudioModal';
+import { AnchoredBottomPopover } from './components/AnchoredBottomPopover';
+import { RadioTunerNavBar, type RadioTunerTab } from './components/RadioTunerNavBar';
+import { HoneypotSandboxPage } from './components/HoneypotSandboxPage';
+import { isHoneypotPath } from './utils/honeypotGuard';
 import { useSmartAmbientWindow } from './hooks/useSmartAmbientWindow';
 import { prefetchAllElaborationSnapshotsIdle } from './services/liveSnapshotCache';
 import {
@@ -190,7 +194,6 @@ import {
   type UserRoleTier,
 } from './types/portal';
 import {
-  findNearestIsraelCity,
   formatHebrewTimeAgo,
   normalizeHandleKey,
   sanitizeHandle,
@@ -649,7 +652,20 @@ export function App() {
   const ambianceId = resolvedSkin.skinId;
   const activeAmbiance = resolvedSkin.spec;
   const [milkGlassEnabled, setMilkGlassEnabled] = useState<boolean>(loadSavedMilkGlass);
-  const [ambiancePickerOpen, setAmbiancePickerOpen] = useState(false);
+  const [activeDockPopover, setActiveDockPopover] = useState<
+    null | 'music' | 'sounds' | 'pet' | 'themes' | 'install'
+  >(null);
+  const ambiancePickerOpen = activeDockPopover === 'themes';
+  const setAmbiancePickerOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setActiveDockPopover((curr) => {
+        const prevBool = curr === 'themes';
+        const resolved = typeof next === 'function' ? next(prevBool) : next;
+        return resolved ? 'themes' : curr === 'themes' ? null : curr;
+      });
+    },
+    [],
+  );
 
   const updateSkinPrefs = useCallback((updater: (prev: SkinUserPrefs) => SkinUserPrefs) => {
     setSkinPrefs((prev) => {
@@ -723,37 +739,33 @@ export function App() {
     }
   });
   const [petId, setPetId] = useState<CompanionPetId>(loadSavedPetChoice);
-  const [petPlayOpen, setPetPlayOpen] = useState(false);
   const [petCombo, setPetCombo] = useState(0);
   const ambientNature = useAmbientNatureAudio();
-  const [dockMoreOpen, setDockMoreOpen] = useState(false);
   const [dockAmbientExpanded, setDockAmbientExpanded] = useState(false);
+  const dockMusicBtnRef = useRef<HTMLButtonElement | null>(null);
+  const mobileMusicBtnRef = useRef<HTMLButtonElement | null>(null);
   const dockMoreBtnRef = useRef<HTMLButtonElement | null>(null);
-  const dockMoreMenuRef = useRef<HTMLDivElement | null>(null);
+  const dockPetBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dockThemesBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
-    if (!dockMoreOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (
-        dockMoreBtnRef.current &&
-        !dockMoreBtnRef.current.contains(target) &&
-        dockMoreMenuRef.current &&
-        !dockMoreMenuRef.current.contains(target)
-      ) {
-        setDockMoreOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDockMoreOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [dockMoreOpen]);
+  const petPlayOpen = activeDockPopover === 'pet';
+  const dockMoreOpen = activeDockPopover === 'sounds';
+
+  const setPetPlayOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setActiveDockPopover((curr) => {
+      const prevBool = curr === 'pet';
+      const resolved = typeof next === 'function' ? next(prevBool) : next;
+      return resolved ? 'pet' : curr === 'pet' ? null : curr;
+    });
+  }, []);
+
+  const setDockMoreOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setActiveDockPopover((curr) => {
+      const prevBool = curr === 'sounds';
+      const resolved = typeof next === 'function' ? next(prevBool) : next;
+      return resolved ? 'sounds' : curr === 'sounds' ? null : curr;
+    });
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -764,12 +776,55 @@ export function App() {
   const { activePanel, openPanel, togglePanel, closePanel } = useActivePanel(
     initialPlace.desktopChatDocked ? 'chat' : 'none',
   );
+
+  const closeAllDockPopovers = useCallback(() => {
+    setActiveDockPopover(null);
+    closePanel('music');
+  }, [closePanel]);
+
+  const openDockPopover = useCallback(
+    (id: 'music' | 'sounds' | 'pet' | 'themes' | 'install') => {
+      if (id === 'music') {
+        setActiveDockPopover('music');
+        openPanel('music');
+      } else {
+        closePanel('music');
+        setActiveDockPopover(id);
+      }
+    },
+    [closePanel, openPanel],
+  );
+
+  const toggleDockPopover = useCallback(
+    (id: 'music' | 'sounds' | 'pet' | 'themes' | 'install') => {
+      if (id === 'music') {
+        if (activePanel === 'music' || activeDockPopover === 'music') {
+          setActiveDockPopover(null);
+          closePanel('music');
+        } else {
+          setActiveDockPopover('music');
+          openPanel('music');
+        }
+        return;
+      }
+      closePanel('music');
+      setActiveDockPopover((curr) => (curr === id ? null : id));
+    },
+    [activeDockPopover, activePanel, closePanel, openPanel],
+  );
+
+  useEffect(() => {
+    if (activePanel === 'music') {
+      setActiveDockPopover('music');
+    } else if (activeDockPopover === 'music') {
+      setActiveDockPopover(null);
+    }
+  }, [activePanel, activeDockPopover]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPinned, setDrawerPinned] = useState(false);
   const drawerHoverTimerRef = useRef<number | null>(null);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
-  const touchSwipeRef = useRef<{ x: number; y: number; edgeRight: boolean; skip: boolean } | null>(null);
 
   // ── Portal Language Sync (persisted from Login Screen 6-language switcher) ──
   const portalI18n = usePortalI18n();
@@ -987,6 +1042,7 @@ export function App() {
   const friendUids = useMemo(() => new Set(socialFriendUidsList), [socialFriendUidsList]);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState<1 | 2 | 3>(1);
+  const onboardingResolvedUidsRef = useRef<Set<string>>(new Set());
   const [userProfileRecord, setUserProfileRecord] = useState<PortalUserRecord | null>(null);
   const [acceptedInviteName, setAcceptedInviteName] = useState<string | null>(null);
   const [feedAnimalSignal, setFeedAnimalSignal] = useState(0);
@@ -1702,10 +1758,20 @@ export function App() {
             return true;
           });
 
-          if (didProvision) {
-            // Open first-login onboarding & invite-friends flow for newly provisioned real users
-            setOnboardingStep(1);
-            setOnboardingOpen(true);
+          if (didProvision && !onboardingResolvedUidsRef.current.has(user.uid)) {
+            let localSeenProvision = false;
+            try {
+              localSeenProvision =
+                window.localStorage.getItem(`chatfxp-onboarding-v1-${user.uid}`) === '1';
+            } catch {
+              localSeenProvision = false;
+            }
+            if (!localSeenProvision) {
+              onboardingResolvedUidsRef.current.add(user.uid);
+              // Open first-login onboarding & invite-friends flow once for newly provisioned real users
+              setOnboardingStep(1);
+              setOnboardingOpen(true);
+            }
           }
         }
 
@@ -1742,8 +1808,11 @@ export function App() {
                 });
               }
               setAcceptedInviteName(inviterName);
-              setOnboardingStep(2);
-              setOnboardingOpen(true);
+              if (!onboardingResolvedUidsRef.current.has(user.uid)) {
+                onboardingResolvedUidsRef.current.add(user.uid);
+                setOnboardingStep(2);
+                setOnboardingOpen(true);
+              }
             }
           } catch (inviteErr) {
             console.warn('Referral invite processing skipped:', inviteErr);
@@ -3151,7 +3220,12 @@ export function App() {
       } catch {
         localSeen = false;
       }
-      if (!finalRecord.onboarding_completed && !localSeen) {
+      if (
+        !finalRecord.onboarding_completed &&
+        !localSeen &&
+        !onboardingResolvedUidsRef.current.has(effectiveUid)
+      ) {
+        onboardingResolvedUidsRef.current.add(effectiveUid);
         setOnboardingStep(1);
         setOnboardingOpen(true);
       }
@@ -3159,7 +3233,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [isEffectivelySignedIn, effectiveUid, effectiveEmail, authUser, otpSession, currentUserProfile?.displayName]);
+  }, [isEffectivelySignedIn, effectiveUid]);
 
   // Notify backend immediately when a phone scans a desktop QR link so desktop updates live
   useEffect(() => {
@@ -3290,7 +3364,98 @@ export function App() {
       displayName?: string;
       ageAttestation?: '13_17' | '18_plus';
       profileDraft?: PortalUserProfileDraft;
+      website?: string;
     }): Promise<{ ok: boolean; error?: string; verificationPending?: boolean }> => {
+      const websiteVal = typeof payload.website === 'string' ? payload.website : '';
+      const honeypotTripped = websiteVal.trim().length > 0;
+      const endpoint = payload.mode === 'signup' ? '/api/auth/register' : '/api/auth/login';
+      const apiPayload =
+        payload.mode === 'signup'
+          ? {
+              email: payload.email,
+              password: payload.password,
+              displayName: payload.displayName || '',
+              website: websiteVal,
+            }
+          : {
+              email: payload.email,
+              password: payload.password,
+              website: websiteVal,
+            };
+
+      try {
+        const apiRes = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(apiPayload),
+        });
+        if (honeypotTripped) {
+          return { ok: false, error: 'לא ניתן להשלים את הבקשה כרגע.' };
+        }
+        const contentType = apiRes.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = (await apiRes.json()) as {
+            ok?: boolean;
+            error?: string;
+            token?: string;
+            expiresAt?: string;
+            user?: {
+              id?: string;
+              uid?: string;
+              email?: string;
+              displayName?: string;
+            };
+          };
+          if (apiRes.ok && data.ok && data.token && data.user) {
+            const uid = data.user.uid || data.user.id || `usr_${payload.email.replace(/[^a-z0-9]/gi, '_')}`;
+            const displayName =
+              data.user.displayName || payload.displayName || payload.email.split('@')[0] || 'חבר קהילה';
+            if (payload.mode === 'signup' && payload.profileDraft) {
+              await upsertUserProfileRecord(
+                {
+                  id: uid,
+                  full_name: payload.profileDraft.full_name,
+                  email: payload.profileDraft.email || payload.email,
+                  dob: payload.profileDraft.dob,
+                  username: payload.profileDraft.username,
+                  alt_nickname: payload.profileDraft.alt_nickname,
+                  use_alt_nickname_default: payload.profileDraft.use_alt_nickname_default,
+                  auth_provider: 'email_otp',
+                },
+                data.token,
+              ).catch(() => {});
+            }
+            setOtpSession({
+              token: data.token,
+              expiresAt: data.expiresAt || new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+              user: {
+                uid,
+                email: data.user.email || payload.email,
+                displayName,
+                authMethod: 'email_otp',
+              },
+            });
+            notify(
+              payload.mode === 'signup'
+                ? 'החשבון נוצר בהצלחה! ברוך הבא ל-chatfxp'
+                : 'התחברת בהצלחה ל-chatfxp',
+            );
+            return { ok: true };
+          }
+          if (apiRes.status >= 400 && apiRes.status < 500 && apiRes.status !== 404 && apiRes.status !== 405) {
+            return { ok: false, error: data.error || 'ההתחברות לא הצליחה. בדוק את הפרטים ונסה שוב.' };
+          }
+        }
+      } catch {
+        if (honeypotTripped) {
+          return { ok: false, error: 'לא ניתן להשלים את הבקשה כרגע.' };
+        }
+      }
+
+      if (honeypotTripped) {
+        return { ok: false, error: 'לא ניתן להשלים את הבקשה כרגע.' };
+      }
+
       try {
         if (payload.mode === 'signup') {
           if (payload.ageAttestation) {
@@ -4365,21 +4530,21 @@ export function App() {
 
   // ── Profile, Gender & Privacy Consent Handlers ────────────────────
   const handleRequestGps = useCallback(() => {
-    if (!navigator.geolocation) {
-      notify('שירות מיקום אינו זמין בדפדפן זה');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        const nearest = findNearestIsraelCity(pos.coords.latitude, pos.coords.longitude);
-        setDetectedCity(nearest.name);
-        notify(`המיקום עודכן: ${nearest.name}`);
-      },
-      () => notify('לא התקבלה הרשאת מיקום'),
-      { timeout: 6000 },
-    );
-  }, [notify]);
+    void requestBrowserLocation().then((resolved) => {
+      if (resolved) {
+        const label = resolved.displayLabel || resolved.city;
+        setGpsCoords(resolved.coords);
+        setDetectedCity(label);
+        notify(
+          resolved.country && resolved.country !== label
+            ? `המיקום עודכן: ${label} (${resolved.country})`
+            : `המיקום עודכן: ${label}`,
+        );
+      } else {
+        notify('לא התקבלה הרשאת מיקום — ניתן לבחור או לחפש כל עיר בעולם ידנית');
+      }
+    });
+  }, [requestBrowserLocation, notify]);
 
   const handleSaveProfile = useCallback(
     async (updated: {
@@ -5560,6 +5725,11 @@ export function App() {
     [activeSubsite],
   );
 
+  // ── LIGHTWEIGHT ANTI-SCRAPER HONEYPOT SANDBOX (Disallowed in robots.txt) ──
+  if (isHoneypotPath(publicPathname)) {
+    return <HoneypotSandboxPage pathname={publicPathname} />;
+  }
+
   // ── PUBLIC SEO & TECH SHOWCASE DIRECTORY (/explore, /explore/features, /explore/technology) ──
   // Renders identical static HTML to search crawlers and signed-out visitors with zero login wall.
   if (isExploreRoute) {
@@ -5622,6 +5792,99 @@ export function App() {
     );
   }
 
+  const topNavTabs: RadioTunerTab[] = [
+    {
+      id: 'home_overview',
+      labelHe: 'ראשי · פיד פתוח',
+      shortHe: 'ראשי',
+      icon: Home,
+      active: activeTab === 'home' && showHomeHubOverview,
+      onClick: () => {
+        setActiveTab('home');
+        setShowHomeHubOverview(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    },
+    {
+      id: 'news',
+      labelHe: 'חדשות ומבזקים',
+      shortHe: 'חדשות',
+      icon: Newspaper,
+      active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'news',
+      onClick: () => handleSelectHub('news'),
+    },
+    {
+      id: 'video_reels',
+      labelHe: 'וידאו, מוזיקה, פודקאסט ורילס',
+      shortHe: 'וידאו ומוזיקה',
+      icon: Film,
+      active: activeTab === 'video',
+      onClick: () => {
+        setActiveTab('video');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    },
+    {
+      id: 'games_hub',
+      labelHe: 'משחקים, טריוויה ואתגרים',
+      shortHe: 'משחקים',
+      icon: Gamepad2,
+      active: activeTab === 'games',
+      onClick: () => {
+        setActiveTab('games');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+    },
+    {
+      id: 'dating',
+      labelHe: 'היכרויות וחברים',
+      shortHe: 'היכרויות',
+      icon: Heart,
+      active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'dating',
+      onClick: () => handleSelectHub('dating'),
+    },
+    {
+      id: 'forum',
+      labelHe: 'פורומים ודיונים',
+      shortHe: 'פורומים',
+      icon: MessageSquare,
+      active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'forum',
+      onClick: () => handleSelectHub('forum'),
+    },
+    {
+      id: 'stage',
+      labelHe: 'במה, שירה וספרות',
+      shortHe: 'במה וספרות',
+      icon: Feather,
+      active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'stage',
+      onClick: () => handleSelectHub('stage'),
+    },
+    {
+      id: 'nightlife',
+      labelHe: 'חיי לילה ומוזיקה',
+      shortHe: 'חיי לילה',
+      icon: Music2,
+      active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'nightlife',
+      onClick: () => handleSelectHub('nightlife'),
+    },
+    {
+      id: 'sector51',
+      labelHe: 'רדאר טיסות, חלל ו-EV',
+      shortHe: 'רדאר וחלל',
+      icon: Radar,
+      active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'sector51' && !activeEntityView,
+      onClick: () => handleSelectHub('sector51'),
+    },
+    {
+      id: 'spirituality_tools',
+      labelHe: 'רוחניות וכלים · הורוסקופ, סידור, תהילים, גימטריה ונתב״ג',
+      shortHe: 'רוחניות וכלים',
+      icon: Sparkles,
+      active: activeTab === 'spirituality' && !activeEntityView,
+      onClick: () => handleOpenSpirituality(spiritualityModule),
+    },
+  ];
+
   return (
     <div
       dir={portalI18n.dir}
@@ -5637,12 +5900,12 @@ export function App() {
         subsiteTheme={activeSubsiteTheme}
       />
 
-      {/* ── SINGLE PRIMARY TOP HEADER (Spacious 3-zone layout sized comfortably for big screens) ── */}
+      {/* ── SINGLE PRIMARY TOP HEADER (Radio-Tuner Center Nav + Spacious 3-zone layout) ── */}
       <header
         data-viewport-widget="single-primary-header"
-        className="portal-top-header sticky top-0 z-[60] h-[60px] lg:h-[66px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_2px_12px_rgba(7,19,16,0.08)]"
+        className="portal-top-header sticky top-0 z-[60] md:h-[60px] lg:h-[66px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_2px_12px_rgba(7,19,16,0.08)]"
       >
-        <div className="relative h-full max-w-[1920px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="relative h-[56px] md:h-full max-w-[1920px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* Zone 1 (RTL Start / Right): Drawer Button + Monogram Brand Mark (Compact so Nav gets full breathing room) */}
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -5733,137 +5996,12 @@ export function App() {
             )}
           </div>
 
-          {/* Zone 2 (Center): Strictly Relative Flex Nav Tabs (6 primary + 4 overflow into "עוד" below xl) */}
-          {(() => {
-            const primaryNavTabs = [
-              {
-                id: 'home_overview' as const,
-                labelHe: 'ראשי · פיד פתוח',
-                shortHe: 'ראשי',
-                icon: Home,
-                active: activeTab === 'home' && showHomeHubOverview,
-                onClick: () => {
-                  setActiveTab('home');
-                  setShowHomeHubOverview(true);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                },
-              },
-              {
-                id: 'news' as const,
-                labelHe: 'חדשות ומבזקים',
-                shortHe: 'חדשות',
-                icon: Newspaper,
-                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'news',
-                onClick: () => handleSelectHub('news'),
-              },
-              {
-                id: 'video_reels' as const,
-                labelHe: 'וידאו, מוזיקה, פודקאסט ורילס',
-                shortHe: 'וידאו ומוזיקה',
-                icon: Film,
-                active: activeTab === 'video',
-                onClick: () => {
-                  setActiveTab('video');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                },
-              },
-              {
-                id: 'games_hub' as const,
-                labelHe: 'משחקים, טריוויה ואתגרים',
-                shortHe: 'משחקים',
-                icon: Gamepad2,
-                active: activeTab === 'games',
-                onClick: () => {
-                  setActiveTab('games');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                },
-              },
-              {
-                id: 'dating' as const,
-                labelHe: 'היכרויות וחברים',
-                shortHe: 'היכרויות',
-                icon: Heart,
-                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'dating',
-                onClick: () => handleSelectHub('dating'),
-              },
-              {
-                id: 'forum' as const,
-                labelHe: 'פורומים ודיונים',
-                shortHe: 'פורומים',
-                icon: MessageSquare,
-                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'forum',
-                onClick: () => handleSelectHub('forum'),
-              },
-            ];
-            const overflowNavTabs = [
-              {
-                id: 'stage' as const,
-                labelHe: 'במה, שירה וספרות',
-                shortHe: 'במה וספרות',
-                icon: Feather,
-                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'stage',
-                onClick: () => handleSelectHub('stage'),
-              },
-              {
-                id: 'nightlife' as const,
-                labelHe: 'חיי לילה ומוזיקה',
-                shortHe: 'חיי לילה',
-                icon: Music2,
-                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'nightlife',
-                onClick: () => handleSelectHub('nightlife'),
-              },
-              {
-                id: 'sector51' as const,
-                labelHe: 'רדאר טיסות, חלל ו-EV',
-                shortHe: 'רדאר וחלל',
-                icon: Radar,
-                active: activeTab === 'home' && !showHomeHubOverview && activeSubsite === 'sector51' && !activeEntityView,
-                onClick: () => handleSelectHub('sector51'),
-              },
-              {
-                id: 'spirituality_tools' as const,
-                labelHe: 'רוחניות וכלים · הורוסקופ, סידור, תהילים, גימטריה ונתב״ג',
-                shortHe: 'רוחניות וכלים',
-                icon: Sparkles,
-                active: activeTab === 'spirituality' && !activeEntityView,
-                onClick: () => handleOpenSpirituality(spiritualityModule),
-              },
-            ];
-            const allNavTabs = [...primaryNavTabs, ...overflowNavTabs];
-            return (
-              <nav
-                aria-label="ניווט ראשי בפורטל"
-                className="relative hidden md:flex items-center justify-center gap-1 lg:gap-1.5 flex-1 min-w-0 h-full overflow-x-auto no-scrollbar px-1"
-              >
-                {allNavTabs.map((tab) => {
-                  const Icon = tab.icon;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        setMoreNavOpen(false);
-                        tab.onClick();
-                      }}
-                      title={tab.labelHe}
-                      aria-label={tab.labelHe}
-                      aria-current={tab.active ? 'page' : undefined}
-                      className={`relative h-[44px] lg:h-[46px] px-3 xl:px-3.5 2xl:px-4 rounded-xl flex items-center justify-center gap-2 shrink-0 whitespace-nowrap transition-all cursor-pointer ${
-                        tab.active
-                          ? 'tab-inner-trace-active font-bold'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-[#f2f4ef] dark:hover:bg-[#122820] hover:text-slate-950 dark:hover:text-white font-semibold'
-                      }`}
-                    >
-                      <Icon className="w-[20px] h-[20px] shrink-0" />
-                      <span className="hidden xl:inline text-[12.5px] 2xl:text-[13px] leading-none">
-                        {tab.shortHe}
-                      </span>
-                    </button>
-                  );
-                })}
-              </nav>
-            );
-          })()}
+          {/* Zone 2 (Center): Radio-Tuner Horizontal Navigation (Centered Active Tab + Mouse Drag & Touch Swipe) */}
+          <RadioTunerNavBar
+            tabs={topNavTabs}
+            onAnyTabClicked={() => setMoreNavOpen(false)}
+            className="hidden md:flex"
+          />
 
           {/* Mobile Full-Width Expandable Search Overlay (< sm) with 50-Profile Instant Lookup */}
           {searchOpen && (
@@ -6032,25 +6170,33 @@ export function App() {
               <Plus className="w-4 h-4" />
             </button>
 
-            {/* Quick Messenger Popover Circular Button (Desktop only — mobile header strictly shows Brand, Search, Notifications, Drawer) */}
+            {/* Unified Chat & Video Popover Button (Merged from bottom dock to free ticker space) */}
             <div className="hidden md:block relative">
               <button
                 type="button"
                 onClick={() => {
+                  closeAllDockPopovers();
                   setNotificationsPopoverOpen(false);
                   setAccountMenuOpen(false);
                   setMessengerPopoverOpen((v) => !v);
                 }}
-                title="מסנג׳ר ושיחות מהירות"
-                aria-label="מסנג׳ר ושיחות מהירות"
+                title={callState.isInCall ? 'צ׳אט ושיחת וידאו פעילה' : 'צ׳אט חי ושיחות וידאו'}
+                aria-label="צ׳אט חי ושיחות וידאו"
                 aria-expanded={messengerPopoverOpen}
-                className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors shrink-0 ${
-                  messengerPopoverOpen || desktopChatDocked || chatDrawerOpen
-                    ? 'theme-accent-btn'
+                className={`relative h-9 px-2.5 rounded-full inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 cursor-pointer ${
+                  messengerPopoverOpen || desktopChatDocked || chatDrawerOpen || callState.isInCall
+                    ? 'theme-accent-btn shadow-xs'
                     : 'bg-[#f2f4ef] dark:bg-[#122820] hover:bg-[#e5ebe3] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100'
                 }`}
               >
-                <MessageCircle className="w-4 h-4" />
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <Video className="w-3.5 h-3.5 shrink-0 opacity-90" />
+                {callState.isInCall && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-0.5 -left-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-[#091814] animate-pulse"
+                  />
+                )}
               </button>
 
               {messengerPopoverOpen && (
@@ -6061,7 +6207,7 @@ export function App() {
                   <div className="px-4 py-3 border-b border-[#ecefe8] dark:border-[#1c352c] flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <h3 className="font-display text-sm font-extrabold text-slate-950 dark:text-white">
-                        מסנג׳ר
+                        צ׳אט ווידאו
                       </h3>
                       <span className="text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400">
                         {dynamicOnlineEntries.length} מחוברים עכשיו
@@ -6070,10 +6216,48 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => setMessengerPopoverOpen(false)}
-                      aria-label="סגור חלון מסנג׳ר"
+                      aria-label="סגור חלון צ׳אט ווידאו"
                       className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-[#f2f4ef] dark:hover:bg-[#132922] transition-colors shrink-0"
                     >
                       <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Quick Chat & Video Dual Action Row */}
+                  <div className="grid grid-cols-2 gap-2 p-2.5 border-b border-[#ecefe8] dark:border-[#162d25] bg-[#f4f8f3]/80 dark:bg-[#081a14]/75">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMessengerPopoverOpen(false);
+                        if (window.innerWidth < 768) setChatDrawerOpen(true);
+                        else setDesktopChatDocked(true);
+                      }}
+                      className="h-9 px-2.5 rounded-xl bg-white dark:bg-[#112820] hover:bg-emerald-50 dark:hover:bg-[#16362b] border border-[#d6e3d3] dark:border-emerald-700/40 text-xs font-bold text-slate-900 dark:text-emerald-50 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
+                      <span>פתח צ׳אט חי</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMessengerPopoverOpen(false);
+                        closeAllDockPopovers();
+                        setDesktopChatDocked(true);
+                        if (!authUser) {
+                          setLoginV3ModalOpen(true);
+                          return;
+                        }
+                        if (viewedRoom) void callState.joinCall(viewedRoom, 'video');
+                      }}
+                      aria-pressed={callState.isInCall}
+                      className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                        callState.isInCall
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                          : 'bg-[#0f5e43] hover:bg-[#0b4b35] text-white shadow-xs'
+                      }`}
+                    >
+                      <Video className="w-3.5 h-3.5 shrink-0" />
+                      <span>{callState.isInCall ? 'בווידאו חי' : 'וידאו בחדר'}</span>
                     </button>
                   </div>
 
@@ -6438,7 +6622,7 @@ export function App() {
                         type="button"
                         onClick={() => {
                           setAccountMenuOpen(false);
-                          setAmbiancePickerOpen(true);
+                          openDockPopover('themes');
                         }}
                         className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
                       >
@@ -6611,6 +6795,14 @@ export function App() {
             )}
           </div>
         </div>
+        {/* Mobile & Tablet Swipeable Radio-Tuner Top Navigation Strip */}
+        <div className="md:hidden h-[42px] border-t border-[#e2e5dc]/80 dark:border-[#1c352c]/80 px-1 flex items-center">
+          <RadioTunerNavBar
+            tabs={topNavTabs}
+            compact
+            onAnyTabClicked={() => setMoreNavOpen(false)}
+          />
+        </div>
         {skinPrefs.decorationsMode === 'festive' && (
           <TopBarStringLights
             skin={activeAmbiance}
@@ -6659,55 +6851,9 @@ export function App() {
 
       {/* Persistent floating right-edge tab removed — Hubs drawer opens cleanly from Top Bar */}
 
-      {/* ── CONSISTENT CROSS-WIDE MAIN WORKSPACE (Supports RTL edge swipe & tab swipe on mobile) ── */}
+      {/* ── CONSISTENT STATIC CROSS-WIDE MAIN WORKSPACE (Zero Accidental Horizontal Page Shift) ── */}
       <div
-        onTouchStart={(e) => {
-          const target = e.target as HTMLElement | null;
-          const skip = Boolean(
-            target?.closest('input, textarea, select, [role="slider"], .overflow-x-auto, [data-no-swipe]'),
-          );
-          const x = e.touches[0]?.clientX ?? 0;
-          const y = e.touches[0]?.clientY ?? 0;
-          const edgeRight = x >= window.innerWidth - 28;
-          touchSwipeRef.current = { x, y, edgeRight, skip: skip && !edgeRight };
-        }}
-        onTouchEnd={(e) => {
-          const start = touchSwipeRef.current;
-          touchSwipeRef.current = null;
-          if (!start || start.skip || window.innerWidth >= 1024) return;
-          const ex = e.changedTouches[0]?.clientX ?? start.x;
-          const ey = e.changedTouches[0]?.clientY ?? start.y;
-          const dx = ex - start.x;
-          const dy = Math.abs(ey - start.y);
-          if (dy > 52 || Math.abs(dx) < 64) return;
-
-          // Swipe inward from right edge opens Hubs drawer (RTL start side)
-          if (start.edgeRight && dx < -48) {
-            handleOpenDrawerPinned();
-            return;
-          }
-          // Swipe rightward closes Hubs drawer if open
-          if (drawerOpen && dx > 64) {
-            setDrawerOpen(false);
-            setDrawerPinned(false);
-            return;
-          }
-          // Horizontal swipe across mobile workspace cycles core public subsite views
-          const swipeCycle: SubsiteId[] = ['news', 'forum', 'stage', 'nightlife', 'sector51'];
-          const currentIdx = showHomeHubOverview ? -1 : swipeCycle.indexOf(activeSubsite);
-          if (activeTab !== 'home' || (currentIdx === -1 && !showHomeHubOverview)) return;
-          if (dx < -72) {
-            const nextIdx = (currentIdx + 1) % swipeCycle.length;
-            handleSelectHub(swipeCycle[nextIdx]);
-          } else if (dx > 72 && currentIdx >= 0) {
-            if (currentIdx === 0) {
-              setShowHomeHubOverview(true);
-            } else {
-              handleSelectHub(swipeCycle[currentIdx - 1]);
-            }
-          }
-        }}
-        className={`w-full max-w-[1880px] mx-auto min-h-[calc(100dvh-52px)] md:min-h-[calc(100dvh-56px)] overflow-x-clip transition-[padding] duration-200 ${
+        className={`w-full max-w-[1880px] mx-auto min-h-[calc(100dvh-52px)] md:min-h-[calc(100dvh-56px)] overflow-x-clip ${
           desktopChatDocked ? 'md:pl-[352px]' : ''
         }`}
       >
@@ -6771,7 +6917,8 @@ export function App() {
                   selectedCity={detectedCity}
                   onChangeCity={(city) => {
                     setDetectedCity(city);
-                    notify(`העיר עודכנה ל-${city}`);
+                    setManualUserLocation(city);
+                    notify(`המיקום עודכן ל-${city}`);
                   }}
                   currentUserName={effectiveProfile?.displayName || 'את/ה'}
                   onOpenParashaDiscussion={(parashaHe) => {
@@ -7116,11 +7263,13 @@ export function App() {
 
           {/* Compact Audio Player Button ('נגן') */}
           <button
+            ref={mobileMusicBtnRef}
             type="button"
             data-bird-perch="music"
+            data-dock-popover-trigger="music"
             onClick={() => {
               setMobileMoreOpen(false);
-              togglePanel('music');
+              toggleDockPopover('music');
             }}
             aria-label={
               mediaPlayback.isPlaying && mediaPlayback.titleHe
@@ -7240,7 +7389,7 @@ export function App() {
                 type="button"
                 onClick={() => {
                   setMobileMoreOpen(false);
-                  setPetPlayOpen(true);
+                  openDockPopover('pet');
                 }}
                 className="min-h-[52px] px-3 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2.5 text-right"
               >
@@ -7288,9 +7437,9 @@ export function App() {
           milkGlassEnabled
             ? 'milk-glass-bar border-t'
             : 'bg-[#fbfaf6]/96 dark:bg-[#071310]/96 backdrop-blur-xl border-t border-[#e2e5dc] dark:border-[#1c352c]'
-        } shadow-[0_-8px_28px_rgba(7,19,16,0.12)] overflow-hidden`}
+        } shadow-[0_-8px_28px_rgba(7,19,16,0.12)] overflow-visible`}
       >
-        <div className="h-full max-w-[1920px] mx-auto px-4 lg:px-6 flex items-center justify-between gap-3.5 overflow-hidden">
+        <div className="h-full max-w-[1920px] mx-auto px-4 lg:px-6 flex items-center justify-between gap-3.5 overflow-visible">
           {/* Right/Start: Generous Live News & Markets Ticker */}
           <div className="flex-1 min-w-0 flex items-center overflow-hidden">
             <ContextRssAutoFlipBar
@@ -7338,8 +7487,11 @@ export function App() {
 
             {/* Full Music & 107.5 FM Megamix Player Drawer */}
             <button
+              ref={dockMusicBtnRef}
               type="button"
-              onClick={() => togglePanel('music')}
+              data-dock-popover-trigger="music"
+              onClick={() => toggleDockPopover('music')}
+              aria-expanded={activePanel === 'music'}
               aria-pressed={activePanel === 'music'}
               title={
                 mediaPlayback.isPlaying && mediaPlayback.titleHe
@@ -7363,10 +7515,8 @@ export function App() {
               <button
                 ref={dockMoreBtnRef}
                 type="button"
-                onClick={() => {
-                  setPetPlayOpen(false);
-                  setDockMoreOpen((v) => !v);
-                }}
+                data-dock-popover-trigger="sounds"
+                onClick={() => toggleDockPopover('sounds')}
                 aria-expanded={dockMoreOpen}
                 title="פתח את לוח הסאונד המלא — מפל, ציפורים, גשם, ים ומדורה"
                 className={`h-10 px-3 lg:px-3.5 text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
@@ -7406,11 +7556,10 @@ export function App() {
 
             {/* Companion Pet Play */}
             <button
+              ref={dockPetBtnRef}
               type="button"
-              onClick={() => {
-                setDockMoreOpen(false);
-                setPetPlayOpen((v) => !v);
-              }}
+              data-dock-popover-trigger="pet"
+              onClick={() => toggleDockPopover('pet')}
               aria-expanded={petPlayOpen}
               className={`h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 petPlayOpen
@@ -7427,84 +7576,69 @@ export function App() {
 
             {/* Direct Skins & Holiday Costumes Studio Button */}
             <button
+              ref={dockThemesBtnRef}
               type="button"
-              onClick={() => {
-                setDockMoreOpen(false);
-                setPetPlayOpen(false);
-                setAmbiancePickerOpen(true);
-              }}
+              data-dock-popover-trigger="themes"
+              onClick={() => toggleDockPopover('themes')}
+              aria-expanded={ambiancePickerOpen}
               title={`ערכות עיצוב ותלבושות — פעיל עכשיו: ${activeAmbiance.labelHe}`}
-              className="h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className={`h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                ambiancePickerOpen
+                  ? 'bg-emerald-500/18 text-[#0b4f38] dark:text-emerald-200 border border-emerald-500/35'
+                  : 'bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+              }`}
             >
               <Palette className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
               <span className="hidden xl:inline">ערכות עיצוב</span>
             </button>
 
-            {/* Direct Video Room Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setDockMoreOpen(false);
-                setDesktopChatDocked(true);
-                if (!authUser) {
-                  setLoginV3ModalOpen(true);
-                  return;
-                }
-                if (viewedRoom) void callState.joinCall(viewedRoom, 'video');
-              }}
-              aria-pressed={callState.isInCall}
-              title="הצטרף לשיחת וידאו בחדר"
-              className={`h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                callState.isInCall
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
-              }`}
-            >
-              <Video className="w-4 h-4 shrink-0" />
-              <span>{callState.isInCall ? 'בווידאו' : 'וידאו'}</span>
-            </button>
-
-            {/* Direct Visible Install App Button (renders only when installable) */}
-            <PWAInstallButton />
+            {/* Compact Icon-Only Install App Button (frees horizontal room for the breaking news ticker) */}
+            <PWAInstallButton
+              iconOnly
+              dockTriggerId="install"
+              guideOpen={activeDockPopover === 'install'}
+              onGuideOpenChange={(open) =>
+                open ? openDockPopover('install') : closeAllDockPopovers()
+              }
+              onBeforeTrigger={closeAllDockPopovers}
+            />
           </div>
         </div>
       </nav>
 
-      {/* ── FULL INTERACTIVE SOUNDBOARD DECK (Opens directly from "קולות וציפורים") ── */}
-      {dockMoreOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            ref={dockMoreMenuRef}
-            dir="rtl"
-            role="dialog"
-            aria-label="לוח סאונד וטבע מלא"
-            className="hidden md:block fixed bottom-[72px] left-4 lg:left-6 z-[90] w-[460px] max-w-[calc(100vw-24px)] rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] backdrop-blur-xl border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_24px_60px_rgba(2,12,9,0.62)] p-4 space-y-2.5 font-sans"
+      {/* ── FULL INTERACTIVE SOUNDBOARD DECK (Anchored directly above "קולות וציפורים") ── */}
+      <AnchoredBottomPopover
+        open={dockMoreOpen}
+        onClose={closeAllDockPopovers}
+        anchorEl={dockMoreBtnRef.current}
+        preferredWidth={460}
+        ariaLabel="לוח סאונד וטבע מלא"
+        className="rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] backdrop-blur-xl border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_24px_60px_rgba(2,12,9,0.52)] p-4 space-y-2.5"
+      >
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-black/10 dark:border-white/10">
+          <span className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+            <Waves className="w-4.5 h-4.5 text-[#0f5e43] dark:text-emerald-300" />
+            <span>לוח סאונד וטבע מלא · שליטה בזמן אמת</span>
+          </span>
+          <button
+            type="button"
+            onClick={closeAllDockPopovers}
+            aria-label="סגור לוח סאונד"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer"
           >
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-black/10 dark:border-white/10">
-              <span className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
-                <Waves className="w-4.5 h-4.5 text-[#0f5e43] dark:text-emerald-300" />
-                <span>לוח סאונד וטבע מלא · שליטה בזמן אמת</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setDockMoreOpen(false)}
-                aria-label="סגור לוח סאונד"
-                className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <AmbientNatureInlineControls
-              prefs={ambientNature.prefs}
-              updatePrefs={ambientNature.updatePrefs}
-              toggleMaster={ambientNature.toggleMaster}
-              applyPreset={ambientNature.applyPreset}
-              triggerSfx={ambientNature.triggerSfx}
-            />
-          </div>,
-          document.body,
-        )}
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="overflow-y-auto">
+          <AmbientNatureInlineControls
+            prefs={ambientNature.prefs}
+            updatePrefs={ambientNature.updatePrefs}
+            toggleMaster={ambientNature.toggleMaster}
+            applyPreset={ambientNature.applyPreset}
+            triggerSfx={ambientNature.triggerSfx}
+          />
+        </div>
+      </AnchoredBottomPopover>
 
       {/* ── AUTO-POP CASCADING RIGHT DRAWER (RTL Start Side · Hubs -> Nested Sub-Categories) ── */}
       <PortalHubsDrawer
@@ -7607,7 +7741,8 @@ export function App() {
       <InteractiveScrollEnhancer />
       <PetCompanionPopover
         open={petPlayOpen}
-        onClose={() => setPetPlayOpen(false)}
+        onClose={closeAllDockPopovers}
+        anchorEl={dockPetBtnRef.current}
         petId={petId}
         onSelectPet={(nextPet) => {
           setPetId(nextPet);
@@ -7619,7 +7754,6 @@ export function App() {
         onTogglePetVisible={handleToggleCritters}
         onThrowTreat={(treat) => emitPetPlayToss(treat)}
         comboCount={petCombo}
-        className="fixed left-3 bottom-[68px] md:left-4 md:bottom-[72px]"
       />
       <JungleCrittersBar
         visible={crittersVisible}
@@ -7757,7 +7891,12 @@ export function App() {
           onOpenContextMediaEditor={() => setContextMediaModalOpen(true)}
           onPlaybackStatusChange={setMediaPlayback}
           panelOpen={activePanel === 'music'}
-          onRequestPanelOpen={(open) => (open ? openPanel('music') : closePanel('music'))}
+          onRequestPanelOpen={(open) => (open ? openDockPopover('music') : closeAllDockPopovers())}
+          anchorEl={
+            dockMusicBtnRef.current && dockMusicBtnRef.current.offsetParent !== null
+              ? dockMusicBtnRef.current
+              : mobileMusicBtnRef.current
+          }
           openSignalNonce={dockOpenSignal}
           stopSignalNonce={dockStopSignal}
           togglePlaySignalNonce={dockTogglePlaySignal}
@@ -7795,7 +7934,8 @@ export function App() {
       {/* ── MONOGRAMMED SKINS & SEASONAL COSTUMES STUDIO ───────────── */}
       <SkinStudioModal
         open={ambiancePickerOpen}
-        onClose={() => setAmbiancePickerOpen(false)}
+        onClose={closeAllDockPopovers}
+        anchorEl={dockThemesBtnRef.current}
         activeSkinId={ambianceId}
         manualSkinId={skinPrefs.manualSkinId}
         activeHoliday={resolvedSkin.activeHoliday}
@@ -8193,34 +8333,56 @@ export function App() {
               }
             }}
             onComplete={(preferredTopics) => {
+              onboardingResolvedUidsRef.current.add(effectiveUid);
               try {
                 window.localStorage.setItem(`chatfxp-onboarding-v1-${effectiveUid}`, '1');
               } catch {
                 // ignore
               }
-              void (async () => {
-                const bearerToken =
-                  otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
-                const updatedRec = await upsertUserProfileRecord(
-                  {
-                    id: effectiveUid,
-                    preferred_topics: preferredTopics,
-                    onboarding_completed: true,
-                  },
-                  bearerToken,
-                );
-                setUserProfileRecord(updatedRec);
-              })();
               setOnboardingOpen(false);
               notify('ברוך הבא ל-chatfxp! הפיד שלך מותאם אישית 🎉');
+              void (async () => {
+                try {
+                  const bearerToken =
+                    otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
+                  const updatedRec = await upsertUserProfileRecord(
+                    {
+                      id: effectiveUid,
+                      preferred_topics: preferredTopics,
+                      onboarding_completed: true,
+                    },
+                    bearerToken,
+                  );
+                  setUserProfileRecord(updatedRec);
+                } catch {
+                  // Already closed cleanly & stored locally
+                }
+              })();
             }}
             onClose={() => {
+              onboardingResolvedUidsRef.current.add(effectiveUid);
               try {
                 window.localStorage.setItem(`chatfxp-onboarding-v1-${effectiveUid}`, '1');
               } catch {
                 // ignore
               }
               setOnboardingOpen(false);
+              void (async () => {
+                try {
+                  const bearerToken =
+                    otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
+                  const updatedRec = await upsertUserProfileRecord(
+                    {
+                      id: effectiveUid,
+                      onboarding_completed: true,
+                    },
+                    bearerToken,
+                  );
+                  setUserProfileRecord(updatedRec);
+                } catch {
+                  // Already dismissed locally
+                }
+              })();
             }}
           />
         </Suspense>

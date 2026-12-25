@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Compass,
@@ -11,7 +12,9 @@ import {
   VenetianMask,
   X,
 } from 'lucide-react';
-import { ENRICHED_AVATARS, ISRAEL_CITIES, type PublicProfile } from '../types/portal';
+import { ENRICHED_AVATARS, type PublicProfile } from '../types/portal';
+import { useLocationContext } from '../contexts/LocationContext';
+import { GlobalLocationPicker } from './GlobalLocationPicker';
 import {
   calculateAgeFromDob,
   ONBOARDING_DISCOVERY_TOPICS,
@@ -86,6 +89,7 @@ export function FirstLoginOnboardingModal({
   onComplete,
   onClose,
 }: FirstLoginOnboardingModalProps) {
+  const { gpsBusy, selectLocationPreset, upgradeToBrowserGps } = useLocationContext();
   const [step, setStep] = useState<1 | 2 | 3>(initialStep);
   const [fullName, setFullName] = useState(
     userProfileRecord?.full_name || profile?.fullName || profile?.displayName || '',
@@ -110,32 +114,57 @@ export function FirstLoginOnboardingModal({
     return ['news_rss', 'tech', 'dj_music'];
   });
   const [activeTourCard, setActiveTourCard] = useState(0);
-  const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Hydrate fields & initial step ONLY when transitioning closed -> open,
+  // NEVER resetting `step` back to 1 when `onSaveProfile` updates `profile` / `userProfileRecord` mid-flow!
+  const wasOpenRef = useRef(false);
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
-    if (!open) return;
-    setStep(initialStep);
-    setFullName(userProfileRecord?.full_name || profile?.fullName || profile?.displayName || '');
-    setEmail(userProfileRecord?.email || userEmail || '');
-    setDob(userProfileRecord?.dob || profile?.dob || '');
-    setDisplayName(userProfileRecord?.username || profile?.username || profile?.displayName || '');
-    setAltNickname(userProfileRecord?.alt_nickname || profile?.altNickname || '');
-    setUseAltNicknameDefault(
-      Boolean(userProfileRecord?.use_alt_nickname_default ?? profile?.useAltNicknameDefault),
-    );
-    setAvatarUrl(profile?.avatarUrl || ENRICHED_AVATARS[0]?.url || '');
-    setCity(profile?.city || 'תל אביב-יפו');
-    setSelectedTopics(
-      userProfileRecord?.preferred_topics?.length
-        ? userProfileRecord.preferred_topics
-        : ['news_rss', 'tech', 'dj_music'],
-    );
-    setActiveTourCard(0);
-    setErrorMsg(null);
+    if (open && !wasOpenRef.current) {
+      setStep(initialStep);
+      setFullName(userProfileRecord?.full_name || profile?.fullName || profile?.displayName || '');
+      setEmail(userProfileRecord?.email || userEmail || '');
+      setDob(userProfileRecord?.dob || profile?.dob || '');
+      setDisplayName(userProfileRecord?.username || profile?.username || profile?.displayName || '');
+      setAltNickname(userProfileRecord?.alt_nickname || profile?.altNickname || '');
+      setUseAltNicknameDefault(
+        Boolean(userProfileRecord?.use_alt_nickname_default ?? profile?.useAltNicknameDefault),
+      );
+      setAvatarUrl(profile?.avatarUrl || ENRICHED_AVATARS[0]?.url || '');
+      setCity(profile?.city || 'תל אביב-יפו');
+      setSelectedTopics(
+        userProfileRecord?.preferred_topics?.length
+          ? userProfileRecord.preferred_topics
+          : ['news_rss', 'tech', 'dj_music'],
+      );
+      setActiveTourCard(0);
+      setErrorMsg(null);
+    }
+    wasOpenRef.current = open;
   }, [open, initialStep, profile, userEmail, userProfileRecord]);
 
-  if (!open) return null;
+  // Smoothly scroll modal body back to top when switching steps
+  useEffect(() => {
+    if (!open) return;
+    scrollBodyRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [open, step]);
+
+  // Escape key closes cleanly without locking the user in
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open || typeof document === 'undefined') return null;
 
   const toggleTopic = (topicId: string) => {
     setSelectedTopics((prev) => {
@@ -151,33 +180,40 @@ export function FirstLoginOnboardingModal({
       .map((id) => ONBOARDING_DISCOVERY_TOPICS.find((t) => t.id === id)?.labelHe || id)
       .slice(0, 7);
 
-  const persistCurrentState = async (markCompleted: boolean): Promise<boolean> => {
+  const buildProfilePayload = (markCompleted: boolean) => {
     const cleanFullName = (fullName.trim() || displayName.trim() || 'חבר קהילה').slice(0, 80);
     const cleanUsername = (displayName.trim() || cleanFullName).slice(0, 40);
     const cleanEmail = (email.trim().toLowerCase() || userEmail || '').slice(0, 160);
     const preferred = selectedTopics.length > 0 ? selectedTopics : ['news_rss', 'tech', 'dj_music'];
 
-    setSaving(true);
-    setErrorMsg(null);
-    const ok = await onSaveProfile({
-      displayName: cleanUsername,
-      fullName: cleanFullName,
-      email: cleanEmail,
-      dob,
-      username: cleanUsername,
-      altNickname: altNickname.trim().slice(0, 40),
-      useAltNicknameDefault,
-      city: (city || 'תל אביב-יפו').slice(0, 60),
-      topics: mapTopicIdsToLabels(preferred),
-      preferredTopics: preferred,
-      avatarUrl: avatarUrl || undefined,
-      onboardingCompleted: markCompleted,
-    });
-    setSaving(false);
-    return ok;
+    return {
+      preferred,
+      payload: {
+        displayName: cleanUsername,
+        fullName: cleanFullName,
+        email: cleanEmail,
+        dob,
+        username: cleanUsername,
+        altNickname: altNickname.trim().slice(0, 40),
+        useAltNicknameDefault,
+        city: (city || 'תל אביב-יפו').slice(0, 60),
+        topics: mapTopicIdsToLabels(preferred),
+        preferredTopics: preferred,
+        avatarUrl: avatarUrl || undefined,
+        onboardingCompleted: markCompleted,
+      },
+    };
   };
 
-  const handleNextFromStep1 = async () => {
+  const persistInBackground = (markCompleted: boolean) => {
+    const { preferred, payload } = buildProfilePayload(markCompleted);
+    void onSaveProfile(payload).catch(() => {
+      // Never block UI navigation or modal dismissal on remote persistence errors
+    });
+    return preferred;
+  };
+
+  const handleNextFromStep1 = () => {
     const cleanFullName = fullName.trim();
     const cleanUsername = displayName.trim();
     const cleanEmail = email.trim().toLowerCase();
@@ -203,59 +239,73 @@ export function FirstLoginOnboardingModal({
     }
 
     setErrorMsg(null);
-    await persistCurrentState(false);
+    persistInBackground(false);
     setStep(2);
   };
 
-  const handleNextFromStep2 = async () => {
-    await persistCurrentState(false);
+  const handleNextFromStep2 = () => {
+    setErrorMsg(null);
+    persistInBackground(false);
     setStep(3);
   };
 
-  const handleFinishTour = async () => {
-    const preferred = selectedTopics.length > 0 ? selectedTopics : ['news_rss', 'tech', 'dj_music'];
-    await persistCurrentState(true);
+  const handleFinishTour = () => {
+    const preferred = persistInBackground(true);
     onComplete(preferred);
   };
 
-  const handleSkipNow = async () => {
-    const preferred = selectedTopics.length > 0 ? selectedTopics : ['news_rss', 'tech', 'dj_music'];
-    await persistCurrentState(true);
+  const handleSkipNow = () => {
+    const preferred = persistInBackground(true);
     onComplete(preferred);
   };
 
-  return (
+  return createPortal(
     <div
       dir="rtl"
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-modal-title"
-      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[4px] flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[160] bg-slate-950/40 flex items-center justify-center p-3 sm:p-4 overflow-hidden"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl max-h-[92dvh] rounded-3xl bg-white/97 dark:bg-[#0b1d17]/97 border border-[#d6e4db] dark:border-[#1e3c32] shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-[540px] max-h-[86dvh] rounded-3xl bg-white dark:bg-[#0b1d17] border border-[#d6e4db] dark:border-[#1e3c32] shadow-[0_24px_70px_rgba(2,12,9,0.42)] overflow-hidden flex flex-col"
       >
-        {/* Top Header */}
-        <div className="px-5 py-4 border-b border-[#e4ece6] dark:border-[#1a352c] flex items-start justify-between gap-3 shrink-0 bg-gradient-to-l from-[#eef7f2] to-white dark:from-[#0f2920] dark:to-[#0b1d17]">
+        {/* Fixed Header */}
+        <div
+          className="px-5 py-3.5 border-b border-[#e4ece6] dark:border-[#1a352c] flex items-center justify-between gap-3 shrink-0"
+          style={{
+            background:
+              'linear-gradient(120deg, color-mix(in srgb, var(--theme-accent) 10%, transparent) 0%, transparent 100%)',
+          }}
+        >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-2xl bg-[#0f5e43] text-white flex items-center justify-center shrink-0 shadow-sm">
+            <span
+              className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 shadow-xs"
+              style={{
+                backgroundColor: 'var(--theme-accent)',
+                color: 'var(--theme-accent-fg)',
+              }}
+            >
               {step === 1 ? (
-                <UserCheck className="w-5 h-5" />
+                <UserCheck className="w-4.5 h-4.5" />
               ) : step === 2 ? (
-                <Sparkles className="w-5 h-5" />
+                <Sparkles className="w-4.5 h-4.5" />
               ) : (
-                <Compass className="w-5 h-5" />
+                <Compass className="w-4.5 h-4.5" />
               )}
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-400">
+              <div
+                className="text-[11px] font-bold leading-tight"
+                style={{ color: 'var(--theme-accent-text)' }}
+              >
                 שלב {step} מתוך 3 · היכרות מהירה עם chatfxp.com
               </div>
               <h2
                 id="onboarding-modal-title"
-                className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white leading-tight"
+                className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white leading-tight truncate"
               >
                 {step === 1
                   ? 'פרופיל וכינוי אנונימי'
@@ -269,8 +319,8 @@ export function FirstLoginOnboardingModal({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => void handleSkipNow()}
-              className="h-8 px-2.5 rounded-lg text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+              onClick={handleSkipNow}
+              className="h-9 px-3 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white hover:bg-black/[0.06] dark:hover:bg-white/10 active:scale-[0.97] transition-[transform,background-color,color] duration-150 whitespace-nowrap cursor-pointer"
             >
               דלג כרגע
             </button>
@@ -278,34 +328,42 @@ export function FirstLoginOnboardingModal({
               type="button"
               onClick={onClose}
               aria-label="סגור חלונית היכרות"
-              className="w-8 h-8 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center transition-colors"
+              className="w-9 h-9 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-black/[0.06] dark:hover:bg-white/10 active:scale-[0.96] flex items-center justify-center transition-[transform,background-color] duration-150 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* 3-Step Interactive Progress Bar */}
-        <div className="px-5 pt-3 flex items-center gap-2 shrink-0">
+        {/* Fixed 3-Step Progress Bar */}
+        <div className="px-5 pt-3 pb-1 flex items-center gap-2 shrink-0">
           {([1, 2, 3] as const).map((s) => (
             <button
               key={s}
               type="button"
-              onClick={() => setStep(s)}
+              onClick={() => {
+                setErrorMsg(null);
+                setStep(s);
+              }}
               aria-label={`עבור לשלב ${s}`}
-              className={`flex-1 h-1.5 rounded-full transition-all ${
-                step === s
-                  ? 'bg-[#0f5e43] dark:bg-emerald-400'
-                  : step > s
-                    ? 'bg-[#0f5e43]/45 dark:bg-emerald-400/45'
-                    : 'bg-slate-200 dark:bg-slate-800'
-              }`}
+              className="flex-1 h-2 rounded-full transition-colors duration-200 cursor-pointer"
+              style={{
+                backgroundColor:
+                  step === s
+                    ? 'var(--theme-accent)'
+                    : step > s
+                      ? 'color-mix(in srgb, var(--theme-accent) 45%, transparent)'
+                      : 'rgba(148, 163, 184, 0.28)',
+              }}
             />
           ))}
         </div>
 
-        {/* Step Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        {/* Scrollable Step Body (Consistent Height Range, Zero Horizontal Scroll) */}
+        <div
+          ref={scrollBodyRef}
+          className="flex-1 min-h-[280px] overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-4 space-y-4"
+        >
           {acceptedInviteName && (
             <div className="rounded-2xl bg-emerald-500/12 border border-emerald-600/25 px-3.5 py-2.5 text-xs font-semibold text-emerald-950 dark:text-emerald-100 flex items-center gap-2">
               <Check className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
@@ -329,11 +387,12 @@ export function FirstLoginOnboardingModal({
                         type="button"
                         onClick={() => setAvatarUrl(av.url)}
                         title={av.label}
-                        className={`w-11 h-11 rounded-full overflow-hidden shrink-0 border-2 transition-all ${
+                        className={`w-11 h-11 rounded-full overflow-hidden shrink-0 border-2 transition-[transform,border-color,opacity] duration-150 active:scale-95 cursor-pointer ${
                           selected
-                            ? 'border-[#0f5e43] dark:border-emerald-400 scale-105 shadow-md'
+                            ? 'scale-105 shadow-md'
                             : 'border-slate-200 dark:border-white/20 opacity-80 hover:opacity-100'
                         }`}
+                        style={selected ? { borderColor: 'var(--theme-accent)' } : undefined}
                       >
                         <img
                           src={av.url}
@@ -363,7 +422,7 @@ export function FirstLoginOnboardingModal({
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="לדוגמה: דניאל כהן"
-                    className="w-full h-10 px-3.5 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/35"
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
                   />
                 </div>
 
@@ -382,7 +441,7 @@ export function FirstLoginOnboardingModal({
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="לדוגמה: דני_תל_אביב"
-                    className="w-full h-10 px-3.5 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/35"
+                    className="w-full h-10 px-3.5 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
                   />
                 </div>
               </div>
@@ -422,7 +481,7 @@ export function FirstLoginOnboardingModal({
                     max={new Date().toISOString().slice(0, 10)}
                     value={dob}
                     onChange={(e) => setDob(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-left text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/35"
+                    className="w-full h-10 px-3 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-left text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
                   />
                 </div>
               </div>
@@ -433,7 +492,10 @@ export function FirstLoginOnboardingModal({
                     htmlFor="onboarding-alt-nickname"
                     className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100"
                   >
-                    <VenetianMask className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                    <VenetianMask
+                      className="w-3.5 h-3.5"
+                      style={{ color: 'var(--theme-accent-text)' }}
+                    />
                     <span>כינוי אנונימי (אופציונלי)</span>
                   </label>
                   <input
@@ -443,7 +505,7 @@ export function FirstLoginOnboardingModal({
                     value={altNickname}
                     onChange={(e) => setAltNickname(e.target.value)}
                     placeholder="כינוי אנונימי לפרסום בדיונים רגישים (למשל: צל_לילי_42)"
-                    className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#091a15] border border-[#d2dfd6] dark:border-[#1f3d33] text-xs text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/35"
+                    className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#091a15] border border-[#d2dfd6] dark:border-[#1f3d33] text-xs text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
                   />
                 </div>
 
@@ -452,7 +514,7 @@ export function FirstLoginOnboardingModal({
                     type="checkbox"
                     checked={useAltNicknameDefault}
                     onChange={(e) => setUseAltNicknameDefault(e.target.checked)}
-                    className="rounded border-slate-300 text-[#0f5e43] focus:ring-[#0f5e43]"
+                    className="rounded border-slate-300 accent-[var(--theme-accent)]"
                   />
                   <span>השתמש בכינוי האנונימי כברירת מחדל</span>
                 </label>
@@ -476,17 +538,26 @@ export function FirstLoginOnboardingModal({
                       type="button"
                       onClick={() => toggleTopic(topic.id)}
                       aria-pressed={active}
-                      className={`p-3 rounded-2xl border text-right transition-all flex items-start justify-between gap-2 ${
+                      className={`min-h-[60px] p-3 rounded-2xl border text-right transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.985] flex items-start justify-between gap-2 cursor-pointer ${
                         active
-                          ? 'bg-[#0f5e43] text-white border-[#0f5e43] shadow-sm'
-                          : 'bg-[#f8faf8] dark:bg-[#0e221b] text-slate-900 dark:text-slate-100 border-[#dce5de] dark:border-[#1d3b31] hover:border-[#0f5e43]'
+                          ? 'shadow-xs'
+                          : 'bg-[#f8faf8] dark:bg-[#0e221b] text-slate-900 dark:text-slate-100 border-[#dce5de] dark:border-[#1d3b31] hover:border-[var(--theme-accent)]'
                       }`}
+                      style={
+                        active
+                          ? {
+                              backgroundColor: 'var(--theme-accent)',
+                              borderColor: 'var(--theme-accent)',
+                              color: 'var(--theme-accent-fg)',
+                            }
+                          : undefined
+                      }
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-extrabold leading-tight">{topic.labelHe}</div>
                         <div
                           className={`text-[11px] mt-1 leading-snug ${
-                            active ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'
+                            active ? 'opacity-90' : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
                           {topic.subtitleHe}
@@ -495,7 +566,7 @@ export function FirstLoginOnboardingModal({
                       <span
                         className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
                           active
-                            ? 'bg-white/20 text-white'
+                            ? 'bg-white/20 text-current'
                             : 'border border-slate-300 dark:border-slate-600'
                         }`}
                       >
@@ -511,21 +582,26 @@ export function FirstLoginOnboardingModal({
                   htmlFor="onboarding-city"
                   className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100"
                 >
-                  <MapPin className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
-                  <span>עיר / אזור למבזקים והמלצות קרובות</span>
+                  <MapPin
+                    className="w-3.5 h-3.5"
+                    style={{ color: 'var(--theme-accent-text)' }}
+                  />
+                  <span>עיר, יישוב או מדינה (בישראל ובכל העולם)</span>
                 </label>
-                <select
+                <GlobalLocationPicker
                   id="onboarding-city"
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0f5e43]/35"
-                >
-                  {ISRAEL_CITIES.map((c) => (
-                    <option key={c.name} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  gpsBusy={gpsBusy}
+                  onRequestGps={() => {
+                    void upgradeToBrowserGps().then((resolved) => {
+                      if (resolved) setCity(resolved.displayLabel || resolved.city);
+                    });
+                  }}
+                  onChange={(nextCity, preset) => {
+                    setCity(nextCity);
+                    if (preset) selectLocationPreset(preset);
+                  }}
+                />
               </div>
             </div>
           )}
@@ -546,11 +622,12 @@ export function FirstLoginOnboardingModal({
                       key={card.id}
                       type="button"
                       onClick={() => setActiveTourCard(idx)}
-                      className={`w-full text-right rounded-2xl border p-3.5 transition-all flex items-start gap-3 ${
+                      className={`w-full text-right rounded-2xl border p-3.5 transition-[transform,background-color,border-color] duration-150 active:scale-[0.99] flex items-start gap-3 cursor-pointer ${
                         highlighted
-                          ? 'bg-[#f1f8f4] dark:bg-[#112c23] border-[#0f5e43] dark:border-emerald-400 shadow-xs'
-                          : 'bg-[#f8faf8] dark:bg-[#0d1f19] border-[#e0e8e2] dark:border-[#1c362d] hover:border-[#0f5e43]/50'
+                          ? 'bg-[#f1f8f4] dark:bg-[#112c23] shadow-xs'
+                          : 'bg-[#f8faf8] dark:bg-[#0d1f19] border-[#e0e8e2] dark:border-[#1c362d] hover:border-[var(--theme-accent)]/50'
                       }`}
+                      style={highlighted ? { borderColor: 'var(--theme-accent)' } : undefined}
                     >
                       <span
                         className={`w-10 h-10 rounded-xl bg-gradient-to-br ${card.accent} text-white flex items-center justify-center shrink-0 shadow-xs`}
@@ -563,7 +640,10 @@ export function FirstLoginOnboardingModal({
                             {idx + 1}. {card.title}
                           </h3>
                           {highlighted && (
-                            <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-300">
+                            <span
+                              className="text-[10.5px] font-bold"
+                              style={{ color: 'var(--theme-accent-text)' }}
+                            >
                               פעיל עכשיו
                             </span>
                           )}
@@ -582,8 +662,11 @@ export function FirstLoginOnboardingModal({
                 })}
               </div>
 
-              <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/50 px-3.5 py-2.5 text-[11.5px] text-[#0b4b35] dark:text-emerald-200 flex items-center gap-2">
-                <MessageCircle className="w-4 h-4 shrink-0" />
+              <div className="rounded-xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 px-3.5 py-2.5 text-[11.5px] text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                <MessageCircle
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: 'var(--theme-accent-text)' }}
+                />
                 <span>תמיד אפשר להפעיל שוב את סיור ההיכרות מתוך הגדרות חשבון → הפעל סיור היכרות.</span>
               </div>
             </div>
@@ -596,65 +679,72 @@ export function FirstLoginOnboardingModal({
           )}
         </div>
 
-        {/* Footer Actions */}
+        {/* Fixed Footer Actions */}
         <div className="px-5 py-3.5 border-t border-[#e4ece6] dark:border-[#1a352c] flex items-center justify-between gap-2 shrink-0 bg-white dark:bg-[#0b1d17]">
           {step === 1 ? (
             <>
               <button
                 type="button"
-                onClick={() => setStep(2)}
-                className="h-9 px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep(2);
+                }}
+                className="min-h-[40px] px-3.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-black/[0.06] dark:hover:bg-white/10 active:scale-[0.98] transition-[transform,background-color] duration-150 whitespace-nowrap cursor-pointer"
               >
                 המשך בלי שינויים
               </button>
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => void handleNextFromStep1()}
-                className="h-10 px-5 rounded-full bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-bold disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors"
+                onClick={handleNextFromStep1}
+                className="min-h-[42px] px-5 rounded-xl theme-accent-btn text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
-                <span>{saving ? 'שומר...' : 'שמור והמשך לבחירת נושאים'}</span>
+                <span>שמור והמשך לבחירת נושאים</span>
               </button>
             </>
           ) : step === 2 ? (
             <>
               <button
                 type="button"
-                onClick={() => setStep(1)}
-                className="h-9 px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep(1);
+                }}
+                className="min-h-[40px] px-3.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-black/[0.06] dark:hover:bg-white/10 active:scale-[0.98] transition-[transform,background-color] duration-150 whitespace-nowrap cursor-pointer"
               >
                 חזרה לפרופיל
               </button>
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => void handleNextFromStep2()}
-                className="h-10 px-5 rounded-full bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-bold disabled:opacity-60 transition-colors"
+                onClick={handleNextFromStep2}
+                className="min-h-[42px] px-5 rounded-xl theme-accent-btn text-xs font-extrabold whitespace-nowrap cursor-pointer"
               >
-                {saving ? 'מעדכן פיד...' : `המשך לסיור מהיר (${selectedTopics.length} נבחרו)`}
+                המשך לסיור מהיר ({selectedTopics.length} נבחרו)
               </button>
             </>
           ) : (
             <>
               <button
                 type="button"
-                onClick={() => setStep(2)}
-                className="h-9 px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep(2);
+                }}
+                className="min-h-[40px] px-3.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-black/[0.06] dark:hover:bg-white/10 active:scale-[0.98] transition-[transform,background-color] duration-150 whitespace-nowrap cursor-pointer"
               >
                 חזרה לנושאים
               </button>
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => void handleFinishTour()}
-                className="h-10 px-6 rounded-full bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-bold disabled:opacity-60 transition-colors"
+                onClick={handleFinishTour}
+                className="min-h-[42px] px-6 rounded-xl theme-accent-btn text-xs font-extrabold whitespace-nowrap cursor-pointer"
               >
-                {saving ? 'נכנס לפורטל...' : 'יאללה, כניסה לפורטל!'}
+                יאללה, כניסה לפורטל!
               </button>
             </>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

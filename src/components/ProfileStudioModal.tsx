@@ -8,7 +8,6 @@ import {
   Flame,
   Image as ImageIcon,
   LogOut,
-  MapPin,
   Quote,
   Shield,
   ShieldCheck,
@@ -22,7 +21,6 @@ import type { OccasionType } from '../utils/hebrewOccasions';
 import {
   ENRICHED_AVATARS,
   ILLUSTRATED_AVATARS,
-  ISRAEL_CITIES,
   VALIDATION_LIMITS,
   type AgeGroup,
   type MemberGender,
@@ -32,6 +30,8 @@ import {
   type UserRoleTier,
 } from '../types/portal';
 import { sanitizeHandle } from '../utils/formatters';
+import { useLocationContext } from '../contexts/LocationContext';
+import { GlobalLocationPicker } from './GlobalLocationPicker';
 import {
   PRELOADED_PROFILE_LOGOS,
   PRELOADED_QUOTES,
@@ -137,6 +137,7 @@ export function ProfileStudioModal({
   streakDays,
   karmaPoints,
 }: ProfileStudioModalProps) {
+  const { gpsBusy, selectLocationPreset } = useLocationContext();
   const [tab, setTab] = useState<'profile' | 'banner' | 'external' | 'privacy' | 'youtube' | 'cloudflare'>(initialTab);
   const [avatarSetTab, setAvatarSetTab] = useState<'creative' | 'portrait' | 'illustrated'>('creative');
   const brandingUid = currentUid || profile?.uid || 'guest';
@@ -664,36 +665,19 @@ export function ProfileStudioModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    עיר / מיקום GPS
-                  </label>
-                  <select
-                    value={ISRAEL_CITIES.some((c) => c.name === city) ? city : '__roaming__'}
-                    onChange={(e) => {
-                      if (e.target.value !== '__roaming__') setCity(e.target.value);
-                    }}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
-                  >
-                    {!ISRAEL_CITIES.some((c) => c.name === city) && city && (
-                      <option value="__roaming__">{city} (מיקום נוכחי)</option>
-                    )}
-                    {ISRAEL_CITIES.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <button
-                  type="button"
-                  onClick={onRequestGps}
-                  className="h-10 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <MapPin className="w-4 h-4" />
-                  זהה מיקום אוטומטית (GPS)
-                </button>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                  עיר, יישוב או מדינה (בישראל ובכל העולם)
+                </label>
+                <GlobalLocationPicker
+                  value={city}
+                  gpsBusy={gpsBusy}
+                  onRequestGps={onRequestGps}
+                  onChange={(nextCity, preset) => {
+                    setCity(nextCity);
+                    if (preset) selectLocationPreset(preset);
+                  }}
+                />
               </div>
 
               {/* Birthday & Personalized Occasion Notification Settings */}

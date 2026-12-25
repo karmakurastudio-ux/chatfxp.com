@@ -1,5 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
-import { ISRAEL_CITIES, type IsraelCity } from '../types/portal';
+import { ISRAEL_CITIES, ISRAEL_ONLY_CITIES, type IsraelCity } from '../types/portal';
 
 export interface FormatLocaleOptions {
   locale?: string;
@@ -93,6 +93,22 @@ export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: numb
 }
 
 export function findNearestIsraelCity(lat: number, lng: number): IsraelCity {
+  let nearest = ISRAEL_ONLY_CITIES[0];
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const city of ISRAEL_ONLY_CITIES) {
+    const dist = haversineKm(lat, lng, city.lat, city.lng);
+    if (dist < bestDist) {
+      bestDist = dist;
+      nearest = city;
+    }
+  }
+  return nearest;
+}
+
+export function findNearestGlobalCity(
+  lat: number,
+  lng: number,
+): { city: IsraelCity; distanceKm: number } {
   let nearest = ISRAEL_CITIES[0];
   let bestDist = Number.POSITIVE_INFINITY;
   for (const city of ISRAEL_CITIES) {
@@ -102,7 +118,7 @@ export function findNearestIsraelCity(lat: number, lng: number): IsraelCity {
       nearest = city;
     }
   }
-  return nearest;
+  return { city: nearest, distanceKm: bestDist };
 }
 
 export function distanceBetweenCitiesKm(cityA: string, cityB: string): number | null {

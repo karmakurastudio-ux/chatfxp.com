@@ -637,21 +637,141 @@ export interface IsraelCity {
   region: string;
   lat: number;
   lng: number;
+  country?: string;
+  countryCode?: string;
+  timeZone?: string;
+  isAbroad?: boolean;
+  searchAliases?: readonly string[];
 }
 
+export const ISRAEL_ONLY_CITIES: readonly IsraelCity[] = [
+  // תל אביב והמרכז
+  { name: 'תל אביב-יפו', region: 'תל אביב והמרכז', lat: 32.0853, lng: 34.7818, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['tel aviv', 'tlv', 'תא'] },
+  { name: 'ראשון לציון', region: 'תל אביב והמרכז', lat: 31.973, lng: 34.7925, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['rishon', 'rishon lezion'] },
+  { name: 'רמת גן', region: 'תל אביב והמרכז', lat: 32.068, lng: 34.8248, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['ramat gan'] },
+  { name: 'גבעתיים', region: 'תל אביב והמרכז', lat: 32.0722, lng: 34.8125, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['givatayim'] },
+  { name: 'חולון', region: 'תל אביב והמרכז', lat: 32.0158, lng: 34.7874, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['holon'] },
+  { name: 'בת ים', region: 'תל אביב והמרכז', lat: 32.0171, lng: 34.7454, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['bat yam'] },
+  { name: 'פתח תקווה', region: 'תל אביב והמרכז', lat: 32.084, lng: 34.8878, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['petah tikva'] },
+  { name: 'בני ברק', region: 'תל אביב והמרכז', lat: 32.0834, lng: 34.8344, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['bnei brak'] },
+  { name: 'רחובות', region: 'תל אביב והמרכז', lat: 31.8928, lng: 34.8113, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['rehovot'] },
+  { name: 'נס ציונה', region: 'תל אביב והמרכז', lat: 31.9293, lng: 34.7987, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['ness ziona'] },
+  { name: 'יבנה', region: 'תל אביב והמרכז', lat: 31.8781, lng: 34.7398, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['yavne'] },
+  { name: 'מודיעין-מכבים-רעות', region: 'תל אביב והמרכז', lat: 31.8969, lng: 35.0095, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['modiin'] },
+  { name: 'לוד', region: 'תל אביב והמרכז', lat: 31.9514, lng: 34.8953, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['lod'] },
+  { name: 'רמלה', region: 'תל אביב והמרכז', lat: 31.9275, lng: 34.8625, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['ramla'] },
+  { name: 'שוהם', region: 'תל אביב והמרכז', lat: 31.9987, lng: 34.9456, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['shoham'] },
+  { name: 'גדרה', region: 'תל אביב והמרכז', lat: 31.8146, lng: 34.7799, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['gedera'] },
+  { name: 'קרית אונו', region: 'תל אביב והמרכז', lat: 32.0636, lng: 34.8553, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['kiryat ono'] },
+  // השרון
+  { name: 'הרצליה', region: 'השרון', lat: 32.1624, lng: 34.8447, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['herzliya'] },
+  { name: 'רעננה', region: 'השרון', lat: 32.1848, lng: 34.8713, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['raanana'] },
+  { name: 'כפר סבא', region: 'השרון', lat: 32.175, lng: 34.9069, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['kfar saba'] },
+  { name: 'הוד השרון', region: 'השרון', lat: 32.15, lng: 34.8932, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['hod hasharon'] },
+  { name: 'נתניה', region: 'השרון', lat: 32.3215, lng: 34.8532, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['netanya'] },
+  { name: 'חדרה', region: 'השרון', lat: 32.434, lng: 34.9197, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['hadera'] },
+  { name: 'פרדס חנה-כרכור', region: 'השרון', lat: 32.4712, lng: 34.9675, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['pardes hanna'] },
+  { name: 'זכרון יעקב', region: 'השרון', lat: 32.5708, lng: 34.9519, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['zichron yaakov'] },
+  { name: 'קיסריה', region: 'השרון', lat: 32.5189, lng: 34.9045, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['caesarea'] },
+  // ירושלים והסביבה ויישובי יו״ש
+  { name: 'ירושלים', region: 'ירושלים והסביבה', lat: 31.7683, lng: 35.2137, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['jerusalem', 'jlm'] },
+  { name: 'בית שמש', region: 'ירושלים והסביבה', lat: 31.747, lng: 34.9881, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['beit shemesh'] },
+  { name: 'מעלה אדומים', region: 'ירושלים והסביבה', lat: 31.7767, lng: 35.2981, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['maale adumim'] },
+  { name: 'מבשרת ציון', region: 'ירושלים והסביבה', lat: 31.8018, lng: 35.1507, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['mevaseret'] },
+  { name: 'אפרת וגוש עציון', region: 'יישובי יהודה ושומרון', lat: 31.6531, lng: 35.1492, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['efrat', 'gush etzion'] },
+  { name: 'אריאל', region: 'יישובי יהודה ושומרון', lat: 32.1065, lng: 35.1845, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['ariel'] },
+  { name: 'מודיעין עילית', region: 'יישובי יהודה ושומרון', lat: 31.9322, lng: 35.0442, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['modiin illit'] },
+  { name: 'ביתר עילית', region: 'יישובי יהודה ושומרון', lat: 31.6986, lng: 35.1157, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['beitar illit'] },
+  // חיפה, הגליל והגולן
+  { name: 'חיפה', region: 'חיפה והצפון', lat: 32.794, lng: 34.9896, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['haifa'] },
+  { name: 'הקריות', region: 'חיפה והצפון', lat: 32.8304, lng: 35.0777, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['krayot', 'kiryat bialik', 'kiryat motzkin'] },
+  { name: 'עכו', region: 'חיפה והצפון', lat: 32.9278, lng: 35.0818, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['acre', 'akko'] },
+  { name: 'נהריה', region: 'חיפה והצפון', lat: 33.0089, lng: 35.0981, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['nahariya'] },
+  { name: 'כרמיאל', region: 'חיפה והצפון', lat: 32.9136, lng: 35.2961, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['karmiel'] },
+  { name: 'יקנעם עילית', region: 'חיפה והצפון', lat: 32.6594, lng: 35.1101, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['yokneam'] },
+  { name: 'עפולה', region: 'חיפה והצפון', lat: 32.6079, lng: 35.2897, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['afula'] },
+  { name: 'נוף הגליל ונצרת', region: 'חיפה והצפון', lat: 32.707, lng: 35.323, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['nazareth', 'nof hagalil'] },
+  { name: 'טבריה', region: 'חיפה והצפון', lat: 32.7922, lng: 35.5312, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['tiberias'] },
+  { name: 'צפת', region: 'חיפה והצפון', lat: 32.9646, lng: 35.496, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['safed', 'tzfat'] },
+  { name: 'ראש פינה', region: 'חיפה והצפון', lat: 32.9693, lng: 35.5422, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['rosh pina'] },
+  { name: 'קריית שמונה', region: 'חיפה והצפון', lat: 33.2073, lng: 35.5721, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['kiryat shmona'] },
+  { name: 'קצרין ורמת הגולן', region: 'חיפה והצפון', lat: 32.9922, lng: 35.6914, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['katzrin', 'golan'] },
+  { name: 'מטולה', region: 'חיפה והצפון', lat: 33.279, lng: 35.579, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['metula'] },
+  // הדרום והערבה
+  { name: 'אשדוד', region: 'הדרום והנגב', lat: 31.8044, lng: 34.6553, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['ashdod'] },
+  { name: 'אשקלון', region: 'הדרום והנגב', lat: 31.6688, lng: 34.5743, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['ashkelon'] },
+  { name: 'באר שבע', region: 'הדרום והנגב', lat: 31.253, lng: 34.7915, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['beer sheva', 'beersheba'] },
+  { name: 'עומר ולהבים', region: 'הדרום והנגב', lat: 31.2647, lng: 34.8473, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['omer', 'lehavim'] },
+  { name: 'שדרות ועוטף עזה', region: 'הדרום והנגב', lat: 31.525, lng: 34.5969, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['sderot'] },
+  { name: 'דימונה', region: 'הדרום והנגב', lat: 31.0695, lng: 35.0334, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['dimona'] },
+  { name: 'ערד', region: 'הדרום והנגב', lat: 31.2588, lng: 35.2128, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['arad'] },
+  { name: 'מצפה רמון', region: 'הדרום והנגב', lat: 30.6094, lng: 34.8011, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['mitzpe ramon'] },
+  { name: 'אילת', region: 'הדרום והנגב', lat: 29.5577, lng: 34.9519, country: 'ישראל', countryCode: 'IL', timeZone: 'Asia/Jerusalem', searchAliases: ['eilat'] },
+];
+
+export const WORLD_CITIES: readonly IsraelCity[] = [
+  // אסיה וסין
+  { name: 'שנגחאי', region: 'אסיה · סין', lat: 31.2304, lng: 121.4737, country: 'סין', countryCode: 'CN', timeZone: 'Asia/Shanghai', isAbroad: true, searchAliases: ['shanghai', 'china', 'סין'] },
+  { name: 'בייג׳ינג', region: 'אסיה · סין', lat: 39.9042, lng: 116.4074, country: 'סין', countryCode: 'CN', timeZone: 'Asia/Shanghai', isAbroad: true, searchAliases: ['beijing', 'peking', 'china', 'סין', 'בייג\'ינג'] },
+  { name: 'שנזן', region: 'אסיה · סין', lat: 22.5431, lng: 114.0579, country: 'סין', countryCode: 'CN', timeZone: 'Asia/Shanghai', isAbroad: true, searchAliases: ['shenzhen', 'china', 'סין'] },
+  { name: 'גואנגג׳ואו', region: 'אסיה · סין', lat: 23.1291, lng: 113.2644, country: 'סין', countryCode: 'CN', timeZone: 'Asia/Shanghai', isAbroad: true, searchAliases: ['guangzhou', 'canton', 'china', 'סין'] },
+  { name: 'הונג קונג', region: 'אסיה · סין', lat: 22.3193, lng: 114.1694, country: 'הונג קונג', countryCode: 'HK', timeZone: 'Asia/Hong_Kong', isAbroad: true, searchAliases: ['hong kong', 'hk', 'china', 'סין'] },
+  { name: 'טאיפיי', region: 'אסיה', lat: 25.033, lng: 121.5654, country: 'טאיוואן', countryCode: 'TW', timeZone: 'Asia/Taipei', isAbroad: true, searchAliases: ['taipei', 'taiwan'] },
+  { name: 'טוקיו', region: 'אסיה', lat: 35.6762, lng: 139.6503, country: 'יפן', countryCode: 'JP', timeZone: 'Asia/Tokyo', isAbroad: true, searchAliases: ['tokyo', 'japan', 'יפן'] },
+  { name: 'סיאול', region: 'אסיה', lat: 37.5665, lng: 126.978, country: 'דרום קוריאה', countryCode: 'KR', timeZone: 'Asia/Seoul', isAbroad: true, searchAliases: ['seoul', 'korea', 'קוריאה'] },
+  { name: 'סינגפור', region: 'אסיה', lat: 1.3521, lng: 103.8198, country: 'סינגפור', countryCode: 'SG', timeZone: 'Asia/Singapore', isAbroad: true, searchAliases: ['singapore'] },
+  { name: 'בנגקוק', region: 'אסיה', lat: 13.7563, lng: 100.5018, country: 'תאילנד', countryCode: 'TH', timeZone: 'Asia/Bangkok', isAbroad: true, searchAliases: ['bangkok', 'thailand', 'תאילנד'] },
+  { name: 'פוקט', region: 'אסיה', lat: 7.8804, lng: 98.3923, country: 'תאילנד', countryCode: 'TH', timeZone: 'Asia/Bangkok', isAbroad: true, searchAliases: ['phuket', 'thailand', 'תאילנד'] },
+  { name: 'צ׳יאנג מאי', region: 'אסיה', lat: 18.7883, lng: 98.9853, country: 'תאילנד', countryCode: 'TH', timeZone: 'Asia/Bangkok', isAbroad: true, searchAliases: ['chiang mai', 'thailand', 'תאילנד'] },
+  { name: 'האנוי', region: 'אסיה', lat: 21.0285, lng: 105.8542, country: 'וייטנאם', countryCode: 'VN', timeZone: 'Asia/Ho_Chi_Minh', isAbroad: true, searchAliases: ['hanoi', 'vietnam', 'וייטנאם'] },
+  { name: 'מומבאי', region: 'אסיה', lat: 19.076, lng: 72.8777, country: 'הודו', countryCode: 'IN', timeZone: 'Asia/Kolkata', isAbroad: true, searchAliases: ['mumbai', 'india', 'הודו'] },
+  { name: 'ניו דלהי', region: 'אסיה', lat: 28.6139, lng: 77.209, country: 'הודו', countryCode: 'IN', timeZone: 'Asia/Kolkata', isAbroad: true, searchAliases: ['new delhi', 'delhi', 'india', 'הודו'] },
+  { name: 'מנילה', region: 'אסיה', lat: 14.5995, lng: 120.9842, country: 'הפיליפינים', countryCode: 'PH', timeZone: 'Asia/Manila', isAbroad: true, searchAliases: ['manila', 'philippines'] },
+  // המזרח התיכון והים התיכון
+  { name: 'דובאי', region: 'המזרח התיכון', lat: 25.2048, lng: 55.2708, country: 'איחוד האמירויות', countryCode: 'AE', timeZone: 'Asia/Dubai', isAbroad: true, searchAliases: ['dubai', 'uae', 'אמירויות'] },
+  { name: 'לרנקה', region: 'אירופה והים התיכון', lat: 34.9003, lng: 33.6232, country: 'קפריסין', countryCode: 'CY', timeZone: 'Asia/Nicosia', isAbroad: true, searchAliases: ['larnaca', 'cyprus', 'קפריסין'] },
+  { name: 'לימסול', region: 'אירופה והים התיכון', lat: 34.7071, lng: 33.0226, country: 'קפריסין', countryCode: 'CY', timeZone: 'Asia/Nicosia', isAbroad: true, searchAliases: ['limassol', 'cyprus', 'קפריסין'] },
+  { name: 'אתונה', region: 'אירופה והים התיכון', lat: 37.9838, lng: 23.7275, country: 'יוון', countryCode: 'GR', timeZone: 'Europe/Athens', isAbroad: true, searchAliases: ['athens', 'greece', 'יוון'] },
+  // אירופה
+  { name: 'לונדון', region: 'אירופה', lat: 51.5074, lng: -0.1278, country: 'בריטניה', countryCode: 'GB', timeZone: 'Europe/London', isAbroad: true, searchAliases: ['london', 'uk', 'england', 'בריטניה', 'אנגליה'] },
+  { name: 'פריז', region: 'אירופה', lat: 48.8566, lng: 2.3522, country: 'צרפת', countryCode: 'FR', timeZone: 'Europe/Paris', isAbroad: true, searchAliases: ['paris', 'france', 'צרפת'] },
+  { name: 'ברלין', region: 'אירופה', lat: 52.52, lng: 13.405, country: 'גרמניה', countryCode: 'DE', timeZone: 'Europe/Berlin', isAbroad: true, searchAliases: ['berlin', 'germany', 'גרמניה'] },
+  { name: 'מינכן', region: 'אירופה', lat: 48.1351, lng: 11.582, country: 'גרמניה', countryCode: 'DE', timeZone: 'Europe/Berlin', isAbroad: true, searchAliases: ['munich', 'germany', 'גרמניה'] },
+  { name: 'אמסטרדם', region: 'אירופה', lat: 52.3676, lng: 4.9041, country: 'הולנד', countryCode: 'NL', timeZone: 'Europe/Amsterdam', isAbroad: true, searchAliases: ['amsterdam', 'netherlands', 'הולנד'] },
+  { name: 'מדריד', region: 'אירופה', lat: 40.4168, lng: -3.7038, country: 'ספרד', countryCode: 'ES', timeZone: 'Europe/Madrid', isAbroad: true, searchAliases: ['madrid', 'spain', 'ספרד'] },
+  { name: 'ברצלונה', region: 'אירופה', lat: 41.3874, lng: 2.1686, country: 'ספרד', countryCode: 'ES', timeZone: 'Europe/Madrid', isAbroad: true, searchAliases: ['barcelona', 'spain', 'ספרד'] },
+  { name: 'רומא', region: 'אירופה', lat: 41.9028, lng: 12.4964, country: 'איטליה', countryCode: 'IT', timeZone: 'Europe/Rome', isAbroad: true, searchAliases: ['rome', 'italy', 'איטליה'] },
+  { name: 'מילאנו', region: 'אירופה', lat: 45.4642, lng: 9.19, country: 'איטליה', countryCode: 'IT', timeZone: 'Europe/Rome', isAbroad: true, searchAliases: ['milan', 'italy', 'איטליה'] },
+  { name: 'פראג', region: 'אירופה', lat: 50.0755, lng: 14.4378, country: 'צ׳כיה', countryCode: 'CZ', timeZone: 'Europe/Prague', isAbroad: true, searchAliases: ['prague', 'czech'] },
+  { name: 'וינה', region: 'אירופה', lat: 48.2082, lng: 16.3738, country: 'אוסטריה', countryCode: 'AT', timeZone: 'Europe/Vienna', isAbroad: true, searchAliases: ['vienna', 'austria', 'אוסטריה'] },
+  { name: 'ציריך', region: 'אירופה', lat: 47.3769, lng: 8.5417, country: 'שווייץ', countryCode: 'CH', timeZone: 'Europe/Zurich', isAbroad: true, searchAliases: ['zurich', 'switzerland', 'שוויץ'] },
+  { name: 'בודפשט', region: 'אירופה', lat: 47.4979, lng: 19.0402, country: 'הונגריה', countryCode: 'HU', timeZone: 'Europe/Budapest', isAbroad: true, searchAliases: ['budapest', 'hungary', 'הונגריה'] },
+  { name: 'ליסבון', region: 'אירופה', lat: 38.7223, lng: -9.1393, country: 'פורטוגל', countryCode: 'PT', timeZone: 'Europe/Lisbon', isAbroad: true, searchAliases: ['lisbon', 'portugal', 'פורטוגל'] },
+  { name: 'ורשה', region: 'אירופה', lat: 52.2297, lng: 21.0122, country: 'פולין', countryCode: 'PL', timeZone: 'Europe/Warsaw', isAbroad: true, searchAliases: ['warsaw', 'poland', 'פולין'] },
+  { name: 'דבלין', region: 'אירופה', lat: 53.3498, lng: -6.2603, country: 'אירלנד', countryCode: 'IE', timeZone: 'Europe/Dublin', isAbroad: true, searchAliases: ['dublin', 'ireland', 'אירלנד'] },
+  // אמריקה
+  { name: 'ניו יורק', region: 'אמריקה', lat: 40.7128, lng: -74.006, country: 'ארצות הברית', countryCode: 'US', timeZone: 'America/New_York', isAbroad: true, searchAliases: ['new york', 'nyc', 'usa', 'ארהב', 'ארצות הברית'] },
+  { name: 'לוס אנג׳לס', region: 'אמריקה', lat: 34.0522, lng: -118.2437, country: 'ארצות הברית', countryCode: 'US', timeZone: 'America/Los_Angeles', isAbroad: true, searchAliases: ['los angeles', 'la', 'usa', 'ארהב'] },
+  { name: 'מיאמי', region: 'אמריקה', lat: 25.7617, lng: -80.1918, country: 'ארצות הברית', countryCode: 'US', timeZone: 'America/New_York', isAbroad: true, searchAliases: ['miami', 'florida', 'usa', 'ארהב'] },
+  { name: 'סן פרנסיסקו', region: 'אמריקה', lat: 37.7749, lng: -122.4194, country: 'ארצות הברית', countryCode: 'US', timeZone: 'America/Los_Angeles', isAbroad: true, searchAliases: ['san francisco', 'sf', 'usa'] },
+  { name: 'שיקגו', region: 'אמריקה', lat: 41.8781, lng: -87.6298, country: 'ארצות הברית', countryCode: 'US', timeZone: 'America/Chicago', isAbroad: true, searchAliases: ['chicago', 'usa'] },
+  { name: 'בוסטון', region: 'אמריקה', lat: 42.3601, lng: -71.0589, country: 'ארצות הברית', countryCode: 'US', timeZone: 'America/New_York', isAbroad: true, searchAliases: ['boston', 'usa'] },
+  { name: 'אוסטין', region: 'אמריקה', lat: 30.2672, lng: -97.7431, country: 'ארצות הברית', countryCode: 'US', timeZone: 'America/Chicago', isAbroad: true, searchAliases: ['austin', 'texas', 'usa'] },
+  { name: 'טורונטו', region: 'אמריקה', lat: 43.6532, lng: -79.3832, country: 'קנדה', countryCode: 'CA', timeZone: 'America/Toronto', isAbroad: true, searchAliases: ['toronto', 'canada', 'קנדה'] },
+  { name: 'מונטריאול', region: 'אמריקה', lat: 45.5017, lng: -73.5673, country: 'קנדה', countryCode: 'CA', timeZone: 'America/Toronto', isAbroad: true, searchAliases: ['montreal', 'canada', 'קנדה'] },
+  { name: 'מקסיקו סיטי', region: 'אמריקה', lat: 19.4326, lng: -99.1332, country: 'מקסיקו', countryCode: 'MX', timeZone: 'America/Mexico_City', isAbroad: true, searchAliases: ['mexico city', 'mexico', 'מקסיקו'] },
+  { name: 'בואנוס איירס', region: 'אמריקה', lat: -34.6037, lng: -58.3816, country: 'ארגנטינה', countryCode: 'AR', timeZone: 'America/Argentina/Buenos_Aires', isAbroad: true, searchAliases: ['buenos aires', 'argentina', 'ארגנטינה'] },
+  { name: 'סאו פאולו', region: 'אמריקה', lat: -23.5505, lng: -46.6333, country: 'ברזיל', countryCode: 'BR', timeZone: 'America/Sao_Paulo', isAbroad: true, searchAliases: ['sao paulo', 'brazil', 'ברזיל'] },
+  // אוקיאניה ואפריקה
+  { name: 'סידני', region: 'אוקיאניה', lat: -33.8688, lng: 151.2093, country: 'אוסטרליה', countryCode: 'AU', timeZone: 'Australia/Sydney', isAbroad: true, searchAliases: ['sydney', 'australia', 'אוסטרליה'] },
+  { name: 'מלבורן', region: 'אוקיאניה', lat: -37.8136, lng: 144.9631, country: 'אוסטרליה', countryCode: 'AU', timeZone: 'Australia/Melbourne', isAbroad: true, searchAliases: ['melbourne', 'australia', 'אוסטרליה'] },
+  { name: 'אוקלנד', region: 'אוקיאניה', lat: -36.8485, lng: 174.7633, country: 'ניו זילנד', countryCode: 'NZ', timeZone: 'Pacific/Auckland', isAbroad: true, searchAliases: ['auckland', 'new zealand', 'ניו זילנד'] },
+  { name: 'קייפטאון', region: 'אפריקה', lat: -33.9249, lng: 18.4241, country: 'דרום אפריקה', countryCode: 'ZA', timeZone: 'Africa/Johannesburg', isAbroad: true, searchAliases: ['cape town', 'south africa', 'דרום אפריקה'] },
+];
+
 export const ISRAEL_CITIES: readonly IsraelCity[] = [
-  { name: 'תל אביב-יפו', region: 'תל אביב והמרכז', lat: 32.0853, lng: 34.7818 },
-  { name: 'ירושלים', region: 'ירושלים', lat: 31.7683, lng: 35.2137 },
-  { name: 'חיפה', region: 'חיפה והצפון', lat: 32.794, lng: 34.9896 },
-  { name: 'ראשון לציון', region: 'תל אביב והמרכז', lat: 31.973, lng: 34.7925 },
-  { name: 'רמת גן', region: 'תל אביב והמרכז', lat: 32.068, lng: 34.8248 },
-  { name: 'הרצליה', region: 'תל אביב והמרכז', lat: 32.1624, lng: 34.8447 },
-  { name: 'נתניה', region: 'תל אביב והמרכז', lat: 32.3215, lng: 34.8532 },
-  { name: 'מודיעין-מכבים-רעות', region: 'תל אביב והמרכז', lat: 31.8969, lng: 35.0095 },
-  { name: 'פתח תקווה', region: 'תל אביב והמרכז', lat: 32.084, lng: 34.8878 },
-  { name: 'באר שבע', region: 'באר שבע והדרום', lat: 31.253, lng: 34.7915 },
-  { name: 'אשדוד', region: 'באר שבע והדרום', lat: 31.8044, lng: 34.6553 },
-  { name: 'אילת', region: 'באר שבע והדרום', lat: 29.5577, lng: 34.9519 },
+  ...ISRAEL_ONLY_CITIES,
+  ...WORLD_CITIES,
 ];
 
 export interface PublicProfile {

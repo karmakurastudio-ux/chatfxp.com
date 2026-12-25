@@ -10,10 +10,12 @@ import {
 import type { ActiveHolidayMatch } from '../config/holidayCalendar';
 import { ChatFxpMark } from './PortalLogo';
 import { MiniStringLightsPreview } from './TopBarStringLights';
+import { AnchoredBottomPopover } from './AnchoredBottomPopover';
 
 interface SkinStudioModalProps {
   open: boolean;
   onClose: () => void;
+  anchorEl?: HTMLElement | null;
   activeSkinId: AmbianceThemeId;
   manualSkinId: AmbianceThemeId | null;
   activeHoliday: ActiveHolidayMatch | null;
@@ -36,6 +38,7 @@ interface SkinStudioModalProps {
 export function SkinStudioModal({
   open,
   onClose,
+  anchorEl = null,
   activeSkinId,
   manualSkinId,
   activeHoliday,
@@ -61,21 +64,16 @@ export function SkinStudioModal({
     return AMBIANCE_THEMES.filter((item) => item.category === selectedCategory);
   }, [selectedCategory]);
 
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-[80] bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="סטודיו ערכות עיצוב ותלבושות"
+    <AnchoredBottomPopover
+      open={open}
+      onClose={onClose}
+      anchorEl={anchorEl}
+      preferredWidth={640}
+      ariaLabel="סטודיו ערכות עיצוב ותלבושות"
+      className="rounded-2xl sm:rounded-3xl bg-[#f7faf6]/[0.98] dark:bg-[#081914]/[0.98] backdrop-blur-xl border border-[#cfe0d2] dark:border-emerald-400/25 shadow-[0_24px_70px_rgba(3,12,9,0.52)] max-h-[min(78dvh,640px)] overflow-hidden"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-3xl rounded-t-3xl sm:rounded-3xl bg-[#f7faf6]/98 dark:bg-[#081914]/98 border border-[#cfe0d2] dark:border-emerald-400/20 shadow-[0_24px_70px_rgba(3,12,9,0.55)] flex flex-col max-h-[90dvh] overflow-hidden"
-      >
-        {/* Top Modal Header */}
+      {/* Top Popover Header */}
         <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -391,7 +389,6 @@ export function SkinStudioModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </AnchoredBottomPopover>
   );
 }

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useBottomAnchoredCoords } from './AnchoredBottomPopover';
 import {
   ChevronDown,
   ExternalLink,
@@ -89,6 +91,7 @@ interface ContextMediaDockProps {
   onPlaybackStatusChange?: (status: MediaPlaybackStatus) => void;
   panelOpen?: boolean;
   onRequestPanelOpen?: (open: boolean) => void;
+  anchorEl?: HTMLElement | null;
   openSignalNonce?: number;
   stopSignalNonce?: number;
   togglePlaySignalNonce?: number;
@@ -182,6 +185,7 @@ export function ContextMediaDock({
   onPlaybackStatusChange,
   panelOpen,
   onRequestPanelOpen,
+  anchorEl = null,
   openSignalNonce = 0,
   stopSignalNonce = 0,
   togglePlaySignalNonce = 0,
@@ -1122,10 +1126,10 @@ export function ContextMediaDock({
     }
   };
 
-  const handleMinimize = () => {
+  const handleMinimize = useCallback(() => {
     onRequestPanelOpen?.(false);
     setMode(effectiveIsPlaying ? 'hidden_playing' : 'closed');
-  };
+  }, [effectiveIsPlaying, onRequestPanelOpen]);
 
   const handleClose = () => {
     postYtCommand('pauseVideo');
@@ -1141,9 +1145,34 @@ export function ContextMediaDock({
 
   const isExpanded = mode === 'expanded';
   const isSlotMounted = mode !== 'closed';
-  const expandedBottomClass = chromeHidden
-    ? 'bottom-3'
-    : 'bottom-[calc(env(safe-area-inset-bottom)+64px)] md:bottom-[70px]';
+  const dockSectionRef = useRef<HTMLElement | null>(null);
+  const anchorCoords = useBottomAnchoredCoords(
+    isExpanded,
+    anchorEl,
+    468,
+    chromeHidden ? 12 : 74,
+  );
+
+  useEffect(() => {
+    if (!isExpanded) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (dockSectionRef.current && dockSectionRef.current.contains(target)) return;
+      if (anchorEl && anchorEl.contains(target)) return;
+      if (target.closest('[data-dock-popover-trigger]')) return;
+      handleMinimize();
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleMinimize();
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isExpanded, anchorEl, handleMinimize]);
 
   const activeSpotifyShelfItems = SPOTIFY_SHELF_ITEMS[spotifyShelf];
   const ytPickStations = useMemo(
@@ -1194,25 +1223,29 @@ export function ContextMediaDock({
         />
       )}
 
-      {isExpanded && (
-        <div
-          aria-hidden="true"
-          onClick={handleMinimize}
-          className="fixed inset-0 z-30 bg-slate-950/25 backdrop-blur-[1px]"
-        />
-      )}
-
-      {isSlotMounted && (
-        <section
-          dir="rtl"
-          aria-label="נגן מוזיקה מאוחד"
-          aria-hidden={!isExpanded}
-          className={
-            isExpanded
-              ? `fixed ${expandedBottomClass} inset-x-0 sm:inset-x-auto sm:left-4 z-40 sm:w-[480px] max-h-[85dvh] sm:max-h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl overflow-hidden`
-              : 'fixed -left-[9999px] -top-[9999px] w-[360px] h-[200px] opacity-0 pointer-events-none overflow-hidden'
-          }
-        >
+      {isSlotMounted &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <section
+            ref={dockSectionRef}
+            dir="rtl"
+            aria-label="נגן מוזיקה מאוחד"
+            aria-hidden={!isExpanded}
+            style={
+              isExpanded
+                ? {
+                    left: `${anchorCoords.left}px`,
+                    bottom: `${anchorCoords.bottom}px`,
+                    width: `${anchorCoords.width}px`,
+                  }
+                : undefined
+            }
+            className={
+              isExpanded
+                ? 'fixed z-[140] max-h-[min(80dvh,calc(100dvh-96px))] flex flex-col rounded-2xl bg-white/[0.98] dark:bg-[#091814]/[0.98] backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-[0_24px_64px_rgba(2,12,9,0.52)] overflow-hidden font-sans'
+                : 'fixed -left-[9999px] -top-[9999px] w-[360px] h-[200px] opacity-0 pointer-events-none overflow-hidden'
+            }
+          >
           {/* ONE UNIFIED CONTROL STRIP (Title, Play/Pause, Next, Mute, Minimize, Close) */}
           {isExpanded && (
             <div className="px-3.5 py-2.5 border-b border-[#e2e5dc] dark:border-[#1c352c] space-y-2 shrink-0 bg-white dark:bg-[#091814]">
@@ -1944,8 +1977,9 @@ export function ContextMediaDock({
                 )}
             </div>
           )}
-        </section>
-      )}
+        </section>,
+          document.body,
+        )}
     </>
   );
 }

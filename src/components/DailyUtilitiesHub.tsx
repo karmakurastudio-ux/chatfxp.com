@@ -27,7 +27,7 @@ import {
   Sparkles,
   Sun,
 } from 'lucide-react';
-import { ISRAEL_CITIES } from '../types/portal';
+import { ISRAEL_ONLY_CITIES, WORLD_CITIES } from '../types/portal';
 import type {
   AirportLoadStatus,
   DailyUtilitySectionId,
@@ -315,11 +315,23 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
                 onChange={(e) => onChangeCity(e.target.value)}
                 className="h-9 px-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f242c] border border-slate-200 dark:border-sky-900/60 text-xs font-bold text-slate-900 dark:text-white"
               >
-                {ISRAEL_CITIES.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
+                {!ISRAEL_ONLY_CITIES.some((c) => c.name === selectedCity) &&
+                  !WORLD_CITIES.some((c) => c.name === selectedCity) &&
+                  selectedCity && <option value={selectedCity}>{selectedCity} (מקומי)</option>}
+                <optgroup label="ישראל ויישובים">
+                  {ISRAEL_ONLY_CITIES.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="ערים בעולם">
+                  {WORLD_CITIES.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name} ({c.country})
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </label>
           </div>
@@ -330,7 +342,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
               <div className="mt-1 font-mono text-2xl font-extrabold text-slate-950 dark:text-white">
                 {shabbatInfo?.candleLighting || '16:33'}
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">ערב שבת לפי שעון ישראל</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">ערב שבת לפי שעון מקומי</div>
             </div>
             <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
               <div className="text-xs font-bold text-indigo-800 dark:text-indigo-300">צאת השבת (הבדלה)</div>

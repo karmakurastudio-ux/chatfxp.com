@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection,
   limit,
@@ -58,6 +58,8 @@ import {
 } from 'lucide-react';
 import { buildWhatsAppShareUrl, createFriendInviteLink } from '../utils/growthClient';
 import { SEED_POST_COMMENTS } from '../data/portalSeed';
+import { DailyNuggetCard } from './DailyNuggetCard';
+import { useDailyFeedNuggets } from '../hooks/useDailyFeedNuggets';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   GENERATED_ASSETS,
@@ -468,6 +470,7 @@ export function PostFeedSubsite({
 
   const [selectedCategory, setSelectedCategory] = useState('הכל');
   const [sortBy, setSortBy] = useState<FeedSortKey>(() => getDefaultSortForSubsite(subsite));
+  const dailyNuggets = useDailyFeedNuggets();
   const [askAgeFilter, setAskAgeFilter] = useState<'all' | 'teens' | 'soldiers' | 'adults'>('all');
   const [viewMode, setViewMode] = useState<'notebook' | 'cards'>('notebook');
   const [activeTagFilter, setActiveTagFilter] = useState('');
@@ -766,8 +769,8 @@ export function PostFeedSubsite({
     }
     const localSaved = localCommentsByPost[activePost.id] || [];
     const mergeUnique = (baseList: PostComment[], extras: PostComment[]): PostComment[] => {
-      const out = [...baseList];
-      for (const item of extras) {
+      const out: PostComment[] = [];
+      for (const item of [...baseList, ...extras]) {
         const dup = out.some(
           (existing) =>
             existing.id === item.id ||
@@ -2246,23 +2249,55 @@ export function PostFeedSubsite({
 
             const hasOtherFocused = Boolean(expandedPostId && !isExpanded);
 
+            const nuggetAfterPost =
+              subsite !== 'marketplace'
+                ? dailyNuggets.getNuggetAfterIndex(idx, {
+                    firstAfterIndex: 3,
+                    everyN: 5,
+                  })
+                : null;
+            const nuggetNode = nuggetAfterPost ? (
+              <DailyNuggetCard
+                key={`subsite-nugget-${nuggetAfterPost.id}`}
+                item={nuggetAfterPost}
+                liked={Boolean(dailyNuggets.state.likedIds[nuggetAfterPost.id])}
+                saved={Boolean(dailyNuggets.state.savedIds[nuggetAfterPost.id])}
+                vote={dailyNuggets.state.votes[nuggetAfterPost.id]}
+                quizResult={dailyNuggets.state.quizResults[nuggetAfterPost.id]}
+                challengeAccepted={Boolean(
+                  dailyNuggets.state.acceptedChallenges[nuggetAfterPost.id],
+                )}
+                canShowAnother={dailyNuggets.getPoolCount(nuggetAfterPost.category) > 1}
+                onToggleLike={dailyNuggets.toggleLike}
+                onToggleSave={dailyNuggets.toggleSave}
+                onVote={dailyNuggets.voteReaction}
+                onAnswerQuiz={dailyNuggets.answerQuiz}
+                onToggleChallenge={dailyNuggets.toggleChallengeAccepted}
+                onShowAnother={dailyNuggets.showAnotherInCategory}
+                onDismiss={dailyNuggets.dismissCategoryForToday}
+              />
+            ) : null;
+
             if (subsite === 'ask' && !isExpanded && !isEditing && (!post.pollOptions || post.pollOptions.length === 0)) {
               return (
-                <div id={`article-${post.id}`} key={post.id}>
-                  <AnonymousConfessionCard
-                    post={post}
-                    onOpenPost={() => openReading()}
-                    onSharePost={onSharePost}
-                    onReportPost={!isOwner ? onReportPost : undefined}
-                  />
-                </div>
+                <Fragment key={post.id}>
+                  <div id={`article-${post.id}`}>
+                    <AnonymousConfessionCard
+                      post={post}
+                      onOpenPost={() => openReading()}
+                      onSharePost={onSharePost}
+                      onReportPost={!isOwner ? onReportPost : undefined}
+                    />
+                  </div>
+                  {nuggetNode}
+                </Fragment>
               );
             }
 
             return (
+              <Fragment key={post.id}>
               <article
                 id={`article-${post.id}`}
-                key={post.id}
                 ref={(el) =>
                   observePostInView(el, {
                     postId: post.id,
@@ -3408,6 +3443,8 @@ export function PostFeedSubsite({
                   </div>
                 )}
               </article>
+              {nuggetNode}
+              </Fragment>
             );
           })}
           {showNativeSlots && nativeSlotCards.length > 0 && filteredPosts.length > 0 && (() => {

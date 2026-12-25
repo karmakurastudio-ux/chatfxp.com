@@ -28,6 +28,11 @@ import {
   savePendingRegistrationDraft,
   type PortalUserProfileDraft,
 } from '../services/userProfileService';
+import {
+  isHoneypotRateLimited,
+  recordHoneypotHit,
+} from '../utils/honeypotGuard';
+import { HoneypotWebsiteInput } from './auth/HoneypotWebsiteInput';
 
 export interface GoogleAuthAttemptResult {
   ok: boolean;
@@ -51,6 +56,7 @@ interface JungleLoginGatePageProps {
     displayName?: string;
     ageAttestation?: '13_17' | '18_plus';
     profileDraft?: PortalUserProfileDraft;
+    website?: string;
   }) => Promise<{ ok: boolean; error?: string; verificationPending?: boolean }>;
   onResetPassword: (email: string) => Promise<{ ok: boolean; message: string }>;
   onOtpAuthenticated: (session: LoginV3OtpSession) => void;
@@ -250,6 +256,8 @@ export function JungleLoginGatePage({
   const [statusMsg, setStatusMsg] = useState('');
   const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
   const [showRedirectFallback, setShowRedirectFallback] = useState(false);
+  // Invisible anti-scraper honeypot field (never visible or focusable by humans)
+  const [honeypotTrap, setHoneypotTrap] = useState('');
 
   const isHe = lang === 'he';
 
@@ -429,6 +437,16 @@ export function JungleLoginGatePage({
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedWebsite = honeypotTrap.trim();
+    if (trimmedWebsite.length === 0 && isHoneypotRateLimited()) {
+      setStatusMsg(
+        isHe
+          ? 'הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.'
+          : 'Request accepted in sandbox check mode. Please wait a few minutes before retrying.',
+      );
+      setErrorMsg('');
+      return;
+    }
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
       setErrorMsg(t.errInvalidEmail);
@@ -493,8 +511,20 @@ export function JungleLoginGatePage({
       displayName: (displayName.trim() || fullName.trim()).slice(0, 40),
       ageAttestation: derivedAgeGroup,
       profileDraft,
+      website: honeypotTrap,
     });
     setSubmitting(false);
+
+    if (trimmedWebsite.length > 0) {
+      recordHoneypotHit('hidden_form_field', `gate_${mode}`);
+      setStatusMsg(
+        isHe
+          ? 'הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.'
+          : 'Request accepted in sandbox check mode. Please wait a few minutes before retrying.',
+      );
+      setErrorMsg('');
+      return;
+    }
 
     if (!res.ok) {
       setErrorMsg(res.error || t.errSignInFailed);
@@ -527,6 +557,16 @@ export function JungleLoginGatePage({
 
   const handleRequestOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const trimmedWebsite = honeypotTrap.trim();
+    if (trimmedWebsite.length === 0 && isHoneypotRateLimited()) {
+      setStatusMsg(
+        isHe
+          ? 'הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.'
+          : 'Request accepted in sandbox check mode. Please wait a few minutes before retrying.',
+      );
+      setErrorMsg('');
+      return;
+    }
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
       setErrorMsg(t.errInvalidEmail);
@@ -549,8 +589,17 @@ export function JungleLoginGatePage({
       const res = await fetch('/api/auth/otp/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail }),
+        body: JSON.stringify({ email: cleanEmail, website: honeypotTrap }),
       });
+      if (trimmedWebsite.length > 0) {
+        recordHoneypotHit('hidden_form_field', 'gate_otp_request');
+        setStatusMsg(
+          isHe
+            ? 'הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.'
+            : 'Request accepted in sandbox check mode. Please wait a few minutes before retrying.',
+        );
+        return;
+      }
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
@@ -569,6 +618,15 @@ export function JungleLoginGatePage({
       setOtpStep('verify');
       setOtpCooldown(30);
     } catch {
+      if (trimmedWebsite.length > 0) {
+        recordHoneypotHit('hidden_form_field', 'gate_otp_request');
+        setStatusMsg(
+          isHe
+            ? 'הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.'
+            : 'Request accepted in sandbox check mode. Please wait a few minutes before retrying.',
+        );
+        return;
+      }
       activateFallbackOtp();
     } finally {
       setSubmitting(false);
@@ -577,6 +635,7 @@ export function JungleLoginGatePage({
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedWebsite = honeypotTrap.trim();
     const cleanCode = otpCode.replace(/\D/g, '').slice(0, 6);
     if (cleanCode.length !== 6) {
       setErrorMsg(t.errOtpEnter6Digits);
@@ -593,8 +652,14 @@ export function JungleLoginGatePage({
           email: cleanEmail,
           code: cleanCode,
           displayName: displayName.trim().slice(0, 40),
+          website: honeypotTrap,
         }),
       });
+      if (trimmedWebsite.length > 0) {
+        recordHoneypotHit('hidden_form_field', 'gate_otp_verify');
+        setErrorMsg(t.errOtpInvalidCode);
+        return;
+      }
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
@@ -625,6 +690,11 @@ export function JungleLoginGatePage({
       }
       setErrorMsg(data.error || t.errOtpInvalidCode);
     } catch {
+      if (trimmedWebsite.length > 0) {
+        recordHoneypotHit('hidden_form_field', 'gate_otp_verify');
+        setErrorMsg(t.errOtpInvalidCode);
+        return;
+      }
       if (otpPreviewCode && cleanCode === otpPreviewCode) {
         onOtpAuthenticated({
           token: `local-otp-${Date.now().toString(36)}`,
@@ -997,7 +1067,8 @@ export function JungleLoginGatePage({
 
             {/* ── MODE: SIGN IN / SIGN UP FORM ── */}
             {mode !== 'otp' ? (
-              <form onSubmit={handleEmailSubmit} className="space-y-3">
+              <form onSubmit={handleEmailSubmit} className="space-y-3 relative">
+                <HoneypotWebsiteInput value={honeypotTrap} onChange={setHoneypotTrap} />
                 {mode === 'signup' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="space-y-1">
@@ -1207,7 +1278,8 @@ export function JungleLoginGatePage({
               </form>
             ) : otpStep === 'request' ? (
               /* ── MODE: EMAIL 6-DIGIT OTP (STEP 1) ── */
-              <form onSubmit={handleRequestOtp} className="space-y-3">
+              <form onSubmit={handleRequestOtp} className="space-y-3 relative">
+                <HoneypotWebsiteInput value={honeypotTrap} onChange={setHoneypotTrap} />
                 <input
                   type="email"
                   required
@@ -1243,7 +1315,8 @@ export function JungleLoginGatePage({
               </form>
             ) : (
               /* ── MODE: EMAIL 6-DIGIT OTP (STEP 2 VERIFY) ── */
-              <form onSubmit={handleVerifyOtp} className="space-y-3">
+              <form onSubmit={handleVerifyOtp} className="space-y-3 relative">
+                <HoneypotWebsiteInput value={honeypotTrap} onChange={setHoneypotTrap} />
                 <div className="flex items-center justify-between text-xs text-slate-600">
                   <span className="truncate" dir="ltr">
                     {email}

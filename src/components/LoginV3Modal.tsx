@@ -10,6 +10,11 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import {
+  isHoneypotRateLimited,
+  recordHoneypotHit,
+} from '../utils/honeypotGuard';
+import { HoneypotWebsiteInput } from './auth/HoneypotWebsiteInput';
 
 export interface LoginV3OtpUser {
   uid: string;
@@ -35,6 +40,7 @@ interface LoginV3ModalProps {
     password: string;
     displayName?: string;
     ageAttestation?: '13_17' | '18_plus';
+    website?: string;
   }) => Promise<{ ok: boolean; error?: string; verificationPending?: boolean }>;
   onOtpAuthenticated: (session: LoginV3OtpSession) => void;
 }
@@ -61,6 +67,8 @@ export function LoginV3Modal({
   const [statusMsg, setStatusMsg] = useState('');
   const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
+  // Invisible anti-scraper honeypot field (never visible or focusable by humans)
+  const [honeypotTrap, setHoneypotTrap] = useState('');
 
   useEffect(() => {
     if (!open) {
@@ -84,6 +92,12 @@ export function LoginV3Modal({
 
   const handleRequestOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const trimmedWebsite = honeypotTrap.trim();
+    if (trimmedWebsite.length === 0 && isHoneypotRateLimited()) {
+      setStatusMsg('הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.');
+      setErrorMsg('');
+      return;
+    }
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
       setErrorMsg('נא להזין כתובת אימייל תקינה.');
@@ -99,8 +113,13 @@ export function LoginV3Modal({
       const res = await fetch('/api/auth/otp/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail }),
+        body: JSON.stringify({ email: cleanEmail, website: honeypotTrap }),
       });
+      if (trimmedWebsite.length > 0) {
+        recordHoneypotHit('hidden_form_field', 'login_v3_otp_request');
+        setStatusMsg('הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.');
+        return;
+      }
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
@@ -119,6 +138,11 @@ export function LoginV3Modal({
       setStep('verify');
       setCooldownSec(30);
     } catch {
+      if (trimmedWebsite.length > 0) {
+        recordHoneypotHit('hidden_form_field', 'login_v3_otp_request');
+        setStatusMsg('הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.');
+        return;
+      }
       setErrorMsg('שגיאת תקשורת מול השרת. נסה שוב בעוד רגע.');
     } finally {
       setSubmitting(false);
@@ -127,6 +151,7 @@ export function LoginV3Modal({
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedWebsite = honeypotTrap.trim();
     const cleanCode = code.replace(/\D/g, '').slice(0, 6);
     if (cleanCode.length !== 6) {
       setErrorMsg('נא להזין קוד אימות בן 6 ספרות.');
@@ -144,8 +169,14 @@ export function LoginV3Modal({
           email: email.trim().toLowerCase(),
           code: cleanCode,
           displayName: displayName.trim().slice(0, 40),
+          website: honeypotTrap,
         }),
       });
+      if (trimmedWebsite.length > 0) {
+        recordHoneypotHit('hidden_form_field', 'login_v3_otp_verify');
+        setErrorMsg('לא ניתן היה לאמת את הקוד כרגע.');
+        return;
+      }
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
@@ -260,6 +291,12 @@ export function LoginV3Modal({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                const trimmedWebsite = honeypotTrap.trim();
+                if (trimmedWebsite.length === 0 && isHoneypotRateLimited()) {
+                  setStatusMsg('הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.');
+                  setErrorMsg('');
+                  return;
+                }
                 const cleanEmail = email.trim().toLowerCase();
                 if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
                   setErrorMsg('נא להזין כתובת אימייל תקינה.');
@@ -282,8 +319,15 @@ export function LoginV3Modal({
                   password,
                   displayName: displayName.trim().slice(0, 40),
                   ageAttestation: authMode === 'signup' ? ageAttestation : undefined,
+                  website: honeypotTrap,
                 });
                 setSubmitting(false);
+                if (trimmedWebsite.length > 0) {
+                  recordHoneypotHit('hidden_form_field', `login_v3_${authMode}`);
+                  setStatusMsg('הבקשה נקלטה במצב בדיקה. נא להמתין מספר דקות לפני ניסיון נוסף.');
+                  setErrorMsg('');
+                  return;
+                }
                 if (!res.ok) {
                   setErrorMsg(res.error || 'לא הצלחנו להתחבר כרגע.');
                   return;
@@ -297,8 +341,9 @@ export function LoginV3Modal({
                 setPassword('');
                 onClose();
               }}
-              className="space-y-3"
+              className="space-y-3 relative"
             >
+              <HoneypotWebsiteInput value={honeypotTrap} onChange={setHoneypotTrap} />
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-slate-900 dark:text-white">
                   {authMode === 'signin' ? 'כניסה לחשבון קיים' : 'פתיחת חשבון חדש'}
@@ -451,7 +496,8 @@ export function LoginV3Modal({
               </button>
             </div>
           ) : step === 'request' ? (
-            <form onSubmit={handleRequestOtp} className="space-y-3.5">
+            <form onSubmit={handleRequestOtp} className="space-y-3.5 relative">
+              <HoneypotWebsiteInput value={honeypotTrap} onChange={setHoneypotTrap} />
               <div className="space-y-1.5">
                 <label
                   htmlFor="login-v3-email"
@@ -505,7 +551,8 @@ export function LoginV3Modal({
               </button>
             </form>
           ) : (
-            <form onSubmit={handleVerifyOtp} className="space-y-3.5">
+            <form onSubmit={handleVerifyOtp} className="space-y-3.5 relative">
+              <HoneypotWebsiteInput value={honeypotTrap} onChange={setHoneypotTrap} />
               <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
                 <span className="truncate">
                   נשלח אל <strong dir="ltr" className="text-slate-950 dark:text-white">{email}</strong>

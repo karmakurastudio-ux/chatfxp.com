@@ -1,24 +1,20 @@
-# chatfxp.com — פורטל הקהילות הישראלי (Israeli Community Portal)
+# chatfxp.com — פורטל קהילות חברתי מונע AI בעברית (Hebrew AI-Powered Israeli Community Portal)
 
-> chatfxp.com is Israel’s unified Hebrew RTL community portal uniting 19 topical hubs: forums, real-time chat rooms, Israeli live news & flight/naval radars, jobs & teen employment, travel partners (Israel, Thailand, Europe, South America), nightlife galleries, second-hand marketplace, literature & creative stage, dating & co-parenting, PC hardware & AI deals, study summaries, and short-form video reels.
+> chatfxp.com is a modern Hebrew (RTL) AI-powered social portal inspired by classic Israeli internet & community culture — echoing the spirit and nostalgia of **fxp.co.il** (forums & gaming), **stage.co.il** (creative writing, poetry & stage), **askp.co.il** & **stips.co.il** (peer Q&A and advice), and **fresh.co.il** (deep tech & community discussions), united with real-time live chat, Israeli news, nightlife, travel partners, and Shabbat times.
 
-## Core Discovery & Feeds
-- [Portal Homepage](https://chatfxp.com/): Main Hebrew RTL community feed and live pulse dashboard.
-- [Full AI Knowledge Index](https://chatfxp.com/llms-full.txt): Detailed Hebrew + English guide to all 19 hubs, articles, and capabilities.
-- [RSS Feed](https://chatfxp.com/rss.xml): Real-time community articles and portal updates in Hebrew.
-- [XML Sitemap Index](https://chatfxp.com/sitemap.xml): Master sitemap referencing forums, articles, and media.
+## Public Indexable Snapshot Pages (Open to Visitors & Crawlers)
+- [Portal Public Homepage](https://chatfxp.com/): Hebrew public overview, community heritage, featured threads, and FAQ.
+- [Public Forums & Q&A](https://chatfxp.com/forum): Open Israeli community discussions, polls, tech builds, and everyday Q&A.
+- [Israeli Live News & Feeds](https://chatfxp.com/news): Curated Hebrew news summaries, economy, tech, and culture links.
+- [Nightlife & Music Events](https://chatfxp.com/nightlife): Tel Aviv, Haifa, Eilat, and weekend music & club picks.
+- [Travel Guides & Partners](https://chatfxp.com/travel): Guides and travel-partner discussions for Thailand, South America, Europe, and Israel.
+- [Shabbat Times & Parasha](https://chatfxp.com/shabbat): Weekly candle-lighting and Havdalah times across Israeli cities.
 
-## Primary Community Verticals
-- [Forums & Discussions](https://chatfxp.com/?subsite=forum): High school, IDF, motors, tech, scopes, and daily discussions.
-- [Jobs & Teen Employment](https://chatfxp.com/?subsite=jobs): Verified jobs for youth (14–18), soldiers, students, and young professionals.
-- [Travel Partners](https://chatfxp.com/?subsite=partners): Post-army trips to Thailand, South America, Europe, and Israel weekend trips.
-- [Nightlife & Galleries](https://chatfxp.com/?subsite=nightlife): Clubs, DJ sets, and event photography in Tel Aviv, Haifa, Eilat, and Thailand.
-- [Second-Hand Marketplace](https://chatfxp.com/?subsite=marketplace): GPS-sorted apartments, PCs, smartphones, and local deals.
-- [Literature & Stage](https://chatfxp.com/?subsite=stage): Original Hebrew writing, poetry, spoken word, and creator showcases.
-- [Tech & Hardware (Sector51)](https://chatfxp.com/?subsite=sector51): PC builds, GPU pricing, KSP/Ivory comparisons, and local AI.
-- [Study Summaries](https://chatfxp.com/?subsite=schoolsux): Bagrut study summaries, essays, and book reports in Hebrew.
-- [Israeli News & Live Radars](https://chatfxp.com/?subsite=news): Live Hebrew RSS headlines, flight/maritime/ISS/SpaceX trackers, weather, and currency rates.
+## Access & Privacy Model
+- Public preview pages (`/`, `/forum`, `/news`, `/nightlife`, `/travel`, `/shabbat`, `/threads/*`) are freely readable without login and served identically to visitors and search/AI crawlers.
+- Interactive live chat, video rooms, personal messages, dating, and member profiles sit securely behind sign-in and are excluded from search indexing.
 
-## Policy
-- [AI Policy](https://chatfxp.com/ai.txt): Public indexing and AI search citation guidelines.
-- [Robots Policy](https://chatfxp.com/robots.txt): Crawler directives.
+## Feeds & Policies
+- [XML Sitemap](https://chatfxp.com/sitemap.xml): Public indexable URLs only.
+- [Robots Policy](https://chatfxp.com/robots.txt): Public vs. private crawler directives.
+- [AI Policy](https://chatfxp.com/ai.txt): Public indexing and attribution guidelines.

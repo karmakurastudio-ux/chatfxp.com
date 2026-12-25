@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -6,16 +6,16 @@ import {
   CloudRain,
   CloudSun,
   Compass,
-  MapPin,
+  Globe,
   Radio,
   Sparkles,
   Sun,
   Wind,
 } from 'lucide-react';
-import { ISRAEL_CITIES } from '../types/portal';
 import type { DailyUtilitySectionId, LocalizedWeatherInfo } from '../types/portalSuite';
 import { useLocationContext } from '../contexts/LocationContext';
 import { fetchLocalizedWeather, getDualDateInfo } from '../services/portalUtilitiesService';
+import { GlobalLocationPicker } from './GlobalLocationPicker';
 
 interface PortalTopDateWeatherStripProps {
   selectedCity: string;
@@ -51,10 +51,29 @@ export const PortalTopDateWeatherStrip: React.FC<PortalTopDateWeatherStripProps>
   onOpenUtilities,
   onOpenNews,
 }) => {
-  const { location } = useLocationContext();
+  const { location, gpsBusy, selectLocationPreset, upgradeToBrowserGps } = useLocationContext();
   const dualDate = useMemo(() => getDualDateInfo(), []);
   const [weather, setWeather] = useState<LocalizedWeatherInfo | null>(null);
   const [cityPickerOpen, setCityPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!cityPickerOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setCityPickerOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCityPickerOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [cityPickerOpen]);
 
   useEffect(() => {
     let active = true;
@@ -95,13 +114,13 @@ export const PortalTopDateWeatherStrip: React.FC<PortalTopDateWeatherStripProps>
             ·
           </span>
 
-          {/* City Weather Trigger */}
-          <div className="relative">
+          {/* Global City Weather Trigger */}
+          <div ref={pickerRef} className="relative">
             <button
               type="button"
               onClick={() => setCityPickerOpen((v) => !v)}
               aria-expanded={cityPickerOpen}
-              title="לחץ להחלפת עיר למזג אוויר וזמני שבת"
+              title="בחר עיר או יישוב בישראל או בכל מקום בעולם"
               className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100 hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors whitespace-nowrap"
             >
               <WeatherGlyph icon={weather?.icon || 'sun'} />
@@ -115,43 +134,29 @@ export const PortalTopDateWeatherStrip: React.FC<PortalTopDateWeatherStripProps>
             </button>
 
             {cityPickerOpen && (
-              <div
-                onMouseLeave={() => setCityPickerOpen(false)}
-                className="absolute right-0 top-7 z-50 w-52 rounded-2xl milk-glass-drawer border border-white/75 dark:border-emerald-200/20 p-1.5 shadow-2xl"
-              >
-                <div className="px-2.5 py-1.5 text-[10.5px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 border-b border-slate-200/60 dark:border-emerald-900/50 mb-1">
-                  <MapPin className="w-3 h-3 text-[#0f5e43] dark:text-emerald-400" />
-                  <span>בחר עיר למזג אוויר וזמנים</span>
+              <div className="absolute right-0 top-7 z-50 w-72 sm:w-80 rounded-2xl milk-glass-drawer border border-white/75 dark:border-emerald-200/20 p-2.5 shadow-2xl">
+                <div className="px-1 pb-2 mb-2 text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 border-b border-slate-200/60 dark:border-emerald-900/50">
+                  <Globe className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                  <span>מיקום למזג אוויר וזמנים (ישראל והעולם)</span>
                 </div>
-                <div className="max-h-56 overflow-y-auto space-y-0.5">
-                  {ISRAEL_CITIES.map((city) => {
-                    const isSelected = selectedCity === city.name;
-                    return (
-                      <button
-                        key={city.name}
-                        type="button"
-                        onClick={() => {
-                          onChangeCity(city.name);
-                          setCityPickerOpen(false);
-                        }}
-                        className={`w-full px-2.5 py-1.5 rounded-xl text-right text-xs flex items-center justify-between transition-colors ${
-                          isSelected
-                            ? 'bg-[#0f5e43] text-white font-bold'
-                            : 'text-slate-700 dark:text-slate-200 hover:bg-emerald-500/10'
-                        }`}
-                      >
-                        <span className="truncate">{city.name}</span>
-                        <span
-                          className={`text-[10px] ${
-                            isSelected ? 'text-emerald-100' : 'text-slate-400'
-                          }`}
-                        >
-                          {city.region.split(' ')[0]}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <GlobalLocationPicker
+                  inline
+                  value={selectedCity || location.displayLabel}
+                  gpsBusy={gpsBusy}
+                  onRequestGps={() => {
+                    void upgradeToBrowserGps().then((resolved) => {
+                      if (resolved) {
+                        onChangeCity(resolved.displayLabel || resolved.city);
+                        setCityPickerOpen(false);
+                      }
+                    });
+                  }}
+                  onChange={(cityName, preset) => {
+                    selectLocationPreset(preset || cityName);
+                    onChangeCity(cityName);
+                    setCityPickerOpen(false);
+                  }}
+                />
               </div>
             )}
           </div>

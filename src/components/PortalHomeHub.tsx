@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpLeft,
   Check,
@@ -67,6 +67,8 @@ import { UserAvatar } from './PortalLogo';
 import { HUB_CASCADE_GROUPS, type HubSubItemAction } from './PortalHubsDrawer';
 import { PostReactionBar } from './PostReactionBar';
 import { MultiSourceLiveFeed } from './MultiSourceLiveFeed';
+import { DailyNuggetCard } from './DailyNuggetCard';
+import { useDailyFeedNuggets } from '../hooks/useDailyFeedNuggets';
 import type { LiveFeedSourceCategory } from '../services/multiSourceFeedService';
 import { DailyPasukAndRabbiCard, ShabbatQuietBanner } from './DailyPasukAndRabbiCard';
 import { ZeroFriendsDashboard } from './ZeroFriendsDashboard';
@@ -611,6 +613,7 @@ export function PortalHomeHub({
 }: PortalHomeHubProps) {
   const [feedView, setFeedView] = useState<HomeFeedViewId>('open_feed');
   const [liveFeedCategory, setLiveFeedCategory] = useState<LiveFeedSourceCategory>('all');
+  const dailyNuggets = useDailyFeedNuggets();
   const [selectedBestOfId, setSelectedBestOfId] = useState<string>('all_best');
   const [locationScope, setLocationScope] = useState<'all' | 'near_me'>('all');
   const [expandedRailGroupId, setExpandedRailGroupId] = useState<string | null>(null);
@@ -2120,16 +2123,44 @@ export function PortalHomeHub({
 
               {/* Real Community Posts (Shown on the "קהילה" tab or dedicated filtered views — zero fake affiliate drops or stock filler) */}
               {(feedView !== 'open_feed' || locationScope !== 'all' || liveFeedCategory === 'community') &&
-                feedPosts.map((post) => {
+                feedPosts.map((post, postIdx) => {
+                  const nuggetAfterPost = dailyNuggets.getNuggetAfterIndex(postIdx, {
+                    firstAfterIndex: 2,
+                    everyN: 5,
+                  });
+                  const nuggetNode = nuggetAfterPost ? (
+                    <DailyNuggetCard
+                      key={`community-nugget-${nuggetAfterPost.id}`}
+                      item={nuggetAfterPost}
+                      liked={Boolean(dailyNuggets.state.likedIds[nuggetAfterPost.id])}
+                      saved={Boolean(dailyNuggets.state.savedIds[nuggetAfterPost.id])}
+                      vote={dailyNuggets.state.votes[nuggetAfterPost.id]}
+                      quizResult={dailyNuggets.state.quizResults[nuggetAfterPost.id]}
+                      challengeAccepted={Boolean(
+                        dailyNuggets.state.acceptedChallenges[nuggetAfterPost.id],
+                      )}
+                      canShowAnother={dailyNuggets.getPoolCount(nuggetAfterPost.category) > 1}
+                      onToggleLike={dailyNuggets.toggleLike}
+                      onToggleSave={dailyNuggets.toggleSave}
+                      onVote={dailyNuggets.voteReaction}
+                      onAnswerQuiz={dailyNuggets.answerQuiz}
+                      onToggleChallenge={dailyNuggets.toggleChallengeAccepted}
+                      onShowAnother={dailyNuggets.showAnotherInCategory}
+                      onDismiss={dailyNuggets.dismissCategoryForToday}
+                    />
+                  ) : null;
+
                   if (post.isAnonymous || post.subsite === 'ask') {
                     return (
-                      <AnonymousConfessionCard
-                        key={post.id}
-                        post={post}
-                        onOpenPost={onOpenPost}
-                        onSharePost={onSharePost}
-                        onReportPost={onReportPost}
-                      />
+                      <Fragment key={post.id}>
+                        <AnonymousConfessionCard
+                          post={post}
+                          onOpenPost={onOpenPost}
+                          onSharePost={onSharePost}
+                          onReportPost={onReportPost}
+                        />
+                        {nuggetNode}
+                      </Fragment>
                     );
                   }
 
@@ -2140,8 +2171,8 @@ export function PortalHomeHub({
                   const displayPhoto = post.imageUrl || undefined;
 
                   return (
+                    <Fragment key={post.id}>
                     <article
-                      key={post.id}
                       ref={(el) =>
                         observePostInView(el, {
                           postId: post.id,
@@ -2251,6 +2282,8 @@ export function PortalHomeHub({
                         onCommentAdded={() => onStoryReactionXp?.('תגובה חדשה בקהילה! (+5 XP)')}
                       />
                     </article>
+                    {nuggetNode}
+                    </Fragment>
                   );
                 })}
 

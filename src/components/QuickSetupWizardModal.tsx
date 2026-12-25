@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronLeft,
@@ -18,7 +19,9 @@ import {
   type UserBelongingProfile,
   type UserPrimaryGoal,
 } from '../data/siteManifest';
-import { ISRAEL_CITIES, type SubsiteId } from '../types/portal';
+import type { SubsiteId } from '../types/portal';
+import { useLocationContext } from '../contexts/LocationContext';
+import { GlobalLocationPicker } from './GlobalLocationPicker';
 
 interface QuickSetupWizardModalProps {
   open: boolean;
@@ -95,6 +98,7 @@ export function QuickSetupWizardModal({
   onClose,
   onSaveBelonging,
 }: QuickSetupWizardModalProps) {
+  const { gpsBusy, selectLocationPreset, upgradeToBrowserGps } = useLocationContext();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [city, setCity] = useState(initialBelonging?.city || detectedCity || '');
   const [highSchool, setHighSchool] = useState(initialBelonging?.highSchool || '');
@@ -114,21 +118,37 @@ export function QuickSetupWizardModal({
   );
   const [enableSimpleMode, setEnableSimpleMode] = useState<boolean>(simpleMode || true);
 
+  const wasOpenRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
-    setStep(1);
-    setCity(initialBelonging?.city || detectedCity || '');
-    setHighSchool(initialBelonging?.highSchool || '');
-    setUniversity(initialBelonging?.university || '');
-    setPrimaryGoal(initialBelonging?.primaryGoal || 'travel-partners');
-    setTravelDestinations(initialBelonging?.travelDestinations || '');
-    setTravelTimeframe(initialBelonging?.travelTimeframe || '');
-    setMonthlyBudgetUsd(initialBelonging?.monthlyBudgetUsd || 1000);
-    setWorkStyle(initialBelonging?.workStyle || 'עבודה אונליין מרחוק');
-    setEnableSimpleMode(simpleMode);
+    if (open && !wasOpenRef.current) {
+      setStep(1);
+      setCity(initialBelonging?.city || detectedCity || '');
+      setHighSchool(initialBelonging?.highSchool || '');
+      setUniversity(initialBelonging?.university || '');
+      setPrimaryGoal(initialBelonging?.primaryGoal || 'travel-partners');
+      setTravelDestinations(initialBelonging?.travelDestinations || '');
+      setTravelTimeframe(initialBelonging?.travelTimeframe || '');
+      setMonthlyBudgetUsd(initialBelonging?.monthlyBudgetUsd || 1000);
+      setWorkStyle(initialBelonging?.workStyle || 'עבודה אונליין מרחוק');
+      setEnableSimpleMode(simpleMode);
+    }
+    wasOpenRef.current = open;
   }, [open, initialBelonging, detectedCity, simpleMode]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open || typeof document === 'undefined') return null;
 
   const loadAdminCaseStudy = () => {
     setCity(ADMIN_CASE_STUDY_BELONGING.city);
@@ -164,14 +184,19 @@ export function QuickSetupWizardModal({
     onClose();
   };
 
-  return (
+  return createPortal(
     <div
+      dir="rtl"
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-setup-title"
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[160] bg-slate-950/40 flex items-center justify-center p-3 sm:p-4 overflow-hidden"
+      onClick={onClose}
     >
-      <div className="w-full max-w-xl max-h-[90dvh] bg-white/95 dark:bg-[#0b1f19]/96 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/50 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[540px] max-h-[86dvh] bg-white dark:bg-[#0b1f19] border border-[#d5e2d2] dark:border-emerald-800/50 rounded-3xl shadow-[0_24px_70px_rgba(2,12,9,0.42)] overflow-hidden flex flex-col"
+      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-[#e4ece2] dark:border-emerald-900/45 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -245,22 +270,21 @@ export function QuickSetupWizardModal({
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  עיר מגורים
+                  עיר, יישוב או יעד בעולם
                 </label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <select
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-full h-10 pr-9 pl-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
-                  >
-                    {ISRAEL_CITIES.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name} ({c.region})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <GlobalLocationPicker
+                  value={city}
+                  gpsBusy={gpsBusy}
+                  onRequestGps={() => {
+                    void upgradeToBrowserGps().then((resolved) => {
+                      if (resolved) setCity(resolved.displayLabel || resolved.city);
+                    });
+                  }}
+                  onChange={(nextCity, preset) => {
+                    setCity(nextCity);
+                    if (preset) selectLocationPreset(preset);
+                  }}
+                />
               </div>
 
               <div>
@@ -541,7 +565,8 @@ export function QuickSetupWizardModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

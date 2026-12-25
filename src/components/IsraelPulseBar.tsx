@@ -1179,7 +1179,7 @@ export function IsraelPulseBar({
                 <div className="flex items-center gap-2 text-xs">
                   {onSelectCity && (
                     <select
-                      aria-label="בחירת עיר בישראל"
+                      aria-label="בחירת עיר בישראל או בעולם"
                       value={
                         ISRAEL_CITIES.some((c) => c.name === detectedCity)
                           ? detectedCity
@@ -1188,14 +1188,14 @@ export function IsraelPulseBar({
                       onChange={(e) => {
                         if (e.target.value !== '__roaming__') onSelectCity(e.target.value);
                       }}
-                      className="h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 max-w-[155px]"
+                      className="h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 max-w-[175px]"
                     >
                       {!ISRAEL_CITIES.some((c) => c.name === detectedCity) && (
                         <option value="__roaming__">{locationDisplay}</option>
                       )}
                       {ISRAEL_CITIES.map((c) => (
                         <option key={c.name} value={c.name}>
-                          {c.name}
+                          {c.isAbroad && c.country ? `${c.name} (${c.country})` : c.name}
                         </option>
                       ))}
                     </select>
