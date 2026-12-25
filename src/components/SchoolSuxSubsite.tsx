@@ -300,7 +300,7 @@ export function SchoolSuxSubsite({
       setDraftBody('');
       setDraftAnon(false);
       setTabMode('community');
-      onNotify('הסיכום שלך עלה ל-schoolsux.chatfxp.com ויעזור לתלמידים אחרים!');
+      onNotify('הסיכום שלך עלה למתחם הלימודים ויעזור לתלמידים אחרים!');
     } finally {
       setSubmitting(false);
     }

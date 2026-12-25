@@ -323,7 +323,7 @@ export function YouTubePodcastTab({
           <button
             type="submit"
             disabled={resolvingChannel || !channelInput.trim()}
-            className="h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            className="h-10 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
             {resolvingChannel ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
             הוסף ערוץ
@@ -336,7 +336,7 @@ export function YouTubePodcastTab({
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            <Radio className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
             הערוצים והפודקאסטים שלי ({channels.length})
           </span>
           <button
@@ -349,7 +349,7 @@ export function YouTubePodcastTab({
               void fetchEpisodes(subset);
             }}
             disabled={loadingFeed}
-            className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
+            className="inline-flex items-center gap-1 text-xs text-[#0f5e43] dark:text-emerald-400 hover:underline disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingFeed ? 'animate-spin' : ''}`} />
             רענן פרקים
@@ -362,8 +362,8 @@ export function YouTubePodcastTab({
             onClick={() => setSelectedChannelId('all')}
             className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
               selectedChannelId === 'all'
-                ? 'bg-blue-600 border-blue-600 text-white'
-                : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                ? 'bg-[#0f5e43] border-[#0f5e43] text-white'
+                : 'bg-[#f4f7f2] dark:bg-[#0f261e] border-[#d5e2d2] dark:border-emerald-900/50 text-slate-700 dark:text-slate-300'
             }`}
           >
             כל ההצעות
@@ -375,8 +375,8 @@ export function YouTubePodcastTab({
                 key={ch.channelId}
                 className={`inline-flex items-center rounded-lg border text-xs overflow-hidden ${
                   active
-                    ? 'bg-blue-600 border-blue-600 text-white'
-                    : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    ? 'bg-[#0f5e43] border-[#0f5e43] text-white'
+                    : 'bg-[#f4f7f2] dark:bg-[#0f261e] border-[#d5e2d2] dark:border-emerald-900/50 text-slate-700 dark:text-slate-300'
                 }`}
               >
                 <button
@@ -452,7 +452,7 @@ export function YouTubePodcastTab({
                 <button
                   type="button"
                   onClick={() => onShareToForum(ep)}
-                  className="flex-1 h-8 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                  className="flex-1 h-8 px-2.5 rounded-lg bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   פתח דיון בפורום

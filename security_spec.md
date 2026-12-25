@@ -9,8 +9,10 @@
 6. **Path & Volumetric Guards**: Every single-document target checks `isValidId()` (`^[a-zA-Z0-9_\-]+$`, `<= 128` chars), every string checks `.size()`, and every array checks `.size() <= MAX`.
 7. **Atomic Handle Uniqueness at Scale**: Claiming or swapping a `@handle` on `/publicProfiles/{userId}` with `handleKey` enforces `existsAfter(/handles/{handleKey})` and `getAfter(...).data.uid == request.auth.uid`, preventing duplicate or hijacked handles under concurrent large-scale signups.
 8. **International Data & Consent Compliance (GDPR / CCPA / COPPA / ISO-27001)**: `/users/{uid}` stores versioned consent (`consentEssential == true`, `privacyPolicyVersion`, `termsAcceptedAt`, `ageAttestation`, `locale`, `countryCode`, `lastExportedAt`) strictly owner-only; `termsAcceptedAt` cannot be forged or overwritten once recorded, and zero raw IP/GPS PII is stored on public documents.
+9. **Zero Unauthenticated Scraping**: All application collections (`/posts`, `/posts/comments`, `/chatRooms`, `/chatRooms/messages`, `/chatRooms/callPeers`, `/chatRooms/members`, `/handles`, `/postStats`, `/systemPersonas`, `/globalConfig`, `/nativeSlots`, `/abExperiments`, `/contextMedia`) require Firebase Authentication (`isSignedIn()` or `isVerifiedUser()`).
+10. **Owner-Scoped Analytics & One-Time Like Atomicity**: `/postStats/{postId}` is readable/listable only by the post's `authorId` (or global admin), and creation must match an existing `/posts/{postId}`'s `authorId` and `subsite`. Incrementing `posts/{postId}.likesCount` requires `!exists(.../reactions/{uid}) && existsAfter(.../reactions/{uid})` so a user can never repeatedly inflate likes.
 
-## 2. The "Dirty Dozen" Adversarial Payloads (All Must Fail with PERMISSION_DENIED)
+## 2. Adversarial Payloads (All Must Fail with PERMISSION_DENIED)
 1. **PII Cross-Read**: Authenticated User B performs `get` on `/users/userA`.
 2. **PII Scrape**: Authenticated User B performs `list` on `/users`.
 3. **Ghost Shadow Field on Profile**: User A creates `/publicProfiles/userA` with extra key `"isAdmin": true`.
@@ -25,4 +27,10 @@
 12. **Terminal State Reversal**: User B tries to change `/friendships/f1` from `status: "declined"` back to `status: "accepted"`.
 13. **Handle Hijack on Signup**: User B creates `/publicProfiles/userB` referencing a `handleKey` owned by User A in `/handles`.
 14. **Consent Forgery**: User A tries to set `consentEssential: false` or spoof a future `termsAcceptedAt` timestamp in `/users/userA`.
+15. **Unauthenticated Feed Scrape**: Anonymous caller (`auth == null`) attempts `list` on `/posts` or `/chatRooms`.
+16. **Unauthenticated Handle Enumeration**: Anonymous caller (`auth == null`) performs `get` on `/handles/some_handle`.
+17. **Cross-Author Analytics Read**: User B attempts `get` or `list` on `/postStats` documents authored by User A.
+18. **Forged PostStat Creation**: User B creates `/postStats/nonexistent_post` with spoofed `authorId: "userA"`.
+19. **Repeated Likes Counter Inflation**: User A updates `posts/p1.likesCount += 1` when `/posts/p1/reactions/userA` already exists.
+
 

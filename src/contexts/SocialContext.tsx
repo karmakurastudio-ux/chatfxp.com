@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   collection,
+  deleteDoc,
   doc,
   limit,
   onSnapshot,
@@ -42,6 +43,7 @@ interface SocialPersistedState {
 interface SocialContextValue {
   relations: Record<string, FriendRelationState>;
   friendUids: string[];
+  remoteFriendshipsCount: number;
   incomingRequests: FriendRequestEntry[];
   outgoingRequests: FriendRequestEntry[];
   blockedUids: string[];
@@ -90,16 +92,16 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     writeTtlCache(SOCIAL_CACHE_KEY, persisted, SOCIAL_TTL_MS);
   }, [persisted]);
 
-  // Live Firestore friendships sync when authenticated
+  // Live Firestore friendships sync when authenticated & verified (single shared listener for the app)
   useEffect(() => {
-    if (!authReady || !authUser) {
+    if (!authReady || !authUser || !authUser.emailVerified) {
       setRemoteEntries({});
       return;
     }
     const q = query(
       collection(db, 'friendships'),
       where('participantIds', 'array-contains', authUser.uid),
-      limit(100),
+      limit(50),
     );
     const unsub = onSnapshot(
       q,
@@ -159,22 +161,18 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         ...prev,
         relations: { ...prev.relations, [targetUid]: 'request_sent' },
       }));
-      if (authUser && !targetUid.startsWith('sim-')) {
+      if (authUser && authUser.emailVerified && !targetUid.startsWith('sim-')) {
         try {
           const fid = makeFriendshipId(authUser.uid, targetUid);
-          await setDoc(
-            doc(db, 'friendships', fid),
-            {
-              requesterId: authUser.uid,
-              recipientId: targetUid,
-              participantIds: [authUser.uid, targetUid].sort(),
-              status: 'pending',
-              sharedTopic: sharedTopic.slice(0, 48),
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true },
-          );
+          await setDoc(doc(db, 'friendships', fid), {
+            requesterId: authUser.uid,
+            recipientId: targetUid,
+            participantIds: [authUser.uid, targetUid].sort(),
+            status: 'pending',
+            sharedTopic: sharedTopic.slice(0, 48),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
         } catch {
           // optimistic UI stays intact locally
         }
@@ -231,13 +229,10 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         ...prev,
         relations: { ...prev.relations, [targetUid]: 'not_friends' },
       }));
-      if (authUser && !targetUid.startsWith('sim-')) {
+      if (authUser && authUser.emailVerified && !targetUid.startsWith('sim-')) {
         try {
           const fid = remoteEntries[targetUid]?.friendshipId || makeFriendshipId(authUser.uid, targetUid);
-          await updateDoc(doc(db, 'friendships', fid), {
-            status: 'declined',
-            updatedAt: serverTimestamp(),
-          });
+          await deleteDoc(doc(db, 'friendships', fid));
         } catch {
           // keep local state
         }
@@ -308,6 +303,10 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     () => Object.entries(relations).filter(([, s]) => s === 'friends').map(([uid]) => uid),
     [relations],
   );
+  const remoteFriendshipsCount = useMemo(
+    () => Object.keys(remoteEntries).length,
+    [remoteEntries],
+  );
   const blockedUids = useMemo(
     () => Object.entries(relations).filter(([, s]) => s === 'blocked').map(([uid]) => uid),
     [relations],
@@ -343,6 +342,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     () => ({
       relations,
       friendUids,
+      remoteFriendshipsCount,
       incomingRequests,
       outgoingRequests,
       blockedUids,
@@ -365,6 +365,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     [
       relations,
       friendUids,
+      remoteFriendshipsCount,
       incomingRequests,
       outgoingRequests,
       blockedUids,

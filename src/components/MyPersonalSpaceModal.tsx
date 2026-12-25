@@ -248,7 +248,7 @@ export function MyPersonalSpaceModal({
               <div className="mt-1 flex items-center gap-2">
                 <div className="w-28 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                   <div
-                    className="h-full bg-blue-600 dark:bg-blue-400 rounded-full transition-all"
+                    className="h-full bg-[#0f5e43] dark:bg-emerald-400 rounded-full transition-all"
                     style={{ width: `${levelProgressPct}%` }}
                   />
                 </div>
@@ -326,8 +326,8 @@ export function MyPersonalSpaceModal({
                       onClick={() => setSelectedGender(g.id)}
                       className={`h-8 rounded-xl border text-xs font-semibold transition-all ${
                         selectedGender === g.id
-                          ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
+                          ? 'border-[#0f5e43] dark:border-emerald-400 bg-emerald-50/75 dark:bg-emerald-950/40 text-[#0f5e43] dark:text-emerald-300'
+                          : 'border-[#d5e2d2] dark:border-emerald-900/50 text-slate-600 dark:text-slate-300 hover:border-emerald-400/60'
                       }`}
                     >
                       {g.label}
@@ -350,7 +350,7 @@ export function MyPersonalSpaceModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <MapPin className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
                     העיר שלי
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -361,8 +361,8 @@ export function MyPersonalSpaceModal({
                         onClick={() => setSelectedCity(c)}
                         className={`h-7 px-2.5 rounded-lg text-xs font-medium transition-colors ${
                           selectedCity === c
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                            ? 'bg-[#0f5e43] text-white'
+                            : 'bg-[#eef4ec] dark:bg-[#112c24] text-slate-700 dark:text-slate-200 hover:bg-emerald-100/80 dark:hover:bg-[#173a2f]'
                         }`}
                       >
                         {c}
@@ -743,7 +743,7 @@ export function MyPersonalSpaceModal({
             <button
               type="button"
               onClick={handleSave}
-              className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-9 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
               <Check className="w-4 h-4" />
               <span>שמור מרחב אישי</span>

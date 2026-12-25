@@ -244,9 +244,9 @@ export function ProfileStudioModal({
       aria-modal="true"
       aria-label="פרופיל אישי והגדרות chatfxp.com"
     >
-      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-w-2xl w-full max-h-[85dvh] sm:max-h-[80dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div className="bg-white/95 dark:bg-[#0b1f19]/96 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/50 rounded-t-3xl sm:rounded-2xl max-w-2xl w-full max-h-[85dvh] sm:max-h-[80dvh] flex flex-col overflow-hidden shadow-2xl">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="px-6 py-4 border-b border-[#e4ece2] dark:border-emerald-900/45 flex items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 overflow-x-auto no-scrollbar">
             <button
               type="button"
@@ -576,7 +576,7 @@ export function ProfileStudioModal({
 
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  מין (נדרש לכניסה ל-girls.chatfxp.com)
+                  מין (נדרש לכניסה למתחם בנות בלבד)
                 </label>
                 <select
                   value={gender}
@@ -753,8 +753,8 @@ export function ProfileStudioModal({
                         onClick={() => toggleTopic(topic)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                           selected
-                            ? 'bg-blue-600 border-blue-600 text-white'
-                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            ? 'bg-[#0f5e43] border-[#0f5e43] text-white'
+                            : 'bg-white dark:bg-[#0f261e] border-[#d5e2d2] dark:border-emerald-900/50 text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         {topic}
@@ -769,17 +769,17 @@ export function ProfileStudioModal({
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
                   <div>
                     <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                      הצג אותי ב-dating.chatfxp.com
+                      הצג אותי במתחם ההיכרויות
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      מאפשר לחברים באזור שלך למצוא אותך לפי קרבת GPS ותחומי עניין
+                      מאפשר לחברים באזור שלך למצוא אותך לפי קרבת מיקום ותחומי עניין
                     </div>
                   </div>
                   <input
                     type="checkbox"
                     checked={datingActive}
                     onChange={(e) => setDatingActive(e.target.checked)}
-                    className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                    className="w-5 h-5 rounded border-emerald-300 dark:border-emerald-700 text-[#0f5e43] focus:ring-emerald-500 accent-[#0f5e43]"
                   />
                 </label>
 
@@ -842,7 +842,7 @@ export function ProfileStudioModal({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-medium transition-colors"
+                    className="px-5 py-2.5 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-60 text-white text-xs font-medium transition-colors"
                   >
                     {saving ? 'שומר...' : 'שמור שינויים'}
                   </button>

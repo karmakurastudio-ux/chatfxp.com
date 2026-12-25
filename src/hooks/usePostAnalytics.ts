@@ -2,10 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   collection,
   doc,
-  getDoc,
+  getDocs,
   increment,
   limit,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -201,16 +200,20 @@ export function usePostAnalytics(params: {
   const viewedThisSessionRef = useRef<Set<string>>(loadSessionViewed());
 
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || !uid) {
+      setRemoteStats({});
+      return;
+    }
+    let cancelled = false;
     const statsQuery = query(
       collection(db, 'postStats'),
-      where('viewsCount', '>=', 0),
+      where('authorId', '==', uid),
       orderBy('viewsCount', 'desc'),
-      limit(120),
+      limit(40),
     );
-    const unsub = onSnapshot(
-      statsQuery,
-      (snap) => {
+    void getDocs(statsQuery)
+      .then((snap) => {
+        if (cancelled) return;
         const next: Record<string, PostStat> = {};
         snap.forEach((docSnap) => {
           const data = docSnap.data() as PostStat;
@@ -219,13 +222,16 @@ export function usePostAnalytics(params: {
           }
         });
         setRemoteStats(next);
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'postStats');
-      },
-    );
-    return () => unsub();
-  }, [authReady]);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          handleFirestoreError(err, OperationType.LIST, 'postStats');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, uid]);
 
   const getPostStat = useCallback(
     (post: PortalPost): PostStat => {
@@ -294,42 +300,52 @@ export function usePostAnalytics(params: {
         return updated;
       });
 
-      // Persist to Firestore /postStats/{postId} when signed in with a valid document ID
-      if (!uid || !VALIDATION_LIMITS.idPattern.test(post.id) || !VALIDATION_LIMITS.idPattern.test(post.authorId)) {
+      // Persist to Firestore /postStats/{postId} only for real Firestore posts when signed in
+      if (
+        !uid ||
+        post.isDemo ||
+        !VALIDATION_LIMITS.idPattern.test(post.id) ||
+        !VALIDATION_LIMITS.idPattern.test(post.authorId)
+      ) {
         return;
       }
 
       const statRef = doc(db, 'postStats', post.id);
       try {
-        const snap = await getDoc(statRef);
-        if (snap.exists()) {
-          await updateDoc(statRef, {
-            viewsCount: increment(1),
-            [originKey]: increment(1),
-            [ageKey]: increment(1),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await setDoc(statRef, {
-            postId: post.id,
-            subsite: post.subsite,
-            authorId: post.authorId,
-            viewsCount: 1,
-            originCenter: originKey === 'originCenter' ? 1 : 0,
-            originNorth: originKey === 'originNorth' ? 1 : 0,
-            originJerusalem: originKey === 'originJerusalem' ? 1 : 0,
-            originSouth: originKey === 'originSouth' ? 1 : 0,
-            originAbroad: originKey === 'originAbroad' ? 1 : 0,
-            age14_18: ageKey === 'age14_18' ? 1 : 0,
-            age18_21: ageKey === 'age18_21' ? 1 : 0,
-            age21_25: ageKey === 'age21_25' ? 1 : 0,
-            age25_34: ageKey === 'age25_34' ? 1 : 0,
-            age35Plus: ageKey === 'age35Plus' ? 1 : 0,
-            updatedAt: serverTimestamp(),
-          });
-        }
+        // Attempt direct atomic update first to avoid an extra getDoc read on every post view
+        await updateDoc(statRef, {
+          viewsCount: increment(1),
+          [originKey]: increment(1),
+          [ageKey]: increment(1),
+          updatedAt: serverTimestamp(),
+        });
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `postStats/${post.id}`);
+        const code = (err as { code?: string })?.code;
+        if (code === 'not-found') {
+          try {
+            await setDoc(statRef, {
+              postId: post.id,
+              subsite: post.subsite,
+              authorId: post.authorId,
+              viewsCount: 1,
+              originCenter: originKey === 'originCenter' ? 1 : 0,
+              originNorth: originKey === 'originNorth' ? 1 : 0,
+              originJerusalem: originKey === 'originJerusalem' ? 1 : 0,
+              originSouth: originKey === 'originSouth' ? 1 : 0,
+              originAbroad: originKey === 'originAbroad' ? 1 : 0,
+              age14_18: ageKey === 'age14_18' ? 1 : 0,
+              age18_21: ageKey === 'age18_21' ? 1 : 0,
+              age21_25: ageKey === 'age21_25' ? 1 : 0,
+              age25_34: ageKey === 'age25_34' ? 1 : 0,
+              age35Plus: ageKey === 'age35Plus' ? 1 : 0,
+              updatedAt: serverTimestamp(),
+            });
+          } catch (createErr) {
+            handleFirestoreError(createErr, OperationType.CREATE, `postStats/${post.id}`);
+          }
+        } else if (code !== 'permission-denied') {
+          handleFirestoreError(err, OperationType.UPDATE, `postStats/${post.id}`);
+        }
       }
     },
     [uid, detectedCity, detectedCountry, viewerAgeGroup, viewerDatingAge],

@@ -112,14 +112,14 @@ export function GirlsSubsite({
           <Lock className="w-7 h-7" />
         </div>
         <div className="space-y-1.5">
-          <div className="text-xs font-mono text-pink-700 dark:text-pink-300">
-            girls.chatfxp.com · מרחב סגור לנשים ונערות בלבד
+          <div className="text-xs font-semibold text-pink-700 dark:text-pink-300">
+            בנות בלבד · מרחב סגור לנשים ונערות
           </div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-pink-50">
             כניסה לבנות בלבד
           </h1>
           <p className="text-sm text-slate-600 dark:text-pink-100/80 leading-relaxed">
-            מתחם <strong className="text-pink-700 dark:text-pink-300">girls.chatfxp.com</strong> סגור ומאובטח ברמת מסד הנתונים, ונגיש אך ורק למשתמשות מחוברות שהגדירו מין כנקבה (או להנהלת המערכת).
+            מתחם <strong className="text-pink-700 dark:text-pink-300">בנות בלבד</strong> הוא מרחב סגור ומאובטח, הנגיש אך ורק למשתמשות מחוברות שהגדירו מין כנקבה (או להנהלת הקהילה).
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
@@ -162,8 +162,8 @@ export function GirlsSubsite({
           <ShieldCheck className="w-6 h-6" />
         </div>
         <div className="space-y-1">
-          <div className="text-xs font-mono text-pink-700 dark:text-pink-300">
-            אימות פרופיל לפני כניסה · girls.chatfxp.com
+          <div className="text-xs font-semibold text-pink-700 dark:text-pink-300">
+            אימות פרופיל לפני כניסה · בנות בלבד
           </div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-pink-50">
             השלימו את הגדרת המין בפרופיל שלכם
@@ -210,14 +210,14 @@ export function GirlsSubsite({
           <Lock className="w-7 h-7" />
         </div>
         <div className="space-y-1.5">
-          <div className="text-xs font-mono text-pink-700 dark:text-pink-300">
-            girls.chatfxp.com · גישה מוגבלת
+          <div className="text-xs font-semibold text-pink-700 dark:text-pink-300">
+            בנות בלבד · גישה מוגבלת
           </div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-pink-50">
             המתחם פתוח לנשים ונערות בלבד
           </h1>
           <p className="text-sm text-slate-600 dark:text-pink-100/80">
-            הפרופיל שלך מוגדר כרגע כ-{currentGender === 'male' ? 'זכר' : 'אחר'}. כדי לשמור על פרטיות המשתמשות, הגישה לפוסטים ולדיונים ב-girls.chatfxp.com זמינה רק לחברות ממין נקבה ולהנהלת המערכת.
+            הפרופיל שלך מוגדר כרגע כ-{currentGender === 'male' ? 'זכר' : 'אחר'}. כדי לשמור על פרטיות המשתמשות, הגישה לפוסטים ולדיונים במתחם הבנות זמינה רק לחברות ממין נקבה ולהנהלת הקהילה.
           </p>
         </div>
         <div className="pt-1">

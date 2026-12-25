@@ -114,7 +114,7 @@ export function MyPostsDrawer({
                 onClose();
                 onOpenNewPost();
               }}
-              className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              className="h-8 px-3 rounded-lg bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>פוסט חדש</span>
@@ -139,7 +139,7 @@ export function MyPostsDrawer({
               <button
                 type="button"
                 onClick={onRequestAuth}
-                className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                className="h-9 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold transition-colors"
               >
                 כניסה עם Google
               </button>
@@ -155,7 +155,7 @@ export function MyPostsDrawer({
                   onClose();
                   onOpenNewPost();
                 }}
-                className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                className="h-9 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>פתח את הפוסט הראשון שלך</span>
@@ -198,7 +198,7 @@ export function MyPostsDrawer({
                             type="button"
                             disabled={saving || draftTitle.trim().length < 2}
                             onClick={() => void handleSaveEdit(post)}
-                            className="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1"
+                            className="h-8 px-3.5 rounded-lg bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>{saving ? 'שומר...' : 'שמור שינויים'}</span>
@@ -209,7 +209,7 @@ export function MyPostsDrawer({
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-blue-600 dark:text-blue-400">
+                            <span className="font-semibold text-[#0f5e43] dark:text-emerald-400">
                               {getSubsiteLabel(post.subsite)}
                             </span>
                             <span aria-hidden="true">·</span>

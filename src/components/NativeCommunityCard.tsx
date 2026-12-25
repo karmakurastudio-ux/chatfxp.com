@@ -153,7 +153,7 @@ export function NativeCommunityCard({
               target="_blank"
               rel="noopener noreferrer sponsored"
               onClick={handleOpenLink}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-bold transition-colors whitespace-nowrap"
             >
               {card.ctaHe}
               <ArrowUpLeft className="w-3.5 h-3.5" />

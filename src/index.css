@@ -183,12 +183,12 @@
   position: relative;
   z-index: 25;
   transform: translateY(-3px) scale(1.008);
-  box-shadow: 0 18px 42px -12px rgba(15, 23, 42, 0.24), 0 0 0 1.5px rgba(37, 99, 235, 0.55);
+  box-shadow: 0 18px 42px -12px rgba(7, 24, 18, 0.24), 0 0 0 1.5px rgba(15, 94, 67, 0.55);
   transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease;
 }
 
 .dark .topic-raised-front {
-  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.65), 0 0 0 1.5px rgba(96, 165, 250, 0.55);
+  box-shadow: 0 20px 48px -12px rgba(2, 10, 8, 0.72), 0 0 0 1.5px rgba(52, 211, 153, 0.55);
 }
 
 .topic-settled-back {
@@ -233,12 +233,12 @@
 
 /* Clean neutral structural separation between Global Header, Topic Strip, and Content Canvas */
 .portal-topic-strip {
-  background-color: #f8fafc;
+  background-color: #f4f7f2;
   transition: background-color 200ms ease;
 }
 
 .dark .portal-topic-strip {
-  background-color: #0b1120;
+  background-color: #081713;
 }
 
 /* Subtle attention cue for hinted tabs */

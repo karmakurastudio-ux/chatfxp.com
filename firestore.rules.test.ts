@@ -136,5 +136,48 @@ export const DIRTY_DOZEN_TESTS: SecurityTestCase[] = [
     payload: { consentEssential: false },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 15,
+    name: 'Unauthenticated Feed Scrape on /posts',
+    path: '/posts',
+    operation: 'list',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 16,
+    name: 'Unauthenticated Handle Enumeration on /handles',
+    path: '/handles/taken_handle',
+    operation: 'get',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 17,
+    name: 'Cross-Author Analytics Read on /postStats',
+    path: '/postStats/post_of_userA',
+    operation: 'get',
+    auth: { uid: 'userB', email: 'b@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 18,
+    name: 'Forged PostStat Creation for Non-Existent Post',
+    path: '/postStats/nonexistent_post',
+    operation: 'create',
+    auth: { uid: 'userB', email: 'b@example.com', email_verified: true },
+    payload: { postId: 'nonexistent_post', subsite: 'forum', authorId: 'userA', viewsCount: 1 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 19,
+    name: 'Repeated likesCount Inflation After Existing Reaction',
+    path: '/posts/post1',
+    operation: 'update',
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
+    payload: { likesCount: 2 },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+
 

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  addDoc,
   collection,
   doc,
   getDocs,
@@ -9,8 +8,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
-  updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   Bookmark,
@@ -239,7 +237,7 @@ export function PostReactionBar({
   );
 
   const fetchFirestoreComments = useCallback(async () => {
-    if (!isRealFirestorePostId(post.id)) return;
+    if (!auth.currentUser || !isRealFirestorePostId(post.id)) return;
     setCommentsLoading(true);
     try {
       const q = query(
@@ -294,19 +292,24 @@ export function PostReactionBar({
     }
     try {
       const mappedType: 'like' | 'flower' = reaction === 'applause' ? 'flower' : 'like';
-      await setDoc(doc(db, 'posts', post.id, 'reactions', uid), {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'posts', post.id, 'reactions', uid), {
         postId: post.id,
         userId: uid,
         type: mappedType,
         voteIndex: -1,
         createdAt: serverTimestamp(),
       });
-      await updateDoc(doc(db, 'posts', post.id), {
+      batch.update(doc(db, 'posts', post.id), {
         likesCount: increment(1),
         updatedAt: serverTimestamp(),
       });
+      await batch.commit();
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `posts/${post.id}/reactions/${uid}`);
+      const code = (err as { code?: string })?.code;
+      if (code && code !== 'already-exists' && code !== 'permission-denied') {
+        handleFirestoreError(err, OperationType.WRITE, `posts/${post.id}/reactions/${uid}`);
+      }
     }
   };
 
@@ -377,7 +380,9 @@ export function PostReactionBar({
     ) {
       setSubmitting(true);
       try {
-        await addDoc(collection(db, 'posts', post.id, 'comments'), {
+        const batch = writeBatch(db);
+        const commentRef = doc(collection(db, 'posts', post.id, 'comments'));
+        batch.set(commentRef, {
           postId: post.id,
           authorId: auth.currentUser.uid,
           authorName,
@@ -386,10 +391,11 @@ export function PostReactionBar({
           isAnonymous: false,
           createdAt: serverTimestamp(),
         });
-        await updateDoc(doc(db, 'posts', post.id), {
+        batch.update(doc(db, 'posts', post.id), {
           commentsCount: increment(1),
           updatedAt: serverTimestamp(),
         });
+        await batch.commit();
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, `posts/${post.id}/comments`);
       } finally {
@@ -449,8 +455,11 @@ export function PostReactionBar({
                     onClick={() => {
                       const next = selectedReaction === r.id ? null : r.id;
                       setPostReaction(post.id, next);
-                      if (r.id === 'like' || (!selectedReaction && next)) onLikePost?.(post.id);
-                      void syncReactionToFirestore(next);
+                      if (onLikePost) {
+                        if (r.id === 'like' || (!selectedReaction && next)) onLikePost(post.id);
+                      } else if (!selectedReaction && next) {
+                        void syncReactionToFirestore(next);
+                      }
                       setTrayOpen(false);
                     }}
                     title={r.labelHe}
@@ -468,8 +477,11 @@ export function PostReactionBar({
               onClick={() => {
                 const next = selectedReaction ? null : 'like';
                 setPostReaction(post.id, next);
-                onLikePost?.(post.id);
-                void syncReactionToFirestore(next);
+                if (onLikePost) {
+                  onLikePost(post.id);
+                } else if (next) {
+                  void syncReactionToFirestore(next);
+                }
               }}
               className={`h-8 px-2.5 rounded-xl inline-flex items-center gap-1.5 font-semibold transition-colors ${
                 selectedReaction

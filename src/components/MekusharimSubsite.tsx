@@ -250,7 +250,7 @@ export function MekusharimSubsite({
     setPageCoupon('');
     setPageBio('');
     setPageFormOpen(false);
-    onNotify(`עמוד המעריצים "${created.nameHe}" עלה לאוויר ב-mekusharim.chatfxp.com!`);
+    onNotify(`עמוד המעריצים "${created.nameHe}" עלה לאוויר במתחם מקושרים!`);
   };
 
   const handlePublishDeal = async (e: React.FormEvent) => {
@@ -283,7 +283,7 @@ export function MekusharimSubsite({
       setDealPrice('');
       setDealComposerOpen(false);
       setActiveTab('deals');
-      onNotify('הדיל שלך פורסם בלוח המקדמים של mekusharim.chatfxp.com!');
+      onNotify('הדיל שלך פורסם בלוח המקדמים של מקושרים!');
     } finally {
       setSubmittingDeal(false);
     }
@@ -292,12 +292,12 @@ export function MekusharimSubsite({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 space-y-4">
+      <section className="rounded-2xl border border-[#d5e2d2] dark:border-emerald-900/45 bg-white/88 dark:bg-[#0b1f19]/90 backdrop-blur-md p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 max-w-2xl">
-            <div className="flex items-center gap-2 text-xs text-orange-600 dark:text-orange-400 font-medium">
+            <div className="flex items-center gap-2 text-xs text-amber-600 dark:text-amber-400 font-semibold">
               <Megaphone className="w-4 h-4 shrink-0" />
-              <span>בהשראת mekusharim.co.il · יח״צ, דילים וקהל מעריצים</span>
+              <span>מקושרים · יח״צ, דילים וקהל מעריצים</span>
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               מקושרים — זירת מקדמים, דילים לאוכל ומוצרים ומועדוני מעריצים
@@ -411,11 +411,11 @@ export function MekusharimSubsite({
       {pageFormOpen && (
         <form
           onSubmit={handleLaunchFanPage}
-          className="rounded-2xl border border-orange-200 dark:border-orange-900 bg-white dark:bg-[#111827] p-5 space-y-3"
+          className="rounded-2xl border border-amber-300/60 dark:border-emerald-800/50 bg-white/90 dark:bg-[#0b1f19]/92 backdrop-blur-md p-5 space-y-3"
         >
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              פתיחת עמוד מקדם ובניית קהל מעריצים ב-mekusharim.chatfxp.com
+              פתיחת עמוד מקדם ובניית קהל מעריצים במקושרים
             </h2>
             <button
               type="button"
@@ -672,7 +672,7 @@ export function MekusharimSubsite({
                         onMessagePromoter(
                           page.uid,
                           page.nameHe,
-                          `היי ${page.nameHe}, ראיתי את הדיל שלכם ב-mekusharim.chatfxp.com (${page.couponCode}) — אשמח לפרטים!`,
+                          `היי ${page.nameHe}, ראיתי את הדיל שלכם במקושרים (${page.couponCode}) — אשמח לפרטים!`,
                         );
                       }}
                       className="h-8 px-3 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"

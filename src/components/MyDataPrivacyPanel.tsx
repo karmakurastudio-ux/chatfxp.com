@@ -138,16 +138,24 @@ export function MyDataPrivacyPanel({
         getDoc(doc(db, 'ageStatus', currentUid)).catch(() => null),
         getDoc(doc(db, 'datingCards', currentUid)).catch(() => null),
         getDoc(doc(db, 'userRoles', currentUid)).catch(() => null),
-        getDocs(query(collection(db, 'posts'), where('authorId', '==', currentUid))),
+        getDocs(query(collection(db, 'posts'), where('authorId', '==', currentUid), limit(200))),
         getDocs(
-          query(collection(db, 'moderatorApplications'), where('applicantUid', '==', currentUid))
+          query(
+            collection(db, 'moderatorApplications'),
+            where('applicantUid', '==', currentUid),
+            limit(50),
+          )
         ).catch(() => null),
         getDocs(
-          query(collection(db, 'friendships'), where('participantIds', 'array-contains', currentUid))
+          query(
+            collection(db, 'friendships'),
+            where('participantIds', 'array-contains', currentUid),
+            limit(100),
+          )
         ).catch(() => null),
-        getDocs(query(collection(db, 'datingLikes'), where('fromUid', '==', currentUid))).catch(
-          () => null
-        ),
+        getDocs(
+          query(collection(db, 'datingLikes'), where('fromUid', '==', currentUid), limit(100))
+        ).catch(() => null),
       ]);
 
       // Collect chat messages sent by this user in rule-accessible rooms (bounded & filtered)
@@ -363,20 +371,22 @@ export function MyDataPrivacyPanel({
         // Non-blocking cleanup
       }
 
-      // 2c. Release normalized @handle lock & role doc
+      // 2c. Release normalized @handle lock (checked per key so a missing handle doc never aborts the core wipe)
       const handleLockKeys = new Set<string>();
       if (profile?.handleKey) handleLockKeys.add(profile.handleKey);
       if (profile?.handle) handleLockKeys.add(normalizeHandleKey(profile.handle));
       for (const lockKey of handleLockKeys) {
         await deleteDoc(doc(db, 'handles', lockKey)).catch(() => undefined);
       }
-      await deleteDoc(doc(db, 'userRoles', currentUid)).catch(() => undefined);
 
-      // 3. Delete dating card, public profile, and private user record
+      // 3. Atomically delete role, dating card, public profile, and private user record in one batch
       // (Server-only /ageStatus/{uid} is intentionally non-deletable by clients to prevent age-reset bypass.)
-      await deleteDoc(doc(db, 'datingCards', currentUid)).catch(() => undefined);
-      await deleteDoc(doc(db, 'publicProfiles', currentUid)).catch(() => undefined);
-      await deleteDoc(doc(db, 'users', currentUid)).catch(() => undefined);
+      const accountWipeBatch = writeBatch(db);
+      accountWipeBatch.delete(doc(db, 'userRoles', currentUid));
+      accountWipeBatch.delete(doc(db, 'datingCards', currentUid));
+      accountWipeBatch.delete(doc(db, 'publicProfiles', currentUid));
+      accountWipeBatch.delete(doc(db, 'users', currentUid));
+      await accountWipeBatch.commit();
 
       // 4. Clear local client storage records for chatfxp
       try {

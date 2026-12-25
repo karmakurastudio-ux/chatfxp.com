@@ -647,7 +647,7 @@ export function SpotifyMusicPlayer({
       kind: parsed.kind,
       spotifyId: parsed.spotifyId,
       title: requestedTrack.title?.trim() || 'פסקול במה (Spotify)',
-      subtitle: 'פסקול יוצר מ-stage.chatfxp.com',
+      subtitle: 'פסקול יוצר ממתחם הבמה',
       category: 'custom',
     };
     setActiveItem(item);

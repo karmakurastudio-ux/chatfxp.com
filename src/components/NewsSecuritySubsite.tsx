@@ -1052,7 +1052,7 @@ export function NewsSecuritySubsite({
                                       href={item.link}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                                      className="hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
                                     >
                                       {item.title}
                                     </a>
@@ -1065,7 +1065,7 @@ export function NewsSecuritySubsite({
                                       href={item.link}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
+                                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-400"
                                     >
                                       לכתבה
                                       <ExternalLink className="w-3 h-3" />
@@ -1102,7 +1102,7 @@ export function NewsSecuritySubsite({
                                     <button
                                       type="button"
                                       onClick={() => onShareArticleToForum(item)}
-                                      className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline"
+                                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0f5e43] dark:text-emerald-400 hover:underline"
                                     >
                                       <Share2 className="w-3 h-3" />
                                       פתח דיון
@@ -1160,7 +1160,7 @@ export function NewsSecuritySubsite({
         className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch scroll-mt-24"
       >
         {/* VirusTotal / DNS Scanner */}
-        <section className="xl:col-span-7 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+        <section className="xl:col-span-7 bg-white/88 dark:bg-[#0b1f19]/90 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-900/45 rounded-2xl p-5 flex flex-col justify-between space-y-4">
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -1190,13 +1190,13 @@ export function NewsSecuritySubsite({
                 value={scanInput}
                 onChange={(e) => setScanInput(e.target.value)}
                 placeholder="example.co.il / 8.8.8.8"
-                className="w-full h-10 pr-9 pl-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+                className="w-full h-10 pr-9 pl-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f261e] border border-[#d5e2d2] dark:border-emerald-900/50 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-[#0f5e43] dark:focus:border-emerald-500"
               />
             </div>
             <button
               type="submit"
               disabled={scanning}
-              className="h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0"
+              className="h-10 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-60 text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0"
             >
               {scanning ? 'סורק...' : 'בדוק עכשיו'}
             </button>
@@ -1270,7 +1270,7 @@ export function NewsSecuritySubsite({
                     setScanInput(sample);
                     void runSecurityScan(sample);
                   }}
-                  className="font-mono underline underline-offset-4 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                  className="font-mono underline underline-offset-4 hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
                 >
                   {sample}
                 </button>
@@ -1280,7 +1280,7 @@ export function NewsSecuritySubsite({
         </section>
 
         {/* IP8 Auto-Detection Inspector */}
-        <section className="xl:col-span-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+        <section className="xl:col-span-5 bg-white/88 dark:bg-[#0b1f19]/90 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-900/45 rounded-2xl p-5 flex flex-col justify-between space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -1389,12 +1389,12 @@ function ArticleRow({
             <button
               type="button"
               onClick={() => onSelectTopic(article.topicId)}
-              className={`font-semibold hover:underline ${topicMeta?.accentText || 'text-blue-700 dark:text-blue-400'}`}
+              className={`font-semibold hover:underline ${topicMeta?.accentText || 'text-[#0f5e43] dark:text-emerald-400'}`}
             >
               {beam.isBreaking ? `מבזק · ${article.topicLabelHe}` : article.topicLabelHe}
             </button>
           ) : (
-            <span className={`font-semibold ${topicMeta?.accentText || 'text-blue-700 dark:text-blue-400'}`}>
+            <span className={`font-semibold ${topicMeta?.accentText || 'text-[#0f5e43] dark:text-emerald-400'}`}>
               {beam.isBreaking ? `מבזק · ${article.topicLabelHe}` : article.topicLabelHe}
             </span>
           )}
@@ -1420,7 +1420,7 @@ function ArticleRow({
             href={article.link}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+            className="hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
           >
             {article.title}
           </a>
@@ -1480,7 +1480,7 @@ function ArticleRow({
           <button
             type="button"
             onClick={() => onShareArticleToForum(article)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#0f5e43] dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/45 transition-colors whitespace-nowrap"
           >
             <Share2 className="w-3.5 h-3.5" />
             שתף בפיד

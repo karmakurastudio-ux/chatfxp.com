@@ -25,11 +25,10 @@ import {
 import {
   addDoc,
   collection,
-  deleteDoc,
   doc,
   serverTimestamp,
-  setDoc,
-  updateDoc,
+  writeBatch,
+  type WriteBatch,
 } from 'firebase/firestore';
 import { db, getAuthRuntimeConfig, handleFirestoreError, OperationType } from '../firebase';
 import {
@@ -146,7 +145,7 @@ const ROLE_LABELS: Record<UserRoleTier, { label: string; summary: string }> = {
 
 const MODERATABLE_SUBSITES: { id: SubsiteId; label: string }[] = SUBSITES.map((s) => ({
   id: s.id,
-  label: `${s.shortLabelHe} (${s.subdomain})`,
+  label: s.titleHe || s.shortLabelHe,
 }));
 
 export function GovernanceConsoleModal({
@@ -304,6 +303,26 @@ export function GovernanceConsoleModal({
     setTimeout(() => setFeedback(''), 3500);
   };
 
+  const appendAuditLogToBatch = (
+    batch: WriteBatch,
+    action: string,
+    targetType: string,
+    targetId: string,
+    details: string
+  ) => {
+    const logRef = doc(collection(db, 'auditLogs'));
+    batch.set(logRef, {
+      actorUid: currentUid,
+      actorName: currentDisplayName.slice(0, 80),
+      actorRole: currentRole,
+      action: action.slice(0, 80),
+      targetType: targetType.slice(0, 40),
+      targetId: targetId.slice(0, 128),
+      details: details.slice(0, 400),
+      createdAt: serverTimestamp(),
+    });
+  };
+
   const writeAuditLog = async (
     action: string,
     targetType: string,
@@ -345,7 +364,8 @@ export function GovernanceConsoleModal({
     setBusyId(`role-${selectedUid}`);
     try {
       const assigned = draftRole === 'sub_admin' ? draftSubsites : [];
-      await setDoc(doc(db, 'userRoles', selectedUid), {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'userRoles', selectedUid), {
         uid: selectedUid,
         role: draftRole,
         assignedSubsites: assigned,
@@ -354,12 +374,14 @@ export function GovernanceConsoleModal({
         note: draftNote.trim().slice(0, 240),
         updatedAt: serverTimestamp(),
       });
-      await writeAuditLog(
+      appendAuditLogToBatch(
+        batch,
         'assign_role',
         'userRole',
         selectedUid,
         `הוגדר תפקיד ${draftRole}${assigned.length ? ` לקהילות: ${assigned.join(', ')}` : ''}`
       );
+      await batch.commit();
       showToast('הרשאות התפקיד נשמרו ונאכפות כעת בשרת.');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `userRoles/${selectedUid}`);
@@ -375,14 +397,15 @@ export function GovernanceConsoleModal({
   ) => {
     setBusyId(`app-${app.id}`);
     try {
-      await updateDoc(doc(db, 'moderatorApplications', app.id), {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'moderatorApplications', app.id), {
         status: decision,
         reviewedBy: currentUid,
         reviewNote: decision === 'approved' ? 'אושר ע״י ההנהלה' : 'נדחה ע״י ההנהלה',
         updatedAt: serverTimestamp(),
       });
 
-      // If Founder approves, automatically grant sub_admin for that subsite (merging existing assigned subsites)
+      // If Founder approves, automatically grant sub_admin for that subsite in the same atomic batch
       if (decision === 'approved' && isFounder) {
         const currentAssignment = roleAssignments[app.applicantUid];
         const nextSubsites = Array.from(
@@ -392,7 +415,7 @@ export function GovernanceConsoleModal({
           currentAssignment?.role === 'founder' || currentAssignment?.role === 'admin'
             ? currentAssignment.role
             : 'sub_admin';
-        await setDoc(doc(db, 'userRoles', app.applicantUid), {
+        batch.set(doc(db, 'userRoles', app.applicantUid), {
           uid: app.applicantUid,
           role: nextRole,
           assignedSubsites: nextSubsites,
@@ -403,12 +426,14 @@ export function GovernanceConsoleModal({
         });
       }
 
-      await writeAuditLog(
+      appendAuditLogToBatch(
+        batch,
         decision === 'approved' ? 'approve_mod_application' : 'reject_mod_application',
         'moderatorApplication',
         app.id,
         `${decision === 'approved' ? 'אושרה' : 'נדחתה'} בקשת ניהול של ${app.applicantName} עבור ${app.subsite}`
       );
+      await batch.commit();
       showToast(
         decision === 'approved'
           ? isFounder
@@ -439,7 +464,8 @@ export function GovernanceConsoleModal({
     const personaId = `ed_${cleanHandle}_${Date.now().toString(36).slice(-4)}`;
     setBusyId('create-persona');
     try {
-      await setDoc(doc(db, 'systemPersonas', personaId), {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'systemPersonas', personaId), {
         id: personaId,
         displayName: cleanName.slice(0, 60),
         handle: cleanHandle.slice(0, 36),
@@ -451,12 +477,14 @@ export function GovernanceConsoleModal({
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      await writeAuditLog(
+      appendAuditLogToBatch(
+        batch,
         'create_editorial_persona',
         'systemPersona',
         personaId,
         `נוצרה דמות מערכת רשמית: ${cleanName} (@${cleanHandle})`
       );
+      await batch.commit();
       setPersonaName('');
       setPersonaHandle('');
       setPersonaBio('');
@@ -473,16 +501,19 @@ export function GovernanceConsoleModal({
     if (!isFounder) return;
     setBusyId(`persona-${persona.id}`);
     try {
-      await updateDoc(doc(db, 'systemPersonas', persona.id), {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'systemPersonas', persona.id), {
         isActive: !persona.isActive,
         updatedAt: serverTimestamp(),
       });
-      await writeAuditLog(
+      appendAuditLogToBatch(
+        batch,
         'toggle_editorial_persona',
         'systemPersona',
         persona.id,
         `סטטוס דמות "${persona.displayName}" שונה ל-${!persona.isActive ? 'פעיל' : 'מושהה'}`
       );
+      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `systemPersonas/${persona.id}`);
     } finally {
@@ -494,13 +525,16 @@ export function GovernanceConsoleModal({
     if (!isFounder) return;
     setBusyId(`persona-del-${persona.id}`);
     try {
-      await deleteDoc(doc(db, 'systemPersonas', persona.id));
-      await writeAuditLog(
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'systemPersonas', persona.id));
+      appendAuditLogToBatch(
+        batch,
         'delete_editorial_persona',
         'systemPersona',
         persona.id,
         `נמחקה דמות מערכת: ${persona.displayName}`
       );
+      await batch.commit();
       showToast('דמות המערכת הוסרה.');
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `systemPersonas/${persona.id}`);
@@ -514,8 +548,9 @@ export function GovernanceConsoleModal({
     setBusyId('save-platform');
     try {
       const ref = doc(db, 'globalConfig', 'portal');
+      const batch = writeBatch(db);
       if (isFounder) {
-        await setDoc(ref, {
+        batch.set(ref, {
           monetizationEnabled,
           adsEnabled,
           affiliateCardsEnabled,
@@ -530,14 +565,15 @@ export function GovernanceConsoleModal({
         });
       } else {
         // Admin is strictly scoped by Firestore rules to announcements only
-        await updateDoc(ref, {
+        batch.update(ref, {
           globalAnnouncementText: announcementText.trim().slice(0, 240),
           globalAnnouncementActive: announcementActive,
           updatedBy: currentUid,
           updatedAt: serverTimestamp(),
         });
       }
-      await writeAuditLog(
+      appendAuditLogToBatch(
+        batch,
         'update_global_config',
         'globalConfig',
         'portal',
@@ -545,6 +581,7 @@ export function GovernanceConsoleModal({
           ? `מונטיזציה: ${monetizationEnabled ? 'פעיל' : 'כבוי'} · הודעה גלובלית: ${announcementActive ? 'פעילה' : 'כבויה'}`
           : `עדכון הודעה גלובלית: ${announcementActive ? 'פעילה' : 'כבויה'}`
       );
+      await batch.commit();
       showToast('הגדרות הפלטפורמה עודכנו ונרשמו ביומן הביקורת.');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'globalConfig/portal');

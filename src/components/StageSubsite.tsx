@@ -395,7 +395,7 @@ export function StageSubsite({
           paperTheme: 'parchment',
           writingMood: 'כתיבה חדשה באוויר',
           heartDedication: 'תודה שקפצתם לקרוא בבמה שלי.',
-          aboutStage: 'כותב/ת ב-stage.chatfxp.com.',
+          aboutStage: 'כותב/ת במתחם במה, שירה וספרות.',
           favoriteGenres: [p.category],
           spotifyUrl: 'https://open.spotify.com/playlist/37i9dQZF1DWWQRwui0ExPn',
           spotifyTitle: 'lofi beats',
@@ -879,7 +879,7 @@ export function StageSubsite({
                       type="button"
                       onClick={() => {
                         onShareToChat(
-                          `ממליץ/ה בחום על היצירה "${readingPost.title}" מאת ${readingPost.isAnonymous ? 'יוצר/ת אנונימי/ת' : readingPost.authorName} ב-stage.chatfxp.com`,
+                          `ממליץ/ה בחום על היצירה "${readingPost.title}" מאת ${readingPost.isAnonymous ? 'יוצר/ת אנונימי/ת' : readingPost.authorName} במתחם במה, שירה וספרות`,
                         );
                         onNotify('ההמלצה שותפה לצ׳אט הקהילה!');
                       }}

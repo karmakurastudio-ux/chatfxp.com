@@ -74,9 +74,9 @@ export class ErrorBoundary extends React.Component<
       return (
         <div
           dir="rtl"
-          className="min-h-screen flex items-center justify-center p-6 bg-[#F6F8FB] dark:bg-[#0B1120] text-[#0F172A] dark:text-[#F1F5F9]"
+          className="min-h-screen flex items-center justify-center p-6 bg-[#edf3eb] dark:bg-[#061410] text-slate-900 dark:text-slate-100"
         >
-          <div className="max-w-md w-full bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+          <div className="max-w-md w-full bg-white/95 dark:bg-[#0b1f19]/95 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/55 rounded-2xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
               <AlertTriangle className="w-6 h-6 shrink-0" />
               <h1 className="text-lg font-semibold">
@@ -86,13 +86,13 @@ export class ErrorBoundary extends React.Component<
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               חלק מהנתונים לא נטענו כראוי. ניתן לרענן את העמוד כדי להמשיך לגלוש.
             </p>
-            <div className="text-xs font-mono text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 break-words">
+            <div className="text-xs font-mono text-slate-500 dark:text-slate-400 bg-[#f4f7f2] dark:bg-[#0f261e] border border-[#dce6d8] dark:border-emerald-900/50 rounded-lg p-3 break-words">
               {this.state.message.slice(0, 220)}
             </div>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
               טען מחדש

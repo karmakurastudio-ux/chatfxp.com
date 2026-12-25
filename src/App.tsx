@@ -18,7 +18,9 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
   getDoc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -27,9 +29,12 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
+  type DocumentData,
+  type QueryDocumentSnapshot,
   type Timestamp,
 } from 'firebase/firestore';
 import {
@@ -269,6 +274,7 @@ import { FriendsRequestsPopover } from './components/FriendsRequestsPopover';
 import { useLivingProfile } from './hooks/useLivingProfile';
 import { useMaslowSocialCircle } from './hooks/useMaslowSocialCircle';
 import { SocialCircleInviteToast } from './components/SocialCircleInviteToast';
+import { useSocialContext } from './contexts/SocialContext';
 import { sendCoreOsEvent, setCoreOsUserId } from './lib/coreOsClient';
 import { ContextRssAutoFlipBar, HeaderCompactPulseChip } from './components/LivePulseAndRssBar';
 import { usePortalI18n } from './i18n/portalI18n';
@@ -908,7 +914,9 @@ export function App() {
       city: peekProfile.city,
     });
   }, [peekProfile]);
-  const [liveFriendshipsCount, setLiveFriendshipsCount] = useState<number>(0);
+  const { friendUids: socialFriendUidsList, remoteFriendshipsCount: liveFriendshipsCount } =
+    useSocialContext();
+  const friendUids = useMemo(() => new Set(socialFriendUidsList), [socialFriendUidsList]);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState<1 | 2 | 3>(1);
   const [userProfileRecord, setUserProfileRecord] = useState<PortalUserRecord | null>(null);
@@ -1118,7 +1126,6 @@ export function App() {
   const [executedSimActions, setExecutedSimActions] = useState<ScheduledSimAction[]>([]);
   const [simGeneratedPosts, setSimGeneratedPosts] = useState<PortalPost[]>([]);
   const [aiWorkerCronPosts, setAiWorkerCronPosts] = useState<PortalPost[]>([]);
-  const [friendUids, setFriendUids] = useState<Set<string>>(() => new Set());
   const [seenPostIds, setSeenPostIds] = useState<Set<string>>(() => {
     try {
       const raw = window.localStorage.getItem('chatfxp-seen-posts-v1');
@@ -1280,6 +1287,10 @@ export function App() {
 
   // ── Firestore Live Collections (All Connected to Exact Rules Paths) ──
   const [livePosts, setLivePosts] = useState<PortalPost[]>([]);
+  const [olderLivePosts, setOlderLivePosts] = useState<PortalPost[]>([]);
+  const [hasMoreLivePosts, setHasMoreLivePosts] = useState(false);
+  const [loadingMorePosts, setLoadingMorePosts] = useState(false);
+  const lastLivePostDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [liveGirlsPosts, setLiveGirlsPosts] = useState<GirlsPost[]>([]);
   const [liveCommentsByPost, setLiveCommentsByPost] = useState<Record<string, PostComment[]>>({});
   const [liveProfiles, setLiveProfiles] = useState<PublicProfile[]>([]);
@@ -1491,7 +1502,6 @@ export function App() {
         setCurrentUserProfile(null);
         setUserRoleDoc(null);
         setRolePreview(null);
-        setLiveFriendshipsCount(0);
         setAcceptedInviteName(null);
         setPersonalSpace(loadPersonalSpace(null));
         return;
@@ -1797,57 +1807,37 @@ export function App() {
       () => setServerAgeStatus(null),
     );
 
-    const qFriendships = query(
-      collection(db, 'friendships'),
-      where('participantIds', 'array-contains', authUser.uid),
-      limit(50),
-    );
-    const unsubFriendships = onSnapshot(
-      qFriendships,
-      (snap) => {
-        setLiveFriendshipsCount(snap.docs.length);
-        const uids = new Set<string>();
-        snap.docs.forEach((docSnap) => {
-          const data = docSnap.data() as { participantIds?: unknown };
-          if (Array.isArray(data.participantIds)) {
-            data.participantIds.forEach((pid) => {
-              if (typeof pid === 'string' && pid && pid !== authUser.uid) {
-                uids.add(pid);
-              }
-            });
-          }
-        });
-        setFriendUids(uids);
-      },
-      (err) => {
-        console.warn('friendships listener:', err.message);
-        setLiveFriendshipsCount(0);
-        setFriendUids(new Set());
-      },
-    );
-
     return () => {
       unsubPub();
       unsubPriv();
       unsubRole();
       unsubAgeStatus();
-      unsubFriendships();
     };
   }, [authUser]);
 
-  // ── Community Firestore Streams (Active Strictly After Authentication) ──
+  const isDatingSubsite =
+    activeSubsite === 'dating' || activeSubsite === 'shlish' || activeSubsite === 'babylee';
+
+  // ── Community Firestore Streams (Active Strictly After Firebase Authentication) ──
   useEffect(() => {
-    if (!authReady || (!authUser && !otpSession)) {
+    if (!authReady || !authUser) {
       setLivePosts([]);
+      setOlderLivePosts([]);
+      setHasMoreLivePosts(false);
+      lastLivePostDocRef.current = null;
       setLiveProfiles([]);
       setLivePublicRooms([]);
       return;
     }
+
+    let cancelled = false;
+    const POSTS_PAGE_SIZE = 25;
     const qPosts = query(
       collection(db, 'posts'),
       where('isPublic', '==', true),
       orderBy('createdAt', 'desc'),
-      limit(60),
+      orderBy(documentId(), 'desc'),
+      limit(POSTS_PAGE_SIZE),
     );
     const unsubPosts = onSnapshot(
       qPosts,
@@ -1858,21 +1848,25 @@ export function App() {
             ...(d.data() as Omit<PortalPost, 'id'>),
           })),
         );
+        if (!lastLivePostDocRef.current) {
+          lastLivePostDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
+          setHasMoreLivePosts(snap.docs.length === POSTS_PAGE_SIZE);
+        }
       },
       (err) => console.warn('posts listener:', err.message),
     );
 
-    let unsubProfiles = () => {};
-    if (authUser && authUser.emailVerified) {
+    // One-time bounded fetch for discoverable profiles (changes infrequently)
+    if (authUser.emailVerified) {
       const qProfiles = query(
         collection(db, 'publicProfiles'),
         where('isDiscoverable', '==', true),
         where('isAdult', '==', true),
-        limit(50),
+        limit(35),
       );
-      unsubProfiles = onSnapshot(
-        qProfiles,
-        (snap) => {
+      void getDocs(qProfiles)
+        .then((snap) => {
+          if (cancelled) return;
           setLiveProfiles(
             snap.docs.map((d) => {
               const data = d.data() as PublicProfile;
@@ -1886,18 +1880,19 @@ export function App() {
               };
             }),
           );
-        },
-        (err) => console.warn('profiles listener:', err.message),
-      );
+        })
+        .catch((err: unknown) => {
+          console.warn('profiles fetch:', err instanceof Error ? err.message : String(err));
+        });
     } else {
       setLiveProfiles([]);
     }
 
-    // Fixed: exact collection name is 'chatRooms' (matches firestore.rules & RealTimeChatPanel)
+    // Live public chat rooms list (bounded to 30)
     const qRooms = query(
       collection(db, 'chatRooms'),
       where('isPublic', '==', true),
-      limit(40),
+      limit(30),
     );
     const unsubRooms = onSnapshot(
       qRooms,
@@ -1912,57 +1907,90 @@ export function App() {
       (err) => console.warn('chatRooms listener:', err.message),
     );
 
-    const unsubGlobalConfig = onSnapshot(
-      doc(db, 'globalConfig', 'portal'),
-      (snap) => {
-        if (snap.exists()) {
-          setGlobalConfig({
-            ...DEFAULT_GLOBAL_CONFIG,
-            ...(snap.data() as Partial<GlobalPortalConfig>),
-          });
-        }
-      },
-      () => {},
-    );
+    // One-time fetches for slow-changing portal config & native slots
+    void getDoc(doc(db, 'globalConfig', 'portal'))
+      .then((snap) => {
+        if (cancelled || !snap.exists()) return;
+        setGlobalConfig({
+          ...DEFAULT_GLOBAL_CONFIG,
+          ...(snap.data() as Partial<GlobalPortalConfig>),
+        });
+      })
+      .catch(() => {});
 
-    const qNativeSlots = query(
-      collection(db, 'nativeSlots'),
-      where('isActive', '==', true),
-      limit(20),
-    );
-    const unsubNativeSlots = onSnapshot(
-      qNativeSlots,
-      (snap) => {
+    void getDocs(query(collection(db, 'nativeSlots'), where('isActive', '==', true), limit(15)))
+      .then((snap) => {
+        if (cancelled) return;
         setNativeSlots(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<NativeSlotCard, 'id'>) })),
         );
-      },
-      () => {},
-    );
+      })
+      .catch(() => {});
 
     return () => {
+      cancelled = true;
       unsubPosts();
-      unsubProfiles();
       unsubRooms();
-      unsubGlobalConfig();
-      unsubNativeSlots();
     };
-  }, [authReady, authUser, otpSession]);
+  }, [authReady, authUser, governanceOpen]);
 
-  // Separate subscription for opted-in 18+ dating cards (strictly gated on server-only ageStatus === '18_plus')
+  const loadMorePosts = useCallback(async () => {
+    if (!authUser || loadingMorePosts || !hasMoreLivePosts || !lastLivePostDocRef.current) return;
+    setLoadingMorePosts(true);
+    try {
+      const PAGE_SIZE = 25;
+      const snap = await getDocs(
+        query(
+          collection(db, 'posts'),
+          where('isPublic', '==', true),
+          orderBy('createdAt', 'desc'),
+          orderBy(documentId(), 'desc'),
+          startAfter(lastLivePostDocRef.current),
+          limit(PAGE_SIZE),
+        ),
+      );
+      if (snap.docs.length > 0) {
+        lastLivePostDocRef.current = snap.docs[snap.docs.length - 1];
+        const nextPage: PortalPost[] = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<PortalPost, 'id'>),
+        }));
+        setOlderLivePosts((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id));
+          return [...prev, ...nextPage.filter((p) => !existingIds.has(p.id))];
+        });
+      }
+      setHasMoreLivePosts(snap.docs.length === PAGE_SIZE);
+    } catch (err) {
+      console.warn('loadMorePosts:', err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoadingMorePosts(false);
+    }
+  }, [authUser, loadingMorePosts, hasMoreLivePosts]);
+
+  // Opted-in 18+ dating cards (one-time bounded fetch, strictly gated on adult status & dating subsite)
   useEffect(() => {
-    if (!authReady || !authUser || !authUser.emailVerified || serverAgeStatus !== '18_plus') {
-      setLiveDatingCards([]);
+    if (
+      !authReady ||
+      !authUser ||
+      !authUser.emailVerified ||
+      serverAgeStatus !== '18_plus' ||
+      !isDatingSubsite
+    ) {
+      if (!authUser || serverAgeStatus !== '18_plus') {
+        setLiveDatingCards([]);
+      }
       return;
     }
+    let cancelled = false;
     const qDating = query(
       collection(db, 'datingCards'),
       where('isActive', '==', true),
-      limit(50),
+      limit(25),
     );
-    const unsubDating = onSnapshot(
-      qDating,
-      (snap) => {
+    void getDocs(qDating)
+      .then((snap) => {
+        if (cancelled) return;
         setLiveDatingCards(
           snap.docs
             .map((d) => {
@@ -2001,23 +2029,27 @@ export function App() {
             })
             .filter((x): x is PublicProfile => x !== null),
         );
-      },
-      () => setLiveDatingCards([]),
-    );
-    return () => unsubDating();
-  }, [authReady, authUser, serverAgeStatus]);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveDatingCards([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, authUser, serverAgeStatus, isDatingSubsite]);
 
-  // ── Protected Girls Subsite Stream (Strictly When Female or Admin) ──
+  // ── Protected Girls Subsite Stream (Strictly When Female/Admin & Viewing Girls Subsite) ──
   useEffect(() => {
-    if (!canAccessGirls) {
-      setLiveGirlsPosts([]);
+    if (!canAccessGirls || activeSubsite !== 'girls') {
+      if (!canAccessGirls) setLiveGirlsPosts([]);
       return;
     }
     const qGirls = query(
       collection(db, 'girlsPosts'),
       where('isPublic', '==', true),
       orderBy('createdAt', 'desc'),
-      limit(50),
+      orderBy(documentId(), 'desc'),
+      limit(25),
     );
     const unsub = onSnapshot(
       qGirls,
@@ -2033,17 +2065,22 @@ export function App() {
       () => {},
     );
     return () => unsub();
-  }, [canAccessGirls]);
+  }, [canAccessGirls, activeSubsite]);
 
-  // ── Context Media Listener ────────────────────────────────────────
+  // ── Context Media One-Time Fetch (Authenticated Only, Re-fetched After Editor/Governance) ──
   useEffect(() => {
+    if (!authReady || !authUser) {
+      setContextMediaSettings([]);
+      return;
+    }
+    let cancelled = false;
     const qContext = isActualGlobalAdmin
       ? query(collection(db, 'contextMedia'), limit(60))
-      : query(collection(db, 'contextMedia'), where('isActive', '==', true), limit(50));
+      : query(collection(db, 'contextMedia'), where('isActive', '==', true), limit(40));
 
-    const unsub = onSnapshot(
-      qContext,
-      (snap) => {
+    void getDocs(qContext)
+      .then((snap) => {
+        if (cancelled) return;
         setContextMediaSettings(
           snap.docs.map((d) => {
             const raw = d.data() as Partial<ContextMediaSetting>;
@@ -2064,18 +2101,17 @@ export function App() {
             };
           }),
         );
-      },
-      () => {},
-    );
-    return () => unsub();
-  }, [isActualGlobalAdmin]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, authUser, isActualGlobalAdmin, contextMediaModalOpen, governanceOpen]);
 
-  // ── Direct Chat Rooms & Mutual Dating Likes (Signed-In Only) ──────
+  // ── Direct Chat Rooms (Signed-In Only) ────────────────────────────
   useEffect(() => {
     if (!authUser) {
       setLiveDirectRooms([]);
-      setDatingLikedUids(new Set());
-      setDatingInboundLikes(new Set());
       return;
     }
 
@@ -2094,10 +2130,25 @@ export function App() {
       () => {},
     );
 
+    return () => {
+      unsubDirect();
+    };
+  }, [authUser]);
+
+  // ── Mutual Dating Likes (Strictly Adult Users Inside Dating Subsites) ──
+  useEffect(() => {
+    if (!authUser || !authUser.emailVerified || serverAgeStatus !== '18_plus' || !isDatingSubsite) {
+      if (!authUser || serverAgeStatus !== '18_plus') {
+        setDatingLikedUids(new Set());
+        setDatingInboundLikes(new Set());
+      }
+      return;
+    }
+
     const qLikesOut = query(
       collection(db, 'datingLikes'),
       where('fromUid', '==', authUser.uid),
-      limit(60),
+      limit(40),
     );
     const unsubLikesOut = onSnapshot(
       qLikesOut,
@@ -2115,7 +2166,7 @@ export function App() {
     const qLikesIn = query(
       collection(db, 'datingLikes'),
       where('toUid', '==', authUser.uid),
-      limit(60),
+      limit(40),
     );
     const unsubLikesIn = onSnapshot(
       qLikesIn,
@@ -2131,32 +2182,33 @@ export function App() {
     );
 
     return () => {
-      unsubDirect();
       unsubLikesOut();
       unsubLikesIn();
     };
-  }, [authUser]);
+  }, [authUser, serverAgeStatus, isDatingSubsite]);
 
-  // ── System Personas Listener ──────────────────────────────────────
+  // ── System Personas One-Time Fetch ────────────────────────────────
   useEffect(() => {
     if (!authUser) {
       setSystemPersonas([]);
       return;
     }
+    let cancelled = false;
     const qPersonas = isActualGlobalAdmin
       ? query(collection(db, 'systemPersonas'), limit(30))
       : query(collection(db, 'systemPersonas'), where('isActive', '==', true), limit(20));
-    const unsub = onSnapshot(
-      qPersonas,
-      (snap) => {
+    void getDocs(qPersonas)
+      .then((snap) => {
+        if (cancelled) return;
         setSystemPersonas(
           snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SystemPersona, 'id'>) })),
         );
-      },
-      () => {},
-    );
-    return () => unsub();
-  }, [authUser, isActualGlobalAdmin]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser, isActualGlobalAdmin, governanceOpen]);
 
   // ── Governance Admin Streams (Only When Modal Open & Authorized) ──
   useEffect(() => {
@@ -2262,14 +2314,19 @@ export function App() {
     return () => unsubs.forEach((u) => u());
   }, [governanceOpen, authUser, isActualGlobalAdmin, isActualFounder]);
 
-  // ── Merged Community Data (Live Firestore User Posts + 50-User AI Worker Cron & Planner + Localized RSS) ──
+  // ── Merged Community Data (Live Firestore User Posts + Paginated Older Posts + 50-User AI Worker Cron & Planner + Localized RSS) ──
   const basePosts = useMemo(() => {
-    const merged: PortalPost[] = livePosts.map((p) => ({
-      ...p,
-      author_type: p.author_type || (p.postedAsPersonaId ? 'ai_worker' : 'user'),
-      source: p.source || 'firestore',
-    }));
-    const seen = new Set(merged.map((p) => p.id));
+    const merged: PortalPost[] = [];
+    const seen = new Set<string>();
+    for (const p of [...livePosts, ...olderLivePosts]) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      merged.push({
+        ...p,
+        author_type: p.author_type || (p.postedAsPersonaId ? 'ai_worker' : 'user'),
+        source: p.source || 'firestore',
+      });
+    }
     const aiWorkerSeeds: PortalPost[] = [
       ...aiWorkerCronPosts.map((p) => ({
         ...p,
@@ -3570,10 +3627,19 @@ export function App() {
       }
 
       try {
-        const ref = await addDoc(collection(db, 'posts'), postData);
-        followPostSilently(ref.id, 0);
+        const postRef = doc(collection(db, 'posts'));
+        const batch = writeBatch(db);
+        batch.set(postRef, postData);
+        if (!officialPersona) {
+          batch.update(doc(db, 'publicProfiles', authUser.uid), {
+            postsCount: increment(1),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+        followPostSilently(postRef.id, 0);
         scheduleAutoReactionsForNewPost({
-          id: ref.id,
+          id: postRef.id,
           subsite: draft.subsite,
           category: (draft.category || 'כללי').slice(0, VALIDATION_LIMITS.categoryMax),
           title: draft.title.trim().slice(0, VALIDATION_LIMITS.titleMax),
@@ -3593,10 +3659,6 @@ export function App() {
           createdAt: new Date().toISOString(),
         });
         if (!officialPersona) {
-          await updateDoc(doc(db, 'publicProfiles', authUser.uid), {
-            postsCount: increment(1),
-            updatedAt: serverTimestamp(),
-          }).catch(() => {});
           recordFirstPostIfNeeded();
         }
         notify('פורסם בהצלחה! חברי הקהילה כבר מגיבים ✨');
@@ -3674,43 +3736,58 @@ export function App() {
           notify('כרטיס היכרויות פתוח רק לבגירים מאומתים (18+) עם גיל מפורש.');
           return;
         }
-        const ops: Promise<unknown>[] = [
-          updateDoc(doc(db, 'publicProfiles', authUser.uid), {
-            city: payload.datingUpdate.city,
-            bio: payload.datingUpdate.bio,
-            updatedAt: serverTimestamp(),
-          }),
-          updateDoc(doc(db, 'users', authUser.uid), {
-            datingActive: Boolean(payload.datingUpdate.datingActive && serverAgeStatus === '18_plus'),
-            ...(hasValidAdultAge ? { datingAge: explicitAge } : {}),
-            datingLookingFor: payload.datingUpdate.datingLookingFor.slice(0, 80),
-            updatedAt: serverTimestamp(),
-          }),
-        ];
-        if (payload.datingUpdate.datingActive && serverAgeStatus === '18_plus' && hasValidAdultAge) {
-          ops.push(
-            setDoc(
-              doc(db, 'datingCards', authUser.uid),
-              {
-                uid: authUser.uid,
-                displayName: (currentUserProfile?.displayName || 'חבר קהילה').slice(0, VALIDATION_LIMITS.displayNameMax),
-                avatarUrl: (currentUserProfile?.avatarUrl || '').slice(0, VALIDATION_LIMITS.avatarUrlMax),
-                city: payload.datingUpdate.city.slice(0, VALIDATION_LIMITS.cityMax),
-                bio: payload.datingUpdate.bio.slice(0, VALIDATION_LIMITS.bioMax),
-                topics: (currentUserProfile?.topics || []).slice(0, VALIDATION_LIMITS.maxTopics),
-                datingAge: explicitAge,
-                lookingFor: payload.datingUpdate.datingLookingFor.slice(0, 80),
-                isActive: true,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              },
-              { merge: true },
+        const datingRef = doc(db, 'datingCards', authUser.uid);
+        const activateDating =
+          Boolean(payload.datingUpdate.datingActive) &&
+          serverAgeStatus === '18_plus' &&
+          hasValidAdultAge;
+        const existingDatingSnap = activateDating
+          ? await getDoc(datingRef).catch(() => null)
+          : null;
+
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'publicProfiles', authUser.uid), {
+          city: payload.datingUpdate.city,
+          bio: payload.datingUpdate.bio,
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'users', authUser.uid), {
+          datingActive: Boolean(payload.datingUpdate.datingActive && serverAgeStatus === '18_plus'),
+          ...(hasValidAdultAge ? { datingAge: explicitAge } : {}),
+          datingLookingFor: payload.datingUpdate.datingLookingFor.slice(0, 80),
+          updatedAt: serverTimestamp(),
+        });
+        if (activateDating) {
+          const datingMutable = {
+            displayName: (currentUserProfile?.displayName || 'חבר קהילה').slice(
+              0,
+              VALIDATION_LIMITS.displayNameMax,
             ),
-          );
+            avatarUrl: (currentUserProfile?.avatarUrl || '').slice(
+              0,
+              VALIDATION_LIMITS.avatarUrlMax,
+            ),
+            city: payload.datingUpdate.city.slice(0, VALIDATION_LIMITS.cityMax),
+            bio: payload.datingUpdate.bio.slice(0, VALIDATION_LIMITS.bioMax),
+            topics: (currentUserProfile?.topics || []).slice(0, VALIDATION_LIMITS.maxTopics),
+            datingAge: explicitAge,
+            lookingFor: payload.datingUpdate.datingLookingFor.slice(0, 80),
+            isActive: true,
+            updatedAt: serverTimestamp(),
+          };
+          if (existingDatingSnap?.exists()) {
+            batch.update(datingRef, datingMutable);
+          } else {
+            batch.set(datingRef, {
+              uid: authUser.uid,
+              ...datingMutable,
+              createdAt: serverTimestamp(),
+            });
+          }
         } else {
-          ops.push(deleteDoc(doc(db, 'datingCards', authUser.uid)).catch(() => undefined));
+          batch.delete(datingRef);
         }
-        await Promise.all(ops);
+        await batch.commit();
         notify('כרטיס ההיכרויות שלך עודכן בהצלחה');
         return;
       }
@@ -4273,6 +4350,31 @@ export function App() {
           updatedAt: serverTimestamp(),
         };
 
+        const publicProfilePatch = {
+          displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+          handle: nextHandle,
+          handleKey: nextHandleKey,
+          avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+          bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
+          city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
+          topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
+          updatedAt: serverTimestamp(),
+        };
+        const activateDating =
+          Boolean(updated.datingActive) && serverAgeStatus === '18_plus' && hasValidAdultAge;
+        const datingRef = doc(db, 'datingCards', authUser.uid);
+        const datingMutable = {
+          displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+          avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
+          city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
+          bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
+          topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
+          datingAge: explicitAge,
+          lookingFor: updated.datingLookingFor.slice(0, 80),
+          isActive: true,
+          updatedAt: serverTimestamp(),
+        };
+
         if (handleChanged) {
           await runTransaction(db, async (tx) => {
             const newHandleRef = doc(db, 'handles', nextHandleKey);
@@ -4281,12 +4383,19 @@ export function App() {
               throw new Error('HANDLE_TAKEN');
             }
 
+            let oldHandleRef: ReturnType<typeof doc> | null = null;
+            let deleteOldHandle = false;
             if (prevHandleKey && prevHandleKey !== nextHandleKey) {
-              const oldHandleRef = doc(db, 'handles', prevHandleKey);
+              oldHandleRef = doc(db, 'handles', prevHandleKey);
               const oldHandleSnap = await tx.get(oldHandleRef);
-              if (oldHandleSnap.exists() && oldHandleSnap.data()?.uid === authUser.uid) {
-                tx.delete(oldHandleRef);
-              }
+              deleteOldHandle =
+                oldHandleSnap.exists() && oldHandleSnap.data()?.uid === authUser.uid;
+            }
+
+            const existingDatingSnap = activateDating ? await tx.get(datingRef) : null;
+
+            if (deleteOldHandle && oldHandleRef) {
+              tx.delete(oldHandleRef);
             }
 
             if (newHandleSnap.exists()) {
@@ -4303,53 +4412,43 @@ export function App() {
               });
             }
 
-            tx.update(doc(db, 'publicProfiles', authUser.uid), {
-              displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
-              handle: nextHandle,
-              handleKey: nextHandleKey,
-              avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
-              bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
-              city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
-              topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
-              updatedAt: serverTimestamp(),
-            });
+            tx.update(doc(db, 'publicProfiles', authUser.uid), publicProfilePatch);
             tx.update(doc(db, 'users', authUser.uid), privatePatch);
+            if (activateDating) {
+              if (existingDatingSnap?.exists()) {
+                tx.update(datingRef, datingMutable);
+              } else {
+                tx.set(datingRef, {
+                  uid: authUser.uid,
+                  ...datingMutable,
+                  createdAt: serverTimestamp(),
+                });
+              }
+            } else {
+              tx.delete(datingRef);
+            }
           });
         } else {
-          await Promise.all([
-            updateDoc(doc(db, 'publicProfiles', authUser.uid), {
-              displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
-              handle: nextHandle,
-              handleKey: nextHandleKey,
-              avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
-              bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
-              city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
-              topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
-              updatedAt: serverTimestamp(),
-            }),
-            updateDoc(doc(db, 'users', authUser.uid), privatePatch),
-          ]);
-        }
-        if (updated.datingActive && serverAgeStatus === '18_plus' && hasValidAdultAge) {
-          await setDoc(
-            doc(db, 'datingCards', authUser.uid),
-            {
-              uid: authUser.uid,
-              displayName: updated.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
-              avatarUrl: updated.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax),
-              city: updated.city.slice(0, VALIDATION_LIMITS.cityMax),
-              bio: updated.bio.slice(0, VALIDATION_LIMITS.bioMax),
-              topics: updated.topics.slice(0, VALIDATION_LIMITS.maxTopics),
-              datingAge: explicitAge,
-              lookingFor: updated.datingLookingFor.slice(0, 80),
-              isActive: true,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true },
-          );
-        } else {
-          await deleteDoc(doc(db, 'datingCards', authUser.uid)).catch(() => undefined);
+          const existingDatingSnap = activateDating
+            ? await getDoc(datingRef).catch(() => null)
+            : null;
+          const batch = writeBatch(db);
+          batch.update(doc(db, 'publicProfiles', authUser.uid), publicProfilePatch);
+          batch.update(doc(db, 'users', authUser.uid), privatePatch);
+          if (activateDating) {
+            if (existingDatingSnap?.exists()) {
+              batch.update(datingRef, datingMutable);
+            } else {
+              batch.set(datingRef, {
+                uid: authUser.uid,
+                ...datingMutable,
+                createdAt: serverTimestamp(),
+              });
+            }
+          } else {
+            batch.delete(datingRef);
+          }
+          await batch.commit();
         }
         if (updated.avatarUrl) {
           saveLocalAvatarOverride(authUser.uid, updated.avatarUrl);
@@ -4848,6 +4947,9 @@ export function App() {
             onReportPost={openReportModalForPost}
             communityMembers={communityMembers}
             onOpenProfilePeek={setPeekProfile}
+            hasMoreRemotePosts={hasMoreLivePosts}
+            loadingMoreRemotePosts={loadingMorePosts}
+            onLoadMoreRemotePosts={loadMorePosts}
           />
         );
 
@@ -4976,7 +5078,9 @@ export function App() {
                 }));
                 return;
               }
-              await addDoc(collection(db, 'girlsPosts', postId, 'comments'), {
+              const girlsCommentBatch = writeBatch(db);
+              const girlsCommentRef = doc(collection(db, 'girlsPosts', postId, 'comments'));
+              girlsCommentBatch.set(girlsCommentRef, {
                 postId,
                 authorId: authUser.uid,
                 authorName: isAnon ? 'אנונימית' : currentUserProfile.displayName,
@@ -4985,6 +5089,11 @@ export function App() {
                 isAnonymous: isAnon,
                 createdAt: serverTimestamp(),
               });
+              girlsCommentBatch.update(doc(db, 'girlsPosts', postId), {
+                commentsCount: increment(1),
+                updatedAt: serverTimestamp(),
+              });
+              await girlsCommentBatch.commit();
             }}
           />
         );
@@ -6748,13 +6857,15 @@ export function App() {
               </Suspense>
             </ErrorBoundary>
           ) : activeTab === 'inbox' ? (
-            <Suspense
-              fallback={
-                <div className="min-h-[300px] flex items-center justify-center rounded-2xl milk-glass-surface text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  טוען תיבת דואר והתראות...
-                </div>
-              }
-            >
+            <div className="max-w-[1180px] mx-auto">
+              <ErrorBoundary key="view-inbox" compact fallbackTitle="שגיאה בטעינת תיבת הדואר וההתראות">
+                <Suspense
+                  fallback={
+                    <div className="min-h-[300px] flex items-center justify-center rounded-2xl milk-glass-surface text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      טוען תיבת דואר והתראות...
+                    </div>
+                  }
+                >
               <CrossHubInboxView
                 activeSubsite={activeSubsite}
                 currentUid={effectiveUid}
@@ -6786,9 +6897,13 @@ export function App() {
                 onQuickReplyToPost={handleQuickReplyToPostFromInbox}
                 onRequireLogin={() => setLoginV3ModalOpen(true)}
               />
-            </Suspense>
+                </Suspense>
+              </ErrorBoundary>
+            </div>
           ) : activeTab === 'you' ? (
-            <YouAccountView
+            <div className="max-w-[1180px] mx-auto">
+              <ErrorBoundary key="view-you" compact fallbackTitle="שגיאה בטעינת הפרופיל והגדרות החשבון">
+                <YouAccountView
               isSignedIn={isEffectivelySignedIn}
               signingIn={signingIn}
               authMethodLabel={authUser ? 'חשבון Google' : otpSession ? 'קוד חד-פעמי למייל' : 'אורח'}
@@ -6917,24 +7032,36 @@ export function App() {
                   otpSession?.token || (await authUser?.getIdToken?.().catch(() => null)) || null;
                 await deleteUserProfileAccount(effectiveUid, bearerToken);
                 if (authUser) {
-                  await deleteDoc(doc(db, 'datingCards', authUser.uid)).catch(() => {});
-                  await deleteDoc(doc(db, 'publicProfiles', authUser.uid)).catch(() => {});
+                  const delBatch = writeBatch(db);
+                  delBatch.delete(doc(db, 'datingCards', authUser.uid));
+                  delBatch.delete(doc(db, 'publicProfiles', authUser.uid));
+                  await delBatch.commit().catch(() => {});
                 }
                 setUserProfileRecord(null);
                 notify('הפרופיל והחשבון שלך נמחקו בהצלחה. מתנתק...');
                 await handleSignOut();
               }}
             />
+              </ErrorBoundary>
+            </div>
           ) : (
-            <Suspense
-              fallback={
-                <div className="p-12 text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                  טוען את המתחם...
-                </div>
-              }
-            >
-              {renderAdaptiveSubsiteFeed()}
-            </Suspense>
+            <div className={showHomeHubOverview ? 'w-full' : 'max-w-[1260px] mx-auto'}>
+              <ErrorBoundary
+                key={`subsite-${showHomeHubOverview ? 'home' : activeSubsite}`}
+                compact
+                fallbackTitle={`שגיאה זמנית בטעינת ${showHomeHubOverview ? 'הפיד הראשי' : activeHub.shortLabelHe}`}
+              >
+                <Suspense
+                  fallback={
+                    <div className="p-12 text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                      טוען את המתחם...
+                    </div>
+                  }
+                >
+                  {renderAdaptiveSubsiteFeed()}
+                </Suspense>
+              </ErrorBoundary>
+            </div>
           )}
 
           {/* Legal, disclaimers, accessibility & copyright live strictly on the Login Screen footer (AuthFooterLegal) — logged-in portal shows ONLY the original fixed bottom bar */}
@@ -7979,18 +8106,24 @@ export function App() {
                 );
               }
               if (authUser && profilePatch) {
-                if (profilePatch.avatarUrl || profilePatch.city) {
-                  void updateDoc(doc(db, 'publicProfiles', authUser.uid), {
-                    ...(profilePatch.avatarUrl ? { avatarUrl: profilePatch.avatarUrl } : {}),
-                    ...(profilePatch.city ? { city: profilePatch.city } : {}),
-                    updatedAt: serverTimestamp(),
-                  }).catch(() => {});
-                }
-                if (profilePatch.gender) {
-                  void updateDoc(doc(db, 'users', authUser.uid), {
-                    gender: profilePatch.gender,
-                    updatedAt: serverTimestamp(),
-                  }).catch(() => {});
+                const hasPublicPatch = Boolean(profilePatch.avatarUrl || profilePatch.city);
+                const hasPrivatePatch = Boolean(profilePatch.gender);
+                if (hasPublicPatch || hasPrivatePatch) {
+                  const spaceBatch = writeBatch(db);
+                  if (hasPublicPatch) {
+                    spaceBatch.update(doc(db, 'publicProfiles', authUser.uid), {
+                      ...(profilePatch.avatarUrl ? { avatarUrl: profilePatch.avatarUrl } : {}),
+                      ...(profilePatch.city ? { city: profilePatch.city } : {}),
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
+                  if (hasPrivatePatch) {
+                    spaceBatch.update(doc(db, 'users', authUser.uid), {
+                      gender: profilePatch.gender,
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
+                  void spaceBatch.commit().catch(() => {});
                 }
               }
               notify('המרחב האישי נשמר');

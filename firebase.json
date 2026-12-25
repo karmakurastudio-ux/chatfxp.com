@@ -15,6 +15,7 @@
   },
   "firestore": {
     "database": "ai-studio-1f3c0ff1-e819-45d2-adf3-3c2611725bb1",
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
   }
 }

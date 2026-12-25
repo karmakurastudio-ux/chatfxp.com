@@ -96,10 +96,10 @@ export function ApplyModeratorModal({
       aria-modal="true"
       aria-label="הגשת מועמדות לניהול תת-קהילה"
     >
-      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+      <div className="bg-white/95 dark:bg-[#0b1f19]/96 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/50 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
+        <div className="px-5 py-4 border-b border-[#e2eadf] dark:border-emerald-900/45 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[#0f5e43] text-white flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -129,12 +129,12 @@ export function ApplyModeratorModal({
                 המועמדות שלך נקלטה בתור ההנהלה
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                נתוני הוותק והיסטוריית הפוסטים שלך הועברו לבדיקת ה-Founder והמנהלים הראשיים.
+                נתוני הוותק והיסטוריית הפוסטים שלך הועברו לבדיקת הנהלת הקהילה.
               </p>
               <button
                 type="button"
                 onClick={onClose}
-                className="mt-2 px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold"
+                className="mt-2 px-4 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold transition-colors"
               >
                 חזרה לקהילה
               </button>
@@ -142,14 +142,14 @@ export function ApplyModeratorModal({
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                מנהל תת-קהילה (Sub-Community Admin) מקבל הרשאות נעיצת פוסטים ומחיקת תוכן מפר אך ורק בתוך{' '}
+                מנהל קהילה מקבל הרשאות נעיצת פוסטים וטיפול בתוכן מפר בתוך{' '}
                 <strong>{subsiteMeta.shortLabelHe}</strong>. המערכת מצרפת אוטומטית את הנתונים הבאים לבדיקת ההנהלה:
               </p>
 
               {/* Auto-recorded metrics */}
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f2920] border border-[#dce6d8] dark:border-emerald-900/45">
                 <div className="flex items-center gap-2.5">
-                  <CalendarDays className="w-4 h-4 text-blue-600 shrink-0" />
+                  <CalendarDays className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
                   <div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">ותק חשבון</div>
                     <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
@@ -158,7 +158,7 @@ export function ApplyModeratorModal({
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                  <FileText className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
                   <div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">היסטוריית פוסטים</div>
                     <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
@@ -202,7 +202,7 @@ export function ApplyModeratorModal({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold"
+                  className="px-5 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
                 >
                   {submitting ? 'שולח מועמדות...' : 'שלח בקשת ניהול'}
                 </button>

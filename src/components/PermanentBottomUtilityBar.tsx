@@ -648,7 +648,10 @@ export const PermanentBottomUtilityBar: React.FC<PermanentBottomUtilityBarProps>
                         }}
                         className="text-right text-slate-700 dark:text-slate-200 hover:text-[#0f5e43] dark:hover:text-emerald-300 hover:underline"
                       >
-                        {s.shortLabelHe} — <span className="text-slate-400 font-mono text-[10.5px]">{s.subdomain}</span>
+                        <span className="font-semibold">{s.shortLabelHe}</span>
+                        {s.titleHe && s.titleHe !== s.shortLabelHe && (
+                          <span className="text-slate-400 dark:text-emerald-200/50 text-[11px]"> — {s.titleHe}</span>
+                        )}
                       </button>
                     </li>
                   ))}

@@ -228,7 +228,7 @@ export function SmartSearchBar({
             setOpen(true);
           }}
           placeholder="חפש הכל: פוסט חדש, עריכת פרופיל, עיר, תיכון, סין/וייטנאם או פוסט..."
-          className="w-full h-9 lg:h-9 pr-10 pl-9 rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600 focus:bg-white dark:focus:bg-[#111827] transition-colors"
+          className="w-full h-9 lg:h-9 pr-10 pl-9 rounded-xl bg-[#f4f7f2] dark:bg-[#0c211b] border border-[#d5e2d2] dark:border-emerald-900/55 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-[#0f5e43] dark:focus:border-emerald-500 focus:bg-white dark:focus:bg-[#0f2920] transition-colors"
         />
         {query && (
           <button
@@ -243,16 +243,16 @@ export function SmartSearchBar({
       </div>
 
       {open && predictions.length > 0 && (
-        <div className="absolute top-11 inset-x-0 z-40 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
-          <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center justify-between">
-            <span>{query.trim() ? 'תוצאות מדורגות מתוך מניפסט האתר' : 'פעולות מהירות ומרחבים מומלצים עבורך'}</span>
+        <div className="absolute top-11 inset-x-0 z-40 bg-white/96 dark:bg-[#0a1d17]/96 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/50 rounded-xl shadow-2xl overflow-hidden">
+          <div className="px-3.5 py-2 border-b border-[#e4ece2] dark:border-emerald-900/45 text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center justify-between">
+            <span>{query.trim() ? 'תוצאות חיפוש מהירות בקהילה' : 'פעולות מהירות ומרחבים מומלצים עבורך'}</span>
             {userBelonging?.city && (
-              <span className="text-blue-600 dark:text-blue-400 truncate max-w-[140px]">
+              <span className="text-[#0f5e43] dark:text-emerald-400 font-semibold truncate max-w-[140px]">
                 {userBelonging.city}
               </span>
             )}
           </div>
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-80 overflow-y-auto">
+          <ul className="divide-y divide-[#ecf2ea] dark:divide-emerald-900/35 max-h-80 overflow-y-auto">
             {predictions.map((item) => (
               <li key={item.id}>
                 <button
@@ -261,26 +261,26 @@ export function SmartSearchBar({
                     e.preventDefault();
                     item.onPick();
                   }}
-                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-right hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-right hover:bg-[#eff5ed] dark:hover:bg-[#112c24] transition-colors"
                 >
                   <div className="min-w-0 flex items-center gap-2.5">
                     {item.kind === 'member' && (
                       <UserAvatar src={item.avatarUrl || ''} name={item.title} size="xs" />
                     )}
                     {item.kind === 'scan' && (
-                      <ShieldCheck className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     )}
                     {item.kind === 'city' && (
                       <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     )}
                     {item.kind === 'action' && (
-                      <Wrench className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <Wrench className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
                     )}
                     {item.kind === 'belonging' && (
                       <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
                     )}
                     {item.kind === 'subsite' && (
-                      <Compass className="w-4 h-4 text-indigo-500 shrink-0" />
+                      <Compass className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300 shrink-0" />
                     )}
                     <div className="min-w-0">
                       <div className="text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 truncate">

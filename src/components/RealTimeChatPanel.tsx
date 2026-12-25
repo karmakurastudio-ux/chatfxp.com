@@ -3,14 +3,19 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   writeBatch,
+  type DocumentData,
+  type QueryDocumentSnapshot,
   type Timestamp,
 } from 'firebase/firestore';
 import {
@@ -233,10 +238,14 @@ export function RealTimeChatPanel({
   };
   const [tab, setTab] = useState<'topic' | 'direct' | 'friends'>('topic');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [olderMessages, setOlderMessages] = useState<ChatMessage[]>([]);
+  const [hasMoreOlderMessages, setHasMoreOlderMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const oldestMsgDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [guestTopicMessagesByRoom, setGuestTopicMessagesByRoom] = useState<
     Record<string, ChatMessage[]>
   >({});
-  const [msgLimit, setMsgLimit] = useState(30);
+  const CHAT_PAGE_SIZE = 25;
   const [roomMembers, setRoomMembers] = useState<RoomMember[]>([]);
   const [membersListOpen, setMembersListOpen] = useState(false);
   const [inputText, setInputText] = useState('');
@@ -308,10 +317,20 @@ export function RealTimeChatPanel({
     return map;
   }, [roomScopedCircleMessages]);
   const displayedMessages = useMemo(() => {
-    const base =
-      isSimRoom && activeRoom?.id
-        ? localMessagesToChatMessages(simMessagesMap[activeRoom.id] || [])
-        : messages;
+    let base: ChatMessage[];
+    if (isSimRoom && activeRoom?.id) {
+      base = localMessagesToChatMessages(simMessagesMap[activeRoom.id] || []);
+    } else if (olderMessages.length > 0) {
+      const seenIds = new Set<string>();
+      base = [];
+      for (const m of [...olderMessages, ...messages]) {
+        if (seenIds.has(m.id)) continue;
+        seenIds.add(m.id);
+        base.push(m);
+      }
+    } else {
+      base = messages;
+    }
     const mappedBase = base.map((m) =>
       editOverrides[m.id] ? { ...m, text: editOverrides[m.id] } : m,
     );
@@ -375,6 +394,7 @@ export function RealTimeChatPanel({
     activeRoom,
     simMessagesMap,
     messages,
+    olderMessages,
     guestTopicMessagesByRoom,
     editOverrides,
     roomScopedCircleMessages,
@@ -386,7 +406,9 @@ export function RealTimeChatPanel({
   );
 
   useEffect(() => {
-    setMsgLimit(30);
+    setOlderMessages([]);
+    setHasMoreOlderMessages(false);
+    oldestMsgDocRef.current = null;
     setEditingMsgId(null);
     setConfirmDeleteId(null);
     setMessagesError(null);
@@ -421,8 +443,11 @@ export function RealTimeChatPanel({
       return;
     }
 
-    if (!activeRoom.isPublic && !currentUid) {
+    if (!currentUid) {
       setMessages([]);
+      setOlderMessages([]);
+      setHasMoreOlderMessages(false);
+      oldestMsgDocRef.current = null;
       setLoadingMessages(false);
       return;
     }
@@ -430,7 +455,12 @@ export function RealTimeChatPanel({
     setLoadingMessages(true);
     setMessagesError(null);
     const msgPath = `chatRooms/${activeRoom.id}/messages`;
-    const q = query(collection(db, msgPath), orderBy('createdAt', 'desc'), limit(msgLimit));
+    const q = query(
+      collection(db, msgPath),
+      orderBy('createdAt', 'desc'),
+      orderBy(documentId(), 'desc'),
+      limit(CHAT_PAGE_SIZE),
+    );
     let initialLoaded = false;
     const seenMsgIds = new Set<string>();
     const activeRoomIdCopy = activeRoom.id;
@@ -448,6 +478,10 @@ export function RealTimeChatPanel({
         if (!initialLoaded) {
           for (const m of chronological) seenMsgIds.add(m.id);
           initialLoaded = true;
+          if (!oldestMsgDocRef.current && snap.docs.length > 0) {
+            oldestMsgDocRef.current = snap.docs[snap.docs.length - 1];
+            setHasMoreOlderMessages(snap.docs.length >= CHAT_PAGE_SIZE);
+          }
         } else {
           for (const m of chronological) {
             if (seenMsgIds.has(m.id)) continue;
@@ -484,10 +518,50 @@ export function RealTimeChatPanel({
     activeRoom?.name,
     activeRoom?.isPublic,
     currentUid,
-    msgLimit,
     onIncomingChatMessage,
     listenerRetryTick,
   ]);
+
+  const handleLoadOlderMessages = async () => {
+    if (
+      !activeRoom?.id ||
+      isSimulatedDmRoomId(activeRoom.id) ||
+      !currentUid ||
+      loadingOlderMessages ||
+      !oldestMsgDocRef.current
+    ) {
+      return;
+    }
+    setLoadingOlderMessages(true);
+    const msgPath = `chatRooms/${activeRoom.id}/messages`;
+    try {
+      const olderQ = query(
+        collection(db, msgPath),
+        orderBy('createdAt', 'desc'),
+        orderBy(documentId(), 'desc'),
+        startAfter(oldestMsgDocRef.current),
+        limit(CHAT_PAGE_SIZE),
+      );
+      const snap = await getDocs(olderQ);
+      if (snap.empty) {
+        setHasMoreOlderMessages(false);
+        return;
+      }
+      oldestMsgDocRef.current = snap.docs[snap.docs.length - 1];
+      setHasMoreOlderMessages(snap.docs.length >= CHAT_PAGE_SIZE);
+      const olderBatch = snap.docs
+        .map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ChatMessage, 'id'>),
+        }))
+        .reverse();
+      setOlderMessages((prev) => [...olderBatch, ...prev]);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, msgPath);
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  };
 
   // Real-time Firestore room presence: subscribe to live users inside the active room
   useEffect(() => {
@@ -1194,7 +1268,7 @@ export function RealTimeChatPanel({
                         await onStartDirectCall(member.uid, member.displayName, 'video');
                       }}
                       title={`שיחת מצלמה 1-על-1 עם ${member.displayName}`}
-                      className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 flex items-center justify-center transition-colors"
+                      className="h-7 w-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/45 hover:bg-emerald-100 dark:hover:bg-emerald-900/55 text-[#0f5e43] dark:text-emerald-300 flex items-center justify-center transition-colors"
                     >
                       <Video className="w-3.5 h-3.5" />
                     </button>
@@ -1204,7 +1278,7 @@ export function RealTimeChatPanel({
                         await onStartDirectChat(member.uid, member.displayName);
                         setTab('direct');
                       }}
-                      className="h-7 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium whitespace-nowrap"
+                      className="h-7 px-2.5 rounded-lg bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-[11px] font-medium whitespace-nowrap transition-colors"
                     >
                       הודעה
                     </button>
@@ -1453,14 +1527,15 @@ export function RealTimeChatPanel({
               </div>
             ) : (
               <div key={activeRoom.id} className="space-y-3">
-                {!isSimRoom && messages.length >= msgLimit && (
+                {!isSimRoom && hasMoreOlderMessages && (
                   <div className="flex justify-center pb-1">
                     <button
                       type="button"
-                      onClick={() => setMsgLimit((prev) => Math.min(prev + 30, 180))}
-                      className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
+                      disabled={loadingOlderMessages}
+                      onClick={() => void handleLoadOlderMessages()}
+                      className="px-3 py-1 rounded-lg border border-[#d5e2d2] dark:border-emerald-900/50 bg-[#f4f7f2] dark:bg-[#0f261e] text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-emerald-500 hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors disabled:opacity-50"
                     >
-                      טען הודעות קודמות
+                      {loadingOlderMessages ? 'טוען הודעות...' : 'טען הודעות קודמות'}
                     </button>
                   </div>
                 )}
@@ -1618,7 +1693,7 @@ export function RealTimeChatPanel({
                                 type="button"
                                 onClick={() => setReplyingTo(msg)}
                                 title="השב להודעה"
-                                className="p-0.5 hover:text-blue-600"
+                                className="p-0.5 hover:text-[#0f5e43] dark:hover:text-emerald-400"
                               >
                                 <Reply className="w-3 h-3" />
                               </button>
@@ -1735,7 +1810,7 @@ export function RealTimeChatPanel({
 
           {/* Reply Banner */}
           {replyingTo && (
-            <div className="px-3 py-1.5 bg-blue-50/80 dark:bg-blue-950/30 border-t border-blue-100 dark:border-blue-900/50 flex items-center justify-between gap-2 text-[11px] text-blue-800 dark:text-blue-200">
+            <div className="px-3 py-1.5 bg-emerald-50/85 dark:bg-emerald-950/40 border-t border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-2 text-[11px] text-[#0f5e43] dark:text-emerald-200">
               <span className="truncate">
                 ↩ משיב ל-<strong>{replyingTo.senderName}</strong>: {replyingTo.text.slice(0, 40)}
               </span>
@@ -1845,7 +1920,7 @@ export function RealTimeChatPanel({
                       ? 'כתוב/י הודעה בחדר — עונים כאן בזמן אמת...'
                       : 'התחבר עם Google כדי לשלוח הודעות'
               }
-              className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400/30"
+              className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-[#0f261e] border border-[#d5e2d2] dark:border-emerald-900/55 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
             <VoiceMicButton
               lang={speechLang}

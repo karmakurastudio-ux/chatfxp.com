@@ -801,11 +801,13 @@ service cloud.firestore {
     }
 
     function canAccessRoomMembers(roomId) {
-      return (exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
-        (parentRoom(roomId).isPublic == true ||
-          (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds))) ||
+      return isSignedIn() && (
+        (exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
+          (parentRoom(roomId).isPublic == true ||
+            request.auth.uid in parentRoom(roomId).participantIds)) ||
         (!exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
-          roomId.matches('^topic-[a-zA-Z0-9_-]+$'));
+          roomId.matches('^topic-[a-zA-Z0-9_-]+$'))
+      );
     }
 
     function parentPost(postId) {
@@ -963,9 +965,9 @@ service cloud.firestore {
 
     // Community posts across forum, marketplace, jobs, partners, nightlife, proud, tips, ask, meme
     match /posts/{postId} {
-      allow get: if isValidId(postId) && (existing().isPublic == true || isOwner(existing().authorId) || isAdmin());
-      allow list: if existing().isPublic == true || isAdmin() ||
-        (isVerifiedUser() && existing().authorId == request.auth.uid);
+      allow get: if isSignedIn() && isValidId(postId) && (existing().isPublic == true || isOwner(existing().authorId) || isAdmin());
+      allow list: if isSignedIn() && (existing().isPublic == true || isAdmin() ||
+        (isVerifiedUser() && existing().authorId == request.auth.uid));
       allow create: if isVerifiedUser() &&
         isValidId(postId) &&
         isValidPortalPost(incoming()) &&
@@ -1010,6 +1012,7 @@ service cloud.firestore {
           (incoming().authorId == existing().authorId &&
             incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
             incoming().likesCount == existing().likesCount + 1 &&
+            !exists(/databases/$(database)/documents/posts/$(postId)/reactions/$(request.auth.uid)) &&
             existsAfter(/databases/$(database)/documents/posts/$(postId)/reactions/$(request.auth.uid))) ||
           (incoming().authorId == existing().authorId &&
             incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
@@ -1019,10 +1022,10 @@ service cloud.firestore {
         (isOwner(existing().authorId) || isSubCommunityAdmin(existing().subsite));
 
       match /comments/{commentId} {
-        allow get: if isValidId(postId) && isValidId(commentId) &&
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
           exists(/databases/$(database)/documents/posts/$(postId)) &&
           parentPost(postId).isPublic == true;
-        allow list: if isValidId(postId) &&
+        allow list: if isSignedIn() && isValidId(postId) &&
           exists(/databases/$(database)/documents/posts/$(postId)) &&
           parentPost(postId).isPublic == true;
         allow create: if isVerifiedUser() &&
@@ -1039,7 +1042,7 @@ service cloud.firestore {
       }
 
       match /reactions/{userId} {
-        allow get: if isValidId(postId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow get: if isVerifiedUser() && isValidId(postId) && isValidId(userId) && (isOwner(userId) || isAdmin());
         allow list: if isVerifiedUser() && isValidId(postId) && existing().userId == request.auth.uid;
         allow create: if isVerifiedUser() &&
           isValidId(postId) &&
@@ -1088,8 +1091,6 @@ service cloud.firestore {
           (isOwner(existing().authorId) && incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'body', 'category', 'city', 'imageUrl', 'updatedAt'
           ])) ||
-          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
-            incoming().likesCount == existing().likesCount + 1) ||
           (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
             incoming().commentsCount == existing().commentsCount + 1)
         );
@@ -1140,13 +1141,15 @@ service cloud.firestore {
 
     // Real-time topic & direct chat rooms
     match /chatRooms/{roomId} {
-      allow get: if isValidId(roomId) && (
+      allow get: if isSignedIn() && isValidId(roomId) && (
         existing().isPublic == true ||
-        (isSignedIn() && request.auth.uid in existing().participantIds) ||
+        request.auth.uid in existing().participantIds ||
         isAdmin()
       );
-      allow list: if existing().isPublic == true ||
-        (isSignedIn() && request.auth.uid in existing().participantIds);
+      allow list: if isSignedIn() && (
+        existing().isPublic == true ||
+        request.auth.uid in existing().participantIds
+      );
       allow create: if isVerifiedUser() &&
         isValidId(roomId) &&
         isValidChatRoom(incoming()) &&
@@ -1170,14 +1173,14 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(roomId);
 
       match /messages/{messageId} {
-        allow get: if isValidId(roomId) && isValidId(messageId) &&
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(messageId) &&
           exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
           (parentRoom(roomId).isPublic == true ||
-            (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds));
-        allow list: if isValidId(roomId) &&
+            request.auth.uid in parentRoom(roomId).participantIds);
+        allow list: if isSignedIn() && isValidId(roomId) &&
           exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
           (parentRoom(roomId).isPublic == true ||
-            (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds));
+            request.auth.uid in parentRoom(roomId).participantIds);
         allow create: if isVerifiedUser() &&
           isValidId(roomId) &&
           isValidId(messageId) &&
@@ -1197,14 +1200,14 @@ service cloud.firestore {
 
       // Live 1-on-1 & Group Webcam/Mic Call Participants
       match /callPeers/{peerUid} {
-        allow get: if isValidId(roomId) && isValidId(peerUid) &&
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(peerUid) &&
           exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
           (parentRoom(roomId).isPublic == true ||
-            (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds));
-        allow list: if isValidId(roomId) &&
+            request.auth.uid in parentRoom(roomId).participantIds);
+        allow list: if isSignedIn() && isValidId(roomId) &&
           exists(/databases/$(database)/documents/chatRooms/$(roomId)) &&
           (parentRoom(roomId).isPublic == true ||
-            (isSignedIn() && request.auth.uid in parentRoom(roomId).participantIds));
+            request.auth.uid in parentRoom(roomId).participantIds);
         allow create: if isVerifiedUser() &&
           isValidId(roomId) &&
           isValidId(peerUid) &&
@@ -1355,9 +1358,9 @@ service cloud.firestore {
         (request.auth.uid in existing().participantIds || isAdmin());
     }
 
-    // Global @handle uniqueness registry (prevents handle theft across users)
+    // Global @handle uniqueness registry (prevents handle theft across users; verified auth required)
     match /handles/{handleId} {
-      allow get: if isValidId(handleId);
+      allow get: if isVerifiedUser() && isValidId(handleId);
       allow list: if false;
       allow create: if isVerifiedUser() &&
         isValidId(handleId) &&
@@ -1376,13 +1379,16 @@ service cloud.firestore {
         (isOwner(existing().uid) || isAdmin());
     }
 
-    // Aggregate non-PII Post View Counters & Viewer Demographics (Origin + Age Brackets)
+    // Aggregate non-PII Post View Counters & Viewer Demographics (Owner/Admin read; bound to existing post on create)
     match /postStats/{postId} {
-      allow get: if isValidId(postId);
-      allow list: if existing().viewsCount >= 0;
+      allow get: if isVerifiedUser() && isValidId(postId) && (isOwner(existing().authorId) || isAdmin());
+      allow list: if isVerifiedUser() && (existing().authorId == request.auth.uid || isAdmin());
       allow create: if isVerifiedUser() &&
         isValidId(postId) &&
         isValidPostStat(incoming(), postId) &&
+        exists(/databases/$(database)/documents/posts/$(postId)) &&
+        incoming().authorId == parentPost(postId).authorId &&
+        incoming().subsite == parentPost(postId).subsite &&
         incoming().viewsCount == 1 &&
         (incoming().originCenter + incoming().originNorth + incoming().originJerusalem + incoming().originSouth + incoming().originAbroad == 1) &&
         (incoming().age14_18 + incoming().age18_21 + incoming().age21_25 + incoming().age25_34 + incoming().age35Plus == 1) &&
@@ -1453,8 +1459,8 @@ service cloud.firestore {
 
     // Official Verified Editorial Alter-User Accounts (System / Editorial Personas)
     match /systemPersonas/{personaId} {
-      allow get: if isValidId(personaId);
-      allow list: if existing().isActive == true || isSystemUser() || isGlobalAdmin();
+      allow get: if isSignedIn() && isValidId(personaId);
+      allow list: if isSignedIn() && (existing().isActive == true || isSystemUser() || isGlobalAdmin());
       allow create: if isFounder() &&
         isValidId(personaId) &&
         isValidSystemPersona(incoming(), personaId) &&
@@ -1472,7 +1478,7 @@ service cloud.firestore {
 
     // Global Portal Configuration (Founder controls monetization; Admin may update announcements only)
     match /globalConfig/{configId} {
-      allow get: if isValidId(configId);
+      allow get: if isSignedIn() && isValidId(configId);
       allow list: if false;
       allow create: if isFounder() &&
         isValidId(configId) &&
@@ -1556,10 +1562,10 @@ service cloud.firestore {
       allow delete: if isFounder() && isValidId(slug);
     }
 
-    // Public Adblock-Resilient Native Community Cards (zero tracking secrets; Founder writes, verified users count views/clicks)
+    // Public Adblock-Resilient Native Community Cards (zero tracking secrets; authenticated read, Founder writes, verified users count views/clicks)
     match /nativeSlots/{slotId} {
-      allow get: if isValidId(slotId) && (existing().isActive == true || isFounder() || isSystemUser());
-      allow list: if existing().isActive == true || isFounder() || isSystemUser();
+      allow get: if isSignedIn() && isValidId(slotId) && (existing().isActive == true || isFounder() || isSystemUser());
+      allow list: if isSignedIn() && (existing().isActive == true || isFounder() || isSystemUser());
       allow create: if (isFounder() || isSystemUser()) &&
         isValidId(slotId) &&
         isValidNativeSlotCard(incoming()) &&
@@ -1602,8 +1608,8 @@ service cloud.firestore {
 
     // Consent-Respecting First-Party Cookie A/B Variations & Experimentation
     match /abExperiments/{expId} {
-      allow get: if isValidId(expId) && (isFounder() || existing().isActive == true);
-      allow list: if isFounder() || existing().isActive == true;
+      allow get: if isSignedIn() && isValidId(expId) && (isFounder() || existing().isActive == true);
+      allow list: if isSignedIn() && (isFounder() || existing().isActive == true);
       allow create: if isFounder() &&
         isValidId(expId) &&
         isValidAbExperiment(incoming()) &&
@@ -1642,18 +1648,20 @@ service cloud.firestore {
     }
 
     // Context-Based Default Media per Section & Sub-Community Room ("מדיה לפי הקשר")
-    // Public reads active cues; Founder, Admin, and assigned Sub-Community Admins manage their scoped contexts.
+    // Signed-in members read active cues; Founder, Admin, and assigned Sub-Community Admins manage their scoped contexts.
     match /contextMedia/{contextKey} {
-      allow get: if isValidId(contextKey) && (
+      allow get: if isSignedIn() && isValidId(contextKey) && (
         existing().isActive == true ||
         isGlobalAdmin() ||
         isSubCommunityAdmin(existing().subsite)
       );
-      allow list: if existing().isActive == true ||
+      allow list: if isSignedIn() && (
+        existing().isActive == true ||
         isGlobalAdmin() ||
         (hasUserRoleDoc() &&
           userRoleDoc().role == 'sub_admin' &&
-          existing().subsite in userRoleDoc().assignedSubsites);
+          existing().subsite in userRoleDoc().assignedSubsites)
+      );
       allow create: if isVerifiedUser() &&
         isValidId(contextKey) &&
         isValidContextMedia(incoming(), contextKey) &&

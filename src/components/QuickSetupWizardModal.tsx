@@ -171,9 +171,9 @@ export function QuickSetupWizardModal({
       aria-labelledby="quick-setup-title"
       className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
     >
-      <div className="w-full max-w-xl max-h-[90dvh] bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div className="w-full max-w-xl max-h-[90dvh] bg-white/95 dark:bg-[#0b1f19]/96 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/50 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-[#e4ece2] dark:border-emerald-900/45 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2
               id="quick-setup-title"
@@ -210,7 +210,7 @@ export function QuickSetupWizardModal({
               onClick={() => setStep(s.n)}
               className={`py-2.5 px-2 font-medium border-b-2 transition-colors truncate ${
                 step === s.n
-                  ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-blue-50/40 dark:bg-blue-950/20'
+                  ? 'border-[#0f5e43] dark:border-emerald-400 text-[#0f5e43] dark:text-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/30'
                   : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -222,10 +222,10 @@ export function QuickSetupWizardModal({
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4">
           {/* 1-Click Admin Case Study Preset */}
-          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="p-3.5 rounded-xl bg-[#f4f7f2] dark:bg-[#0f2920] border border-[#dce6d8] dark:border-emerald-900/45 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="min-w-0">
               <div className="text-xs font-bold text-slate-900 dark:text-white">
-                מקרה בוחן מוכן (מנהל האתר)
+                מקרה בוחן מוכן
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
                 פתח תקווה · תיכון בן גוריון · אוניברסיטת תל אביב · סין עד ינואר ← וייטנאם · עבודה אונליין ($1,000/חודש)
@@ -234,7 +234,7 @@ export function QuickSetupWizardModal({
             <button
               type="button"
               onClick={loadAdminCaseStudy}
-              className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="h-8 px-3 rounded-lg bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>טען והדגם מסלול</span>
@@ -283,7 +283,7 @@ export function QuickSetupWizardModal({
                       key={s}
                       type="button"
                       onClick={() => setHighSchool(s)}
-                      className="px-2 py-1 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-950/50 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+                      className="px-2 py-1 rounded-md text-[11px] bg-[#edf3eb] dark:bg-[#112c24] text-slate-700 dark:text-slate-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors"
                     >
                       {s}
                     </button>
@@ -302,7 +302,7 @@ export function QuickSetupWizardModal({
                     value={university}
                     onChange={(e) => setUniversity(e.target.value)}
                     placeholder="למשל: אוניברסיטת תל אביב (TAU)"
-                    className="w-full h-10 pr-9 pl-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
+                    className="w-full h-10 pr-9 pl-3 rounded-xl bg-white dark:bg-[#0f261e] border border-[#d5e2d2] dark:border-emerald-900/50 text-sm text-slate-900 dark:text-slate-100"
                   />
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -311,7 +311,7 @@ export function QuickSetupWizardModal({
                       key={u}
                       type="button"
                       onClick={() => setUniversity(u)}
-                      className="px-2 py-1 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-950/50 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+                      className="px-2 py-1 rounded-md text-[11px] bg-[#edf3eb] dark:bg-[#112c24] text-slate-700 dark:text-slate-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors"
                     >
                       {u}
                     </button>
@@ -337,8 +337,8 @@ export function QuickSetupWizardModal({
                         onClick={() => setPrimaryGoal(g.id)}
                         className={`p-3 rounded-xl border text-right transition-colors ${
                           active
-                            ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/30 text-slate-900 dark:text-white'
-                            : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+                            ? 'border-[#0f5e43] dark:border-emerald-400 bg-emerald-50/75 dark:bg-emerald-950/35 text-slate-900 dark:text-white'
+                            : 'border-[#d5e2d2] dark:border-emerald-900/45 hover:border-emerald-400/60 text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         <div className="text-xs font-bold">{g.labelHe}</div>
@@ -461,7 +461,7 @@ export function QuickSetupWizardModal({
                 {/* Belonging Card 3: Local City */}
                 <div className="p-3.5 bg-white dark:bg-slate-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1.5">
+                    <div className="text-xs font-bold text-[#0f5e43] dark:text-emerald-400 flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
                       <span>3. קהילה מקומית ומיקום פעיל</span>
                     </div>
@@ -472,17 +472,17 @@ export function QuickSetupWizardModal({
                   <button
                     type="button"
                     onClick={() => finishSetup('forum', false)}
-                    className="h-8 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                    className="h-8 px-3 rounded-lg bg-[#edf3eb] dark:bg-[#112c24] hover:bg-emerald-100/80 dark:hover:bg-[#173a2f] text-slate-900 dark:text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                   >
                     לפורום המקומי
                   </button>
                 </div>
               </div>
 
-              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f261e] border border-[#d5e2d2] dark:border-emerald-900/45 cursor-pointer">
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-slate-900 dark:text-white">
-                    הפעל מצב פשוט (Simple Mode)
+                    הפעל מצב תצוגה פשוט
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     מציג רק 6 מרחבים רלוונטיים + כפתורים ברורים לפתיחת פוסט, ניהול פוסטים ועריכת פרופיל
@@ -492,7 +492,7 @@ export function QuickSetupWizardModal({
                   type="checkbox"
                   checked={enableSimpleMode}
                   onChange={(e) => setEnableSimpleMode(e.target.checked)}
-                  className="w-4 h-4 accent-blue-600 shrink-0"
+                  className="w-4 h-4 accent-[#0f5e43] shrink-0"
                 />
               </label>
             </div>
@@ -500,12 +500,12 @@ export function QuickSetupWizardModal({
         </div>
 
         {/* Footer Controls */}
-        <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+        <div className="px-5 py-3.5 border-t border-[#e4ece2] dark:border-emerald-900/45 flex items-center justify-between gap-2 bg-[#f4f7f2]/80 dark:bg-[#081913]/80">
           {step > 1 ? (
             <button
               type="button"
               onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-              className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 inline-flex items-center gap-1 transition-colors"
+              className="h-9 px-3.5 rounded-xl border border-[#d5e2d2] dark:border-emerald-800/50 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#112c24] inline-flex items-center gap-1 transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
               <span>הקודם</span>
@@ -524,7 +524,7 @@ export function QuickSetupWizardModal({
             <button
               type="button"
               onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
-              className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+              className="h-9 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
             >
               <span>המשך</span>
               <ChevronLeft className="w-4 h-4" />
@@ -533,7 +533,7 @@ export function QuickSetupWizardModal({
             <button
               type="button"
               onClick={() => finishSetup(primaryGoal === 'travel-partners' ? 'partners' : primaryGoal === 'school-alumni' ? 'hevre' : undefined, false)}
-              className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="h-9 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
               <Check className="w-4 h-4" />
               <span>שמור והחל על הפורטל</span>
@@ -556,9 +556,9 @@ export function BelongingBadgeSummary({
     <button
       type="button"
       onClick={onOpenSetup}
-      className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+      className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
     >
-      <UserCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+      <UserCheck className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
       <span className="truncate">
         {[belonging.city, belonging.highSchool, belonging.university].filter(Boolean).join(' · ')}
       </span>

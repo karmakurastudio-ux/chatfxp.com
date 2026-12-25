@@ -17,8 +17,8 @@ import {
   deleteDoc,
   doc,
   serverTimestamp,
-  setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
@@ -143,7 +143,8 @@ export function FounderEditorialAndAffiliatePanel({
       const cleanCta = ctaHe.trim().slice(0, 48) || 'לפרטים';
       const surfaces = placementSurfaces.length > 0 ? placementSurfaces : ['forum'];
 
-      await setDoc(doc(db, 'affiliateLinks', cleanSlug), {
+      const affiliateBatch = writeBatch(db);
+      affiliateBatch.set(doc(db, 'affiliateLinks', cleanSlug), {
         slug: cleanSlug,
         partnerName: cleanPartner,
         destinationUrl: destinationUrl.trim().slice(0, 500),
@@ -163,8 +164,8 @@ export function FounderEditorialAndAffiliatePanel({
         updatedAt: serverTimestamp(),
       });
 
-      // Mirror safe public display card into nativeSlots (zero destination URL or tracking secrets!)
-      await setDoc(doc(db, 'nativeSlots', cleanSlug), {
+      // Mirror safe public display card into nativeSlots in the same atomic batch (zero tracking secrets!)
+      affiliateBatch.set(doc(db, 'nativeSlots', cleanSlug), {
         slug: cleanSlug,
         partnerName: cleanPartner,
         internalPath: `/go/${cleanSlug}`,
@@ -179,6 +180,7 @@ export function FounderEditorialAndAffiliatePanel({
         clicksCount: 0,
         updatedAt: serverTimestamp(),
       });
+      await affiliateBatch.commit();
 
       await syncPartnerToServer({
         slug: cleanSlug,
@@ -215,14 +217,24 @@ export function FounderEditorialAndAffiliatePanel({
     setBusyId(`pause-${link.slug}`);
     try {
       const nextPaused = !link.isPaused;
-      await updateDoc(doc(db, 'affiliateLinks', link.slug), {
+      const pauseBatch = writeBatch(db);
+      pauseBatch.update(doc(db, 'affiliateLinks', link.slug), {
         isPaused: nextPaused,
         updatedAt: serverTimestamp(),
       });
-      await updateDoc(doc(db, 'nativeSlots', link.slug), {
+      pauseBatch.update(doc(db, 'nativeSlots', link.slug), {
         isActive: !nextPaused,
         updatedAt: serverTimestamp(),
-      }).catch(() => {});
+      });
+      try {
+        await pauseBatch.commit();
+      } catch {
+        // Fallback if nativeSlots mirror doc was already deleted
+        await updateDoc(doc(db, 'affiliateLinks', link.slug), {
+          isPaused: nextPaused,
+          updatedAt: serverTimestamp(),
+        });
+      }
       await syncPartnerToServer({
         slug: link.slug,
         partnerName: link.partnerName,
@@ -262,9 +274,11 @@ export function FounderEditorialAndAffiliatePanel({
         : '';
       const fullBody = `${body.trim()}${body.includes('/go/') ? '' : affiliateLine}`.slice(0, 2500);
 
+      const editorialBatch = writeBatch(db);
       let publishedPostId: string | undefined;
       if (status === 'published') {
-        const postRef = await addDoc(collection(db, 'posts'), {
+        const postRef = doc(collection(db, 'posts'));
+        editorialBatch.set(postRef, {
           subsite,
           category: category.trim().slice(0, 48) || 'סקופים וחדשות',
           title: title.trim().slice(0, 140),
@@ -309,13 +323,15 @@ export function FounderEditorialAndAffiliatePanel({
       if (publishedPostId) docPayload.publishedPostId = publishedPostId;
 
       if (editingArticleId) {
-        await updateDoc(doc(db, 'editorialArticles', editingArticleId), docPayload);
+        editorialBatch.update(doc(db, 'editorialArticles', editingArticleId), docPayload);
       } else {
-        await addDoc(collection(db, 'editorialArticles'), {
+        const articleRef = doc(collection(db, 'editorialArticles'));
+        editorialBatch.set(articleRef, {
           ...docPayload,
           createdAt: serverTimestamp(),
         });
       }
+      await editorialBatch.commit();
 
       await onWriteAuditLog(
         status === 'published' ? 'publish_editorial_article' : 'save_editorial_draft',
@@ -789,8 +805,10 @@ export function FounderEditorialAndAffiliatePanel({
                         <button
                           type="button"
                           onClick={() => {
-                            void deleteDoc(doc(db, 'affiliateLinks', link.slug));
-                            void deleteDoc(doc(db, 'nativeSlots', link.slug)).catch(() => {});
+                            const delBatch = writeBatch(db);
+                            delBatch.delete(doc(db, 'affiliateLinks', link.slug));
+                            delBatch.delete(doc(db, 'nativeSlots', link.slug));
+                            void delBatch.commit().catch(() => {});
                           }}
                           aria-label="מחק קישור"
                           className="p-1 text-slate-400 hover:text-rose-600"
