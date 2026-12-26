@@ -55,6 +55,11 @@
       "/llms-full.txt",
       "/ai.txt",
       "/rss.xml",
+      "/topics",
+      "/topic/*",
+      "/category/*",
+      "/_portal-archive-index",
+      "/internal-crawler-trap",
       "/",
       "/explore",
       "/explore/*"

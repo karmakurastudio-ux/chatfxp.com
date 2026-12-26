@@ -118,6 +118,16 @@ const SEO_PATHS = new Set([
   '/ai.txt',
 ]);
 
+function isSeoPublicRoute(path: string): boolean {
+  return (
+    SEO_PATHS.has(path) ||
+    path === '/topics' ||
+    path === '/topics/' ||
+    path.startsWith('/topic/') ||
+    path.startsWith('/category/')
+  );
+}
+
 const GIF_THEMES: Record<GifTheme, { c1: string; c2: string; c3: string; accent: string; badge: string }> = {
   fire: { c1: '#F97316', c2: '#EF4444', c3: '#F59E0B', accent: '#FEF08A', badge: 'HOT' },
   neon: { c1: '#7C3AED', c2: '#DB2777', c3: '#2563EB', accent: '#F5D0FE', badge: 'VIBE' },
@@ -312,7 +322,11 @@ function isNoindexRequest(url: URL, meta: DomainMeta): boolean {
     path.startsWith('/shlish') ||
     path.startsWith('/babylee') ||
     path.startsWith('/girls') ||
-    path.startsWith('/schoolsux')
+    path.startsWith('/schoolsux') ||
+    path === '/_portal-archive-index' ||
+    path.startsWith('/_portal-archive-index/') ||
+    path === '/internal-crawler-trap' ||
+    path.startsWith('/internal-crawler-trap/')
   );
 }
 
@@ -385,6 +399,7 @@ interface EdgeCachePolicy {
 
 function getPublicEdgeCachePolicy(path: string, method: string): EdgeCachePolicy | null {
   if (method !== 'GET') return null;
+  if (isSeoPublicRoute(path)) return { maxAge: 300, swr: 900 };
   if (path === '/api/media/megamixes') return { maxAge: 1800, swr: 7200 };
   if (path === '/api/media/reels' || path === '/api/digest/weekly') return { maxAge: 300, swr: 1800 };
   if (path === '/api/nightlife/tonight') return { maxAge: 300, swr: 1800 };
@@ -469,11 +484,13 @@ export default {
       return wrapped;
     };
 
-    // 1. SEO & AI Directory files -> dedicated chatfxp-seo Service Binding
-    if (SEO_PATHS.has(path) && env.SEO_SERVICE) {
+    // 1. SEO, Public HTML Previews (/topics, /topic/*, /category/*) & AI Directory files -> dedicated chatfxp-seo Service Binding
+    if (isSeoPublicRoute(path) && env.SEO_SERVICE) {
       const seoUrl = new URL(url.toString());
-      if (!seoUrl.searchParams.has('host')) seoUrl.searchParams.set('host', url.hostname);
-      return env.SEO_SERVICE.fetch(new Request(seoUrl.toString(), request));
+      if (SEO_PATHS.has(path) && !seoUrl.searchParams.has('host')) {
+        seoUrl.searchParams.set('host', url.hostname);
+      }
+      return finalizePublicResponse(await env.SEO_SERVICE.fetch(new Request(seoUrl.toString(), request)));
     }
 
     // 1b. Service-Binding dispatch to chatfxp-core-os (Durable Object UserWorldActor, Workflows, Tools, Data, /go/*)
