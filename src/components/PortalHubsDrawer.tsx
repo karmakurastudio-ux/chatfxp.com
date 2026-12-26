@@ -260,9 +260,9 @@ export function PortalHubsDrawer({
   const swipeStartYRef = useRef<number | null>(null);
 
   const activeItemGlow =
-    "relative overflow-hidden bg-emerald-500/20 border border-emerald-500/45 dark:border-emerald-400/35 text-emerald-950 dark:text-white font-semibold shadow-[0_0_16px_rgba(16,185,129,0.26)] before:content-[''] before:absolute before:right-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-l-full before:bg-emerald-500 dark:before:bg-emerald-400 before:shadow-[0_0_10px_rgba(52,211,153,0.95)]";
+    "relative overflow-hidden bg-[var(--theme-accent-soft)] border border-[var(--theme-accent)]/45 text-[var(--theme-accent-text)] font-bold shadow-[0_4px_14px_-6px_var(--skin-btn-glow)] before:content-[''] before:absolute before:right-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-l-full before:bg-[var(--theme-accent)]";
   const hoverItemGlow =
-    'relative border border-transparent hover:bg-emerald-500/10 dark:hover:bg-emerald-400/12 hover:text-[#0f5e43] dark:hover:text-emerald-200 hover:shadow-[0_0_12px_rgba(16,185,129,0.16)] transition-all duration-150';
+    'relative border border-transparent hover:bg-[var(--theme-accent-soft)] hover:text-[var(--theme-accent-text)] transition-all duration-150';
 
   if (!open) return null;
 
@@ -305,12 +305,12 @@ export function PortalHubsDrawer({
             onClose();
           }
         }}
-        className="pointer-events-auto rtl-drawer-slide-in milk-glass-drawer bg-white/85 dark:bg-[#071813]/90 backdrop-blur-md border-l border-white/40 dark:border-emerald-200/18 w-[320px] max-w-[88vw] h-dvh max-h-dvh flex flex-col overflow-hidden"
+        className="pointer-events-auto rtl-drawer-slide-in milk-glass-drawer bg-white/92 dark:bg-[var(--portal-surface)]/95 backdrop-blur-md border-l border-[var(--portal-border)] w-[320px] max-w-[88vw] h-dvh max-h-dvh flex flex-col overflow-hidden"
       >
         {/* Crisp Single-Row Drawer Header */}
-        <div className="px-4 h-14 sm:h-12 border-b border-emerald-950/10 dark:border-emerald-200/12 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 h-14 sm:h-12 border-b border-[var(--portal-border)] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <Compass className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+            <Compass className="w-4 h-4 text-[var(--theme-accent)] shrink-0" />
             <span className="font-display font-bold text-sm tracking-tight text-slate-950 dark:text-white truncate">
               מתחמי הפורטל
             </span>
@@ -322,10 +322,10 @@ export function PortalHubsDrawer({
                 onClick={onTogglePin}
                 title={pinned ? 'שחרר נעיצה (פתיחה בריחוף)' : 'נעץ מגירה פתוחה'}
                 aria-label={pinned ? 'שחרר נעיצה' : 'נעץ מגירה'}
-                className={`min-w-[44px] min-h-[44px] sm:min-w-[32px] sm:min-h-[32px] rounded-lg flex items-center justify-center transition-colors ${
+                className={`min-w-[44px] min-h-[44px] sm:min-w-[32px] sm:min-h-[32px] rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
                   pinned
-                    ? 'text-[#0f5e43] dark:text-emerald-300 bg-[#0f5e43]/12'
-                    : 'text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10'
+                    ? 'text-[var(--theme-accent-text)] bg-[var(--theme-accent-soft)]'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-black/[0.05] dark:hover:bg-white/10'
                 }`}
               >
                 <Pin className={`w-3.5 h-3.5 ${pinned ? 'fill-current' : ''}`} />
@@ -360,12 +360,12 @@ export function PortalHubsDrawer({
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <LayoutGrid className="w-4 h-4 shrink-0 text-[#0f5e43] dark:text-emerald-400" />
+              <LayoutGrid className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
               <span className="truncate">דף הבית · באנרים ורצונות</span>
             </div>
             {isHomeHubOpen && !activeSpiritualityModule && (
               <span className="inline-flex items-center gap-1.5 shrink-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)]" />
+                <span className="w-2 h-2 rounded-full bg-[var(--theme-accent)]" />
                 <ChevronLeft className="w-3.5 h-3.5 opacity-80" />
               </span>
             )}
@@ -388,10 +388,10 @@ export function PortalHubsDrawer({
                   onMouseEnter={() => setExpandedGroupId(group.id)}
                   className={`rounded-xl border transition-all duration-150 ${
                     isGroupActive
-                      ? 'bg-emerald-500/[0.07] dark:bg-emerald-400/[0.08] border-emerald-500/35 dark:border-emerald-400/30 shadow-[0_0_16px_rgba(16,185,129,0.14)]'
+                      ? 'bg-[var(--theme-accent-soft)] border-[var(--theme-accent)]/30'
                       : isExpanded
-                        ? 'bg-white/80 dark:bg-[#0f261f]/80 border-emerald-500/20 dark:border-emerald-300/20 shadow-2xs'
-                        : 'border-transparent hover:border-emerald-500/15'
+                        ? 'bg-white/85 dark:bg-white/[0.04] border-[var(--portal-border)] shadow-2xs'
+                        : 'border-transparent hover:border-[var(--portal-border)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 px-1.5 py-0.5">
@@ -403,20 +403,20 @@ export function PortalHubsDrawer({
                         onClose();
                       }}
                       aria-current={isGroupActive ? 'page' : undefined}
-                      className={`flex-1 min-w-0 min-h-[38px] px-2.5 py-1 rounded-xl flex items-center gap-2.5 text-right ${
+                      className={`flex-1 min-w-0 min-h-[38px] px-2.5 py-1 rounded-xl flex items-center gap-2.5 text-right cursor-pointer ${
                         isGroupActive
                           ? activeItemGlow
                           : `text-slate-900 dark:text-slate-50 font-semibold ${hoverItemGlow}`
                       }`}
                     >
-                      <GroupIcon className="w-4 h-4 shrink-0 text-[#0f5e43] dark:text-emerald-300" />
+                      <GroupIcon className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
                       <div className="min-w-0 flex-1">
                         <div className="text-[13px] leading-tight truncate flex items-center gap-1.5">
                           <span className="truncate">{group.labelHe}</span>
                           {isGroupActive && (
                             <span
                               aria-hidden="true"
-                              className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.9)] shrink-0"
+                              className="w-1.5 h-1.5 rounded-full bg-[var(--theme-accent)] shrink-0"
                             />
                           )}
                         </div>
@@ -431,11 +431,11 @@ export function PortalHubsDrawer({
                       onClick={() => setExpandedGroupId(isExpanded ? null : group.id)}
                       aria-expanded={isExpanded}
                       aria-label={`הצג תת-קטגוריות ב${group.labelHe}`}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-300 hover:bg-emerald-500/10 dark:hover:bg-emerald-400/15 shrink-0 transition-colors"
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-[var(--theme-accent-text)] hover:bg-[var(--theme-accent-soft)] shrink-0 transition-colors cursor-pointer"
                     >
                       <ChevronDown
                         className={`w-3.5 h-3.5 transition-transform duration-150 ${
-                          isExpanded ? 'rotate-180 text-[#0f5e43] dark:text-emerald-300' : ''
+                          isExpanded ? 'rotate-180 text-[var(--theme-accent-text)]' : ''
                         }`}
                       />
                     </button>
@@ -443,7 +443,7 @@ export function PortalHubsDrawer({
 
                   {/* Unfolded Cascading Sub-List */}
                   {isExpanded && (
-                    <div className="px-2 pb-2 pt-1 mr-4 border-r border-emerald-950/15 dark:border-emerald-200/20 space-y-0.5">
+                    <div className="px-2 pb-2 pt-1 mr-4 border-r border-[var(--portal-border)] space-y-0.5">
                       {group.subItems.map((sub) => {
                         const isSubActive =
                           !isHomeHubOpen &&
@@ -468,14 +468,14 @@ export function PortalHubsDrawer({
                               onClose();
                             }}
                             aria-current={isSubActive ? 'page' : undefined}
-                            className={`w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs flex items-center justify-between gap-2 ${
+                            className={`w-full min-h-[32px] px-2.5 py-1 rounded-lg text-right text-xs flex items-center justify-between gap-2 cursor-pointer ${
                               isSubActive
                                 ? activeItemGlow
                                 : `font-medium text-slate-800 dark:text-slate-100 ${hoverItemGlow}`
                             }`}
                           >
                             <span className="truncate">{sub.labelHe}</span>
-                            <ChevronLeft className={`w-3 h-3 shrink-0 ${isSubActive ? 'opacity-100 text-[#0f5e43] dark:text-emerald-300' : 'opacity-60'}`} />
+                            <ChevronLeft className={`w-3 h-3 shrink-0 ${isSubActive ? 'opacity-100 text-[var(--theme-accent-text)]' : 'opacity-60'}`} />
                           </button>
                         );
                       })}
@@ -502,7 +502,7 @@ export function PortalHubsDrawer({
 
           {/* Extra Communities Compact Row */}
           {extraHubs.length > 0 && (
-            <div className="pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c]">
+            <div className="pt-2 border-t border-[var(--portal-border)]">
               <div className="px-2 mb-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
                 קהילות נוספות
               </div>
@@ -522,11 +522,11 @@ export function PortalHubsDrawer({
                       }}
                       className={`relative overflow-hidden min-h-[34px] px-2.5 rounded-xl text-[11px] flex items-center gap-1.5 truncate transition-all duration-150 ${
                         active
-                          ? "bg-emerald-500/20 border border-emerald-500/45 dark:border-emerald-400/35 text-emerald-950 dark:text-white shadow-[0_0_14px_rgba(16,185,129,0.26)] font-semibold before:content-[''] before:absolute before:right-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-l-full before:bg-emerald-500 dark:before:bg-emerald-400 before:shadow-[0_0_10px_rgba(52,211,153,0.95)]"
-                          : 'bg-white/70 dark:bg-[#0f261f]/70 border border-white/60 dark:border-emerald-200/12 text-slate-800 dark:text-slate-100 font-semibold hover:bg-emerald-500/10 hover:border-emerald-500/35 hover:shadow-[0_0_10px_rgba(16,185,129,0.16)]'
+                          ? "bg-[var(--theme-accent-soft)] border border-[var(--theme-accent)]/45 text-[var(--theme-accent-text)] font-bold before:content-[''] before:absolute before:right-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-l-full before:bg-[var(--theme-accent)]"
+                          : 'bg-white/80 dark:bg-white/[0.04] border border-[var(--portal-border)] text-slate-800 dark:text-slate-100 font-semibold hover:bg-[var(--theme-accent-soft)] hover:border-[var(--theme-accent)]/35'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5 shrink-0 text-[#0f5e43] dark:text-emerald-300" />
+                      <Icon className="w-3.5 h-3.5 shrink-0 text-[var(--theme-accent)]" />
                       <span className="truncate">{hub.shortLabelHe}</span>
                     </a>
                   );
@@ -537,8 +537,8 @@ export function PortalHubsDrawer({
 
           {/* Global Travel Passport */}
           {onSelectTravelZone && (
-            <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/12">
-              <div className="px-2 mb-1.5 flex items-center gap-1 text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300">
+            <div className="pt-2 border-t border-[var(--portal-border)]">
+              <div className="px-2 mb-1.5 flex items-center gap-1 text-[11px] font-bold text-[var(--theme-accent-text)]">
                 <Globe className="w-3.5 h-3.5" />
                 <span>דרכון עולמי</span>
               </div>
@@ -553,10 +553,10 @@ export function PortalHubsDrawer({
                         onSelectTravelZone(zone.id);
                         onClose();
                       }}
-                      className={`min-h-[32px] px-2.5 rounded-xl text-[11px] text-right truncate transition-all duration-150 ${
+                      className={`min-h-[32px] px-2.5 rounded-xl text-[11px] text-right truncate transition-all duration-150 cursor-pointer ${
                         active
-                          ? 'bg-emerald-500/18 dark:bg-emerald-400/20 border border-emerald-500/50 text-[#0b4a34] dark:text-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.22)] font-extrabold'
-                          : 'bg-white/70 dark:bg-[#0f261f]/70 border border-white/60 dark:border-emerald-200/12 text-slate-800 dark:text-slate-100 font-semibold hover:bg-emerald-500/10 hover:border-emerald-500/35 hover:shadow-[0_0_10px_rgba(16,185,129,0.16)]'
+                          ? 'bg-[var(--theme-accent-soft)] border border-[var(--theme-accent)]/45 text-[var(--theme-accent-text)] font-extrabold'
+                          : 'bg-white/80 dark:bg-white/[0.04] border border-[var(--portal-border)] text-slate-800 dark:text-slate-100 font-semibold hover:bg-[var(--theme-accent-soft)] hover:border-[var(--theme-accent)]/35'
                       }`}
                     >
                       {zone.shortHe}
@@ -569,14 +569,14 @@ export function PortalHubsDrawer({
 
           {/* Collapsible 25 Interests Drawer Section */}
           {onSelectInterest && (
-            <div className="pt-2 border-t border-[#e2e5dc] dark:border-[#1c352c] pb-2">
+            <div className="pt-2 border-t border-[var(--portal-border)] pb-2">
               <button
                 type="button"
                 onClick={() => setInterestsExpanded((v) => !v)}
-                className="w-full px-2 py-1.5 rounded-xl flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-[#eff3ee] dark:hover:bg-[#132922]"
+                className="w-full px-2 py-1.5 rounded-xl flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-[var(--theme-accent-soft)] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#c79236]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--theme-gold)]" />
                   <span>תחומי עניין ({PORTAL_INTERESTS.length})</span>
                 </span>
                 <ChevronDown
@@ -604,10 +604,10 @@ export function PortalHubsDrawer({
                         className={`portal-nav-tab px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 ${
                           active
                             ? 'portal-nav-tab-active font-bold'
-                            : 'bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200'
+                            : 'bg-white/90 dark:bg-white/[0.05] border border-[var(--portal-border)] text-slate-700 dark:text-slate-200'
                         }`}
                       >
-                        {isPinned && <Flame className="w-3 h-3 text-[#c79236]" />}
+                        {isPinned && <Flame className="w-3 h-3 text-[var(--theme-gold)]" />}
                         <span>{item.labelHe}</span>
                       </button>
                     );

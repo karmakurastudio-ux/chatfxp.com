@@ -22,9 +22,10 @@ export function computeBottomAnchorCoords(
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const isMobile = vw < 768;
   const width = Math.min(preferredWidth, Math.max(220, vw - VIEWPORT_MARGIN * 2));
 
-  if (anchorEl && anchorEl.isConnected) {
+  if (!isMobile && anchorEl && anchorEl.isConnected) {
     const rect = anchorEl.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
       const anchorCenterX = rect.left + rect.width / 2;
@@ -38,7 +39,8 @@ export function computeBottomAnchorCoords(
   }
 
   const left = Math.max(VIEWPORT_MARGIN, Math.round((vw - width) / 2));
-  return { left, bottom: fallbackBottomPx, width, caretLeft: null };
+  const safeFallbackBottom = isMobile ? Math.max(70, fallbackBottomPx) : fallbackBottomPx;
+  return { left, bottom: safeFallbackBottom, width, caretLeft: null };
 }
 
 export function useBottomAnchoredCoords(
@@ -82,7 +84,8 @@ interface AnchoredBottomPopoverProps {
 /**
  * Top-layer, non-blocking bottom-bar popover rendered into `document.body`.
  * - Always on top (`z-[140]`) so feed cards, sidebars, or headers never clip it.
- * - Anchored directly above its trigger button and clamped inside viewport edges.
+ * - Anchored directly above its trigger button on desktop, and centered cleanly above
+ *   the mobile tab bar (respecting safe-area insets) on narrow screens.
  * - Zero full-screen dimmed/blurred backdrop so users can see & interact with the live feed.
  * - Closes cleanly on outside click (ignoring bottom-dock trigger buttons so switching/toggling works in 1 tap) or Escape.
  */
@@ -125,6 +128,8 @@ export function AnchoredBottomPopover({
 
   if (!open || typeof document === 'undefined') return null;
 
+  const isCenteredMobile = coords.caretLeft === null;
+
   return createPortal(
     <div
       ref={panelRef}
@@ -133,7 +138,9 @@ export function AnchoredBottomPopover({
       aria-label={ariaLabel}
       style={{
         left: `${coords.left}px`,
-        bottom: `${coords.bottom}px`,
+        bottom: isCenteredMobile
+          ? `calc(${coords.bottom}px + env(safe-area-inset-bottom, 0px))`
+          : `${coords.bottom}px`,
         width: `${coords.width}px`,
       }}
       className={`fixed z-[140] max-h-[calc(100dvh-96px)] flex flex-col font-sans ${className}`}

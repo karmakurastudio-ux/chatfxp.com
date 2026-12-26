@@ -789,11 +789,13 @@ export function App() {
 
   const closeAllDockPopovers = useCallback(() => {
     setActiveDockPopover(null);
+    setInfoPopupAnchorEl(null);
     closePanel('music');
   }, [closePanel]);
 
   const openDockPopover = useCallback(
     (id: 'music' | 'sounds' | 'pet' | 'themes' | 'install' | BottomInfoPopupKind) => {
+      setInfoPopupAnchorEl(null);
       if (id === 'music') {
         setActiveDockPopover('music');
         openPanel('music');
@@ -7228,7 +7230,7 @@ export function App() {
       <nav
         data-bottom-dock="mobile"
         aria-label="ניווט תחתון"
-        className="mobile-thumb-nav md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/96 dark:bg-[#0a1915]/96 backdrop-blur-xl border-t border-[#dce3d6] dark:border-[#1f3b31] shadow-[0_-6px_22px_rgba(7,19,16,0.12)] pb-[env(safe-area-inset-bottom)]"
+        className="mobile-thumb-nav md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/96 dark:bg-[var(--portal-surface)]/96 backdrop-blur-xl border-t border-[var(--portal-border)] shadow-[0_-6px_22px_rgba(7,19,16,0.12)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 items-center h-14 px-1.5 gap-1">
           {/* Home */}
@@ -7357,100 +7359,172 @@ export function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-h-[85dvh] rounded-t-3xl bg-white dark:bg-[#0b1c17] border-t border-[#dce3d6] dark:border-[#1f3b31] shadow-2xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
+            className="w-full max-h-[85dvh] rounded-t-3xl bg-white dark:bg-[var(--portal-surface)] border-t border-[var(--portal-border)] shadow-2xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
           >
-            <div className="px-4 py-3 border-b border-[#e5eae2] dark:border-[#1c352c] flex items-center justify-between gap-2 shrink-0">
+            <div className="px-4 py-3 border-b border-[var(--portal-border)] flex items-center justify-between gap-2 shrink-0">
               <span className="font-display text-sm font-extrabold text-slate-950 dark:text-white">
-                כלים נוספים וחשבון
+                כלים חיים, עיצוב וחשבון
               </span>
               <button
                 type="button"
                 onClick={() => setMobileMoreOpen(false)}
                 aria-label="סגור תפריט עוד"
-                className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-800 dark:text-slate-100 flex items-center justify-center"
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-[var(--theme-accent-soft)] text-slate-800 dark:text-slate-100 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-3 overflow-y-auto grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  setActiveTab('you');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="min-h-[52px] px-3 py-2 rounded-2xl bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
-              >
-                {isEffectivelySignedIn && effectiveProfile ? (
-                  <UserAvatar src={effectiveProfile.avatarUrl} name={effectiveProfile.displayName} size="xs" />
-                ) : (
-                  <UserIcon className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                )}
-                <span className="truncate">{isEffectivelySignedIn && effectiveProfile ? effectiveProfile.displayName : 'הפרופיל שלי'}</span>
-              </button>
+            <div className="p-3 overflow-y-auto space-y-2.5">
+              {/* Compact live info & sound popup shortcuts matching desktop bottom bar */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    openDockPopover('stocks');
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-2xl border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
+                >
+                  <TrendingUp className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
+                  <span>מניות וקריפטו</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  setChatDrawerOpen(true);
-                }}
-                className="min-h-[52px] px-3 py-2 rounded-2xl bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
-              >
-                <MessageCircle className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                <span>צ׳אט חי</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    openDockPopover('news');
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-2xl border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
+                >
+                  <Newspaper className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
+                  <span>חדשות ומבזקים</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={handleToggleJungleAudio}
-                className={`min-h-[52px] px-3 py-2 rounded-2xl text-xs font-bold flex items-center gap-2.5 text-right ${
-                  jungleAudioOn
-                    ? 'bg-[#0f5e43] text-white'
-                    : 'bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white'
-                }`}
-              >
-                {jungleAudioOn ? <Volume2 className="w-4 h-4 shrink-0" /> : <Trees className="w-4 h-4 shrink-0 text-emerald-700 dark:text-emerald-400" />}
-                <span>{jungleAudioOn ? 'צלילי טבע: פעיל' : 'צלילי רקע וטבע'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    openDockPopover('weather');
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-2xl border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
+                >
+                  <CloudSun className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
+                  <span>תחזית מזג אוויר</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  openDockPopover('pet');
-                }}
-                className="min-h-[52px] px-3 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2.5 text-right"
-              >
-                <span aria-hidden="true" className="text-sm leading-none">
-                  {COMPANION_PET_BY_ID[petId].emoji}
-                </span>
-                <span>פנק חיה · בחר ושחק</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    openDockPopover('calendar');
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-2xl border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
+                >
+                  <Calendar className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
+                  <span>לוח שנה וחגים</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-                className="min-h-[52px] px-3 py-2 rounded-2xl bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
-              >
-                {theme === 'dark' ? <Moon className="w-4 h-4 text-[#e2b35b] shrink-0" /> : <Sun className="w-4 h-4 text-amber-600 shrink-0" />}
-                <span>{theme === 'dark' ? 'מצב יום (בהיר)' : 'מצב לילה (כהה)'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    openDockPopover('sounds');
+                  }}
+                  className={`min-h-[48px] px-3 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2.5 text-right transition-colors ${
+                    ambientNature.prefs.masterEnabled
+                      ? 'theme-accent-btn border-transparent'
+                      : 'border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white hover:border-[var(--theme-accent)]'
+                  }`}
+                >
+                  <Waves
+                    className={`w-4 h-4 shrink-0 ${
+                      ambientNature.prefs.masterEnabled ? '' : 'text-[var(--theme-accent-text)]'
+                    }`}
+                  />
+                  <span>{ambientNature.prefs.masterEnabled ? 'קולות וציפורים · פעיל' : 'קולות וציפורים'}</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  handleOpenDrawerPinned();
-                }}
-                className="min-h-[52px] px-3 py-2 rounded-2xl bg-[#f4f7f2] dark:bg-[#122820] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
-              >
-                <Menu className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                <span>כל המתחמים</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    openDockPopover('themes');
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-2xl border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
+                >
+                  <Palette className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
+                  <span>ערכות עיצוב</span>
+                </button>
+              </div>
 
-              <div className="col-span-2 pt-1 flex items-center justify-center">
+              <div className="border-t border-[var(--portal-border)] pt-2.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    setActiveTab('you');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-2xl bg-[var(--theme-accent-soft)] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
+                >
+                  {isEffectivelySignedIn && effectiveProfile ? (
+                    <UserAvatar src={effectiveProfile.avatarUrl} name={effectiveProfile.displayName} size="xs" />
+                  ) : (
+                    <UserIcon className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
+                  )}
+                  <span className="truncate">{isEffectivelySignedIn && effectiveProfile ? effectiveProfile.displayName : 'הפרופיל שלי'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    setChatDrawerOpen(true);
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-2xl bg-[var(--theme-accent-soft)] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
+                >
+                  <MessageCircle className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
+                  <span>צ׳אט חי</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    openDockPopover('pet');
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2.5 text-right"
+                >
+                  <span aria-hidden="true" className="text-sm leading-none">
+                    {COMPANION_PET_BY_ID[petId].emoji}
+                  </span>
+                  <span>פנק חיה · בחר ושחק</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                  className="min-h-[48px] px-3 py-2 rounded-2xl bg-[var(--theme-accent-soft)] text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right"
+                >
+                  {theme === 'dark' ? <Moon className="w-4 h-4 text-[var(--theme-gold)] shrink-0" /> : <Sun className="w-4 h-4 text-amber-600 shrink-0" />}
+                  <span>{theme === 'dark' ? 'מצב יום (בהיר)' : 'מצב לילה (כהה)'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    handleOpenDrawerPinned();
+                  }}
+                  className="min-h-[48px] col-span-2 px-3 py-2 rounded-2xl bg-[var(--theme-accent-soft)] text-slate-900 dark:text-white text-xs font-bold flex items-center justify-center gap-2"
+                >
+                  <Menu className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
+                  <span>כל המתחמים והקהילות</span>
+                </button>
+              </div>
+
+              <div className="pt-0.5 flex items-center justify-center">
                 <PWAInstallButton className="w-full min-h-[44px] rounded-xl text-xs font-bold justify-center" />
               </div>
             </div>
@@ -7790,7 +7864,7 @@ export function App() {
         anchorEl={dockMoreBtnRef.current}
         preferredWidth={340}
         ariaLabel="קולות וציפורים"
-        className="rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] backdrop-blur-xl border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.20)] p-3.5 space-y-2.5"
+        className="rounded-2xl bg-white/[0.98] dark:bg-[var(--portal-surface)]/[0.98] backdrop-blur-xl border border-[var(--portal-border)] shadow-[0_20px_50px_rgba(15,23,42,0.20)] p-3.5 space-y-2.5"
       >
         <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-white/10">
           <span className="inline-flex items-center gap-2 text-xs sm:text-[13px] font-extrabold text-slate-900 dark:text-white">

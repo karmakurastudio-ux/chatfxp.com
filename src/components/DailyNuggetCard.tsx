@@ -31,6 +31,7 @@ import {
   type NuggetVoteOption,
   type QuizNugget,
 } from '../data/dailyNuggetsPack';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 
 interface DailyNuggetCardProps {
   item: DailyNuggetItem;
@@ -64,8 +65,73 @@ const CATEGORY_ICONS: Record<DailyNuggetCategory, typeof History> = {
   poll: BarChart2,
 };
 
+function sanitizeNuggetItem<T extends DailyNuggetItem>(raw: T): T {
+  const c = (v: string | undefined) => (v === undefined ? undefined : cleanDisplayText(v));
+  const base = {
+    ...raw,
+    titleHe: cleanDisplayText(raw.titleHe),
+    bodyHe: cleanDisplayText(raw.bodyHe),
+  };
+  switch (base.category) {
+    case 'history_20y':
+      return { ...base, eraTagHe: cleanDisplayText(base.eraTagHe), recapLineHe: cleanDisplayText(base.recapLineHe) } as T;
+    case 'guinness':
+      return {
+        ...base,
+        locationOrYearHe: cleanDisplayText(base.locationOrYearHe),
+        recordValueHe: cleanDisplayText(base.recordValueHe),
+        didYouKnowHe: cleanDisplayText(base.didYouKnowHe),
+      } as T;
+    case 'joke':
+      return { ...base, setupHe: cleanDisplayText(base.setupHe), punchlineHe: cleanDisplayText(base.punchlineHe) } as T;
+    case 'quote':
+      return {
+        ...base,
+        quoteHe: cleanDisplayText(base.quoteHe),
+        authorHe: cleanDisplayText(base.authorHe),
+        authorRoleHe: c(base.authorRoleHe),
+      } as T;
+    case 'empowerment':
+      return {
+        ...base,
+        durationHintHe: cleanDisplayText(base.durationHintHe),
+        tipHe: cleanDisplayText(base.tipHe),
+        dailyChallengeHe: cleanDisplayText(base.dailyChallengeHe),
+      } as T;
+    case 'articulation':
+      return {
+        ...base,
+        lessonFocusHe: cleanDisplayText(base.lessonFocusHe),
+        insteadOfHe: cleanDisplayText(base.insteadOfHe),
+        sayThisHe: cleanDisplayText(base.sayThisHe),
+        whyItWorksHe: cleanDisplayText(base.whyItWorksHe),
+      } as T;
+    case 'fun_fact':
+      return { ...base, topicHe: cleanDisplayText(base.topicHe), takeawayHe: c(base.takeawayHe) } as T;
+    case 'ways_1001':
+      return { ...base, seriesTitleHe: cleanDisplayText(base.seriesTitleHe), bonusTwistHe: c(base.bonusTwistHe) } as T;
+    case 'quiz':
+      return {
+        ...base,
+        difficultyHe: cleanDisplayText(base.difficultyHe),
+        questionHe: cleanDisplayText(base.questionHe),
+        explanationHe: cleanDisplayText(base.explanationHe),
+        inputPlaceholderHe: c(base.inputPlaceholderHe),
+        options: base.options?.map((o) => ({ ...o, labelHe: cleanDisplayText(o.labelHe) })),
+      } as T;
+    case 'poll':
+      return {
+        ...base,
+        questionHe: cleanDisplayText(base.questionHe),
+        options: base.options.map((o) => ({ ...o, labelHe: cleanDisplayText(o.labelHe) })),
+      } as T;
+    default:
+      return base as T;
+  }
+}
+
 function buildShareText(item: DailyNuggetItem): string {
-  const catLabel = NUGGET_CATEGORY_META[item.category].labelHe;
+  const catLabel = cleanDisplayText(NUGGET_CATEGORY_META[item.category].labelHe);
   switch (item.category) {
     case 'quote':
       return `"${item.quoteHe}" — ${item.authorHe}\n(${catLabel} · chatfxp.com)`;
@@ -83,7 +149,7 @@ function buildShareText(item: DailyNuggetItem): string {
 }
 
 export function DailyNuggetCard({
-  item,
+  item: rawItem,
   liked,
   saved,
   vote,
@@ -100,6 +166,7 @@ export function DailyNuggetCard({
   onShowAnother,
   onDismiss,
 }: DailyNuggetCardProps) {
+  const item = sanitizeNuggetItem(rawItem);
   const [punchlineOpen, setPunchlineOpen] = useState(false);
   const [localPollChoice, setLocalPollChoice] = useState<string | undefined>(undefined);
   const [copiedNotice, setCopiedNotice] = useState<'quote' | 'share' | null>(null);

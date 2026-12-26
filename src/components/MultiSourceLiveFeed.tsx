@@ -24,6 +24,7 @@ import {
   type MultiSourceFeedSnapshot,
 } from '../services/multiSourceFeedService';
 import { formatHebrewTimeAgo } from '../utils/formatters';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 import { useDailyFeedNuggets } from '../hooks/useDailyFeedNuggets';
 import { DailyNuggetCard } from './DailyNuggetCard';
 
@@ -73,10 +74,15 @@ function LiveStoryCard({
   const [imgBroken, setImgBroken] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const displayTitle = cleanDisplayText(item.title);
+  const displaySummary = cleanDisplayText(item.summary);
+  const displaySource = cleanDisplayText(item.sourceLabelHe);
+  const displayMetaBadge = item.metaBadge ? cleanDisplayText(item.metaBadge) : '';
+
   const handleShare = async () => {
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(`${item.title}\n${item.url}`);
+        await navigator.clipboard.writeText(`${displayTitle}\n${item.url}`);
       }
     } catch {
       // ignore clipboard errors
@@ -96,13 +102,13 @@ function LiveStoryCard({
             aria-hidden="true"
           />
           <span className="font-extrabold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-            {item.sourceLabelHe}
+            {displaySource}
           </span>
-          {item.metaBadge && (
+          {displayMetaBadge && (
             <>
               <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
               <span className="text-slate-500 dark:text-slate-400 truncate">
-                {item.metaBadge}
+                {displayMetaBadge}
               </span>
             </>
           )}
@@ -123,18 +129,18 @@ function LiveStoryCard({
           className={`block group ${item.isRtl ? 'text-right' : 'text-left'}`}
         >
           <h3 className="font-display text-[16px] sm:text-[17.5px] font-extrabold text-slate-950 dark:text-white group-hover:text-[var(--theme-accent-text)] leading-snug break-words transition-colors">
-            {item.title}
+            {displayTitle}
           </h3>
         </a>
 
-        {item.summary && (
+        {displaySummary && (
           <p
             dir={item.isRtl ? 'rtl' : 'ltr'}
             className={`text-[13px] sm:text-[13.5px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3 break-words ${
               item.isRtl ? 'text-right' : 'text-left'
             }`}
           >
-            {item.summary}
+            {displaySummary}
           </p>
         )}
 
@@ -147,7 +153,7 @@ function LiveStoryCard({
           >
             <img
               src={item.imageUrl}
-              alt={item.title}
+              alt={displayTitle}
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
@@ -348,7 +354,7 @@ export function MultiSourceLiveFeed({
             </span>
             {snapshot && snapshot.loadedSources.length > 0 && (
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate hidden sm:inline">
-                · {snapshot.loadedSources.join(' · ')}
+                · {snapshot.loadedSources.map((s) => cleanDisplayText(s)).filter(Boolean).join(' · ')}
               </span>
             )}
           </div>

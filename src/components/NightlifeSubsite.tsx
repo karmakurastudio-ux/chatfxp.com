@@ -829,7 +829,7 @@ export function NightlifeSubsite({
         <button
           type="button"
           onClick={() => setMobileFilterOpen(true)}
-          className="flex-1 h-10 px-3.5 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-extrabold text-slate-900 dark:text-white flex items-center justify-between gap-2 shadow-xs"
+          className="flex-1 h-10 px-3.5 rounded-xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] text-xs font-extrabold text-slate-900 dark:text-white flex items-center justify-between gap-2 shadow-xs"
         >
           <span className="inline-flex items-center gap-2 truncate">
             <SlidersHorizontal className="w-4 h-4 text-fuchsia-600 dark:text-fuchsia-400 shrink-0" />
@@ -852,7 +852,7 @@ export function NightlifeSubsite({
           className={`h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1 shrink-0 transition-colors ${
             gpsCoords
               ? 'bg-emerald-600 text-white border-emerald-600'
-              : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-800 dark:text-slate-100'
+              : 'bg-white dark:bg-[var(--portal-surface)] border-[var(--portal-border)] text-slate-800 dark:text-slate-100'
           }`}
         >
           <LocateFixed className={`w-3.5 h-3.5 ${gpsLocating ? 'animate-spin' : ''}`} />
@@ -864,7 +864,7 @@ export function NightlifeSubsite({
           onClick={handleRefreshEvents}
           disabled={isRefreshing}
           aria-label="רענן אירועים"
-          className="h-10 w-10 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 disabled:opacity-50"
+          className="h-10 w-10 rounded-xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
         </button>
@@ -884,7 +884,7 @@ export function NightlifeSubsite({
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
                   active
                     ? 'bg-gradient-to-l from-fuchsia-600 to-amber-500 text-white shadow-md shadow-fuchsia-500/20'
-                    : 'bg-white/92 dark:bg-[#0d1e19]/92 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-fuchsia-400/60'
+                    : 'bg-white/92 dark:bg-[var(--portal-surface)]/92 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-fuchsia-400/60'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -911,7 +911,7 @@ export function NightlifeSubsite({
               setCityFilter(e.target.value);
               if (e.target.value !== 'הכל') setGpsCoords(null);
             }}
-            className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-semibold text-slate-800 dark:text-slate-100"
+            className="h-8 px-2.5 rounded-xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] text-xs font-semibold text-slate-800 dark:text-slate-100"
           >
             {availableCities.map((c) => (
               <option key={c} value={c}>
@@ -928,7 +928,7 @@ export function NightlifeSubsite({
             className={`h-8 px-2.5 rounded-xl border text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               gpsCoords
                 ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200 hover:border-emerald-500'
+                : 'bg-white dark:bg-[var(--portal-surface)] border-[var(--portal-border)] text-slate-700 dark:text-slate-200 hover:border-emerald-500'
             }`}
           >
             <LocateFixed className={`w-3.5 h-3.5 shrink-0 ${gpsLocating ? 'animate-spin' : ''}`} />
@@ -941,7 +941,7 @@ export function NightlifeSubsite({
             className={`h-8 px-2.5 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
               onlyGoing
                 ? 'bg-emerald-600 text-white border-emerald-600'
-                : 'bg-white dark:bg-[#0d1e19] border-[#e2e5dc] dark:border-[#1c352c] text-slate-700 dark:text-slate-200'
+                : 'bg-white dark:bg-[var(--portal-surface)] border-[var(--portal-border)] text-slate-700 dark:text-slate-200'
             }`}
           >
             רק שאני בא/ה
@@ -952,7 +952,7 @@ export function NightlifeSubsite({
             onClick={handleRefreshEvents}
             disabled={isRefreshing}
             title="רענן לוח אירועים"
-            className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 hover:border-fuchsia-400 disabled:opacity-50"
+            className="h-8 px-2.5 rounded-xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 hover:border-fuchsia-400 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span>רענן</span>
@@ -971,9 +971,9 @@ export function NightlifeSubsite({
             role="dialog"
             aria-modal="true"
             aria-label="סינון חיי לילה ואירועים"
-            className="relative z-10 w-[86vw] max-w-[340px] h-full bg-white dark:bg-[#0a1915] border-l border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl flex flex-col"
+            className="relative z-10 w-[86vw] max-w-[340px] h-full bg-white dark:bg-[var(--portal-surface)] border-l border-[var(--portal-border)] shadow-2xl flex flex-col"
           >
-            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-[#1c352c] flex items-center justify-between">
+            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-[var(--portal-border)] flex items-center justify-between">
               <div className="flex items-center gap-2 font-extrabold text-sm text-slate-950 dark:text-white">
                 <SlidersHorizontal className="w-4 h-4 text-fuchsia-600" />
                 <span>סינון וקטגוריות</span>
@@ -982,7 +982,7 @@ export function NightlifeSubsite({
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}
                 aria-label="סגור סינון"
-                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#132922] flex items-center justify-center"
+                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[var(--theme-accent-soft)] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1006,7 +1006,7 @@ export function NightlifeSubsite({
                         className={`w-full px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
                           active
                             ? 'bg-gradient-to-l from-fuchsia-600 to-amber-500 text-white'
-                            : 'bg-slate-50 dark:bg-[#132922] text-slate-800 dark:text-slate-200'
+                            : 'bg-slate-50 dark:bg-[var(--theme-accent-soft)] text-slate-800 dark:text-slate-200'
                         }`}
                       >
                         <span className="inline-flex items-center gap-2">
@@ -1033,7 +1033,7 @@ export function NightlifeSubsite({
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
                         cityFilter === city
                           ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-transparent'
-                          : 'bg-white dark:bg-[#132922] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[#1c352c]'
+                          : 'bg-white dark:bg-[var(--theme-accent-soft)] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[var(--portal-border)]'
                       }`}
                     >
                       {city === 'הכל' ? 'כל הערים' : city}
@@ -1042,7 +1042,7 @@ export function NightlifeSubsite({
                 </div>
               </div>
 
-              <label className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-[#132922] text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer">
+              <label className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-[var(--theme-accent-soft)] text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer">
                 <span>הצג רק אירועים שסימנתי ״אני בא/ה״</span>
                 <input
                   type="checkbox"
@@ -1053,11 +1053,11 @@ export function NightlifeSubsite({
               </label>
             </div>
 
-            <div className="p-4 border-t border-slate-200 dark:border-[#1c352c] flex items-center gap-2">
+            <div className="p-4 border-t border-slate-200 dark:border-[var(--portal-border)] flex items-center gap-2">
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="h-10 px-4 rounded-xl bg-slate-100 dark:bg-[#132922] text-xs font-bold text-slate-700 dark:text-slate-200"
+                className="h-10 px-4 rounded-xl bg-slate-100 dark:bg-[var(--theme-accent-soft)] text-xs font-bold text-slate-700 dark:text-slate-200"
               >
                 אפס
               </button>
@@ -1088,7 +1088,7 @@ export function NightlifeSubsite({
           {/* Empty State for Bookmarks / Reminders / Strict Filters */}
           {filteredCuratedSpots.length === 0 &&
             (sectionFilter === 'saved' || sectionFilter === 'reminders' || sectionFilter !== 'galleries') && (
-              <div className="rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-8 sm:p-10 text-center space-y-3">
+              <div className="rounded-3xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] p-8 sm:p-10 text-center space-y-3">
                 {sectionFilter === 'saved' ? (
                   <Bookmark className="w-9 h-9 mx-auto text-amber-500" />
                 ) : sectionFilter === 'reminders' ? (
@@ -1156,7 +1156,7 @@ export function NightlifeSubsite({
                   return (
                     <article
                       key={spot.id}
-                      className="group rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] overflow-hidden shadow-sm hover:shadow-lg hover:border-fuchsia-400/50 transition-all flex flex-col"
+                      className="group rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] overflow-hidden shadow-sm hover:shadow-lg hover:border-fuchsia-400/50 transition-all flex flex-col"
                     >
                       <div className="relative h-52 overflow-hidden bg-slate-900">
                         <ResilientMedia
@@ -1282,10 +1282,10 @@ export function NightlifeSubsite({
                                 href={spot.mapsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-[#132922] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[#1f3b31] hover:border-emerald-400 font-bold transition-colors"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-[var(--theme-accent-soft)] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[var(--portal-border)] hover:border-emerald-400 font-bold transition-colors"
                                 title={`פתח במפות Google: ${spot.venueName}`}
                               >
-                                <MapPin className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                <MapPin className="w-3 h-3 text-[var(--theme-accent-text)]" />
                                 <span>מפה</span>
                               </a>
                             </div>
@@ -1293,7 +1293,7 @@ export function NightlifeSubsite({
 
                           {/* Attending Active Profiles Stack */}
                           {attendees.length > 0 && (
-                            <div className="pt-2 flex items-center justify-between gap-2 bg-[#f6f8f4] dark:bg-[#132922] rounded-xl px-2.5 py-2 border border-[#e6ebe2] dark:border-[#1f3b31]">
+                            <div className="pt-2 flex items-center justify-between gap-2 bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] rounded-xl px-2.5 py-2 border border-[var(--portal-border)]">
                               <div className="flex items-center gap-2 min-w-0">
                                 <div className="flex items-center -space-x-2 space-x-reverse shrink-0">
                                   {attendees.map((person) => (
@@ -1312,7 +1312,7 @@ export function NightlifeSubsite({
                                         }
                                       }}
                                       title={`הצג כרטיס פרופיל של ${person.displayName} (${person.city})`}
-                                      className="rounded-full ring-2 ring-white dark:ring-[#0d1e19] hover:scale-110 hover:z-10 transition-transform"
+                                      className="rounded-full ring-2 ring-white dark:ring-[var(--portal-surface)] hover:scale-110 hover:z-10 transition-transform"
                                     >
                                       <UserAvatar
                                         name={person.displayName}
@@ -1334,7 +1334,7 @@ export function NightlifeSubsite({
                                   )}
                                 </div>
                               </div>
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--theme-accent-text)] shrink-0">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                                 אונליין
                               </span>
@@ -1342,10 +1342,10 @@ export function NightlifeSubsite({
                           )}
                         </div>
 
-                        <div className="pt-3 border-t border-slate-100 dark:border-[#1c352c] flex items-center justify-between gap-2">
+                        <div className="pt-3 border-t border-slate-100 dark:border-[var(--portal-border)] flex items-center justify-between gap-2">
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
                             <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
-                              <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                              <Users className="w-3.5 h-3.5 text-[var(--theme-accent-text)]" />
                               <span>{goingCount} מגיעים</span>
                             </div>
                             <div className="truncate max-w-[130px]">{spot.dressHintHe}</div>
@@ -1433,7 +1433,7 @@ export function NightlifeSubsite({
             {composerOpen && (
               <form
                 onSubmit={(e) => void handleSubmitShare(e)}
-                className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-fuchsia-200 dark:border-fuchsia-500/30 p-5 space-y-4 shadow-md"
+                className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-fuchsia-200 dark:border-fuchsia-500/30 p-5 space-y-4 shadow-md"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -1464,7 +1464,7 @@ export function NightlifeSubsite({
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                         venueKind === kind
                           ? 'bg-fuchsia-600 text-white'
-                          : 'bg-slate-100 dark:bg-[#132922] text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                          : 'bg-slate-100 dark:bg-[var(--theme-accent-soft)] text-slate-600 dark:text-slate-300 hover:bg-slate-200'
                       }`}
                     >
                       {kind}
@@ -1550,7 +1550,7 @@ export function NightlifeSubsite({
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={uploading}
-                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#132922] hover:bg-slate-200 dark:hover:bg-[#1c352c] text-slate-800 dark:text-slate-100 text-xs font-bold transition-colors"
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[var(--theme-accent-soft)] hover:bg-slate-200 dark:hover:bg-[var(--theme-accent-soft)] text-slate-800 dark:text-slate-100 text-xs font-bold transition-colors"
                     >
                       <Upload className="w-4 h-4 text-fuchsia-600 dark:text-fuchsia-400" />
                       <span>{uploading ? 'מעלה תמונות...' : `הוסף תמונות מהערב (${uploadedTokens.length}/5)`}</span>
@@ -1611,7 +1611,7 @@ export function NightlifeSubsite({
             )}
 
             {filteredPosts.length === 0 ? (
-              <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-8 text-center space-y-2">
+              <div className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] p-8 text-center space-y-2">
                 <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
                   עוד לא פורסמו תמונות בקטגוריה הזו
                 </p>
@@ -1630,7 +1630,7 @@ export function NightlifeSubsite({
                   return (
                     <article
                       key={post.id}
-                      className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] overflow-hidden shadow-sm flex flex-col"
+                      className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] overflow-hidden shadow-sm flex flex-col"
                     >
                       {resolvedImg && (
                         <div className="relative h-52 bg-slate-900 overflow-hidden group">
@@ -1700,7 +1700,7 @@ export function NightlifeSubsite({
                           </div>
                         </div>
 
-                        <div className="pt-2.5 border-t border-slate-100 dark:border-[#1c352c] space-y-2.5">
+                        <div className="pt-2.5 border-t border-slate-100 dark:border-[var(--portal-border)] space-y-2.5">
                           <div className="flex items-center justify-between text-xs">
                             <button
                               type="button"
@@ -1728,7 +1728,7 @@ export function NightlifeSubsite({
                               {comments.map((c) => (
                                 <div
                                   key={c.id}
-                                  className="rounded-xl bg-slate-50 dark:bg-[#132922] px-3 py-2 text-xs"
+                                  className="rounded-xl bg-slate-50 dark:bg-[var(--theme-accent-soft)] px-3 py-2 text-xs"
                                 >
                                   <div className="font-bold text-slate-900 dark:text-white">
                                     {c.authorName}

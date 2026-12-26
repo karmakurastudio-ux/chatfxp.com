@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 import { motion, useReducedMotion } from 'motion/react';
 import { observePostInView } from '../lib/coreOsClient';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 import {
   ArrowBigDown,
   ArrowBigUp,
@@ -1214,7 +1215,7 @@ export function PostFeedSubsite({
   return (
     <div className="space-y-2">
       {/* Compact 2-Row Header Card (scrolls naturally with feed to maximize viewport height) */}
-      <div className="bg-white/88 dark:bg-[#0d1e19]/88 backdrop-blur-md border border-white/55 dark:border-[#1c352c] rounded-2xl p-3 space-y-2 shadow-xs">
+      <div className="bg-white/88 dark:bg-[var(--portal-surface)]/88 backdrop-blur-md border border-white/55 dark:border-[var(--portal-border)] rounded-2xl p-3 space-y-2 shadow-xs">
         {/* ROW 1: Title on Right · Split-Button CTA + Compact Hub Pill on Left */}
         <div className="flex items-center justify-between gap-2 min-w-0">
           <h1 className="text-base sm:text-lg font-display font-extrabold text-slate-900 dark:text-white truncate">
@@ -1227,7 +1228,7 @@ export function PostFeedSubsite({
                 type="button"
                 onClick={() => onNavigateSubsite('hevre')}
                 title="מעבר למחזורי התיכון והאוניברסיטה"
-                className="hidden sm:inline-flex h-8 px-2.5 rounded-lg bg-emerald-600/12 hover:bg-emerald-600/20 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-bold items-center whitespace-nowrap transition-colors"
+                className="hidden sm:inline-flex h-8 px-2.5 rounded-lg bg-[var(--theme-accent-soft)] hover:brightness-95 text-[var(--theme-accent-text)] border border-emerald-500/25 text-[11px] font-bold items-center whitespace-nowrap transition-colors"
               >
                 מתחם חבר׳ה
               </button>
@@ -1244,7 +1245,7 @@ export function PostFeedSubsite({
                   }
                   setComposerOpen((prev) => !prev);
                 }}
-                className="h-8 px-3 rounded-r-xl bg-[#0f5e43] hover:bg-[#0a4632] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                className="h-8 px-3 rounded-r-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 {composerOpen ? <X className="w-3.5 h-3.5" /> : <PenLine className="w-3.5 h-3.5" />}
                 <span>{composerOpen ? 'סגור' : ctaLabel}</span>
@@ -1277,7 +1278,7 @@ export function PostFeedSubsite({
                         }}
                         className={`w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold ${
                           viewMode === 'notebook'
-                            ? 'bg-[#0f5e43]/15 text-[#0f5e43] dark:text-emerald-300'
+                            ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
                             : 'text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
                         }`}
                       >
@@ -1292,7 +1293,7 @@ export function PostFeedSubsite({
                         }}
                         className={`w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold ${
                           viewMode === 'cards'
-                            ? 'bg-[#0f5e43]/15 text-[#0f5e43] dark:text-emerald-300'
+                            ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
                             : 'text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
                         }`}
                       >
@@ -1323,7 +1324,7 @@ export function PostFeedSubsite({
                       }}
                       className="w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-[var(--theme-accent-text)]" />
                       <span>{hasAppliedForSubsite ? 'בקשת ניהול נשלחה' : 'בקשה לניהול קהילה'}</span>
                     </button>
                   )}
@@ -1340,7 +1341,7 @@ export function PostFeedSubsite({
                         <ShieldAlert className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                         <span>חסום תגיות: פוליטיקה</span>
                       </span>
-                      <span className="text-[10px] font-bold text-[#0f5e43] dark:text-emerald-300">
+                      <span className="text-[10px] font-bold text-[var(--theme-accent-text)]">
                         {blockedTags.includes('פוליטיקה') ? 'חסום ✓' : 'פתוח'}
                       </span>
                     </button>
@@ -1352,7 +1353,7 @@ export function PostFeedSubsite({
                         onNavigateSubsite('hevre');
                         setCreateMenuOpen(false);
                       }}
-                      className="sm:hidden w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold text-[#0f5e43] dark:text-emerald-300 hover:bg-black/5 dark:hover:bg-white/10"
+                      className="sm:hidden w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold text-[var(--theme-accent-text)] hover:bg-black/5 dark:hover:bg-white/10"
                     >
                       <span>כניסה למתחם חבר׳ה</span>
                     </button>
@@ -1374,7 +1375,7 @@ export function PostFeedSubsite({
                   applyShortcutTemplate(tpl);
                   setShowMobileShortcuts(false);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#0f5e43] text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[var(--theme-accent)] text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
               >
                 + {tpl.label}
               </button>
@@ -1390,7 +1391,7 @@ export function PostFeedSubsite({
               type="button"
               onClick={() => categoryScrollRef.current?.scrollBy({ left: 180, behavior: 'smooth' })}
               aria-label="גלול קטגוריות ימינה"
-              className="hidden sm:flex w-6 h-6 rounded-full bg-white/90 dark:bg-[#132922] border border-black/10 dark:border-white/10 items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 z-10 hover:border-[#0f5e43]"
+              className="hidden sm:flex w-6 h-6 rounded-full bg-white/90 dark:bg-[var(--theme-accent-soft)] border border-black/10 dark:border-white/10 items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 z-10 hover:border-[var(--theme-accent)]"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -1398,11 +1399,11 @@ export function PostFeedSubsite({
             <div className="relative flex-1 min-w-0 overflow-hidden mx-1">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-white/90 dark:from-[#0d1e19]/90 to-transparent z-[1]"
+                className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-white/90 dark:from-[var(--portal-surface)]/90 to-transparent z-[1]"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-white/90 dark:from-[#0d1e19]/90 to-transparent z-[1]"
+                className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-white/90 dark:from-[var(--portal-surface)]/90 to-transparent z-[1]"
               />
               <div
                 ref={categoryScrollRef}
@@ -1429,7 +1430,7 @@ export function PostFeedSubsite({
               type="button"
               onClick={() => categoryScrollRef.current?.scrollBy({ left: -180, behavior: 'smooth' })}
               aria-label="גלול קטגוריות שמאלה"
-              className="hidden sm:flex w-6 h-6 rounded-full bg-white/90 dark:bg-[#132922] border border-black/10 dark:border-white/10 items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 z-10 hover:border-[#0f5e43]"
+              className="hidden sm:flex w-6 h-6 rounded-full bg-white/90 dark:bg-[var(--theme-accent-soft)] border border-black/10 dark:border-white/10 items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 z-10 hover:border-[var(--theme-accent)]"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -1476,7 +1477,7 @@ export function PostFeedSubsite({
               aria-label="מיין דיונים לפי"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as FeedSortKey)}
-              className="h-7 px-2 rounded-lg bg-slate-100/90 dark:bg-[#132922] border border-black/10 dark:border-white/10 text-[11px] font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#0f5e43] cursor-pointer"
+              className="h-7 px-2 rounded-lg bg-slate-100/90 dark:bg-[var(--theme-accent-soft)] border border-black/10 dark:border-white/10 text-[11px] font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[var(--theme-accent)] cursor-pointer"
             >
               {subsite === 'marketplace' ? (
                 <>
@@ -1523,7 +1524,7 @@ export function PostFeedSubsite({
                 className={`h-7 px-2 rounded-lg text-[11px] font-semibold border whitespace-nowrap ${
                   onlyMine
                     ? 'theme-accent-btn border-transparent'
-                    : 'bg-white/80 dark:bg-[#132922] border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300'
+                    : 'bg-white/80 dark:bg-[var(--theme-accent-soft)] border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300'
                 }`}
               >
                 שלי ({mySubsitePostCount})
@@ -1539,7 +1540,7 @@ export function PostFeedSubsite({
               className={`h-7 w-7 rounded-lg inline-flex items-center justify-center border transition-colors relative ${
                 onlyFavorites
                   ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
-                  : 'bg-white/80 dark:bg-[#132922] border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  : 'bg-white/80 dark:bg-[var(--theme-accent-soft)] border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-current' : ''}`} />
@@ -1557,12 +1558,12 @@ export function PostFeedSubsite({
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300">
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                  <span className="font-semibold text-[var(--theme-accent-text)]">
                     מדד אמינות: 100%
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1 font-medium">
-                    <Flower2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <Flower2 className="w-3.5 h-3.5 text-[var(--theme-accent-text)]" />
                     <span>פרחים שחולקו: {totalFlowersGiven}</span>
                     <span className="text-slate-400">(עד 5 פרחים לשאלה)</span>
                   </span>
@@ -1695,14 +1696,14 @@ export function PostFeedSubsite({
       {composerOpen && (
         <form
           onSubmit={handlePublish}
-          className="bg-white/92 dark:bg-[#0b1f19]/92 backdrop-blur-md border border-emerald-200/80 dark:border-emerald-800/60 rounded-2xl p-5 space-y-4"
+          className="bg-white/92 dark:bg-[var(--portal-surface)]/92 backdrop-blur-md border border-emerald-200/80 dark:border-[var(--portal-border)] rounded-2xl p-5 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {ctaLabel} · <span className="text-xs font-normal text-slate-500">{config.shortLabelHe}</span>
             </h3>
             <div className="flex items-center gap-3">
-              <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#eef4ec] dark:bg-[#0f261e] text-xs">
+              <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] text-xs">
                 <button
                   type="button"
                   onClick={() => setComposerTab('write')}
@@ -1733,7 +1734,7 @@ export function PostFeedSubsite({
                     type="checkbox"
                     checked={draftAnon}
                     onChange={(e) => setDraftAnon(e.target.checked)}
-                    className="rounded border-emerald-300 text-[#0f5e43] focus:ring-emerald-500 accent-[#0f5e43]"
+                    className="rounded border-emerald-300 text-[var(--theme-accent-text)] focus:ring-emerald-500 accent-[var(--theme-accent)]"
                   />
                   אנונימי
                 </label>
@@ -1743,15 +1744,15 @@ export function PostFeedSubsite({
 
           {/* Official Editorial Alter-User Persona Selector */}
           {canUseEditorialPersonas && activePersonas.length > 0 && (
-            <div className="p-2.5 rounded-xl bg-emerald-50/75 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/55 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-1.5 text-[#0f5e43] dark:text-emerald-200 font-medium">
+            <div className="p-2.5 rounded-xl bg-[var(--theme-accent-soft)] border border-emerald-200/80 dark:border-[var(--portal-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 text-[var(--theme-accent-text)] font-medium">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>פרסם בתור:</span>
               </div>
               <select
                 value={selectedPersonaId}
                 onChange={(e) => setSelectedPersonaId(e.target.value)}
-                className="h-8 px-2.5 rounded-lg bg-white dark:bg-[#0f261e] border border-emerald-200 dark:border-emerald-800 text-xs font-medium text-slate-900 dark:text-slate-100"
+                className="h-8 px-2.5 rounded-lg bg-white dark:bg-[var(--theme-accent-soft)] border border-emerald-200 dark:border-[var(--portal-border)] text-xs font-medium text-slate-900 dark:text-slate-100"
               >
                 <option value="">הפרופיל האישי שלי</option>
                 {activePersonas.map((p) => (
@@ -1811,7 +1812,7 @@ export function PostFeedSubsite({
                   }
                   setComposerTab('write');
                 }}
-                className="h-8 px-2.5 rounded-lg bg-[#eef4ec] dark:bg-[#112c24]/85 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 text-slate-700 dark:text-slate-200 hover:text-[#0f5e43] dark:hover:text-emerald-300 text-xs font-medium transition-colors whitespace-nowrap"
+                className="h-8 px-2.5 rounded-lg bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)]/85 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 text-slate-700 dark:text-slate-200 hover:text-[var(--theme-accent-text)] text-xs font-medium transition-colors whitespace-nowrap"
               >
                 {intent.label}
               </button>
@@ -1836,7 +1837,7 @@ export function PostFeedSubsite({
                       ? 'לדוגמה: אייפון 16 פרו 256GB שמור כחדש'
                       : 'לדוגמה: שאלה על בגרות 5 יח״ל או יום המאה...'
                 }
-                className="w-full h-10 px-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f261e] border border-[#d5e2d2] dark:border-emerald-900/50 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full h-10 px-3 rounded-xl bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] dark:border-[var(--portal-border)] text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
@@ -1847,7 +1848,7 @@ export function PostFeedSubsite({
               <select
                 value={draftCategory}
                 onChange={(e) => setDraftCategory(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f261e] border border-[#d5e2d2] dark:border-emerald-900/50 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full h-10 px-3 rounded-xl bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] dark:border-[var(--portal-border)] text-sm text-slate-900 dark:text-slate-100"
               >
                 {config.categoriesHe
                   .filter((c) => c !== 'הכל')
@@ -1862,9 +1863,9 @@ export function PostFeedSubsite({
 
           {/* Smart Predictive Text & Auto-Category Helper */}
           {activePrediction && composerTab === 'write' && (
-            <div className="p-3 rounded-xl bg-emerald-50/75 dark:bg-emerald-950/35 border border-emerald-200/75 dark:border-emerald-900/50 space-y-2">
+            <div className="p-3 rounded-xl bg-[var(--theme-accent-soft)] border border-emerald-200/75 dark:border-[var(--portal-border)] space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-[#0f5e43] dark:text-emerald-300 inline-flex items-center gap-1.5">
+                <span className="font-medium text-[var(--theme-accent-text)] inline-flex items-center gap-1.5">
                   <Wand2 className="w-3.5 h-3.5" />
                   השלמה חכמה לטקסט שלך:
                 </span>
@@ -1874,7 +1875,7 @@ export function PostFeedSubsite({
                     <button
                       type="button"
                       onClick={() => setDraftCategory(activePrediction.suggestedCategory!)}
-                      className="text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-300 underline"
+                      className="text-[11px] font-semibold text-[var(--theme-accent-text)] underline"
                     >
                       העבר לקטגוריית {activePrediction.suggestedCategory}
                     </button>
@@ -1888,7 +1889,7 @@ export function PostFeedSubsite({
                     onClick={() =>
                       setDraftBody((prev) => (prev.trim() ? `${prev.trim()} ${phrase}` : phrase))
                     }
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#0f261e] border border-emerald-200 dark:border-emerald-800 text-xs text-slate-700 dark:text-slate-200 hover:border-emerald-500 text-right transition-colors"
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[var(--theme-accent-soft)] border border-emerald-200 dark:border-[var(--portal-border)] text-xs text-slate-700 dark:text-slate-200 hover:border-emerald-500 text-right transition-colors"
                   >
                     + {phrase}
                   </button>
@@ -1915,7 +1916,7 @@ export function PostFeedSubsite({
                 className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 resize-y"
               />
               {draftYouTubeRefs.length > 0 && (
-                <div className="text-xs text-emerald-700 dark:text-emerald-400">
+                <div className="text-xs text-[var(--theme-accent-text)]">
                   זוהה קישור YouTube ({draftYouTubeRefs.length}) — תצוגה מקדימה אינטראקטיבית תוצג אוטומטית בפוסט!
                 </div>
               )}
@@ -1946,8 +1947,8 @@ export function PostFeedSubsite({
                     onClick={() => toggleDraftTag(tag)}
                     className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
                       selected
-                        ? 'bg-[#0f5e43] border-[#0f5e43] text-white'
-                        : 'bg-[#f4f7f2] dark:bg-[#0f261e] border-[#d5e2d2] dark:border-emerald-900/50 text-slate-700 dark:text-slate-300'
+                        ? 'bg-[var(--theme-accent)] border-[var(--theme-accent)] text-white'
+                        : 'bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] border-[var(--portal-border)] dark:border-[var(--portal-border)] text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     #{tag}
@@ -1961,7 +1962,7 @@ export function PostFeedSubsite({
                     key={custom}
                     type="button"
                     onClick={() => toggleDraftTag(custom)}
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[#0f5e43] border border-[#0f5e43] text-white"
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--theme-accent)] border border-[var(--theme-accent)] text-white"
                   >
                     #{custom} ×
                   </button>
@@ -2201,7 +2202,7 @@ export function PostFeedSubsite({
 
       {/* Feed Content — Scales smoothly with wider viewports */}
       {filteredPosts.length === 0 ? (
-        <div className="bg-white/90 dark:bg-[#0b1f19]/90 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-900/45 rounded-2xl p-10 text-center space-y-3">
+        <div className="bg-white/90 dark:bg-[var(--portal-surface)]/90 backdrop-blur-md border border-[var(--portal-border)] dark:border-[var(--portal-border)] rounded-2xl p-10 text-center space-y-3">
           <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
             עדיין אין פוסטים שמתאימים לסינון הזה
           </p>
@@ -2308,25 +2309,25 @@ export function PostFeedSubsite({
                     authorName: post.authorName,
                   })
                 }
-                className={`bg-white/92 dark:bg-[#0b1f19]/92 backdrop-blur-md border rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${
+                className={`bg-white/92 dark:bg-[var(--portal-surface)]/92 backdrop-blur-md border rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${
                   isExpanded
                     ? 'topic-raised-front border-emerald-500/80 dark:border-emerald-400/80 ring-2 ring-emerald-500/20'
                     : hasOtherFocused
-                      ? 'topic-settled-back border-[#d5e2d2]/80 dark:border-emerald-900/45 hover:opacity-100'
+                      ? 'topic-settled-back border-[var(--portal-border)]/80 dark:border-[var(--portal-border)] hover:opacity-100'
                       : highlightedArticleId === post.id
                         ? 'border-emerald-500/80 dark:border-emerald-400/80 ring-2 ring-emerald-500/18 shadow-md'
-                        : 'border-[#d5e2d2]/90 dark:border-emerald-900/45 hover:border-emerald-400/60 dark:hover:border-emerald-700/60 hover:-translate-y-0.5 hover:shadow-sm'
+                        : 'border-[var(--portal-border)]/90 dark:border-[var(--portal-border)] hover:border-emerald-400/60 dark:hover:border-emerald-700/60 hover:-translate-y-0.5 hover:shadow-sm'
                 }`}
               >
                 {isExpanded && (
-                  <div className="px-4 py-1.5 bg-emerald-50/85 dark:bg-emerald-950/45 border-b border-emerald-200/75 dark:border-emerald-800/50 flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-semibold text-[#0f5e43] dark:text-emerald-300">
+                  <div className="px-4 py-1.5 bg-[var(--theme-accent-soft)] border-b border-emerald-200/75 dark:border-[var(--portal-border)] flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-semibold text-[var(--theme-accent-text)]">
                       נושא פתוח בחזית
                     </span>
                     <button
                       type="button"
                       onClick={() => setExpandedPostId(null)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-[#0f261e] border border-emerald-200/80 dark:border-emerald-800 text-slate-700 dark:text-slate-200 hover:text-[#0f5e43] dark:hover:text-emerald-300 font-medium transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-[var(--theme-accent-soft)] border border-emerald-200/80 dark:border-[var(--portal-border)] text-slate-700 dark:text-slate-200 hover:text-[var(--theme-accent-text)] font-medium transition-colors"
                     >
                       <X className="w-3 h-3" />
                       <span>החזר למקום</span>
@@ -2419,7 +2420,7 @@ export function PostFeedSubsite({
                                   post.city,
                                 )
                               }
-                              className="font-semibold text-slate-900 dark:text-slate-100 hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:underline transition-colors"
+                              className="font-semibold text-slate-900 dark:text-slate-100 hover:text-[var(--theme-accent-text)] hover:underline transition-colors"
                             >
                               {post.authorName}
                             </button>
@@ -2429,7 +2430,7 @@ export function PostFeedSubsite({
                             </span>
                           )}
                           {post.isOfficialEditorial && (
-                            <span className="mr-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-400">
+                            <span className="mr-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--theme-accent-text)]">
                               <ShieldCheck className="w-3 h-3 inline" />
                               מערכת מאומתת
                             </span>
@@ -2469,7 +2470,7 @@ export function PostFeedSubsite({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         {subsite === 'marketplace' && !resolvedImg && (
-                          <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-300 font-mono tabular-nums">
+                          <span className="px-2.5 py-1 rounded-xl bg-[var(--theme-accent-soft)] border border-emerald-200/80 dark:border-[var(--portal-border)] text-xs sm:text-sm font-extrabold text-[var(--theme-accent-text)] font-mono tabular-nums">
                             {formatShekels(post.price)}
                           </span>
                         )}
@@ -2595,7 +2596,7 @@ export function PostFeedSubsite({
                           maxLength={VALIDATION_LIMITS.titleMax}
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value)}
-                          className="w-full h-10 px-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f261e] border border-emerald-300 dark:border-emerald-800 text-sm font-medium text-slate-900 dark:text-slate-100"
+                          className="w-full h-10 px-3 rounded-xl bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] border border-emerald-300 dark:border-[var(--portal-border)] text-sm font-medium text-slate-900 dark:text-slate-100"
                         />
                         <RichTextToolbar
                           onInsertSnippet={(before, after = '', placeholder = '') =>
@@ -2650,7 +2651,7 @@ export function PostFeedSubsite({
                               type="button"
                               disabled={savingEdit}
                               onClick={() => void handleSaveEdit(post)}
-                              className="h-8 px-4 rounded-lg bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-medium transition-colors"
+                              className="h-8 px-4 rounded-lg theme-accent-btn text-xs font-medium transition-colors"
                             >
                               {savingEdit ? 'שומר...' : 'שמור עריכה'}
                             </button>
@@ -2664,8 +2665,8 @@ export function PostFeedSubsite({
                           onClick={openReading}
                           className="block w-full text-right group/title focus-visible:outline-none"
                         >
-                          <h3 className="text-[17px] sm:text-[19px] font-display font-bold tracking-[-0.01em] text-slate-900 dark:text-white group-hover/title:text-[#0f5e43] dark:group-hover/title:text-emerald-300 leading-snug transition-colors">
-                            {post.title}
+                          <h3 className="text-[17px] sm:text-[19px] font-display font-bold tracking-[-0.01em] text-slate-900 dark:text-white group-hover/title:text-[var(--theme-accent-text)] leading-snug transition-colors">
+                            {cleanDisplayText(post.title)}
                           </h3>
                         </button>
 
@@ -2684,10 +2685,10 @@ export function PostFeedSubsite({
                               className="cursor-pointer space-y-1"
                             >
                               <p className="text-[14px] sm:text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
-                                {post.body.replace(/\[(?:gif|img):[^\]]+\]/g, '').trim()}
+                                {cleanDisplayText(post.body.replace(/\[(?:gif|img):[^\]]+\]/g, ''))}
                               </p>
                               {post.body.length > 130 && (
-                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f5e43] dark:text-emerald-400">
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--theme-accent-text)]">
                                   <BookOpen className="w-3.5 h-3.5" />
                                   פתח לקריאה מלאה
                                 </span>
@@ -2708,7 +2709,7 @@ export function PostFeedSubsite({
                                 key={tag}
                                 type="button"
                                 onClick={() => setActiveTagFilter(tag === activeTagFilter ? '' : tag)}
-                                className="text-[#0f5e43] dark:text-emerald-400 hover:underline font-medium"
+                                className="text-[var(--theme-accent-text)] hover:underline font-medium"
                               >
                                 #{tag}
                               </button>
@@ -2744,12 +2745,12 @@ export function PostFeedSubsite({
                               }}
                               className={`w-full relative overflow-hidden text-right px-3.5 py-2.5 rounded-xl border text-xs font-medium transition-colors flex items-center justify-between gap-3 ${
                                 picked
-                                  ? 'border-[#0f5e43] dark:border-emerald-400 bg-emerald-50/75 dark:bg-emerald-950/40 text-[#0f5e43] dark:text-emerald-200'
-                                  : 'border-[#d5e2d2] dark:border-emerald-900/50 hover:border-emerald-400/60 text-slate-800 dark:text-slate-200'
+                                  ? 'border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
+                                  : 'border-[var(--portal-border)] dark:border-[var(--portal-border)] hover:border-emerald-400/60 text-slate-800 dark:text-slate-200'
                               }`}
                             >
                               <span className="relative z-10 flex items-center gap-2">
-                                {picked && <Check className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />}
+                                {picked && <Check className="w-3.5 h-3.5 text-[var(--theme-accent-text)]" />}
                                 {opt}
                               </span>
                               {myVote !== undefined && (
@@ -2826,7 +2827,7 @@ export function PostFeedSubsite({
                           animate={{ scale: 1 }}
                           className={`px-2 text-[13px] font-mono font-bold tabular-nums ${
                             myPostVote === 1
-                              ? 'text-emerald-700 dark:text-emerald-400'
+                              ? 'text-[var(--theme-accent-text)]'
                               : myPostVote === -1
                                 ? 'text-rose-600 dark:text-rose-400'
                                 : 'text-slate-900 dark:text-slate-100'
@@ -2872,8 +2873,8 @@ export function PostFeedSubsite({
                       aria-expanded={isExpanded}
                       className={`inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl text-[13px] font-bold transition-colors ${
                         isExpanded
-                          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-[#0f5e43] dark:text-emerald-300'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-[#edf3eb] dark:hover:bg-[#132d25]'
+                          ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-[var(--theme-accent-soft)] dark:hover:bg-[var(--theme-accent-soft)]'
                       }`}
                     >
                       <MessageSquare className="w-[18px] h-[18px]" />
@@ -2934,7 +2935,7 @@ export function PostFeedSubsite({
                       onClick={() => onSharePost(post)}
                       title="שתף קישור ישיר לפוסט"
                       aria-label="שתף פוסט"
-                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-[#edf3eb] dark:hover:bg-[#132d25] hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-[var(--theme-accent-soft)] dark:hover:bg-[var(--theme-accent-soft)] hover:text-[var(--theme-accent-text)] transition-colors whitespace-nowrap"
                     >
                       <Share2 className="w-[18px] h-[18px]" />
                     </button>
@@ -2950,7 +2951,7 @@ export function PostFeedSubsite({
                           rel="noopener noreferrer"
                           title="שתף בוואטסאפ"
                           aria-label="שתף בוואטסאפ"
-                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs font-semibold text-[var(--theme-accent-text)] hover:bg-[var(--theme-accent-soft)] transition-colors whitespace-nowrap"
                         >
                           <MessageCircle className="w-[16px] h-[16px]" />
                           <span className="hidden xl:inline">וואטסאפ</span>
@@ -3010,7 +3011,7 @@ export function PostFeedSubsite({
                               `היי ${post.authorName}, לגבי "${post.title}" (${formatShekels(post.price)}) — האם עדיין רלוונטי?`,
                             );
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)] hover:bg-emerald-100 dark:hover:bg-emerald-950/70 transition-colors whitespace-nowrap"
                         >
                           הצע מחיר
                         </button>
@@ -3026,7 +3027,7 @@ export function PostFeedSubsite({
                         }}
                         title={subsite === 'marketplace' ? 'הודעה למוכר' : 'צ׳אט עם הכותב'}
                         aria-label={subsite === 'marketplace' ? 'הודעה למוכר' : 'צ׳אט עם הכותב'}
-                        className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium text-[#0f5e43] dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/45 transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--theme-accent-text)] hover:bg-[var(--theme-accent-soft)] transition-colors whitespace-nowrap"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">
@@ -3038,7 +3039,7 @@ export function PostFeedSubsite({
                 </div>
 
                 {/* Live Post View Counter & Country Breakdown Stats */}
-                <div className="px-5 py-2 border-t border-[#e5ede3] dark:border-emerald-900/40 bg-[#f6f9f4]/70 dark:bg-[#081713]/50">
+                <div className="px-5 py-2 border-t border-[#e5ede3] dark:border-[var(--portal-border)] bg-[#f6f9f4]/70 dark:bg-[#081713]/50">
                   {getPostStat ? (
                     <PostAnalyticsBadge
                       post={post}
@@ -3052,11 +3053,11 @@ export function PostFeedSubsite({
 
                 {/* Expandable Notebook Reading Page + Prev/Next Flipper + Live "Writing..." Comments */}
                 {isExpanded && (
-                  <div className="px-4 sm:px-5 py-4 bg-[#f4f7f2]/85 dark:bg-[#081713]/75 border-t border-[#dce6d8] dark:border-emerald-900/45 space-y-3">
+                  <div className="px-4 sm:px-5 py-4 bg-[var(--theme-accent-soft)]/85 dark:bg-[#081713]/75 border-t border-[var(--portal-border)] dark:border-[var(--portal-border)] space-y-3">
                     {/* Familiar Notebook Page Navigation Strip */}
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#dce6d8] dark:border-emerald-900/45 text-xs">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--portal-border)] dark:border-[var(--portal-border)] text-xs">
                       <span className="font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
-                        <BookOpen className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                        <BookOpen className="w-3.5 h-3.5 text-[var(--theme-accent-text)]" />
                         <span>
                           דף {idx + 1} מתוך {filteredPosts.length}
                         </span>
@@ -3074,7 +3075,7 @@ export function PostFeedSubsite({
                                 .getElementById(`article-${prevPost.id}`)
                                 ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                             }}
-                            className="h-7 px-2 rounded-lg bg-white dark:bg-[#112a22] border border-[#d5e2d2] dark:border-emerald-800/55 text-slate-700 dark:text-slate-200 hover:border-emerald-500 inline-flex items-center gap-1 font-medium transition-colors"
+                            className="h-7 px-2 rounded-lg bg-white dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] dark:border-[var(--portal-border)] text-slate-700 dark:text-slate-200 hover:border-emerald-500 inline-flex items-center gap-1 font-medium transition-colors"
                           >
                             <ChevronRight className="w-3.5 h-3.5" />
                             <span>הקודם</span>
@@ -3092,7 +3093,7 @@ export function PostFeedSubsite({
                                 .getElementById(`article-${nextPost.id}`)
                                 ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                             }}
-                            className="h-7 px-2 rounded-lg bg-white dark:bg-[#112a22] border border-[#d5e2d2] dark:border-emerald-800/55 text-slate-700 dark:text-slate-200 hover:border-emerald-500 inline-flex items-center gap-1 font-medium transition-colors"
+                            className="h-7 px-2 rounded-lg bg-white dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] dark:border-[var(--portal-border)] text-slate-700 dark:text-slate-200 hover:border-emerald-500 inline-flex items-center gap-1 font-medium transition-colors"
                           >
                             <span>הבא</span>
                             <ChevronLeft className="w-3.5 h-3.5" />
@@ -3145,7 +3146,7 @@ export function PostFeedSubsite({
 
                     {/* Stips (tips) 5-Flower Per-Question Counter */}
                     {subsite === 'tips' && comments.length > 0 && (
-                      <div className="flex items-center justify-between text-[11px] text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 px-3 py-1.5 rounded-lg">
+                      <div className="flex items-center justify-between text-[11px] text-[var(--theme-accent-text)] bg-[var(--theme-accent-soft)] px-3 py-1.5 rounded-lg">
                         <span className="inline-flex items-center gap-1.5 font-medium">
                           <Flower2 className="w-3.5 h-3.5" />
                           <span>חלוקת פרחים לתשובות הטובות ביותר</span>
@@ -3177,9 +3178,9 @@ export function PostFeedSubsite({
                               key={c.id}
                               className={`flex items-start justify-between gap-2 text-xs rounded-xl transition-colors ${
                                 hasFlower
-                                  ? 'p-2.5 bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-900/50'
+                                  ? 'p-2.5 bg-[var(--theme-accent-soft)] border border-emerald-200/80 dark:border-[var(--portal-border)]'
                                   : subsite === 'ask' && cVote === 1
-                                    ? 'p-2.5 bg-emerald-50/65 dark:bg-emerald-950/25 border border-emerald-200/75 dark:border-emerald-900/45'
+                                    ? 'p-2.5 bg-[var(--theme-accent-soft)] border border-emerald-200/75 dark:border-[var(--portal-border)]'
                                     : ''
                               }`}
                             >
@@ -3214,7 +3215,7 @@ export function PostFeedSubsite({
                                         onClick={() =>
                                           handlePeekAuthor(c.authorId, c.authorName, c.authorAvatar)
                                         }
-                                        className="font-semibold text-slate-800 dark:text-slate-200 hover:text-[#0f5e43] dark:hover:text-emerald-400 hover:underline transition-colors"
+                                        className="font-semibold text-slate-800 dark:text-slate-200 hover:text-[var(--theme-accent-text)] hover:underline transition-colors"
                                       >
                                         {c.authorName}
                                       </button>
@@ -3230,7 +3231,7 @@ export function PostFeedSubsite({
                                     {hasFlower && (
                                       <>
                                         <span aria-hidden="true">·</span>
-                                        <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                        <span className="text-[var(--theme-accent-text)] font-semibold">
                                           זכה בפרח
                                         </span>
                                       </>
@@ -3238,7 +3239,7 @@ export function PostFeedSubsite({
                                     {subsite === 'ask' && cVote === 1 && (
                                       <>
                                         <span aria-hidden="true">·</span>
-                                        <span className="text-[#0f5e43] dark:text-emerald-400 font-semibold">
+                                        <span className="text-[var(--theme-accent-text)] font-semibold">
                                           עצה מומלצת
                                         </span>
                                       </>
@@ -3267,7 +3268,7 @@ export function PostFeedSubsite({
                                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border transition-colors ${
                                           cVote === 1
                                             ? 'theme-accent-btn border-transparent font-semibold'
-                                            : 'border-[#d5e2d2] dark:border-emerald-800/55 hover:border-emerald-500'
+                                            : 'border-[var(--portal-border)] dark:border-[var(--portal-border)] hover:border-emerald-500'
                                         }`}
                                       >
                                         <ThumbsUp className="w-3 h-3" />
@@ -3279,7 +3280,7 @@ export function PostFeedSubsite({
                                           type="button"
                                           onClick={() => onVoteKarma(`comment:${c.id}`, 1)}
                                           className={`inline-flex items-center gap-0.5 hover:text-emerald-600 ${
-                                            cVote === 1 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : ''
+                                            cVote === 1 ? 'text-[var(--theme-accent-text)] font-bold' : ''
                                           }`}
                                         >
                                           <ArrowBigUp className="w-3.5 h-3.5" />
@@ -3348,7 +3349,7 @@ export function PostFeedSubsite({
                             aria-live="polite"
                             className="flex items-center gap-2 text-[11px] font-medium text-slate-600 dark:text-slate-300 px-1"
                           >
-                            <span className="writing-dots text-[#0f5e43] dark:text-emerald-400 shrink-0" aria-hidden="true">
+                            <span className="writing-dots text-[var(--theme-accent-text)] shrink-0" aria-hidden="true">
                               <span />
                               <span />
                               <span />
@@ -3382,8 +3383,8 @@ export function PostFeedSubsite({
                             title="תייג פרופיל מהקהילה (@) לקבלת תגובה ישירה"
                             className={`h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
                               commentTool === 'mention'
-                                ? 'border-[#0f5e43] bg-[#0f5e43] text-white'
-                                : 'border-[#d5e2d2] dark:border-emerald-900/55 bg-white dark:bg-[#0f261e] text-slate-500 hover:text-[#0f5e43]'
+                                ? 'border-[var(--theme-accent)] theme-accent-btn'
+                                : 'border-[var(--portal-border)] dark:border-[var(--portal-border)] bg-white dark:bg-[var(--theme-accent-soft)] text-slate-500 hover:text-[var(--theme-accent-text)]'
                             }`}
                           >
                             <AtSign className="w-4 h-4" />
@@ -3392,7 +3393,7 @@ export function PostFeedSubsite({
                             type="button"
                             onClick={() => setCommentTool(commentTool === 'emoji' ? 'none' : 'emoji')}
                             aria-label="הוסף אימוג׳י לתגובה"
-                            className="h-9 w-9 rounded-xl border border-[#d5e2d2] dark:border-emerald-900/55 bg-white dark:bg-[#0f261e] text-slate-500 hover:text-[#0f5e43] dark:hover:text-emerald-400 flex items-center justify-center shrink-0 transition-colors"
+                            className="h-9 w-9 rounded-xl border border-[var(--portal-border)] dark:border-[var(--portal-border)] bg-white dark:bg-[var(--theme-accent-soft)] text-slate-500 hover:text-[var(--theme-accent-text)] flex items-center justify-center shrink-0 transition-colors"
                           >
                             <Smile className="w-4 h-4" />
                           </button>
@@ -3400,7 +3401,7 @@ export function PostFeedSubsite({
                             type="button"
                             onClick={() => setCommentTool(commentTool === 'gif' ? 'none' : 'gif')}
                             aria-label="הוסף GIF לתגובה"
-                            className="h-9 w-9 rounded-xl border border-[#d5e2d2] dark:border-emerald-900/55 bg-white dark:bg-[#0f261e] text-slate-500 hover:text-[#0f5e43] dark:hover:text-emerald-400 flex items-center justify-center shrink-0 transition-colors"
+                            className="h-9 w-9 rounded-xl border border-[var(--portal-border)] dark:border-[var(--portal-border)] bg-white dark:bg-[var(--theme-accent-soft)] text-slate-500 hover:text-[var(--theme-accent-text)] flex items-center justify-center shrink-0 transition-colors"
                           >
                             <Film className="w-4 h-4" />
                           </button>
@@ -3417,7 +3418,7 @@ export function PostFeedSubsite({
                               }
                             }}
                             placeholder="כתוב תגובה, תייג @שם לתגובה אישית, או צרף GIF..."
-                            className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-[#0f261e] border border-[#d5e2d2] dark:border-emerald-900/55 text-xs text-slate-900 dark:text-slate-100"
+                            className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] dark:border-[var(--portal-border)] text-xs text-slate-900 dark:text-slate-100"
                           />
                           {(subsite === 'ask' || subsite === 'tips') && (
                             <label className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 shrink-0 cursor-pointer">
@@ -3434,7 +3435,7 @@ export function PostFeedSubsite({
                             disabled={submittingComment || !commentInput.trim()}
                             onClick={() => void handleSendComment(post)}
                             aria-label="שלח תגובה"
-                            className="h-9 px-3 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1 shrink-0 transition-colors"
+                            className="h-9 px-3 rounded-xl theme-accent-btn disabled:opacity-50 text-xs font-medium inline-flex items-center gap-1 shrink-0 transition-colors"
                           >
                             <Send className="w-3.5 h-3.5" />
                             שלח
@@ -3492,7 +3493,7 @@ export function PostFeedSubsite({
                     });
                   }
                 }}
-                className="px-5 py-2.5 rounded-xl border border-[#d5e2d2] dark:border-emerald-800/55 bg-white/90 dark:bg-[#0b1f19]/90 hover:border-emerald-500 hover:text-[#0f5e43] dark:hover:text-emerald-300 text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl border border-[var(--portal-border)] dark:border-[var(--portal-border)] bg-white/90 dark:bg-[var(--portal-surface)]/90 hover:border-emerald-500 hover:text-[var(--theme-accent-text)] text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-50"
               >
                 {loadingMoreRemotePosts
                   ? 'טוען דיונים נוספים...'

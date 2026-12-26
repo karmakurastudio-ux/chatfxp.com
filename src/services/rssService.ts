@@ -1,6 +1,7 @@
 import type { RssArticle, RssTopicId } from '../types/portal';
 import { fetchApiFeeds, isApiConfigured } from './apiClient';
 import { readTtlCache, writeTtlCache } from './ttlCache';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 
 const RSS_CACHE_KEY = 'rss-feed-items';
 const RSS_TTL_MS = 5 * 60_000;
@@ -111,8 +112,15 @@ export const FALLBACK_RSS_HEADLINES: readonly RssArticle[] = [
   },
 ];
 
-function stripHtml(input: string): string {
-  return input.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+function sanitizeRssArticle(article: RssArticle): RssArticle {
+  return {
+    ...article,
+    sourceName: cleanDisplayText(article.sourceName) || 'חדשות',
+    topicLabelHe: cleanDisplayText(article.topicLabelHe) || 'חדשות',
+    categoryHe: cleanDisplayText(article.categoryHe) || cleanDisplayText(article.topicLabelHe) || 'חדשות',
+    title: cleanDisplayText(article.title),
+    summary: cleanDisplayText(article.summary, 260),
+  };
 }
 
 async function fetchWithTimeout(url: string, timeoutMs = 5000): Promise<Response> {
@@ -139,14 +147,14 @@ async function fetchViaRss2Json(src: (typeof PUBLIC_RSS_SOURCES)[number]): Promi
     }>;
   };
   if (data.status !== 'ok' || !Array.isArray(data.items)) return [];
-  return data.items.slice(0, 8).map((item, i) => ({
+  return data.items.slice(0, 8).map((item, i) => sanitizeRssArticle({
     id: `r2j-${src.sourceId}-${i}-${(item.title || '').slice(0, 12)}`,
     sourceId: src.sourceId,
     sourceName: src.sourceName,
     topicId: src.topicId,
     topicLabelHe: src.topicLabelHe,
-    title: stripHtml(item.title || ''),
-    summary: stripHtml(item.description || '').slice(0, 260),
+    title: item.title || '',
+    summary: item.description || '',
     link: item.link || '',
     publishedAt: item.pubDate || new Date().toISOString(),
     categoryHe: src.topicLabelHe,
@@ -164,11 +172,11 @@ async function fetchViaAllOriginsXml(src: (typeof PUBLIC_RSS_SOURCES)[number]): 
   const nodes = Array.from(doc.querySelectorAll('item')).slice(0, 8);
   return nodes
     .map((node, i) => {
-      const title = stripHtml(node.querySelector('title')?.textContent || '');
+      const title = cleanDisplayText(node.querySelector('title')?.textContent || '');
       const link = (node.querySelector('link')?.textContent || '').trim();
-      const summary = stripHtml(node.querySelector('description')?.textContent || '').slice(0, 260);
+      const summary = cleanDisplayText(node.querySelector('description')?.textContent || '', 260);
       const publishedAt = (node.querySelector('pubDate')?.textContent || '').trim() || new Date().toISOString();
-      return {
+      return sanitizeRssArticle({
         id: `ao-${src.sourceId}-${i}-${title.slice(0, 12)}`,
         sourceId: src.sourceId,
         sourceName: src.sourceName,
@@ -180,7 +188,7 @@ async function fetchViaAllOriginsXml(src: (typeof PUBLIC_RSS_SOURCES)[number]): 
         publishedAt,
         categoryHe: src.topicLabelHe,
         isLive: true,
-      };
+      });
     })
     .filter((a) => a.title.length > 4);
 }
@@ -194,7 +202,9 @@ function mapCategoryToTopicId(category: string, source: string): RssTopicId {
 
 export function getCachedRssArticles(): RssArticle[] {
   const cached = readTtlCache<RssArticle[]>(RSS_CACHE_KEY);
-  return cached?.value?.length ? cached.value : [...FALLBACK_RSS_HEADLINES];
+  return cached?.value?.length
+    ? cached.value.map(sanitizeRssArticle).filter((a) => a.title.length > 0)
+    : FALLBACK_RSS_HEADLINES.map(sanitizeRssArticle);
 }
 
 /**
@@ -206,7 +216,7 @@ export function getCachedRssArticles(): RssArticle[] {
 export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssArticle[]> {
   const cached = readTtlCache<RssArticle[]>(RSS_CACHE_KEY);
   if (cached && !cached.isStale && cached.value.length > 0 && !forceRefresh) {
-    return cached.value;
+    return cached.value.map(sanitizeRssArticle).filter((a) => a.title.length > 0);
   }
 
   // Tier 1: Cloudflare Worker /api/feeds edge-cached proxy
@@ -214,9 +224,9 @@ export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssAr
     try {
       const apiItems = await fetchApiFeeds('il');
       if (apiItems && apiItems.length > 0) {
-        const mapped: RssArticle[] = apiItems.map((item) => ({
+        const mapped: RssArticle[] = apiItems.map((item) => sanitizeRssArticle({
           id: item.id,
-          sourceId: item.source.includes('כלכליסט') ? 'calcalist' : item.source.includes('וואלה') ? 'walla' : 'ynet',
+          sourceId: item.source.includes('כלכליסט') ? 'calcalist' : item.source.includes('וואלה') ? 'walla' : item.source.includes('גלובס') ? 'globes' : 'ynet',
           sourceName: item.source,
           topicId: mapCategoryToTopicId(item.category, item.source),
           topicLabelHe: item.category || 'חדשות',
@@ -226,7 +236,7 @@ export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssAr
           publishedAt: item.publishedAt,
           categoryHe: item.category || 'חדשות',
           isLive: true,
-        }));
+        })).filter((a) => a.title.length > 0);
         writeTtlCache(RSS_CACHE_KEY, mapped, RSS_TTL_MS);
         return mapped;
       }
@@ -241,7 +251,9 @@ export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssAr
     if (res.ok) {
       const data = (await res.json()) as { items?: RssArticle[] };
       if (Array.isArray(data.items) && data.items.length >= 3) {
-        const clean = data.items.filter((a) => a?.title?.trim());
+        const clean = data.items
+          .map((a) => sanitizeRssArticle(a))
+          .filter((a) => a?.title?.trim());
         writeTtlCache(RSS_CACHE_KEY, clean, RSS_TTL_MS);
         return clean;
       }
@@ -294,6 +306,8 @@ export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssAr
     // Graceful fallback below
   }
 
-  return cached?.value?.length ? cached.value : [...FALLBACK_RSS_HEADLINES];
+  return cached?.value?.length
+    ? cached.value.map(sanitizeRssArticle).filter((a) => a.title.length > 0)
+    : FALLBACK_RSS_HEADLINES.map(sanitizeRssArticle);
 }
 

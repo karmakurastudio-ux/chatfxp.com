@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 import {
   ArrowUpLeft,
   Check,
@@ -849,11 +850,11 @@ export function PortalHomeHub({
 
   const sanitizePublicText = (value?: string): string => {
     if (!value) return '';
-    return value
-      .replace(/\s*\(\s*System[^)]*\)\s*/gi, ' ')
-      .replace(/\[\s*ארכיון מערכת\s*\]\s*/g, '')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
+    return cleanDisplayText(
+      value
+        .replace(/\s*\(\s*System[^)]*\)\s*/gi, ' ')
+        .replace(/\[\s*ארכיון מערכת\s*\]\s*/g, ''),
+    );
   };
 
   const onlineContacts = useMemo(() => {
@@ -926,7 +927,7 @@ export function PortalHomeHub({
               onClick={toggleRightRail}
               title={rightRailCollapsed ? 'הרחב סרגל צד' : 'כווץ לסרגל אייקונים'}
               aria-label={rightRailCollapsed ? 'הרחב סרגל צד' : 'כווץ לסרגל אייקונים'}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-[#0f5e43] dark:text-slate-300 dark:hover:text-emerald-400 hover:bg-white/75 dark:hover:bg-[#112c24]/80 transition-colors shrink-0"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-[var(--theme-accent-text)] dark:text-slate-300 dark:hover:text-emerald-400 hover:bg-white/75 dark:hover:bg-[#112c24]/80 transition-colors shrink-0"
             >
               {rightRailCollapsed ? (
                 <PanelRightOpen className="w-4 h-4" />
@@ -954,8 +955,8 @@ export function PortalHomeHub({
                 <span
                   className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                     isNewsActive
-                      ? 'bg-emerald-500/25 text-[#0f5e43] dark:text-emerald-300'
-                      : 'bg-emerald-100/80 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-400'
+                      ? 'bg-emerald-500/25 text-[var(--theme-accent-text)]'
+                      : 'bg-emerald-100/80 dark:bg-emerald-950/60 text-[var(--theme-accent-text)]'
                   }`}
                 >
                   <Newspaper className="w-4 h-4" />
@@ -1045,8 +1046,8 @@ export function PortalHomeHub({
                     <span
                       className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                         isGroupActive
-                          ? 'bg-emerald-500/25 text-[#0f5e43] dark:text-emerald-300'
-                          : 'bg-[#eff3ee] dark:bg-[#132922] text-[#0f5e43] dark:text-emerald-400'
+                          ? 'bg-emerald-500/25 text-[var(--theme-accent-text)]'
+                          : 'bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
                       }`}
                     >
                       <Icon className="w-4 h-4" />
@@ -1072,8 +1073,8 @@ export function PortalHomeHub({
                       aria-expanded={isExpanded}
                       className={`w-7 h-7 ml-1 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                         isGroupActive
-                          ? 'text-[#0f5e43] dark:text-emerald-200 hover:bg-emerald-500/20'
-                          : 'text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400'
+                          ? 'text-[var(--theme-accent-text)] hover:bg-[var(--theme-accent-soft)]'
+                          : 'text-slate-400 hover:text-[var(--theme-accent-text)]'
                       }`}
                     >
                       {isExpanded ? (
@@ -1101,11 +1102,11 @@ export function PortalHomeHub({
                           className={`w-full py-1 px-2 rounded-lg text-right text-xs flex items-center justify-between gap-1.5 transition-all duration-150 ${
                             isSubActive
                               ? railActiveClass
-                              : 'border border-transparent font-medium text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132922] hover:text-[#0f5e43] dark:hover:text-emerald-400'
+                              : 'border border-transparent font-medium text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[var(--theme-accent-soft)] hover:text-[var(--theme-accent-text)]'
                           }`}
                         >
                           <span className="truncate">{sub.labelHe}</span>
-                          <ChevronLeft className={`w-3 h-3 shrink-0 ${isSubActive ? 'opacity-100 text-emerald-700 dark:text-emerald-300' : 'opacity-50'}`} />
+                          <ChevronLeft className={`w-3 h-3 shrink-0 ${isSubActive ? 'opacity-100 text-[var(--theme-accent-text)]' : 'opacity-50'}`} />
                         </button>
                       );
                     })}
@@ -1193,7 +1194,7 @@ export function PortalHomeHub({
                         className={`w-full px-2.5 py-1.5 rounded-lg text-right text-xs transition-all duration-150 ${
                           isExtraActive
                             ? railActiveClass
-                            : 'border border-transparent font-medium text-slate-700 dark:text-slate-300 hover:bg-[#eaece4] dark:hover:bg-[#11241e] hover:text-[#0f5e43] dark:hover:text-emerald-400'
+                            : 'border border-transparent font-medium text-slate-700 dark:text-slate-300 hover:bg-[#eaece4] dark:hover:bg-[#11241e] hover:text-[var(--theme-accent-text)]'
                         }`}
                       >
                         {item.labelHe}
@@ -1204,7 +1205,7 @@ export function PortalHomeHub({
               )}
 
               {/* Hairline Divider + Your Shortcuts */}
-              <div className="my-1.5 border-t border-[#e2e5dc] dark:border-[#1c352c]" />
+              <div className="my-1.5 border-t border-[var(--portal-border)]" />
               <div className="px-2 pt-0.5 pb-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
                 הקיצורים שלך · ישראל והעולם
               </div>
@@ -1230,7 +1231,7 @@ export function PortalHomeHub({
                       alt={`${sc.labelHe} — chatfxp shortcut`}
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="w-7 h-7 rounded-lg object-cover shrink-0 border border-[#e2e5dc] dark:border-[#1c352c]"
+                      className="w-7 h-7 rounded-lg object-cover shrink-0 border border-[var(--portal-border)]"
                     />
                     <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
                       {sc.labelHe}
@@ -1254,7 +1255,7 @@ export function PortalHomeHub({
           {/* 1. Compact Single-Row Post Composer (Expands Extra Options on Click/Focus) */}
           <div
             data-bird-perch="composer"
-            className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-xs px-2.5 py-2 space-y-2"
+            className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] shadow-xs px-2.5 py-2 space-y-2"
           >
             <div className="flex items-center gap-2">
               <UserAvatar
@@ -1269,7 +1270,7 @@ export function PortalHomeHub({
                 onClick={() => setComposerExpanded(true)}
                 placeholder={`על מה את/ה חושב/ת${profile?.displayName ? `, ${profile.displayName}` : ''}?`}
                 aria-label="על מה את/ה חושב/ת?"
-                className="flex-1 min-w-0 h-8.5 px-3.5 rounded-full bg-[#f2f4ef] dark:bg-[#132922] hover:bg-[#e8ede6] dark:hover:bg-[#18332a] text-right text-xs sm:text-[13px] text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:placeholder:text-slate-400 outline-none cursor-pointer transition-colors"
+                className="flex-1 min-w-0 h-8.5 px-3.5 rounded-full bg-[#f2f4ef] dark:bg-[var(--theme-accent-soft)] hover:bg-[#e8ede6] dark:hover:bg-[#18332a] text-right text-xs sm:text-[13px] text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:placeholder:text-slate-400 outline-none cursor-pointer transition-colors"
               />
               <div className="flex items-center gap-0.5 shrink-0">
                 <button
@@ -1277,7 +1278,7 @@ export function PortalHomeHub({
                   onClick={() => (onOpenQuickPost ? onOpenQuickPost('photo') : onOpenNewPost())}
                   title="הוסף תמונה"
                   aria-label="הוסף תמונה"
-                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center text-[#0f5e43] dark:text-emerald-400 transition-colors"
+                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] flex items-center justify-center text-[var(--theme-accent-text)] transition-colors"
                 >
                   <ImageIcon className="w-4 h-4" />
                 </button>
@@ -1286,7 +1287,7 @@ export function PortalHomeHub({
                   onClick={() => (onOpenQuickPost ? onOpenQuickPost('video') : onOpenNewPost())}
                   title="הוסף וידאו"
                   aria-label="הוסף וידאו"
-                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center text-rose-600 dark:text-rose-400 transition-colors"
+                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] flex items-center justify-center text-rose-600 dark:text-rose-400 transition-colors"
                 >
                   <Video className="w-4 h-4" />
                 </button>
@@ -1295,7 +1296,7 @@ export function PortalHomeHub({
                   onClick={() => (onOpenQuickPost ? onOpenQuickPost('meme') : onOpenNewPost())}
                   title="הוסף מם"
                   aria-label="הוסף מם"
-                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] flex items-center justify-center text-amber-600 dark:text-amber-400 transition-colors"
+                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] flex items-center justify-center text-amber-600 dark:text-amber-400 transition-colors"
                 >
                   <Smile className="w-4 h-4" />
                 </button>
@@ -1304,7 +1305,7 @@ export function PortalHomeHub({
                   onClick={() => (onOpenQuickPost ? onOpenQuickPost('music') : onOpenMusicDock?.())}
                   title="שתף מוזיקה"
                   aria-label="שתף מוזיקה"
-                  className="hidden sm:flex w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] items-center justify-center text-[#c79236] dark:text-[#e2b35b] transition-colors"
+                  className="hidden sm:flex w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] items-center justify-center text-[#c79236] dark:text-[#e2b35b] transition-colors"
                 >
                   <Music2 className="w-4 h-4" />
                 </button>
@@ -1313,7 +1314,7 @@ export function PortalHomeHub({
                   onClick={() => (onOpenQuickPost ? onOpenQuickPost('question') : onOpenNewPost())}
                   title="שאלה / סקר"
                   aria-label="שאלה / סקר"
-                  className="hidden sm:flex w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] items-center justify-center text-sky-600 dark:text-sky-400 transition-colors"
+                  className="hidden sm:flex w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] items-center justify-center text-sky-600 dark:text-sky-400 transition-colors"
                 >
                   <HelpCircle className="w-4 h-4" />
                 </button>
@@ -1327,15 +1328,15 @@ export function PortalHomeHub({
                     <button
                       type="button"
                       onClick={() => (onOpenQuickPost ? onOpenQuickPost('photo') : onOpenNewPost())}
-                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                     >
-                      <ImageIcon className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+                      <ImageIcon className="w-3.5 h-3.5 text-[var(--theme-accent-text)]" />
                       <span>תמונה</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => (onOpenQuickPost ? onOpenQuickPost('video') : onOpenNewPost())}
-                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                     >
                       <Video className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                       <span>וידאו</span>
@@ -1343,7 +1344,7 @@ export function PortalHomeHub({
                     <button
                       type="button"
                       onClick={() => (onOpenQuickPost ? onOpenQuickPost('meme') : onOpenNewPost())}
-                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                     >
                       <Smile className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                       <span>מם</span>
@@ -1351,7 +1352,7 @@ export function PortalHomeHub({
                     <button
                       type="button"
                       onClick={() => (onOpenQuickPost ? onOpenQuickPost('music') : onOpenMusicDock?.())}
-                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                     >
                       <Music2 className="w-3.5 h-3.5 text-[#c79236] dark:text-[#e2b35b]" />
                       <span>מוזיקה</span>
@@ -1359,7 +1360,7 @@ export function PortalHomeHub({
                     <button
                       type="button"
                       onClick={() => (onOpenQuickPost ? onOpenQuickPost('question') : onOpenNewPost())}
-                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[#132922] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      className="h-7 px-2.5 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                     >
                       <HelpCircle className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                       <span>שאלה / סקר</span>
@@ -1405,7 +1406,7 @@ export function PortalHomeHub({
                           onOpenNewPost();
                         }
                       }}
-                      className="h-6.5 px-2.5 rounded-lg bg-[#f2f5f0] dark:bg-[#12261f] hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 border border-[#dfe6dc] dark:border-[#1d392f] text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 transition-colors"
+                      className="h-6.5 px-2.5 rounded-lg bg-[#f2f5f0] dark:bg-[#12261f] hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 border border-[#dfe6dc] dark:border-[#1d392f] text-[11px] font-bold text-[var(--theme-accent-text)] transition-colors"
                     >
                       {prompt.labelHe}
                     </button>
@@ -1433,7 +1434,7 @@ export function PortalHomeHub({
                 className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   feedView === 'open_feed' && locationScope === 'all'
                     ? 'theme-accent-btn font-bold shadow-xs'
-                    : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                    : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
                 }`}
               >
                 פיד פתוח
@@ -1450,7 +1451,7 @@ export function PortalHomeHub({
                 className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
                   locationScope === 'near_me'
                     ? 'theme-accent-btn font-bold shadow-xs'
-                    : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                    : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
                 }`}
               >
                 <MapPin className="w-3 h-3 shrink-0" />
@@ -1474,7 +1475,7 @@ export function PortalHomeHub({
                     className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
                       active
                         ? 'theme-accent-btn font-bold shadow-xs'
-                        : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                        : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
                     }`}
                   >
                     {tab.id === 'groups' && <Users className="w-3 h-3" />}
@@ -1500,7 +1501,7 @@ export function PortalHomeHub({
                   className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
                     feedView === 'shidduchim'
                       ? 'theme-accent-btn font-bold shadow-xs'
-                      : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                      : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
                   }`}
                 >
                   <Heart className="w-3 h-3 text-rose-500" />
@@ -1515,8 +1516,8 @@ export function PortalHomeHub({
                 aria-expanded={discoveryPanelOpen}
                 className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border ${
                   discoveryPanelOpen
-                    ? 'bg-[#0f5e43]/12 dark:bg-emerald-500/20 border-[#0f5e43]/35 text-[#0f5e43] dark:text-emerald-300 font-bold'
-                    : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                    ? 'bg-[var(--theme-accent-soft)] dark:bg-emerald-500/20 border-[var(--theme-accent)]/35 text-[var(--theme-accent-text)] font-bold'
+                    : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
                 }`}
               >
                 <Compass className="w-3 h-3 shrink-0" />
@@ -1531,8 +1532,8 @@ export function PortalHomeHub({
                   aria-expanded={topicsMenuOpen}
                   className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border ${
                     topicsMenuOpen || selectedBestOfId !== 'all_best' || ['hub_banners', 'travel_nightlife', 'tech_radar'].includes(feedView)
-                      ? 'bg-[#0f5e43]/12 dark:bg-emerald-500/20 border-[#0f5e43]/35 text-[#0f5e43] dark:text-emerald-300 font-bold'
-                      : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                      ? 'bg-[var(--theme-accent-soft)] dark:bg-emerald-500/20 border-[var(--theme-accent)]/35 text-[var(--theme-accent-text)] font-bold'
+                      : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
                   }`}
                 >
                   <Hash className="w-3 h-3 shrink-0" />
@@ -1547,7 +1548,7 @@ export function PortalHomeHub({
                 {topicsMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-9 z-40 w-[290px] sm:w-[320px] rounded-2xl bg-white/95 dark:bg-[#0a1c16]/95 backdrop-blur-xl border border-[#e2e5dc] dark:border-[#1c352c] shadow-xl p-3 space-y-2.5"
+                    className="absolute right-0 top-9 z-40 w-[290px] sm:w-[320px] rounded-2xl bg-white/95 dark:bg-[#0a1c16]/95 backdrop-blur-xl border border-[var(--portal-border)] shadow-xl p-3 space-y-2.5"
                   >
                     {/* Trending Hashtags */}
                     {liveTrends.length > 0 && (
@@ -1578,7 +1579,7 @@ export function PortalHomeHub({
                                   onOpenElaboration?.('broker');
                                 }}
                                 title={trend.headlineHe}
-                                className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43] text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 max-w-full truncate"
+                                className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] hover:border-[var(--theme-accent)] text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 max-w-full truncate"
                               >
                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotTone}`} />
                                 <span className="truncate">{trend.tagHe}</span>
@@ -1611,7 +1612,7 @@ export function PortalHomeHub({
                               className={`h-6.5 px-2 rounded-lg text-[11px] font-semibold transition-colors ${
                                 active
                                   ? 'theme-accent-btn font-bold'
-                                  : 'bg-[#f4f6f1] dark:bg-[#122820] text-slate-700 dark:text-slate-200 hover:bg-[#e7ede4] dark:hover:bg-[#18352b]'
+                                  : 'bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] text-slate-700 dark:text-slate-200 hover:bg-[#e7ede4] dark:hover:bg-[#18352b]'
                               }`}
                             >
                               {item.labelHe}
@@ -1629,7 +1630,7 @@ export function PortalHomeHub({
                           setFeedView('hub_banners');
                           setTopicsMenuOpen(false);
                         }}
-                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-[#0f5e43] inline-flex items-center gap-1"
+                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-[var(--theme-accent)] inline-flex items-center gap-1"
                       >
                         <LayoutGrid className="w-3 h-3" />
                         <span>כל המתחמים</span>
@@ -1640,7 +1641,7 @@ export function PortalHomeHub({
                           setFeedView('travel_nightlife');
                           setTopicsMenuOpen(false);
                         }}
-                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                       >
                         בילויים וחו״ל
                       </button>
@@ -1650,7 +1651,7 @@ export function PortalHomeHub({
                           setFeedView('tech_radar');
                           setTopicsMenuOpen(false);
                         }}
-                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                       >
                         רדאר וטק
                       </button>
@@ -1683,7 +1684,7 @@ export function PortalHomeHub({
                         setSortMenuOpen((v) => !v);
                       }}
                       aria-expanded={sortMenuOpen}
-                      className="h-7.5 px-2.5 rounded-xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#d6ddd3] dark:border-emerald-700/40 text-xs font-bold text-[#0b4f38] dark:text-emerald-300 inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:border-[#0f5e43] transition-colors"
+                      className="h-7.5 px-2.5 rounded-xl bg-white/95 dark:bg-[var(--portal-surface)]/95 border border-[#d6ddd3] dark:border-emerald-700/40 text-xs font-bold text-[var(--theme-accent-text)] inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:border-[var(--theme-accent)] transition-colors"
                     >
                       <CurrentSortIcon className="w-3.5 h-3.5 shrink-0" />
                       <span>מיין לפי: {currentSort.shortHe}</span>
@@ -1715,11 +1716,11 @@ export function PortalHomeHub({
                               }}
                               className={`w-full px-2.5 py-2 rounded-xl text-right flex items-start gap-2 transition-colors ${
                                 active
-                                  ? 'bg-emerald-500/20 text-[#0b4f38] dark:text-emerald-200 font-bold'
-                                  : 'text-slate-800 dark:text-[#eef5ee] hover:bg-emerald-500/10'
+                                  ? 'bg-emerald-500/20 text-[var(--theme-accent-text)] font-bold'
+                                  : 'text-slate-800 dark:text-[#eef5ee] hover:bg-[var(--theme-accent-soft)]'
                               }`}
                             >
-                              <Icon className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#0f5e43] dark:text-emerald-300" />
+                              <Icon className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--theme-accent-text)]" />
                               <div className="min-w-0 flex-1">
                                 <div className="text-xs font-bold leading-tight">{m.labelHe}</div>
                                 <div className="text-[10px] text-slate-500 dark:text-slate-300/80 leading-snug mt-0.5">
@@ -1751,7 +1752,7 @@ export function PortalHomeHub({
           {feedView === 'groups' ? (
             <div className="space-y-4">
               {isObservantMode && (
-                <div className="space-y-3 rounded-2xl bg-gradient-to-l from-amber-50/90 via-white/95 to-emerald-50/85 dark:from-[#1b2218]/95 dark:via-[#0d1e19]/95 dark:to-[#0f241d]/95 border border-amber-300/60 dark:border-amber-700/40 p-4">
+                <div className="space-y-3 rounded-2xl bg-gradient-to-l from-amber-50/90 via-white/95 to-emerald-50/85 dark:from-[#1b2218]/95 dark:via-[var(--portal-surface)]/95 dark:to-[#0f241d]/95 border border-amber-300/60 dark:border-amber-700/40 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white">
@@ -1769,8 +1770,8 @@ export function PortalHomeHub({
                           onClick={() => setHevrutaTrackFilter(track)}
                           className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors ${
                             hevrutaTrackFilter === track
-                              ? 'bg-[#0f5e43] text-white'
-                              : 'bg-white/85 dark:bg-[#112620] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-emerald-900'
+                              ? 'theme-accent-btn'
+                              : 'bg-white/85 dark:bg-[#112620] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[var(--portal-border)]'
                           }`}
                         >
                           {track}
@@ -1787,14 +1788,14 @@ export function PortalHomeHub({
                       return (
                         <article
                           key={hev.id}
-                          className="rounded-xl bg-white/95 dark:bg-[#0c1d17] border border-amber-200/70 dark:border-emerald-900/60 p-3.5 flex flex-col justify-between gap-2.5"
+                          className="rounded-xl bg-white/95 dark:bg-[#0c1d17] border border-amber-200/70 dark:border-[var(--portal-border)] p-3.5 flex flex-col justify-between gap-2.5"
                         >
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2 text-[10.5px]">
                               <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-900 dark:text-amber-200 font-bold">
                                 {hev.genderTrack}
                               </span>
-                              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 font-bold">
+                              <span className="px-2 py-0.5 rounded-md bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)] font-bold">
                                 #{hev.topicTag}
                               </span>
                             </div>
@@ -1811,8 +1812,8 @@ export function PortalHomeHub({
                             onClick={() => toggleJoinGroup(hev.id)}
                             className={`h-8 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
                               joined
-                                ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300'
-                                : 'bg-[#0f5e43] hover:bg-[#0b4a34] text-white'
+                                ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
+                                : 'theme-accent-btn'
                             }`}
                           >
                             {joined && <Check className="w-3.5 h-3.5" />}
@@ -1825,7 +1826,7 @@ export function PortalHomeHub({
                 </div>
               )}
 
-              <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 flex items-center justify-between gap-3">
+              <div className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] p-4 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white">
                     קבוצות וקהילות ב-chatfxp
@@ -1850,7 +1851,7 @@ export function PortalHomeHub({
                   return (
                     <article
                       key={grp.id}
-                      className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 shadow-xs flex flex-col justify-between gap-3"
+                      className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] p-4 shadow-xs flex flex-col justify-between gap-3"
                     >
                       <div className="space-y-2.5">
                         <div className="flex items-start gap-3">
@@ -1859,7 +1860,7 @@ export function PortalHomeHub({
                             alt={`${grp.titleHe} — ${grp.categoryHe} | chatfxp community group`}
                             loading="lazy"
                             referrerPolicy="no-referrer"
-                            className="w-12 h-12 rounded-xl object-cover shrink-0 border border-[#e2e5dc] dark:border-[#1c352c]"
+                            className="w-12 h-12 rounded-xl object-cover shrink-0 border border-[var(--portal-border)]"
                           />
                           <div className="min-w-0">
                             <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white leading-snug">
@@ -1881,7 +1882,7 @@ export function PortalHomeHub({
 
                         {/* Latest Discussion Preview Strip */}
                         <div className="rounded-xl bg-[#f4f6f1] dark:bg-[#11251e] px-3 py-2 text-[11px] leading-snug text-slate-700 dark:text-slate-300">
-                          <span className="font-bold text-[#0f5e43] dark:text-emerald-400">
+                          <span className="font-bold text-[var(--theme-accent-text)]">
                             דיון אחרון:{' '}
                           </span>
                           <span>{grp.latestTopicHe}</span>
@@ -1901,11 +1902,11 @@ export function PortalHomeHub({
                           }}
                           className={`flex-1 h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
                             isJoined
-                              ? 'bg-[#eff3ee] dark:bg-[#132922] text-slate-800 dark:text-slate-100 hover:bg-[#e3eae1]'
+                              ? 'bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] text-slate-800 dark:text-slate-100 hover:bg-[#e3eae1]'
                               : 'theme-accent-btn'
                           }`}
                         >
-                          {isJoined && <Check className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />}
+                          {isJoined && <Check className="w-3.5 h-3.5 text-[var(--theme-accent-text)]" />}
                           <span>{isJoined ? 'חבר/ה בקבוצה' : 'הצטרף לקבוצה'}</span>
                         </button>
 
@@ -1919,7 +1920,7 @@ export function PortalHomeHub({
                               onSelectSubsite(grp.targetSubsite);
                             }
                           }}
-                          className="h-9 px-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-[#0f5e43] dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-bold whitespace-nowrap transition-colors"
+                          className="h-9 px-3.5 rounded-xl bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)] hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-bold whitespace-nowrap transition-colors"
                         >
                           צפה בפיד
                         </button>
@@ -1939,7 +1940,7 @@ export function PortalHomeHub({
                     key={banner.id}
                     type="button"
                     onClick={() => onSelectSubsite(banner.id)}
-                    className="group relative rounded-2xl overflow-hidden text-right border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43] dark:hover:border-emerald-400 bg-[#071310] shadow-xs hover:shadow-lg transition-all duration-200 aspect-[16/10] flex flex-col justify-end"
+                    className="group relative rounded-2xl overflow-hidden text-right border border-[var(--portal-border)] hover:border-[var(--theme-accent)] bg-[#071310] shadow-xs hover:shadow-lg transition-all duration-200 aspect-[16/10] flex flex-col justify-end"
                   >
                     <img
                       src={banner.image}
@@ -1976,7 +1977,7 @@ export function PortalHomeHub({
           ) : feedView === 'shidduchim' ? (
             /* 4A. VALUES-ORIENTED SHIDDUCHIM & MARRIAGE-MINDED INTRODUCTIONS */
             <div className="space-y-4">
-              <div className="rounded-2xl bg-gradient-to-l from-amber-50/95 via-white/95 to-emerald-50/90 dark:from-[#1f1e15]/95 dark:via-[#0d1e19]/95 dark:to-[#0f241d]/95 border border-amber-300/60 dark:border-amber-700/40 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-2xl bg-gradient-to-l from-amber-50/95 via-white/95 to-emerald-50/90 dark:from-[#1f1e15]/95 dark:via-[var(--portal-surface)]/95 dark:to-[#0f241d]/95 border border-amber-300/60 dark:border-amber-700/40 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-950 dark:text-white">
                     שידוכים והיכרויות ממוקדות ערכים · בניית בית נאמן
@@ -1988,7 +1989,7 @@ export function PortalHomeHub({
                 <button
                   type="button"
                   onClick={() => onSelectSubsite('dating')}
-                  className="h-8 px-3 rounded-xl bg-white dark:bg-[#112620] border border-slate-200 dark:border-emerald-900 text-xs font-bold text-slate-700 dark:text-slate-200"
+                  className="h-8 px-3 rounded-xl bg-white dark:bg-[#112620] border border-slate-200 dark:border-[var(--portal-border)] text-xs font-bold text-slate-700 dark:text-slate-200"
                 >
                   למתחם ההיכרויות המלא ←
                 </button>
@@ -2000,7 +2001,7 @@ export function PortalHomeHub({
                   return (
                     <article
                       key={cand.id}
-                      className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-4 shadow-xs flex flex-col justify-between gap-3"
+                      className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] p-4 shadow-xs flex flex-col justify-between gap-3"
                     >
                       <div className="space-y-2.5">
                         <div className="flex items-center gap-3">
@@ -2020,7 +2021,7 @@ export function PortalHomeHub({
 
                         <div className="rounded-xl bg-[#f7f8f4] dark:bg-[#10241d] p-2.5 space-y-1 text-xs">
                           <div className="text-slate-800 dark:text-slate-100">
-                            <strong className="text-[#0f5e43] dark:text-emerald-300">ערכי משפחה:</strong>{' '}
+                            <strong className="text-[var(--theme-accent-text)]">ערכי משפחה:</strong>{' '}
                             {cand.familyValuesHe}
                           </div>
                           <div className="text-slate-700 dark:text-slate-200">
@@ -2044,8 +2045,8 @@ export function PortalHomeHub({
                         }}
                         className={`h-9 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
                           requested
-                            ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 border border-emerald-500/35'
-                            : 'bg-[#0f5e43] hover:bg-[#0b4a34] text-white'
+                            ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)] border border-emerald-500/35'
+                            : 'theme-accent-btn'
                         }`}
                       >
                         {requested ? <Check className="w-3.5 h-3.5" /> : <Heart className="w-3.5 h-3.5" />}
@@ -2183,7 +2184,7 @@ export function PortalHomeHub({
                           authorName: cleanAuthorName,
                         })
                       }
-                      className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-slate-200/90 dark:border-white/10 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.10)] overflow-hidden"
+                      className="rounded-2xl bg-white/95 dark:bg-[var(--portal-surface)]/95 border border-slate-200/90 dark:border-white/10 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.10)] overflow-hidden"
                     >
                       {/* Post Author & Hub Header (Airy RTL Spacing, Zero Avatar/Headline Overlap) */}
                       <div className="ps-4 pe-4 pt-3.5 pb-2 flex items-start justify-between gap-3">
@@ -2293,7 +2294,7 @@ export function PortalHomeHub({
 
               {(feedView !== 'open_feed' || locationScope !== 'all' || liveFeedCategory === 'community') &&
                 feedPosts.length === 0 && (
-                  <div className="rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] p-6 text-center space-y-2">
+                  <div className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] p-6 text-center space-y-2">
                     <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
                       עדיין אין פוסטים של הקהילה בסינון הזה
                     </p>
@@ -2312,7 +2313,7 @@ export function PortalHomeHub({
               <button
                 type="button"
                 onClick={() => setFeedView('hub_banners')}
-                className="w-full py-3 rounded-2xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43] text-xs font-bold text-[#0f5e43] dark:text-emerald-400 inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-3 rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] hover:border-[var(--theme-accent)] text-xs font-bold text-[var(--theme-accent-text)] inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <Compass className="w-4 h-4" />
                 <span>צפה בכל 19 מתחמי הפורטל בבאנרים</span>
@@ -2336,7 +2337,7 @@ export function PortalHomeHub({
                 />
                 <span>{isObservantMode ? 'חברים מחוברים' : 'מחוברים עכשיו'}</span>
                 {onlineContacts.length > 0 && (
-                  <span className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  <span className="text-[10.5px] font-semibold text-[var(--theme-accent-text)] tabular-nums">
                     ({onlineContacts.length})
                   </span>
                 )}
@@ -2347,7 +2348,7 @@ export function PortalHomeHub({
                   onClick={() => onJoinVideoCall?.()}
                   title="שיחת וידאו בחדר"
                   aria-label="שיחת וידאו בחדר"
-                  className="w-6.5 h-6.5 rounded-lg hover:bg-emerald-500/15 flex items-center justify-center text-slate-500 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors"
+                  className="w-6.5 h-6.5 rounded-lg hover:bg-[var(--theme-accent-soft)] flex items-center justify-center text-slate-500 dark:text-slate-300 hover:text-[var(--theme-accent-text)] transition-colors"
                 >
                   <Video className="w-3.5 h-3.5" />
                 </button>
@@ -2356,7 +2357,7 @@ export function PortalHomeHub({
                   onClick={() => onOpenChat?.()}
                   title="פתח את חלונית הצ׳אט החי"
                   aria-label="פתח צ׳אט חי"
-                  className="w-6.5 h-6.5 rounded-lg hover:bg-emerald-500/15 flex items-center justify-center text-slate-500 dark:text-slate-300 hover:text-[#0f5e43] dark:hover:text-emerald-300 transition-colors"
+                  className="w-6.5 h-6.5 rounded-lg hover:bg-[var(--theme-accent-soft)] flex items-center justify-center text-slate-500 dark:text-slate-300 hover:text-[var(--theme-accent-text)] transition-colors"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                 </button>
@@ -2372,8 +2373,8 @@ export function PortalHomeHub({
                     onClick={() => setObservantContactFilter(chip)}
                     className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-colors ${
                       observantContactFilter === chip
-                        ? 'bg-[#0f5e43] text-white'
-                        : 'bg-white/80 dark:bg-[#11241e] text-slate-600 dark:text-slate-300 border border-[#e2e5dc] dark:border-[#1c352c]'
+                        ? 'theme-accent-btn'
+                        : 'bg-white/80 dark:bg-[#11241e] text-slate-600 dark:text-slate-300 border border-[var(--portal-border)]'
                     }`}
                   >
                     {chip}
@@ -2397,7 +2398,7 @@ export function PortalHomeHub({
                     return (
                       <div
                         key={member.uid}
-                        className="px-1.5 py-1 rounded-xl hover:bg-emerald-500/10 dark:hover:bg-emerald-400/12 flex items-center gap-1.5 transition-colors group"
+                        className="px-1.5 py-1 rounded-xl hover:bg-[var(--theme-accent-soft)] dark:hover:bg-emerald-400/12 flex items-center gap-1.5 transition-colors group"
                       >
                         <button
                           type="button"
@@ -2467,7 +2468,7 @@ export function PortalHomeHub({
                           }}
                           title={`פתח צ׳אט מהיר עם ${cleanName}`}
                           aria-label={`צ׳אט מהיר עם ${cleanName}`}
-                          className="w-6.5 h-6.5 rounded-lg opacity-85 group-hover:opacity-100 hover:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 flex items-center justify-center shrink-0 transition-all"
+                          className="w-6.5 h-6.5 rounded-lg opacity-85 group-hover:opacity-100 hover:bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)] flex items-center justify-center shrink-0 transition-all"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
                         </button>
@@ -2485,7 +2486,7 @@ export function PortalHomeHub({
               <button
                 type="button"
                 onClick={onOpenInviteFriends}
-                className="w-full h-7.5 rounded-xl bg-[#0f5e43]/12 hover:bg-[#0f5e43]/22 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-bold transition-colors"
+                className="w-full h-7.5 rounded-xl bg-[var(--theme-accent-soft)] hover:brightness-95 text-[var(--theme-accent-text)] text-[11px] font-bold transition-colors"
               >
                 + הזמן חברים אישיים לצ׳אט
               </button>
@@ -2494,7 +2495,7 @@ export function PortalHomeHub({
 
           {/* 2. COMPACT RECOMMENDED CHANNELS (Trimmed to 3 rows + "הצג עוד") */}
           {isColdStartZeroFriends && prioritizedPublicChannels.length > 0 && (
-            <div className="space-y-1.5 pt-1 border-t border-[#e2e5dc]/80 dark:border-emerald-900/50">
+            <div className="space-y-1.5 pt-1 border-t border-[var(--portal-border)]/80 dark:border-[var(--portal-border)]">
               <div className="px-1 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
                   ערוצי קהילה פתוחים ומומלצים
@@ -2513,7 +2514,7 @@ export function PortalHomeHub({
                   return (
                     <div
                       key={ch.id}
-                      className="px-2 py-1.5 rounded-xl bg-white/75 dark:bg-[#0d1f19]/80 border border-[#e2e5dc]/80 dark:border-[#1c352c] flex items-center justify-between gap-1.5"
+                      className="px-2 py-1.5 rounded-xl bg-white/75 dark:bg-[var(--portal-surface)]/80 border border-[var(--portal-border)]/80 flex items-center justify-between gap-1.5"
                     >
                       <button
                         type="button"
@@ -2539,8 +2540,8 @@ export function PortalHomeHub({
                         }}
                         className={`h-6 px-2 rounded-lg text-[10px] font-extrabold shrink-0 transition-colors ${
                           joined
-                            ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300'
-                            : 'bg-[#0f5e43] hover:bg-[#0b4a34] text-white'
+                            ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
+                            : 'theme-accent-btn'
                         }`}
                       >
                         {joined ? 'מחובר' : 'הצטרף'}
@@ -2554,7 +2555,7 @@ export function PortalHomeHub({
                 <button
                   type="button"
                   onClick={() => setShowAllPublicChannels((v) => !v)}
-                  className="w-full h-7 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] hover:bg-emerald-500/12 text-[11px] font-bold text-[#0f5e43] dark:text-emerald-300 inline-flex items-center justify-center gap-1 transition-colors"
+                  className="w-full h-7 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] hover:bg-[var(--theme-accent-soft)] text-[11px] font-bold text-[var(--theme-accent-text)] inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   <span>
                     {showAllPublicChannels
@@ -2572,15 +2573,15 @@ export function PortalHomeHub({
           )}
 
           {/* 3. COLLAPSED 1-LINE GLOBAL PASSPORT & EVENTS HEADER */}
-          <div className="pt-1 border-t border-[#e2e5dc]/80 dark:border-emerald-900/50 space-y-2">
+          <div className="pt-1 border-t border-[var(--portal-border)]/80 dark:border-[var(--portal-border)] space-y-2">
             <button
               type="button"
               onClick={() => setPassportExpanded((v) => !v)}
               aria-expanded={passportExpanded}
-              className="w-full px-2 py-1.5 rounded-xl bg-white/65 dark:bg-[#0d1f19]/75 hover:bg-emerald-500/10 border border-[#e2e5dc]/80 dark:border-[#1c352c] flex items-center justify-between gap-2 text-right transition-colors"
+              className="w-full px-2 py-1.5 rounded-xl bg-white/65 dark:bg-[var(--portal-surface)]/75 hover:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)]/80 flex items-center justify-between gap-2 text-right transition-colors"
             >
               <span className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-slate-800 dark:text-emerald-100 truncate">
-                <Globe className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+                <Globe className="w-3.5 h-3.5 text-[var(--theme-accent-text)] shrink-0" />
                 <span className="truncate">דרכון גלובלי • {activeZone.shortHe}</span>
               </span>
               <ChevronDown
@@ -2603,10 +2604,10 @@ export function PortalHomeHub({
                         passportOffer.offer.cooldownHours,
                       )
                     }
-                    className="block p-2 rounded-xl bg-[#f7faf5] dark:bg-[#0e231c] border border-[#dce4d9] dark:border-[#1e3a30] hover:border-[#0f5e43] dark:hover:border-emerald-400 text-right space-y-1 transition-colors"
+                    className="block p-2 rounded-xl bg-[var(--theme-accent-soft)] dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] hover:border-[var(--theme-accent)] text-right space-y-1 transition-colors"
                   >
                     <div className="flex items-center justify-between gap-1 text-[9.5px]">
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)] font-bold">
                         {passportOffer.offer.badgeHe}
                       </span>
                       <span className="text-slate-500 dark:text-slate-400 font-semibold">
@@ -2633,7 +2634,7 @@ export function PortalHomeHub({
                   }}
                   className="w-full p-2 rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center gap-2 text-right transition-colors"
                 >
-                  <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#0f5e43] to-[#c79236] text-white flex items-center justify-center shrink-0">
+                  <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[var(--theme-accent)] to-[#c79236] text-white flex items-center justify-center shrink-0">
                     <Gift className="w-3.5 h-3.5" />
                   </span>
                   <div className="min-w-0">
@@ -2657,7 +2658,7 @@ export function PortalHomeHub({
                         className={`h-6.5 px-2 rounded-lg text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                           selected
                             ? 'theme-accent-btn'
-                            : 'bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] text-slate-600 dark:text-slate-300 hover:border-[#0f5e43]'
+                            : 'bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] text-slate-600 dark:text-slate-300 hover:border-[var(--theme-accent)]'
                         }`}
                       >
                         {zone.shortHe}

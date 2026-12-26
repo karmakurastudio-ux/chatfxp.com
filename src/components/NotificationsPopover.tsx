@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Bell, CheckCheck, MessageCircle, X } from 'lucide-react';
 import { SUBSITES } from '../types/portal';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 import type { PortalNotification } from '../hooks/useFollowNotifications';
 
 interface NotificationsPopoverProps {
@@ -116,17 +117,17 @@ export function NotificationsPopover({
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                       <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                        {n.authorName} הגיב/ה ב{subLabel}
+                        {cleanDisplayText(n.authorName)} הגיב/ה ב{cleanDisplayText(subLabel)}
                       </span>
                       <span className="shrink-0 font-mono tabular-nums">
                         {formatShortAge(n.createdAtMs)}
                       </span>
                     </div>
                     <div className="text-xs font-semibold text-slate-900 dark:text-white line-clamp-1">
-                      {n.postTitle}
+                      {cleanDisplayText(n.postTitle)}
                     </div>
                     <div className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
-                      {n.previewText}
+                      {cleanDisplayText(n.previewText)}
                     </div>
                   </div>
                 </button>

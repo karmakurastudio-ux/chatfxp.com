@@ -1,4 +1,5 @@
 import type { PlayerStationCategoryId } from './zeroApiMedia';
+import { cleanDisplayText } from './cleanDisplayText';
 
 export type ExternalShowSource = '1075fm' | 'mixcloud' | 'soundcloud' | 'external_radio';
 
@@ -356,15 +357,7 @@ async function fetchTextViaCorsProxies(targetUrl: string, timeoutMs = 6500): Pro
 }
 
 function decodeHtmlEntities(input: string): string {
-  return input
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;|&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
-    .replace(/\s+/g, ' ')
-    .trim();
+  return cleanDisplayText(input);
 }
 
 /**

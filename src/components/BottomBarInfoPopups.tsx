@@ -24,6 +24,7 @@ import { useLocationContext } from '../contexts/LocationContext';
 import { formatMarketPrice } from '../services/marketsService';
 import { fetchShabbatAndZmanim, getDualDateInfo } from '../services/portalUtilitiesService';
 import { wmoCodeToHebrew } from '../services/weatherService';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 import type { LocationPreset } from '../services/locationService';
 import type { ShabbatZmanimInfo } from '../types/portalSuite';
 
@@ -343,10 +344,10 @@ export function BottomBarInfoPopups({
                   >
                     <div className="min-w-0">
                       <div className="font-extrabold text-slate-900 dark:text-white truncate">
-                        {q.symbol}
+                        {cleanDisplayText(q.symbol)}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {q.nameHe}
+                        {cleanDisplayText(q.nameHe)}
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -446,10 +447,10 @@ export function BottomBarInfoPopups({
                   </span>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="text-[12.5px] font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">
-                      {art.title}
+                      {cleanDisplayText(art.title)}
                     </p>
                     <p className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
-                      {art.sourceName}
+                      {cleanDisplayText(art.sourceName)}
                     </p>
                   </div>
                 </button>
@@ -457,7 +458,7 @@ export function BottomBarInfoPopups({
                   type="button"
                   onClick={() => {
                     onClose();
-                    onStartTopicFromHeadline(art.title, art.link || '');
+                    onStartTopicFromHeadline(cleanDisplayText(art.title), art.link || '');
                   }}
                   title="פתח דיון בקהילה"
                   aria-label="פתח דיון בקהילה"
@@ -495,7 +496,7 @@ export function BottomBarInfoPopups({
                 <span className="truncate">{effectiveDisplayLabel}</span>
               </div>
               <p className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate">
-                {conditionText}
+                {cleanDisplayText(conditionText)}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -673,7 +674,7 @@ export function BottomBarInfoPopups({
                 <div className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200">
                   <span className="inline-flex items-center gap-1 font-bold truncate">
                     <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                    <span className="truncate">{shabbatInfo.parashaHe}</span>
+                    <span className="truncate">{cleanDisplayText(shabbatInfo.parashaHe)}</span>
                   </span>
                   <span className="font-mono tabular-nums text-[10.5px] text-slate-500 dark:text-slate-400 shrink-0">
                     נרות {shabbatInfo.candleLighting}
@@ -682,7 +683,7 @@ export function BottomBarInfoPopups({
               )}
               {calendarEvents.slice(0, 2).map((ev) => (
                 <div key={ev.id} className="text-slate-600 dark:text-slate-300 truncate">
-                  • {ev.title} ({ev.city})
+                  • {cleanDisplayText(ev.title)} ({cleanDisplayText(ev.city)})
                 </div>
               ))}
             </div>

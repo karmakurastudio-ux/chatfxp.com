@@ -176,17 +176,17 @@ export function YouSocialCircleSection({
   // Compact KPI summary strip for the Overview tab
   if (compactSummaryOnly) {
     return (
-      <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-3">
+      <div className="rounded-2xl bg-white/95 dark:bg-[var(--portal-surface)]/95 border border-[var(--portal-border)] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="text-xs font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+            <Users className="w-3.5 h-3.5 text-[var(--theme-accent)]" />
             <span>המעגל החברתי וחיות ה-3D שלך</span>
           </div>
           {onOpenFullCircleTab && (
             <button
               type="button"
               onClick={onOpenFullCircleTab}
-              className="text-xs font-semibold text-[#0f5e43] dark:text-emerald-400 hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[var(--theme-accent-text)] hover:underline whitespace-nowrap cursor-pointer"
             >
               פתח הכל ←
             </button>
@@ -234,11 +234,11 @@ export function YouSocialCircleSection({
   return (
     <div className="space-y-4">
       {/* ── SECTION 1: MY FRIENDS ── */}
-      <section className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5 space-y-3.5">
+      <section className="rounded-2xl bg-white/95 dark:bg-[var(--portal-surface)]/95 border border-[var(--portal-border)] p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h2 className="text-sm font-extrabold text-slate-950 dark:text-white inline-flex items-center gap-1.5">
-              <Users className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
+              <Users className="w-4 h-4 text-[var(--theme-accent)]" />
               <span>החברים שלי בקהילה ({friendProfiles.length})</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -256,16 +256,16 @@ export function YouSocialCircleSection({
               {suggestedProfiles.map((member) => (
                 <div
                   key={member.uid}
-                  className="rounded-xl bg-white dark:bg-[#0b1b16] border border-[#e2e5dc] dark:border-[#1c352c] p-2.5 flex items-center justify-between gap-2"
+                  className="rounded-xl bg-white/95 dark:bg-white/[0.04] border border-[var(--portal-border)] p-2.5 flex items-center justify-between gap-2"
                 >
                   <button
                     type="button"
                     onClick={() => onOpenProfilePeek?.(member)}
-                    className="flex items-center gap-2 min-w-0 text-right group"
+                    className="flex items-center gap-2 min-w-0 text-right group cursor-pointer"
                   >
                     <UserAvatar src={member.avatarUrl} name={member.displayName} size="sm" />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-950 dark:text-white group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 truncate">
+                      <div className="text-xs font-bold text-slate-950 dark:text-white group-hover:text-[var(--theme-accent-text)] truncate">
                         {member.displayName}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -299,7 +299,7 @@ export function YouSocialCircleSection({
                 >
                   <UserAvatar src={member.avatarUrl} name={member.displayName} size="sm" />
                   <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 truncate">
+                    <div className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white group-hover:text-[var(--theme-accent-text)] truncate">
                       {member.displayName}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -333,7 +333,7 @@ export function YouSocialCircleSection({
                     onClick={() => handleToggleFriend(member.uid)}
                     title="הסר מחברים"
                     aria-label={`הסר את ${member.displayName} מחברים`}
-                    className="h-8 w-8 rounded-lg bg-[#f4f6f2] dark:bg-[#132922] hover:bg-slate-200 dark:hover:bg-[#1b3a30] text-slate-500 dark:text-slate-300 flex items-center justify-center"
+                    className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.14] text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer"
                   >
                     <UserMinus className="w-3.5 h-3.5" />
                   </button>
@@ -345,7 +345,7 @@ export function YouSocialCircleSection({
       </section>
 
       {/* ── SECTION 2: FLOWERS SENT & APPRECIATION ── */}
-      <section className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5 space-y-3.5">
+      <section className="rounded-2xl bg-white/95 dark:bg-[var(--portal-surface)]/95 border border-[var(--portal-border)] p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h2 className="text-sm font-extrabold text-slate-950 dark:text-white inline-flex items-center gap-1.5">
@@ -379,16 +379,16 @@ export function YouSocialCircleSection({
             {flowerEntries.map(({ profile, count }) => (
               <div
                 key={profile.uid}
-                className="rounded-xl bg-[#f8f9f5] dark:bg-[#11241e] border border-[#e2e5dc] dark:border-[#1c352c] p-3 flex items-center justify-between gap-2"
+                className="rounded-xl bg-slate-50/90 dark:bg-white/[0.04] border border-[var(--portal-border)] p-3 flex items-center justify-between gap-2"
               >
                 <button
                   type="button"
                   onClick={() => onOpenProfilePeek?.(profile)}
-                  className="flex items-center gap-2.5 min-w-0 text-right group"
+                  className="flex items-center gap-2.5 min-w-0 text-right group cursor-pointer"
                 >
                   <UserAvatar src={profile.avatarUrl} name={profile.displayName} size="sm" />
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-950 dark:text-white group-hover:text-[#0f5e43] dark:group-hover:text-emerald-400 truncate">
+                    <div className="text-xs font-bold text-slate-950 dark:text-white group-hover:text-[var(--theme-accent-text)] truncate">
                       {profile.displayName}
                     </div>
                     <div className="text-[11px] text-rose-600 dark:text-rose-300 font-mono tabular-nums font-semibold">
@@ -411,11 +411,11 @@ export function YouSocialCircleSection({
       </section>
 
       {/* ── SECTION 3: 3D NANO-ANIMALS BOND LEVELS ── */}
-      <section className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#e2e5dc] dark:border-[#1c352c] p-4 sm:p-5 space-y-3.5">
+      <section className="rounded-2xl bg-white/95 dark:bg-[var(--portal-surface)]/95 border border-[var(--portal-border)] p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h2 className="text-sm font-extrabold text-slate-950 dark:text-white inline-flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-[#c79236]" />
+              <Sparkles className="w-4 h-4 text-[var(--theme-gold)]" />
               <span>חיות ה-3D שלי ורמות החיבור ({totalPetInteractions} אינטראקציות)</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -427,7 +427,7 @@ export function YouSocialCircleSection({
               <button
                 type="button"
                 onClick={onToggleCritters}
-                className="h-8 px-3 rounded-lg bg-[#eff3ee] dark:bg-[#132922] text-[#0f5e43] dark:text-emerald-300 text-xs font-bold whitespace-nowrap"
+                className="h-8 px-3 rounded-lg bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)] text-xs font-bold whitespace-nowrap cursor-pointer"
               >
                 הצג חיות 3D
               </button>
@@ -456,7 +456,7 @@ export function YouSocialCircleSection({
             return (
               <div
                 key={animal.id}
-                className="rounded-xl bg-[#f8f9f5] dark:bg-[#11241e] border border-[#e2e5dc] dark:border-[#1c352c] p-3 space-y-2"
+                className="rounded-xl bg-slate-50/90 dark:bg-white/[0.04] border border-[var(--portal-border)] p-3 space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -472,16 +472,19 @@ export function YouSocialCircleSection({
                       </div>
                     </div>
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums font-bold text-[#0f5e43] dark:text-emerald-400 shrink-0">
+                  <span className="text-[11px] font-mono tabular-nums font-bold text-[var(--theme-accent-text)] shrink-0">
                     רמה {level}
                   </span>
                 </div>
 
                 <div className="space-y-1">
-                  <div className="h-1.5 rounded-full bg-slate-200 dark:bg-[#1a342c] overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-slate-200/80 dark:bg-white/10 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-l from-[#0f5e43] to-[#c79236] transition-all duration-300"
-                      style={{ width: `${Math.max(count > 0 ? 18 : 6, progressInLevel)}%` }}
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${Math.max(count > 0 ? 18 : 6, progressInLevel)}%`,
+                        background: 'linear-gradient(270deg, var(--theme-accent), var(--theme-gold))',
+                      }}
                     />
                   </div>
                   <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
@@ -489,7 +492,7 @@ export function YouSocialCircleSection({
                       <Heart className="w-3 h-3 text-rose-500 fill-rose-500" />
                       {count} ליטופים ופינוקים
                     </span>
-                    <span className="inline-flex items-center gap-0.5 text-[#0f5e43] dark:text-emerald-400 font-semibold">
+                    <span className="inline-flex items-center gap-0.5 text-[var(--theme-accent-text)] font-semibold">
                       <UserCheck className="w-3 h-3" />
                       {level >= 5 ? 'חבר נפש' : 'פעיל'}
                     </span>

@@ -14,6 +14,7 @@ import {
   type PublicNewsItem,
   type PublicShabbatCityTime,
 } from '../data/publicGrowthCatalog.ts';
+import { cleanDisplayText } from '../utils/cleanDisplayText.ts';
 
 export interface PublicLiveSnapshot {
   updatedAtIso: string;
@@ -51,15 +52,7 @@ let lastShabbatFetchMs = 0;
 let refreshInFlight = false;
 
 function decodeXmlEntities(raw: string): string {
-  return raw
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/<[^>]+>/g, '')
-    .trim();
+  return cleanDisplayText(raw);
 }
 
 async function fetchSingleRssHeadline(

@@ -30,6 +30,7 @@ import { formatMarketPrice } from '../services/marketsService';
 import { fetchShabbatAndZmanim, getDualDateInfo } from '../services/portalUtilitiesService';
 import { computeActivePrayerAlert } from '../services/traditionModeService';
 import { wmoCodeToHebrew } from '../services/weatherService';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 import type { IsraelPulseData, RssArticle, SubsiteId } from '../types/portal';
 import type { ShabbatZmanimInfo, TraditionLevel } from '../types/portalSuite';
 
@@ -762,7 +763,7 @@ export function HeaderCompactPulseChip({
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
                     <Sparkles className="w-3.5 h-3.5 text-[#c79236]" />
-                    {holiday.titleHe}
+                    {cleanDisplayText(holiday.titleHe)}
                   </span>
                   {typeof holiday.daysUntil === 'number' && holiday.daysUntil >= 0 && (
                     <span className="font-mono text-slate-500 dark:text-slate-400">
@@ -773,13 +774,13 @@ export function HeaderCompactPulseChip({
               )}
               {calendarEvents.slice(0, 3).map((ev) => (
                 <div key={ev.id} className="text-[11px] text-slate-700 dark:text-slate-200 truncate">
-                  • {ev.title} ({ev.city} · {ev.event_date})
+                  • {cleanDisplayText(ev.title)} ({cleanDisplayText(ev.city)} · {ev.event_date})
                 </div>
               ))}
               {calendarEvents.length === 0 &&
                 pulse?.events?.slice(0, 2).map((ev, i) => (
                   <div key={ev.id || i} className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
-                    • {ev.titleHe} {ev.cityHe ? `(${ev.cityHe})` : ''}
+                    • {cleanDisplayText(ev.titleHe)} {ev.cityHe ? `(${cleanDisplayText(ev.cityHe)})` : ''}
                   </div>
                 ))}
             </div>
@@ -989,7 +990,7 @@ export function ContextRssAutoFlipBar({
                 }}
               >
                 <Flame className="w-3.5 h-3.5 shrink-0" />
-                <span>{currentArticle.sourceName}</span>
+                <span>{cleanDisplayText(currentArticle.sourceName)}</span>
               </button>
               <button
                 type="button"
@@ -1003,13 +1004,13 @@ export function ContextRssAutoFlipBar({
                 }}
                 aria-expanded={headlinesPopoverOpen}
                 className="flex-1 min-w-0 text-right py-1 px-1.5 cursor-pointer group/hl"
-                title={`${currentArticle.title} — לחץ לרשימת הכותרות האחרונות`}
+                title={`${cleanDisplayText(currentArticle.title)} — לחץ לרשימת הכותרות האחרונות`}
               >
                 <span
                   key={`${tab}-${currentArticle.id || index}`}
                   className="block w-full truncate text-[13.5px] lg:text-[14.5px] font-semibold leading-snug text-slate-900 dark:text-[#eef5ee] group-hover/hl:text-[var(--theme-accent-text)] transition-colors"
                 >
-                  {currentArticle.title}
+                  {cleanDisplayText(currentArticle.title)}
                 </span>
               </button>
             </>
@@ -1024,7 +1025,7 @@ export function ContextRssAutoFlipBar({
             {currentArticle && !compactOnScroll && (
               <button
                 type="button"
-                onClick={() => onStartTopicFromHeadline(currentArticle.title, currentArticle.link || '')}
+                onClick={() => onStartTopicFromHeadline(cleanDisplayText(currentArticle.title), currentArticle.link || '')}
                 className="hidden lg:inline-flex items-center gap-1 h-6.5 px-2 rounded-md text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:text-[#0b4f38] dark:hover:text-emerald-300 hover:bg-emerald-500/12 whitespace-nowrap transition-colors"
                 title="פתח דיון בקהילה על מבזק זה"
               >
@@ -1131,15 +1132,15 @@ export function ContextRssAutoFlipBar({
                       </span>
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <p className="text-[13px] font-semibold text-slate-950 dark:text-[#f2f7f2] leading-snug">
-                          {art.title}
+                          {cleanDisplayText(art.title)}
                         </p>
                         {art.summary && (
                           <p className="text-[11px] text-slate-600 dark:text-slate-300/85 line-clamp-1">
-                            {art.summary}
+                            {cleanDisplayText(art.summary)}
                           </p>
                         )}
                         <p className="text-[10.5px] font-bold text-[#0f5e43] dark:text-emerald-400/90">
-                          {art.sourceName}
+                          {cleanDisplayText(art.sourceName)}
                         </p>
                       </div>
                     </button>
@@ -1147,7 +1148,7 @@ export function ContextRssAutoFlipBar({
                       type="button"
                       onClick={() => {
                         setHeadlinesPopoverOpen(false);
-                        onStartTopicFromHeadline(art.title, art.link || '');
+                        onStartTopicFromHeadline(cleanDisplayText(art.title), art.link || '');
                       }}
                       title="פתח דיון בקהילה על כתבה זו"
                       aria-label="פתח דיון בקהילה"

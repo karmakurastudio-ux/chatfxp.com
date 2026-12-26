@@ -7459,6 +7459,7 @@ export async function createApp(options: CreateAppOptions = {}) {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
+        allowedHosts: true,
         ...(hmrDisabled ? { hmr: false, ws: false } : {}),
       },
       appType: 'custom',

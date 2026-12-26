@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { auth } from '../firebase';
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 import {
   Bold,
   Cloud,
@@ -1106,7 +1107,9 @@ export function RichContentRenderer({
 }) {
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const parsed = parseRichMediaContent(text);
-  const lines = parsed.cleanText ? parsed.cleanText.split('\n') : [];
+  const lines = parsed.cleanText
+    ? parsed.cleanText.split('\n').map((line) => cleanDisplayText(line))
+    : [];
 
   return (
     <div className={compact ? 'space-y-2' : 'space-y-3'}>

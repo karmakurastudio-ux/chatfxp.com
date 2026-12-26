@@ -39,6 +39,7 @@ import {
   type WeeklyParashaInfo,
 } from '../types/portal';
 import { formatHebrewTimeAgo } from '../utils/formatters';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 import { ParashaBarMitzvahStudio } from './ParashaBarMitzvahStudio';
 import techPhotoImg from '../assets/images/feat_hardware_tech_1797249776648.webp';
 import rooftopPhotoImg from '../assets/images/nightlife_bangkok_rooftop_1797079825218.webp';
@@ -294,8 +295,16 @@ export function NewsSecuritySubsite({
         topicCounts?: Partial<Record<RssTopicId, number>>;
         parasha?: WeeklyParashaInfo;
       };
-      setArticles(data.items || []);
-      setLiveSources(data.liveSources || []);
+      const cleanedItems = (data.items || []).map((a) => ({
+        ...a,
+        sourceName: cleanDisplayText(a.sourceName) || 'חדשות',
+        topicLabelHe: cleanDisplayText(a.topicLabelHe) || 'חדשות',
+        categoryHe: cleanDisplayText(a.categoryHe) || cleanDisplayText(a.topicLabelHe) || 'חדשות',
+        title: cleanDisplayText(a.title),
+        summary: cleanDisplayText(a.summary),
+      })).filter((a) => a.title.length > 0);
+      setArticles(cleanedItems);
+      setLiveSources((data.liveSources || []).map((s) => cleanDisplayText(s)).filter(Boolean));
       setTopicCounts(data.topicCounts || {});
       if (data.parasha) setParasha(data.parasha);
     } catch {
@@ -1411,7 +1420,7 @@ function ArticleRow({
             </span>
           )}
           <span aria-hidden="true">·</span>
-          <span>{article.categoryHe}</span>
+          <span>{cleanDisplayText(article.categoryHe)}</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">{formatHebrewTimeAgo(article.publishedAt)}</span>
         </div>
@@ -1422,11 +1431,11 @@ function ArticleRow({
             rel="noopener noreferrer"
             className="hover:text-[#0f5e43] dark:hover:text-emerald-400 transition-colors"
           >
-            {article.title}
+            {cleanDisplayText(article.title)}
           </a>
         </h3>
         <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-          {article.summary}
+          {cleanDisplayText(article.summary)}
         </p>
       </div>
 

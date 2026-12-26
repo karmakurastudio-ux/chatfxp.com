@@ -4,6 +4,8 @@
  * Gracefully degrades to safe local/mock fallbacks when the live Cloudflare Worker is not connected.
  */
 
+import { cleanDisplayText } from '../utils/cleanDisplayText';
+
 export interface ApiFeedItem {
   id: string;
   title: string;
@@ -165,7 +167,13 @@ export async function fetchApiFeeds(region: 'il' | 'global' = 'il'): Promise<Api
     4500,
   );
   if (res.ok && Array.isArray(res.data?.items) && res.data.items.length > 0) {
-    return res.data.items;
+    return res.data.items.map((item) => ({
+      ...item,
+      title: cleanDisplayText(item.title),
+      summary: cleanDisplayText(item.summary),
+      source: cleanDisplayText(item.source),
+      category: cleanDisplayText(item.category),
+    }));
   }
   return null;
 }

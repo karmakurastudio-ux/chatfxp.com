@@ -11,6 +11,7 @@
 
 import { fetchResilientRssFeed } from './rssService';
 import { readTtlCache, writeTtlCache } from './ttlCache';
+import { cleanDisplayText } from '../utils/cleanDisplayText';
 
 export type LiveFeedSourceCategory =
   | 'all'
@@ -72,16 +73,27 @@ function extractDomain(url: string): string {
 }
 
 function cleanText(raw: string, maxLen = 240): string {
-  return raw
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
+  return cleanDisplayText(raw, maxLen);
+}
+
+function sanitizeLiveItem(item: LiveFetchedItem): LiveFetchedItem {
+  return {
+    ...item,
+    sourceLabelHe: cleanDisplayText(item.sourceLabelHe),
+    categoryLabelHe: cleanDisplayText(item.categoryLabelHe),
+    title: cleanDisplayText(item.title, 190),
+    summary: cleanDisplayText(item.summary, 240),
+    metaBadge: item.metaBadge ? cleanDisplayText(item.metaBadge) : item.metaBadge,
+    domainLabel: item.domainLabel ? cleanDisplayText(item.domainLabel) : item.domainLabel,
+  };
+}
+
+function sanitizeSnapshot(snap: MultiSourceFeedSnapshot): MultiSourceFeedSnapshot {
+  return {
+    ...snap,
+    items: snap.items.map(sanitizeLiveItem).filter((i) => i.title.length > 0),
+    loadedSources: snap.loadedSources.map((s) => cleanDisplayText(s)).filter(Boolean),
+  };
 }
 
 /** 1. Live Israeli News, Economy, Tech & Culture RSS */
@@ -459,13 +471,13 @@ function interleaveBuckets(buckets: LiveFetchedItem[][]): LiveFetchedItem[] {
 
 export function getCachedMultiSourceFeed(): MultiSourceFeedSnapshot | null {
   const cached = readTtlCache<MultiSourceFeedSnapshot>(CACHE_KEY);
-  return cached?.value?.items?.length ? cached.value : null;
+  return cached?.value?.items?.length ? sanitizeSnapshot(cached.value) : null;
 }
 
 export async function fetchMultiSourceLiveFeed(forceRefresh = false): Promise<MultiSourceFeedSnapshot> {
   const cached = readTtlCache<MultiSourceFeedSnapshot>(CACHE_KEY);
   if (cached && !cached.isStale && !forceRefresh && cached.value.items.length > 0) {
-    return cached.value;
+    return sanitizeSnapshot(cached.value);
   }
 
   const [israelRes, wikiRes, spaceRes, hnRes, redditRes, marketsRes] = await Promise.allSettled([
