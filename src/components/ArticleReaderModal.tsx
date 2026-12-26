@@ -45,7 +45,7 @@ export function ArticleReaderModal({ onStartTopicFromHeadline }: ArticleReaderMo
   return createPortal(
     <div
       dir="rtl"
-      className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm"
+      className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/55"
       onClick={closeArticleReader}
       role="dialog"
       aria-modal="true"

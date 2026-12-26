@@ -666,7 +666,7 @@ export function StageSubsite({
 
         {/* Literary Sheet */}
         <article
-          className={`rounded-2xl border backdrop-blur-md p-5 sm:p-8 transition-colors shadow-[0_12px_36px_rgba(68,40,12,0.12)] ${
+          className={`rounded-2xl border p-5 sm:p-8 transition-colors shadow-[0_12px_36px_rgba(68,40,12,0.12)] ${
             warmPaper
               ? 'bg-[#FCF7EE]/94 dark:bg-[#1a1410]/90 border-amber-900/20 dark:border-amber-400/25'
               : 'bg-[#FFFDF9]/92 dark:bg-[#151210]/90 border-amber-900/12 dark:border-amber-300/15'
@@ -1106,7 +1106,7 @@ export function StageSubsite({
               <button
                 type="button"
                 onClick={openMyHeartStage}
-                className="h-9 px-3 rounded-xl bg-amber-100/12 hover:bg-amber-100/20 border border-amber-300/30 backdrop-blur-sm text-amber-50 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="h-9 px-3 rounded-xl bg-amber-100/12 hover:bg-amber-100/20 border border-amber-300/30 text-amber-50 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <User className="w-3.5 h-3.5" />
                 <span>הבמה האישית שלי</span>
@@ -1116,7 +1116,7 @@ export function StageSubsite({
 
           {/* Clean Single-Row Segmented View Tabs */}
           <div className="pt-2.5 border-t border-amber-200/15 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-xl bg-black/35 backdrop-blur-md border border-amber-300/20">
+            <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-xl bg-black/35 border border-amber-300/20">
               <button
                 type="button"
                 onClick={() => setViewMode('anthology')}
@@ -1186,7 +1186,7 @@ export function StageSubsite({
                     setActiveDepartment(dept.id);
                     onSelectCategory('הכל');
                   }}
-                  className={`min-h-[40px] px-4 sm:px-5 rounded-xl text-xs sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 backdrop-blur-md ${
+                  className={`min-h-[40px] px-4 sm:px-5 rounded-xl text-xs sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-gradient-to-l from-amber-700 to-amber-800 dark:from-amber-500 dark:to-amber-600 text-amber-50 dark:text-[#1a1006] border-amber-500/40 shadow-sm'
                       : 'bg-[#FCF7EE]/88 dark:bg-[#1a1410]/84 text-[#3b2512] dark:text-amber-100/90 border-amber-900/15 dark:border-amber-400/20 hover:border-amber-500/50'
@@ -1200,7 +1200,7 @@ export function StageSubsite({
 
           {/* Editors' Picks Spotlight (מומלצי הבמה) — Parchment Glass + Antique Bookmark Ribbon */}
           {activeDepartment === 'all' && activeCategory === 'הכל' && !activeEmotionTag && editorsPickPosts.length > 0 && (
-            <section className="rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 backdrop-blur-md border border-amber-900/18 dark:border-amber-400/22 shadow-[0_10px_28px_rgba(68,40,12,0.10)] p-4 space-y-3">
+            <section className="rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 border border-amber-900/18 dark:border-amber-400/22 shadow-[0_10px_28px_rgba(68,40,12,0.10)] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#2f1c0c] dark:text-[#f8e7c7]">
                   <Feather className="w-4 h-4 text-amber-700 dark:text-amber-400" />
@@ -1246,7 +1246,7 @@ export function StageSubsite({
                 key={cat}
                 type="button"
                 onClick={() => onSelectCategory(cat)}
-                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-medium transition-colors border backdrop-blur-md ${
+                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-medium transition-colors border ${
                   activeCategory === cat
                     ? 'bg-amber-700/15 dark:bg-amber-400/20 text-amber-950 dark:text-amber-200 border-amber-700/45 dark:border-amber-400/45 font-bold'
                     : 'bg-[#FCF7EE]/85 dark:bg-[#1a1410]/82 text-[#3e2815] dark:text-amber-100/80 border-amber-900/15 dark:border-amber-400/18 hover:border-amber-600/45'
@@ -1266,7 +1266,7 @@ export function StageSubsite({
                   key={tag}
                   type="button"
                   onClick={() => setActiveEmotionTag(selected ? '' : tag)}
-                  className={`min-h-[32px] px-2.5 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 backdrop-blur-md ${
+                  className={`min-h-[32px] px-2.5 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 ${
                     selected
                       ? 'bg-amber-700 dark:bg-amber-500 text-white dark:text-[#1a1006] font-bold shadow-xs'
                       : 'bg-[#FCF7EE]/82 dark:bg-[#1a1410]/78 text-[#3e2815] dark:text-amber-100/85 border border-amber-900/12 dark:border-amber-400/15 hover:border-amber-500/45'
@@ -1280,7 +1280,7 @@ export function StageSubsite({
 
           {/* Literary Works Feed */}
           {stagePosts.length === 0 ? (
-            <div className="rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 backdrop-blur-md border border-amber-900/15 dark:border-amber-400/20 p-10 text-center space-y-3 shadow-[0_8px_24px_rgba(68,40,12,0.08)]">
+            <div className="rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 border border-amber-900/15 dark:border-amber-400/20 p-10 text-center space-y-3 shadow-[0_8px_24px_rgba(68,40,12,0.08)]">
               <Feather className="w-8 h-8 mx-auto text-amber-700/80 dark:text-amber-400" />
               <div className="font-literary text-base font-bold text-[#2b1a0c] dark:text-[#faf0dc]">
                 עדיין אין יצירות בקטגוריה הזו
@@ -1306,7 +1306,7 @@ export function StageSubsite({
                 return (
                   <article
                     key={post.id}
-                    className="group rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 backdrop-blur-md border border-amber-900/16 dark:border-amber-400/20 hover:border-amber-600/50 dark:hover:border-amber-400/45 shadow-[0_8px_28px_rgba(68,40,12,0.09)] p-5 transition-all space-y-3"
+                    className="group rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 border border-amber-900/16 dark:border-amber-400/20 hover:border-amber-600/50 dark:hover:border-amber-400/45 shadow-[0_8px_28px_rgba(68,40,12,0.09)] p-5 transition-all space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                       <div className="flex items-center gap-2 min-w-0">

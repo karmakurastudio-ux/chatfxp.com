@@ -175,7 +175,7 @@ export const ExploreLayout: React.FC<ExploreLayoutProps> = ({
       className="min-h-dvh w-full overflow-x-hidden bg-[#f7f9f5] dark:bg-[#071310] text-slate-900 dark:text-slate-100 flex flex-col"
     >
       {/* Top Public Showcase Header */}
-      <header className="sticky top-0 z-30 border-b border-[#dfe5da] dark:border-[#183128] bg-white/95 dark:bg-[#091814]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#dfe5da] dark:border-[#183128] bg-white/95 dark:bg-[#091814]/95">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <a

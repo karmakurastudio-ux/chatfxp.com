@@ -389,7 +389,7 @@ export function LiveStoriesStrip({
           role="dialog"
           aria-modal="true"
           aria-label={`סטורי של ${activeStory.profile.displayName}`}
-          className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-[100] bg-black/85 flex items-center justify-center p-3 sm:p-6"
           onClick={() => setViewerIndex(null)}
         >
           <div
@@ -571,7 +571,7 @@ export function LiveStoriesStrip({
           role="dialog"
           aria-modal="true"
           aria-label="צור סטורי חדש"
-          className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100] bg-black/75 flex items-center justify-center p-4"
           onClick={() => setCreatorOpen(false)}
         >
           <form

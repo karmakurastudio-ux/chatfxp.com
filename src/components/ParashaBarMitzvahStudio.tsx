@@ -188,7 +188,7 @@ export function ParashaBarMitzvahStudio({
   return (
     <div
       dir="rtl"
-      className="h-[calc(100dvh-140px)] min-h-[420px] flex flex-col overflow-hidden rounded-3xl bg-white/92 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-[#e2e5dc] dark:border-[#1c352c] shadow-sm"
+      className="h-[calc(100dvh-140px)] min-h-[420px] flex flex-col overflow-hidden rounded-3xl bg-white/92 dark:bg-[#0d1e19]/92 border border-[#e2e5dc] dark:border-[#1c352c] shadow-sm"
     >
       {/* ── 1. PINNED 1-LINE CONTEXT STRIP ── */}
       <header className="shrink-0 px-3.5 sm:px-5 py-2.5 border-b border-[#e8ebe3] dark:border-[#1c352c] bg-gradient-to-l from-indigo-50/80 via-white/90 to-amber-50/70 dark:from-indigo-950/35 dark:via-[#0d1e19] dark:to-amber-950/20 flex items-center justify-between gap-2 flex-wrap">

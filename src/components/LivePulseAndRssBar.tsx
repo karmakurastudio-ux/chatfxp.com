@@ -1068,7 +1068,7 @@ export function ContextRssAutoFlipBar({
       {headlinesPopoverOpen && (
         <div
           dir="rtl"
-          className="fixed inset-0 z-[70] bg-slate-950/35 backdrop-blur-[1px] flex items-end sm:items-end justify-center sm:justify-start sm:p-4 sm:pb-14"
+          className="fixed inset-0 z-[70] bg-slate-950/35 flex items-end sm:items-end justify-center sm:justify-start sm:p-4 sm:pb-14"
           onClick={() => setHeadlinesPopoverOpen(false)}
           role="dialog"
           aria-modal="true"

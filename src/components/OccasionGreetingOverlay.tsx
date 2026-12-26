@@ -78,7 +78,7 @@ export function OccasionGreetingOverlay({
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
-            className={`pointer-events-auto relative max-w-md w-full rounded-2xl bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border ${theme.border} shadow-[0_14px_40px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.45)] overflow-hidden`}
+            className={`pointer-events-auto relative max-w-md w-full rounded-2xl bg-white/95 dark:bg-[#0F172A]/95 border ${theme.border} shadow-[0_14px_40px_rgba(15,23,42,0.12)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.45)] overflow-hidden`}
           >
             {/* Soft radial illumination glow */}
             <motion.div

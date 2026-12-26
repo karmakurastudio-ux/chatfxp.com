@@ -151,7 +151,7 @@ export const PermanentBottomUtilityBar: React.FC<PermanentBottomUtilityBarProps>
         dir="rtl"
         role="contentinfo"
         aria-label="סרגל נגישות, פרטיות, תנאים ומפת אתר"
-        className="mt-8 rounded-2xl bg-white/92 dark:bg-[#091914]/92 backdrop-blur-xl border border-[#dce3d7] dark:border-[#1c362d] px-4 py-4 shadow-sm"
+        className="mt-8 rounded-2xl bg-white/92 dark:bg-[#091914]/92 border border-[#dce3d7] dark:border-[#1c362d] px-4 py-4 shadow-sm"
       >
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           {/* Right: Accessibility, Vision & Narration Controls */}
@@ -471,7 +471,7 @@ export const PermanentBottomUtilityBar: React.FC<PermanentBottomUtilityBarProps>
           dir="rtl"
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4"
         >
           <div className="w-full max-w-lg rounded-3xl milk-glass-drawer border border-white/80 dark:border-emerald-200/20 p-5 shadow-2xl space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -608,7 +608,7 @@ export const PermanentBottomUtilityBar: React.FC<PermanentBottomUtilityBarProps>
           role="dialog"
           aria-modal="true"
           aria-label="מפת האתר המלאה"
-          className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4"
         >
           <div className="w-full max-w-4xl max-h-[84dvh] overflow-y-auto rounded-3xl milk-glass-drawer border border-white/80 dark:border-emerald-200/20 p-5 sm:p-6 shadow-2xl space-y-5">
             <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-emerald-900/50 pb-3">

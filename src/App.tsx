@@ -51,6 +51,7 @@ import {
   Film,
   Flame,
   Gamepad2,
+  Globe,
   Headphones,
   Heart,
   Home,
@@ -263,6 +264,9 @@ import { subscribeTopicFromMedia } from './utils/zeroApiMedia';
 import { PortalHomeHub } from './components/PortalHomeHub';
 import { useUserLocation } from './hooks/useUserLocation';
 import { useActivePanel } from './hooks/useActivePanel';
+import { useLocale } from './features/locale';
+import { isBottomInfoPopupId, popupStore, usePopupStore } from './features/popups';
+import { cleanDisplayText } from './utils/cleanDisplayText';
 import type { ElaborationTabId } from './components/LiveElaborationModal';
 import {
   CompanionAndRetentionEngine,
@@ -657,20 +661,24 @@ export function App() {
   const ambianceId = resolvedSkin.skinId;
   const activeAmbiance = resolvedSkin.spec;
   const [milkGlassEnabled, setMilkGlassEnabled] = useState<boolean>(loadSavedMilkGlass);
-  const [activeDockPopover, setActiveDockPopover] = useState<
-    null | 'music' | 'sounds' | 'pet' | 'themes' | 'install' | BottomInfoPopupKind
-  >(null);
-  const [infoPopupAnchorEl, setInfoPopupAnchorEl] = useState<HTMLElement | null>(null);
-  const ambiancePickerOpen = activeDockPopover === 'themes';
+  const popupStoreApi = usePopupStore();
+  const localeEngine = useLocale();
+  const activeDockPopover =
+    popupStoreApi.activePopup === 'music' ||
+    popupStoreApi.activePopup === 'sounds' ||
+    popupStoreApi.activePopup === 'pet' ||
+    popupStoreApi.activePopup === 'themes' ||
+    popupStoreApi.activePopup === 'install' ||
+    isBottomInfoPopupId(popupStoreApi.activePopup)
+      ? popupStoreApi.activePopup
+      : null;
+  const infoPopupAnchorEl = popupStoreApi.anchorEl;
+  const ambiancePickerOpen = popupStoreApi.isOpen('themes');
   const setAmbiancePickerOpen = useCallback(
     (next: boolean | ((prev: boolean) => boolean)) => {
-      setActiveDockPopover((curr) => {
-        const prevBool = curr === 'themes';
-        const resolved = typeof next === 'function' ? next(prevBool) : next;
-        return resolved ? 'themes' : curr === 'themes' ? null : curr;
-      });
+      popupStoreApi.setOpen('themes', next);
     },
-    [],
+    [popupStoreApi],
   );
 
   const updateSkinPrefs = useCallback((updater: (prev: SkinUserPrefs) => SkinUserPrefs) => {
@@ -761,21 +769,19 @@ export function App() {
   const petPlayOpen = activeDockPopover === 'pet';
   const dockMoreOpen = activeDockPopover === 'sounds';
 
-  const setPetPlayOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
-    setActiveDockPopover((curr) => {
-      const prevBool = curr === 'pet';
-      const resolved = typeof next === 'function' ? next(prevBool) : next;
-      return resolved ? 'pet' : curr === 'pet' ? null : curr;
-    });
-  }, []);
+  const setPetPlayOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('pet', next);
+    },
+    [popupStoreApi],
+  );
 
-  const setDockMoreOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
-    setActiveDockPopover((curr) => {
-      const prevBool = curr === 'sounds';
-      const resolved = typeof next === 'function' ? next(prevBool) : next;
-      return resolved ? 'sounds' : curr === 'sounds' ? null : curr;
-    });
-  }, []);
+  const setDockMoreOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('sounds', next);
+    },
+    [popupStoreApi],
+  );
 
   useEffect(() => {
     return () => {
@@ -788,23 +794,21 @@ export function App() {
   );
 
   const closeAllDockPopovers = useCallback(() => {
-    setActiveDockPopover(null);
-    setInfoPopupAnchorEl(null);
+    popupStoreApi.closeAll();
     closePanel('music');
-  }, [closePanel]);
+  }, [closePanel, popupStoreApi]);
 
   const openDockPopover = useCallback(
     (id: 'music' | 'sounds' | 'pet' | 'themes' | 'install' | BottomInfoPopupKind) => {
-      setInfoPopupAnchorEl(null);
       if (id === 'music') {
-        setActiveDockPopover('music');
+        popupStoreApi.open('music', null);
         openPanel('music');
       } else {
         closePanel('music');
-        setActiveDockPopover(id);
+        popupStoreApi.open(id, null);
       }
     },
-    [closePanel, openPanel],
+    [closePanel, openPanel, popupStoreApi],
   );
 
   const toggleDockPopover = useCallback(
@@ -813,49 +817,53 @@ export function App() {
       triggerEl?: HTMLElement | null,
     ) => {
       if (id === 'music') {
-        if (activePanel === 'music' || activeDockPopover === 'music') {
-          setActiveDockPopover(null);
+        if (activePanel === 'music' || popupStoreApi.isOpen('music')) {
+          popupStoreApi.close('music');
           closePanel('music');
         } else {
-          setActiveDockPopover('music');
+          popupStoreApi.open('music', null);
           openPanel('music');
         }
         return;
       }
       closePanel('music');
-      if (
-        id === 'stocks' ||
-        id === 'news' ||
-        id === 'weather' ||
-        id === 'calendar'
-      ) {
-        if (activeDockPopover === id && (!triggerEl || infoPopupAnchorEl === triggerEl)) {
-          setActiveDockPopover(null);
-          setInfoPopupAnchorEl(null);
-        } else {
-          setInfoPopupAnchorEl(triggerEl ?? null);
-          setActiveDockPopover(id);
-        }
+      if (isBottomInfoPopupId(id)) {
+        popupStoreApi.toggle(id, triggerEl ?? null);
         return;
       }
-      setInfoPopupAnchorEl(null);
-      setActiveDockPopover((curr) => (curr === id ? null : id));
+      popupStoreApi.toggle(id, null);
     },
-    [activeDockPopover, activePanel, closePanel, infoPopupAnchorEl, openPanel],
+    [activePanel, closePanel, openPanel, popupStoreApi],
   );
 
+  const prevActivePanelRef = useRef(activePanel);
   useEffect(() => {
-    if (activePanel === 'music') {
-      setActiveDockPopover('music');
-    } else if (activeDockPopover === 'music') {
-      setActiveDockPopover(null);
+    const prevPanel = prevActivePanelRef.current;
+    prevActivePanelRef.current = activePanel;
+
+    if (activePanel === 'music' && prevPanel !== 'music') {
+      popupStore.open('music', null);
+    } else if (activePanel !== 'music' && prevPanel === 'music' && popupStore.isOpen('music')) {
+      popupStore.close('music');
+    } else if (
+      activePanel === 'music' &&
+      popupStoreApi.activePopup !== null &&
+      popupStoreApi.activePopup !== 'music'
+    ) {
+      closePanel('music');
     }
-  }, [activePanel, activeDockPopover]);
+  }, [activePanel, closePanel, popupStoreApi.activePopup]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPinned, setDrawerPinned] = useState(false);
   const drawerHoverTimerRef = useRef<number | null>(null);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
-  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const mobileMoreOpen = popupStoreApi.isOpen('mobileMore');
+  const setMobileMoreOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('mobileMore', next);
+    },
+    [popupStoreApi],
+  );
 
   // ── Portal Language Sync (persisted from Login Screen 6-language switcher) ──
   const portalI18n = usePortalI18n();
@@ -971,7 +979,13 @@ export function App() {
   );
   const [isPageScrolled, setIsPageScrolled] = useState(false);
   const [pulseHotEvents, setPulseHotEvents] = useState<IsraelPulseData['events']>([]);
-  const [composerOpen, setComposerOpen] = useState(false);
+  const composerOpen = popupStoreApi.isOpen('composer');
+  const setComposerOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('composer', next);
+    },
+    [popupStoreApi],
+  );
   const [composerPrefill, setComposerPrefill] = useState<AdaptiveComposerPrefill | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1029,7 +1043,13 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
   const [otpSession, setOtpSession] = useState<LoginV3OtpSession | null>(null);
-  const [loginV3ModalOpen, setLoginV3ModalOpen] = useState(false);
+  const loginV3ModalOpen = popupStoreApi.isOpen('login');
+  const setLoginV3ModalOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('login', next);
+    },
+    [popupStoreApi],
+  );
   const [pendingQrApproval, setPendingQrApproval] = useState<PendingQrApproval | null>(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -1042,11 +1062,41 @@ export function App() {
     }
     return null;
   });
-  const [qrApproveModalOpen, setQrApproveModalOpen] = useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [messengerPopoverOpen, setMessengerPopoverOpen] = useState(false);
-  const [notificationsPopoverOpen, setNotificationsPopoverOpen] = useState(false);
-  const [moreNavOpen, setMoreNavOpen] = useState(false);
+  const qrApproveModalOpen = popupStoreApi.isOpen('qrApprove');
+  const setQrApproveModalOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('qrApprove', next);
+    },
+    [popupStoreApi],
+  );
+  const accountMenuOpen = popupStoreApi.isOpen('account');
+  const setAccountMenuOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('account', next);
+    },
+    [popupStoreApi],
+  );
+  const messengerPopoverOpen = popupStoreApi.isOpen('messenger');
+  const setMessengerPopoverOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('messenger', next);
+    },
+    [popupStoreApi],
+  );
+  const notificationsPopoverOpen = popupStoreApi.isOpen('notifications');
+  const setNotificationsPopoverOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('notifications', next);
+    },
+    [popupStoreApi],
+  );
+  const moreNavOpen = popupStoreApi.isOpen('moreNav');
+  const setMoreNavOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      popupStoreApi.setOpen('moreNav', next);
+    },
+    [popupStoreApi],
+  );
   const [localAvatarOverride, setLocalAvatarOverride] = useState<string | null>(() =>
     readLocalAvatarOverride(null),
   );
@@ -5935,7 +5985,7 @@ export function App() {
       {/* ── SINGLE PRIMARY TOP HEADER (Radio-Tuner Center Nav + Spacious 3-zone layout) ── */}
       <header
         data-viewport-widget="single-primary-header"
-        className="portal-top-header sticky top-0 z-[60] md:h-[60px] lg:h-[66px] bg-white/96 dark:bg-[#091814]/96 backdrop-blur-xl border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_2px_12px_rgba(7,19,16,0.08)]"
+        className="portal-top-header sticky top-0 z-[60] md:h-[60px] lg:h-[66px] bg-white/96 dark:bg-[#091814]/96 border-b border-[#e2e5dc] dark:border-[#1c352c] shadow-[0_2px_12px_rgba(7,19,16,0.08)]"
       >
         <div className="relative h-[56px] md:h-full max-w-[1920px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* Zone 1 (RTL Start / Right): Drawer Button + Monogram Brand Mark (Compact so Nav gets full breathing room) */}
@@ -5952,7 +6002,7 @@ export function App() {
               } ${
                 drawerOpen
                   ? 'theme-accent-btn'
-                  : 'bg-white/75 dark:bg-[#122820]/75 backdrop-blur-md border border-white/70 dark:border-emerald-200/20 shadow-xs text-slate-800 dark:text-slate-100 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
+                  : 'bg-white/75 dark:bg-[#122820]/75 border border-white/70 dark:border-emerald-200/20 shadow-xs text-slate-800 dark:text-slate-100 hover:bg-[#e5ebe3] dark:hover:bg-[#19352b]'
               }`}
             >
               <Menu className="w-5 h-5 sm:w-4 sm:h-4" />
@@ -6182,7 +6232,7 @@ export function App() {
                 type="button"
                 onClick={() => setSearchOpen(true)}
                 aria-label="חיפוש"
-                className="sm:hidden min-w-[44px] min-h-[44px] rounded-full bg-white/80 dark:bg-[#122820]/80 backdrop-blur-md border border-white/70 dark:border-emerald-200/20 flex items-center justify-center text-slate-700 dark:text-slate-200"
+                className="sm:hidden min-w-[44px] min-h-[44px] rounded-full bg-white/80 dark:bg-[#122820]/80 border border-white/70 dark:border-emerald-200/20 flex items-center justify-center text-slate-700 dark:text-slate-200"
               >
                 <Search className="w-5 h-5" />
               </button>
@@ -6350,7 +6400,7 @@ export function App() {
                     })}
                   </div>
 
-                  <div className="p-2 border-t border-[#d8e3d5] dark:border-emerald-900/50 bg-[#eef3eb]/90 dark:bg-[#081a14]/90 backdrop-blur-md">
+                  <div className="p-2 border-t border-[#d8e3d5] dark:border-emerald-900/50 bg-[#eef3eb]/90 dark:bg-[#081a14]/90">
                     <button
                       type="button"
                       onClick={() => {
@@ -6448,11 +6498,11 @@ export function App() {
                         >
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
-                              {item.authorName} · {item.postTitle}
+                              {cleanDisplayText(item.authorName)} · {cleanDisplayText(item.postTitle)}
                             </p>
                             {item.previewText && (
                               <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                                {item.previewText}
+                                {cleanDisplayText(item.previewText)}
                               </p>
                             )}
                             <p className="text-[10px] font-semibold text-[#0f5e43] dark:text-emerald-400">
@@ -6668,6 +6718,28 @@ export function App() {
                             style={{ backgroundColor: activeAmbiance.swatchPrimary }}
                           />
                           <span className="truncate">{activeAmbiance.labelHe}</span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextRegion = localeEngine.region === 'IL' ? 'US' : 'IL';
+                          localeEngine.setRegion(nextRegion);
+                          notify(
+                            nextRegion === 'US'
+                              ? 'אזור ותבנית עודכנו: US ($ · °F · 12h)'
+                              : 'אזור ותבנית עודכנו: IL (₪ · °C · 24h)',
+                          );
+                        }}
+                        className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-3 min-w-0">
+                          <Globe className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300/90 shrink-0" />
+                          <span className="truncate">אזור ומטבע (IL / US)</span>
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-black/5 dark:bg-white/10 text-slate-700 dark:text-slate-200 shrink-0">
+                          {localeEngine.profile.flag} {localeEngine.profile.shortLabel} · {localeEngine.profile.currencySymbol}
                         </span>
                       </button>
 
@@ -7230,7 +7302,7 @@ export function App() {
       <nav
         data-bottom-dock="mobile"
         aria-label="ניווט תחתון"
-        className="mobile-thumb-nav md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/96 dark:bg-[var(--portal-surface)]/96 backdrop-blur-xl border-t border-[var(--portal-border)] shadow-[0_-6px_22px_rgba(7,19,16,0.12)] pb-[env(safe-area-inset-bottom)]"
+        className="mobile-thumb-nav md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/96 dark:bg-[var(--portal-surface)]/96 border-t border-[var(--portal-border)] shadow-[0_-6px_22px_rgba(7,19,16,0.12)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 items-center h-14 px-1.5 gap-1">
           {/* Home */}
@@ -7355,7 +7427,7 @@ export function App() {
           aria-modal="true"
           aria-label="כלים נוספים והגדרות"
           onClick={() => setMobileMoreOpen(false)}
-          className="md:hidden fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-end"
+          className="md:hidden fixed inset-0 z-50 bg-slate-950/45 flex items-end"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -7540,7 +7612,7 @@ export function App() {
         className={`hidden md:block fixed bottom-0 left-0 right-0 z-30 h-[60px] lg:h-[64px] ${
           milkGlassEnabled
             ? 'milk-glass-bar border-t'
-            : 'bg-[#fbfaf6]/96 dark:bg-[#071310]/96 backdrop-blur-xl border-t border-[#e2e5dc] dark:border-[#1c352c]'
+            : 'bg-[#fbfaf6]/96 dark:bg-[#071310]/96 border-t border-[#e2e5dc] dark:border-[#1c352c]'
         } shadow-[0_-8px_28px_rgba(7,19,16,0.12)] overflow-visible`}
       >
         <div className="h-full max-w-[1920px] mx-auto px-4 lg:px-6 flex items-center justify-between gap-3.5 overflow-visible">
@@ -7552,7 +7624,7 @@ export function App() {
               compactOnScroll={isPageScrolled}
               inlineBottom
               onStartTopicFromHeadline={handleStartTopicFromHeadline}
-              onOpenNewsHub={() => toggleDockPopover('stocks', dockStocksBtnRef.current)}
+              onOpenNewsHub={() => toggleDockPopover('news', dockNewsBtnRef.current)}
               onOpenInfoPopup={(kind, triggerEl) => toggleDockPopover(kind, triggerEl)}
             />
           </div>
@@ -7864,7 +7936,7 @@ export function App() {
         anchorEl={dockMoreBtnRef.current}
         preferredWidth={340}
         ariaLabel="קולות וציפורים"
-        className="rounded-2xl bg-white/[0.98] dark:bg-[var(--portal-surface)]/[0.98] backdrop-blur-xl border border-[var(--portal-border)] shadow-[0_20px_50px_rgba(15,23,42,0.20)] p-3.5 space-y-2.5"
+        className="rounded-2xl bg-white/[0.98] dark:bg-[var(--portal-surface)]/[0.98] border border-[var(--portal-border)] shadow-[0_20px_50px_rgba(15,23,42,0.20)] p-3.5 space-y-2.5"
       >
         <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-white/10">
           <span className="inline-flex items-center gap-2 text-xs sm:text-[13px] font-extrabold text-slate-900 dark:text-white">
@@ -7986,7 +8058,7 @@ export function App() {
       {/* ── MOBILE / TABLET SLIDE-OVER LIVE CHAT DRAWER ────────────── */}
       {chatDrawerOpen && (
         <div
-          className="fixed inset-0 z-40 md:hidden bg-slate-950/55 backdrop-blur-xs flex justify-end"
+          className="fixed inset-0 z-40 md:hidden bg-slate-950/55 flex justify-end"
           onClick={() => setChatDrawerOpen(false)}
           role="dialog"
           aria-modal="true"
@@ -8135,7 +8207,7 @@ export function App() {
         <div
           role="status"
           dir="rtl"
-          className="fixed bottom-[76px] md:bottom-[72px] left-1/2 -translate-x-1/2 z-[36] max-w-[calc(100vw-24px)] sm:max-w-lg px-3.5 py-2 rounded-2xl bg-[#FCF7EE]/95 dark:bg-[#1c140e]/95 backdrop-blur-md border border-amber-700/30 dark:border-amber-400/30 shadow-[0_12px_32px_rgba(32,16,4,0.28)] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300"
+          className="fixed bottom-[76px] md:bottom-[72px] left-1/2 -translate-x-1/2 z-[36] max-w-[calc(100vw-24px)] sm:max-w-lg px-3.5 py-2 rounded-2xl bg-[#FCF7EE]/95 dark:bg-[#1c140e]/95 border border-amber-700/30 dark:border-amber-400/30 shadow-[0_12px_32px_rgba(32,16,4,0.28)] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300"
         >
           <span className="text-xs font-semibold text-[#2d1a0b] dark:text-[#f8ebd2] truncate">
             {activeSubsiteTheme.ambientSuggestion.promptHe}
@@ -8533,7 +8605,7 @@ export function App() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-950/90 dark:bg-slate-100/95 text-white dark:text-slate-950 text-xs font-medium shadow-lg backdrop-blur-md whitespace-nowrap"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-950/90 dark:bg-slate-100/95 text-white dark:text-slate-950 text-xs font-medium shadow-lg whitespace-nowrap"
         >
           {toastMsg}
         </div>

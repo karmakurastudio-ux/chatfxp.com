@@ -55,7 +55,7 @@ export function PetCompanionPopover({
       anchorEl={anchorEl}
       preferredWidth={276}
       ariaLabel="החבר הקטן שלי — בחירת חיה ופינוק"
-      className={`rounded-2xl bg-[#f3f7f0]/[0.98] dark:bg-[#0b2119]/[0.98] backdrop-blur-xl border border-[#c3dbbf]/90 dark:border-emerald-700/50 shadow-[0_20px_54px_rgba(2,14,10,0.46)] p-3 space-y-2.5 ${className}`}
+      className={`rounded-2xl bg-[#f3f7f0]/[0.98] dark:bg-[#0b2119]/[0.98] border border-[#c3dbbf]/90 dark:border-emerald-700/50 shadow-[0_20px_54px_rgba(2,14,10,0.46)] p-3 space-y-2.5 ${className}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#d7e5d4] dark:border-emerald-900/60">

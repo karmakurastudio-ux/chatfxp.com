@@ -1,4 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
+import { formatCurrencyForRegion, type LocaleRegionId } from '../features/locale';
 import { ISRAEL_CITIES, ISRAEL_ONLY_CITIES, type IsraelCity } from '../types/portal';
 
 export interface FormatLocaleOptions {
@@ -74,6 +75,11 @@ export function formatLocalNumber(value: number, locale = 'he-IL'): string {
   } catch {
     return value.toLocaleString('he-IL');
   }
+}
+
+export function formatCurrency(price: number, region?: LocaleRegionId): string {
+  if (!price || price <= 0) return region === 'US' ? 'Free / Negotiable' : 'למסירה / גמיש';
+  return formatCurrencyForRegion(price, region);
 }
 
 export function formatShekels(price: number): string {

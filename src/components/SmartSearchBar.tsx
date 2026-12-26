@@ -243,7 +243,7 @@ export function SmartSearchBar({
       </div>
 
       {open && predictions.length > 0 && (
-        <div className="absolute top-11 inset-x-0 z-40 bg-white/96 dark:bg-[#0a1d17]/96 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/50 rounded-xl shadow-2xl overflow-hidden">
+        <div className="absolute top-11 inset-x-0 z-40 bg-white/96 dark:bg-[#0a1d17]/96 border border-[#d5e2d2] dark:border-emerald-800/50 rounded-xl shadow-2xl overflow-hidden">
           <div className="px-3.5 py-2 border-b border-[#e4ece2] dark:border-emerald-900/45 text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center justify-between">
             <span>{query.trim() ? 'תוצאות חיפוש מהירות בקהילה' : 'פעולות מהירות ומרחבים מומלצים עבורך'}</span>
             {userBelonging?.city && (

@@ -194,7 +194,7 @@ export function UnifiedQuickComposer({
       aria-modal="true"
       aria-label={`פרסום חדש במתחם ${section.labelHe}`}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-slate-950/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}

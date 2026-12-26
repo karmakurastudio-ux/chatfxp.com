@@ -271,7 +271,7 @@ export function HevreSubsite({
   return (
     <div className="space-y-4">
       {/* Clean Editorial Header */}
-      <section className="rounded-2xl border border-[#d5e2d2] dark:border-emerald-900/45 bg-white/88 dark:bg-[#0b1f19]/90 backdrop-blur-md p-5 space-y-4">
+      <section className="rounded-2xl border border-[#d5e2d2] dark:border-emerald-900/45 bg-white/88 dark:bg-[#0b1f19]/90 p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 max-w-2xl">
             <div className="flex items-center gap-2 text-xs text-sky-700 dark:text-sky-400 font-medium">
@@ -477,7 +477,7 @@ export function HevreSubsite({
       {composerOpen && (
         <form
           onSubmit={handlePublish}
-          className="rounded-2xl border border-emerald-300/60 dark:border-emerald-800/55 bg-white/90 dark:bg-[#0b1f19]/92 backdrop-blur-md p-5 space-y-3"
+          className="rounded-2xl border border-emerald-300/60 dark:border-emerald-800/55 bg-white/90 dark:bg-[#0b1f19]/92 p-5 space-y-3"
         >
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">

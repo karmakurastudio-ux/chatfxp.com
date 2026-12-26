@@ -96,7 +96,7 @@ export const PortalTopDateWeatherStrip: React.FC<PortalTopDateWeatherStripProps>
   return (
     <div
       dir="rtl"
-      className="relative z-40 w-full bg-[#f4f7f2]/92 dark:bg-[#06130f]/94 backdrop-blur-xl border-b border-[#dde3d8] dark:border-[#183028] text-[11.5px] text-slate-700 dark:text-slate-200"
+      className="relative z-40 w-full bg-[#f4f7f2]/92 dark:bg-[#06130f]/94 border-b border-[#dde3d8] dark:border-[#183028] text-[11.5px] text-slate-700 dark:text-slate-200"
     >
       <div className="max-w-[1880px] mx-auto px-3 sm:px-5 h-8 flex items-center justify-between gap-2">
         {/* RTL Start (Right): Dual Hebrew + Gregorian Date & Live Weather */}

@@ -1528,7 +1528,7 @@ export function AmbientNaturePopover() {
             role="dialog"
             aria-label="קולות וציפורים"
             style={{ bottom: `${popoverPos.bottom}px`, left: `${popoverPos.left}px` }}
-            className="fixed z-[140] w-[340px] max-w-[calc(100vw-24px)] rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] backdrop-blur-xl border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.22)] p-3.5 space-y-2.5"
+            className="fixed z-[140] w-[340px] max-w-[calc(100vw-24px)] rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.22)] p-3.5 space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-white/10">
               <div className="text-xs font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5">

@@ -406,7 +406,7 @@ export function IsraelPulseBar({
           type="button"
           onClick={() => setBarMinimized(false)}
           aria-label="הרחב סרגל מדדים תחתון"
-          className="h-7 px-3 rounded-t-xl bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border border-b-0 border-slate-200 dark:border-slate-700 shadow-lg text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+          className="h-7 px-3 rounded-t-xl bg-white/95 dark:bg-[#0F172A]/95 border border-b-0 border-slate-200 dark:border-slate-700 shadow-lg text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-2 transition-colors whitespace-nowrap"
         >
           {networkStatus && (
             <span
@@ -452,7 +452,7 @@ export function IsraelPulseBar({
       aria-label="סרגל מדדים חי, מיקום, לוח עברי, מכ״ם טיסות, שווקים וכלים"
       className={
         isBottom
-          ? 'hidden lg:block bg-white/95 dark:bg-[#0F172A]/95 lg:backdrop-blur-md border-t border-slate-200 dark:border-slate-800 lg:fixed lg:bottom-0 lg:inset-x-0 lg:z-30'
+          ? 'hidden lg:block bg-white/95 dark:bg-[#0F172A]/95 border-t border-slate-200 dark:border-slate-800 lg:fixed lg:bottom-0 lg:inset-x-0 lg:z-30'
           : 'bg-slate-50 dark:bg-[#0D1424] border-b border-slate-200 dark:border-slate-800'
       }
     >

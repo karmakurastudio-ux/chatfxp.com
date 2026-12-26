@@ -189,7 +189,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
       className="min-h-dvh bg-gradient-to-b from-[#eaf3ed] via-[#f4f7f4] to-[#eef3ef] text-slate-900 flex flex-col"
     >
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#dce6df] shadow-[0_1px_8px_rgba(7,19,16,0.05)]">
+      <header className="sticky top-0 z-30 bg-white/95 border-b border-[#dce6df] shadow-[0_1px_8px_rgba(7,19,16,0.05)]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <a
             href="/"

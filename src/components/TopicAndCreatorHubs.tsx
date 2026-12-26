@@ -84,7 +84,7 @@ export const TopicEntityHub: React.FC<TopicEntityHubProps> = ({
 
   return (
     <div dir="rtl" className="max-w-5xl mx-auto space-y-4">
-      <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/70 dark:border-sky-500/25 p-5 space-y-4">
+      <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/70 dark:border-sky-500/25 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-xs font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
@@ -165,7 +165,7 @@ export const TopicEntityHub: React.FC<TopicEntityHubProps> = ({
           return (
             <article
               key={post.id}
-              className="rounded-2xl bg-white/92 dark:bg-[#0b1c17]/92 backdrop-blur-xl border border-[#dce3d7] dark:border-[#1d372e] p-4 flex flex-col justify-between gap-3"
+              className="rounded-2xl bg-white/92 dark:bg-[#0b1c17]/92 border border-[#dce3d7] dark:border-[#1d372e] p-4 flex flex-col justify-between gap-3"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -294,7 +294,7 @@ export const CreatorProfileHub: React.FC<CreatorProfileHubProps> = ({
 
   return (
     <div dir="rtl" className="max-w-5xl mx-auto space-y-4">
-      <section className="rounded-3xl bg-white/92 dark:bg-[#0b1c17]/92 backdrop-blur-xl border border-[#dce3d7] dark:border-[#1d372e] p-5 sm:p-6 space-y-4">
+      <section className="rounded-3xl bg-white/92 dark:bg-[#0b1c17]/92 border border-[#dce3d7] dark:border-[#1d372e] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#0f5e43] to-sky-600 text-white font-extrabold text-xl flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
@@ -396,7 +396,7 @@ export const CreatorProfileHub: React.FC<CreatorProfileHubProps> = ({
               return (
                 <article
                   key={post.id}
-                  className="rounded-2xl bg-white/92 dark:bg-[#0b1c17]/92 backdrop-blur-xl border border-[#dce3d7] dark:border-[#1d372e] p-4 space-y-2"
+                  className="rounded-2xl bg-white/92 dark:bg-[#0b1c17]/92 border border-[#dce3d7] dark:border-[#1d372e] p-4 space-y-2"
                 >
                   <div className="text-[11px] font-bold text-[#0f5e43] dark:text-emerald-400">
                     {subsiteMeta?.shortLabelHe || post.subsite} · {post.category} · {post.city}

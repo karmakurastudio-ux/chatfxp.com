@@ -1215,7 +1215,7 @@ export function PostFeedSubsite({
   return (
     <div className="space-y-2">
       {/* Compact 2-Row Header Card (scrolls naturally with feed to maximize viewport height) */}
-      <div className="bg-white/88 dark:bg-[var(--portal-surface)]/88 backdrop-blur-md border border-white/55 dark:border-[var(--portal-border)] rounded-2xl p-3 space-y-2 shadow-xs">
+      <div className="bg-white/88 dark:bg-[var(--portal-surface)]/88 border border-white/55 dark:border-[var(--portal-border)] rounded-2xl p-3 space-y-2 shadow-xs">
         {/* ROW 1: Title on Right · Split-Button CTA + Compact Hub Pill on Left */}
         <div className="flex items-center justify-between gap-2 min-w-0">
           <h1 className="text-base sm:text-lg font-display font-extrabold text-slate-900 dark:text-white truncate">
@@ -1696,7 +1696,7 @@ export function PostFeedSubsite({
       {composerOpen && (
         <form
           onSubmit={handlePublish}
-          className="bg-white/92 dark:bg-[var(--portal-surface)]/92 backdrop-blur-md border border-emerald-200/80 dark:border-[var(--portal-border)] rounded-2xl p-5 space-y-4"
+          className="bg-white/92 dark:bg-[var(--portal-surface)]/92 border border-emerald-200/80 dark:border-[var(--portal-border)] rounded-2xl p-5 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -2202,7 +2202,7 @@ export function PostFeedSubsite({
 
       {/* Feed Content — Scales smoothly with wider viewports */}
       {filteredPosts.length === 0 ? (
-        <div className="bg-white/90 dark:bg-[var(--portal-surface)]/90 backdrop-blur-md border border-[var(--portal-border)] dark:border-[var(--portal-border)] rounded-2xl p-10 text-center space-y-3">
+        <div className="bg-white/90 dark:bg-[var(--portal-surface)]/90 border border-[var(--portal-border)] dark:border-[var(--portal-border)] rounded-2xl p-10 text-center space-y-3">
           <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
             עדיין אין פוסטים שמתאימים לסינון הזה
           </p>
@@ -2309,7 +2309,7 @@ export function PostFeedSubsite({
                     authorName: post.authorName,
                   })
                 }
-                className={`bg-white/92 dark:bg-[var(--portal-surface)]/92 backdrop-blur-md border rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${
+                className={`bg-white/92 dark:bg-[var(--portal-surface)]/92 border rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${
                   isExpanded
                     ? 'topic-raised-front border-emerald-500/80 dark:border-emerald-400/80 ring-2 ring-emerald-500/20'
                     : hasOtherFocused
@@ -2368,7 +2368,7 @@ export function PostFeedSubsite({
                         }`}
                       />
                       {subsite === 'marketplace' && (
-                        <div className="absolute top-3 left-3 px-3 py-1 rounded-xl bg-emerald-700/95 text-white text-xs sm:text-sm font-extrabold font-mono tabular-nums shadow-md backdrop-blur-xs border border-white/25">
+                        <div className="absolute top-3 left-3 px-3 py-1 rounded-xl bg-emerald-700/95 text-white text-xs sm:text-sm font-extrabold font-mono tabular-nums shadow-md border border-white/25">
                           {formatShekels(post.price)}
                         </div>
                       )}

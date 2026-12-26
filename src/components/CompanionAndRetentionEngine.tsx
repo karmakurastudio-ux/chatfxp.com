@@ -139,7 +139,7 @@ export function CompanionAndRetentionEngine({
       {toastMessage && (
         <div
           dir="rtl"
-          className="fixed bottom-[94px] md:bottom-[56px] right-4 z-40 max-w-xs rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 backdrop-blur-md border border-[#c79236]/45 shadow-2xl px-3.5 py-2.5 flex items-center gap-2.5"
+          className="fixed bottom-[94px] md:bottom-[56px] right-4 z-40 max-w-xs rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#c79236]/45 shadow-2xl px-3.5 py-2.5 flex items-center gap-2.5"
         >
           <span className="text-lg shrink-0">{state.flairEmoji}</span>
           <div className="min-w-0 flex-1">

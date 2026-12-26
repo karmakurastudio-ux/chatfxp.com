@@ -315,7 +315,7 @@ export function Sector51Subsite({
       {composerOpen && (
         <form
           onSubmit={handlePublish}
-          className="rounded-2xl border border-emerald-300/60 dark:border-emerald-800/55 bg-white/90 dark:bg-[#0b1f19]/92 backdrop-blur-md p-5 space-y-3"
+          className="rounded-2xl border border-emerald-300/60 dark:border-emerald-800/55 bg-white/90 dark:bg-[#0b1f19]/92 p-5 space-y-3"
         >
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">

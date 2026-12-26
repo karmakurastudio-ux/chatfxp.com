@@ -240,12 +240,12 @@ export function ProfileStudioModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="פרופיל אישי והגדרות chatfxp.com"
     >
-      <div className="bg-white/95 dark:bg-[#0b1f19]/96 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/50 rounded-t-3xl sm:rounded-2xl max-w-2xl w-full max-h-[85dvh] sm:max-h-[80dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div className="bg-white/95 dark:bg-[#0b1f19]/96 border border-[#d5e2d2] dark:border-emerald-800/50 rounded-t-3xl sm:rounded-2xl max-w-2xl w-full max-h-[85dvh] sm:max-h-[80dvh] flex flex-col overflow-hidden shadow-2xl">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-[#e4ece2] dark:border-emerald-900/45 flex items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 overflow-x-auto no-scrollbar">

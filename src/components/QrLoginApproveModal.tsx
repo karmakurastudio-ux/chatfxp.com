@@ -118,7 +118,7 @@ export function QrLoginApproveModal({
       aria-modal="true"
       aria-label="אישור כניסה למחשב באמצעות QR"
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}

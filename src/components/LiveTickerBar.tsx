@@ -90,7 +90,7 @@ export const LiveTickerBar: React.FC<LiveTickerBarProps> = ({
     <section
       dir="rtl"
       aria-label="טיקר חי של חדשות, שוק ההון, מט״ח ומזג אוויר"
-      className="mt-6 rounded-2xl bg-white/92 dark:bg-[#091b16]/92 backdrop-blur-xl border border-[#dce3d7] dark:border-[#1c362d] px-3.5 py-2.5 shadow-sm space-y-2"
+      className="mt-6 rounded-2xl bg-white/92 dark:bg-[#091b16]/92 border border-[#dce3d7] dark:border-[#1c362d] px-3.5 py-2.5 shadow-sm space-y-2"
     >
       {/* Row 1: Breaking Google News RSS + Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">

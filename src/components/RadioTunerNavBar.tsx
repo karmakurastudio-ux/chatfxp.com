@@ -184,7 +184,7 @@ export function RadioTunerNavBar({
               <div
                 role="menu"
                 dir="rtl"
-                className="absolute left-0 top-12 z-[120] min-w-[200px] rounded-2xl bg-white/98 dark:bg-[#0d1e19]/98 backdrop-blur-xl border shadow-xl p-1.5 space-y-0.5"
+                className="absolute left-0 top-12 z-[120] min-w-[200px] rounded-2xl bg-white/98 dark:bg-[#0d1e19]/98 border shadow-xl p-1.5 space-y-0.5"
                 style={{ borderColor: 'var(--portal-border)' }}
               >
                 {overflowTabs.map((tab) => {

@@ -140,7 +140,7 @@ export function DailyDigestStreakCard({
   }, []);
 
   return (
-    <section className="rounded-2xl bg-white/92 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-[#dde5dc] dark:border-[#1c352c] shadow-xs overflow-hidden">
+    <section className="rounded-2xl bg-white/92 dark:bg-[#0d1e19]/92 border border-[#dde5dc] dark:border-[#1c352c] shadow-xs overflow-hidden">
       {/* Compact Top Bar: Daily Greeting + Streak Counter + Daily Reward Claim */}
       <div className="px-3.5 py-3 sm:px-4 bg-gradient-to-l from-[#0f5e43]/10 via-emerald-50/70 to-amber-50/50 dark:from-emerald-950/60 dark:via-[#0e221b] dark:to-amber-950/20 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">

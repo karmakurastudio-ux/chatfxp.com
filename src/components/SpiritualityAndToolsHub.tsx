@@ -104,7 +104,7 @@ export const SpiritualityAndToolsHub: React.FC<SpiritualityAndToolsHubProps> = (
       className="max-w-5xl mx-auto space-y-4"
     >
       {/* Compact Frosted-Glass Module Switcher Bar (No Stacked White Boxes) */}
-      <header className="rounded-2xl bg-white/70 dark:bg-[#0c1124]/75 backdrop-blur-md border border-indigo-200/50 dark:border-indigo-400/20 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
+      <header className="rounded-2xl bg-white/70 dark:bg-[#0c1124]/75 border border-indigo-200/50 dark:border-indigo-400/20 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
         <div className="flex items-center gap-2 min-w-0">
           <Sparkles className="w-4 h-4 text-indigo-600 dark:text-violet-300 shrink-0" />
           <span className="text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap">

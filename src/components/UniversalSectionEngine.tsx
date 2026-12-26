@@ -193,7 +193,7 @@ export function UniversalSectionEngine({
   return (
     <div className={`w-full ${section.isRetroDos ? 'font-mono' : ''}`}>
       {/* Slim Stream Control Strip — Icon-Only Sort Pills + Card/Compact Density Toggle */}
-      <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/70 backdrop-blur-sm">
+      <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/70">
         <div className="flex items-center gap-1 min-w-0">
           <h1 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white truncate">
             {section.labelHe}
@@ -679,7 +679,7 @@ function FullScreenReaderView({
     >
       {/* Auto-Hiding Ultra-Slim Reader Control Bar */}
       <header
-        className={`sticky top-0 z-20 h-12 px-2.5 sm:px-5 bg-white/92 dark:bg-[#090e1a]/92 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2 transition-transform duration-200 ${
+        className={`sticky top-0 z-20 h-12 px-2.5 sm:px-5 bg-white/92 dark:bg-[#090e1a]/92 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2 transition-transform duration-200 ${
           barHidden ? '-translate-y-full' : 'translate-y-0'
         }`}
       >
@@ -784,7 +784,7 @@ function FullScreenReaderView({
           type="button"
           onClick={() => setBarHidden(false)}
           aria-label="הצג סרגל קריאה"
-          className="fixed top-3 right-3 z-30 h-9 w-9 rounded-full bg-slate-900/75 dark:bg-slate-100/85 text-white dark:text-slate-900 backdrop-blur-md shadow-lg flex items-center justify-center"
+          className="fixed top-3 right-3 z-30 h-9 w-9 rounded-full bg-slate-900/75 dark:bg-slate-100/85 text-white dark:text-slate-900 shadow-lg flex items-center justify-center"
         >
           <ArrowRight className="w-4 h-4" />
         </button>

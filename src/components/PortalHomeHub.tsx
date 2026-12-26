@@ -911,7 +911,7 @@ export function PortalHomeHub({
         {/* ── RIGHT STICKY FROSTED-GLASS NAVIGATION RAIL (Narrowed & Collapsible to 60px Icon Rail) ── */}
         <aside
           aria-label="ניווט ראשי וקיצורים"
-          className={`hidden lg:flex flex-col shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto overflow-x-hidden no-scrollbar rounded-2xl bg-white/75 dark:bg-[#071813]/82 backdrop-blur-md border border-white/40 border-l border-l-white/40 dark:border-emerald-200/18 shadow-lg transition-[width,padding] duration-200 ${
+          className={`hidden lg:flex flex-col shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto overflow-x-hidden no-scrollbar rounded-2xl bg-white/75 dark:bg-[#071813]/82 border border-white/40 border-l border-l-white/40 dark:border-emerald-200/18 shadow-lg transition-[width,padding] duration-200 ${
             rightRailCollapsed ? 'w-[60px] p-1.5 items-center space-y-1' : 'w-[228px] xl:w-[240px] max-w-[240px] p-2 space-y-0.5'
           }`}
         >
@@ -1548,7 +1548,7 @@ export function PortalHomeHub({
                 {topicsMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-9 z-40 w-[290px] sm:w-[320px] rounded-2xl bg-white/95 dark:bg-[#0a1c16]/95 backdrop-blur-xl border border-[var(--portal-border)] shadow-xl p-3 space-y-2.5"
+                    className="absolute right-0 top-9 z-40 w-[290px] sm:w-[320px] rounded-2xl bg-white/95 dark:bg-[#0a1c16]/95 border border-[var(--portal-border)] shadow-xl p-3 space-y-2.5"
                   >
                     {/* Trending Hashtags */}
                     {liveTrends.length > 0 && (
@@ -2325,7 +2325,7 @@ export function PortalHomeHub({
         {/* ── LEFT STICKY FROSTED-GLASS RAIL (Online Friends First · Compact Channels · Collapsible Passport) ── */}
         <aside
           aria-label="עולם ואנשי קשר מחוברים"
-          className="hidden xl:flex flex-col w-[236px] 2xl:w-[248px] max-w-[248px] shrink-0 sticky top-[56px] max-h-[calc(100dvh-112px)] overflow-y-auto no-scrollbar p-2.5 space-y-2.5 rounded-2xl bg-white/80 dark:bg-[#071813]/85 backdrop-blur-md border border-white/55 dark:border-emerald-200/18 shadow-lg"
+          className="hidden xl:flex flex-col w-[236px] 2xl:w-[248px] max-w-[248px] shrink-0 sticky top-[56px] max-h-[calc(100dvh-112px)] overflow-y-auto no-scrollbar p-2.5 space-y-2.5 rounded-2xl bg-white/80 dark:bg-[#071813]/85 border border-white/55 dark:border-emerald-200/18 shadow-lg"
         >
           {/* 1. TOP PRIORITY: "מחוברים עכשיו" (Online Friends) — always clearly visible above bottom dock */}
           <div className="rounded-2xl bg-white/75 dark:bg-emerald-950/35 border border-emerald-950/10 dark:border-emerald-300/15 p-2 space-y-1.5 shadow-sm">

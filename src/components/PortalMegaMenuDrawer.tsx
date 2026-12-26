@@ -123,7 +123,7 @@ export const PortalMegaMenuDrawer: React.FC<PortalMegaMenuDrawerProps> = ({
         type="button"
         aria-label="סגור תפריט הכל"
         onClick={onClose}
-        className="absolute inset-0 bg-emerald-950/28 dark:bg-black/48 backdrop-blur-[3px]"
+        className="absolute inset-0 bg-emerald-950/28 dark:bg-black/48"
       />
 
       {/* Full-Width Frosted Blurred Mega-Menu Surface */}

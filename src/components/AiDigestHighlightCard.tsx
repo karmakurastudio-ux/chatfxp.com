@@ -44,7 +44,7 @@ export function AiDigestHighlightCard({
     <section
       dir="rtl"
       aria-label="תקציר חכם של הדיונים והחדשות"
-      className="mb-3 rounded-2xl border border-[#dfe8e1] dark:border-[#1c362c] bg-white/80 dark:bg-[#0d1f19]/80 backdrop-blur-md overflow-hidden transition-colors"
+      className="mb-3 rounded-2xl border border-[#dfe8e1] dark:border-[#1c362c] bg-white/80 dark:bg-[#0d1f19]/80 overflow-hidden transition-colors"
     >
       <button
         type="button"

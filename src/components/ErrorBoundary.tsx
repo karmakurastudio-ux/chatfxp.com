@@ -76,7 +76,7 @@ export class ErrorBoundary extends React.Component<
           dir="rtl"
           className="min-h-screen flex items-center justify-center p-6 bg-[#edf3eb] dark:bg-[#061410] text-slate-900 dark:text-slate-100"
         >
-          <div className="max-w-md w-full bg-white/95 dark:bg-[#0b1f19]/95 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/55 rounded-2xl p-6 space-y-4 shadow-2xl">
+          <div className="max-w-md w-full bg-white/95 dark:bg-[#0b1f19]/95 border border-[#d5e2d2] dark:border-emerald-800/55 rounded-2xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
               <AlertTriangle className="w-6 h-6 shrink-0" />
               <h1 className="text-lg font-semibold">

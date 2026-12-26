@@ -964,7 +964,7 @@ export function NightlifeSubsite({
       {mobileFilterOpen && (
         <div className="fixed inset-0 z-[90] md:hidden flex justify-start">
           <div
-            className="absolute inset-0 bg-slate-950/55 backdrop-blur-xs"
+            className="absolute inset-0 bg-slate-950/55"
             onClick={() => setMobileFilterOpen(false)}
           />
           <aside
@@ -1168,12 +1168,12 @@ export function NightlifeSubsite({
 
                         <div className="absolute top-3 right-3 left-3 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-md text-white text-[11px] font-bold">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/65 text-white text-[11px] font-bold">
                               <MapPin className="w-3 h-3 text-amber-300 shrink-0" />
                               <span className="truncate">{spot.cityHe}</span>
                             </span>
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg backdrop-blur-md text-[10.5px] font-bold ${
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold ${
                                 spot.openNow
                                   ? 'bg-emerald-500/90 text-white'
                                   : 'bg-black/65 text-slate-200'
@@ -1181,12 +1181,12 @@ export function NightlifeSubsite({
                             >
                               {spot.openNow ? 'פתוח עכשיו' : spot.openingHoursHe}
                             </span>
-                            <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-black/65 backdrop-blur-md text-amber-300 text-[10.5px] font-bold tabular-nums">
+                            <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-black/65 text-amber-300 text-[10.5px] font-bold tabular-nums">
                               <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
                               <span>{spot.rating.toFixed(1)}</span>
                             </span>
                             {typeof spot.distanceKm === 'number' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/90 backdrop-blur-md text-white text-[10.5px] font-bold tabular-nums">
+                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/90 text-white text-[10.5px] font-bold tabular-nums">
                                 {formatDistanceHe(spot.distanceKm)}
                               </span>
                             )}
@@ -1198,7 +1198,7 @@ export function NightlifeSubsite({
                               title={isSaved ? 'הסר מהשמורים' : 'שמור אירוע'}
                               aria-label={isSaved ? 'הסר מהשמורים' : 'שמור אירוע'}
                               aria-pressed={isSaved}
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center backdrop-blur-md transition-colors ${
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
                                 isSaved
                                   ? 'bg-amber-400 text-slate-950'
                                   : 'bg-black/60 hover:bg-black/80 text-white'
@@ -1216,7 +1216,7 @@ export function NightlifeSubsite({
                               title={hasReminder ? 'בטל תזכורת' : 'הפעל תזכורת לאירוע'}
                               aria-label={hasReminder ? 'בטל תזכורת' : 'הפעל תזכורת לאירוע'}
                               aria-pressed={hasReminder}
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center backdrop-blur-md transition-colors ${
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
                                 hasReminder
                                   ? 'bg-emerald-400 text-slate-950'
                                   : 'bg-black/60 hover:bg-black/80 text-white'
@@ -1649,11 +1649,11 @@ export function NightlifeSubsite({
                               })
                             }
                             aria-label="הגדל תמונה"
-                            className="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
+                            className="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors"
                           >
                             <Maximize2 className="w-3.5 h-3.5" />
                           </button>
-                          <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md text-white text-[11px] font-bold">
+                          <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-black/60 text-white text-[11px] font-bold">
                             {post.city || 'ישראל'}
                           </span>
                         </div>
@@ -1832,7 +1832,7 @@ export function NightlifeSubsite({
       {/* Fullscreen Photo Lightbox */}
       {lightboxItem && (
         <div
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
           onClick={() => setLightboxItem(null)}
         >
           <div

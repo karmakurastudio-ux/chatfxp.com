@@ -204,7 +204,7 @@ export function SubsiteThemedScroller({ activeSubsite }: { activeSubsite: Subsit
         {(hovered || dragging) && (
           <div
             style={{ top: `clamp(16px, calc(${progress * 100}% - 12px), calc(100% - 28px))` }}
-            className="absolute left-5 px-2 py-0.5 rounded-md bg-slate-900/85 dark:bg-slate-800/95 backdrop-blur-sm text-white text-[10px] font-medium whitespace-nowrap shadow-sm pointer-events-none inline-flex items-center gap-1.5"
+            className="absolute left-5 px-2 py-0.5 rounded-md bg-slate-900/85 dark:bg-slate-800/95 text-white text-[10px] font-medium whitespace-nowrap shadow-sm pointer-events-none inline-flex items-center gap-1.5"
           >
             <span className="opacity-90">{labelHe}</span>
             <span className="font-mono tabular-nums opacity-70">{pct}%</span>

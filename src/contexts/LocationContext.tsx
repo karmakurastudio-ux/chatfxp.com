@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useLocale, type ClockFormat } from '../features/locale';
 import {
   DEFAULT_RESOLVED_LOCATION,
   detectIpLocation,
@@ -41,20 +42,26 @@ interface LocationContextValue {
 
 const LocationContext = createContext<LocationContextValue | null>(null);
 
-function buildClock(date: Date, timeZone: string, locale: string): LiveClockSnapshot {
+function buildClock(
+  date: Date,
+  timeZone: string,
+  locale: string,
+  clockFormat: ClockFormat = '24h',
+): LiveClockSnapshot {
   const safeTz = timeZone || 'Asia/Jerusalem';
+  const hour12 = clockFormat === '12h';
   try {
     const time = new Intl.DateTimeFormat(locale || 'he-IL', {
       hour: '2-digit',
       minute: '2-digit',
-      hour12: false,
+      hour12,
       timeZone: safeTz,
     }).format(date);
     const timeWithSeconds = new Intl.DateTimeFormat(locale || 'he-IL', {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
-      hour12: false,
+      hour12,
       timeZone: safeTz,
     }).format(date);
     const hourRaw = new Intl.DateTimeFormat('en-GB', {
@@ -111,6 +118,7 @@ function buildClock(date: Date, timeZone: string, locale: string): LiveClockSnap
 }
 
 export function LocationProvider({ children }: { children: ReactNode }) {
+  const localeEngine = useLocale();
   const [location, setLocation] = useState<ResolvedLocation>(
     () => getCachedLocation() || DEFAULT_RESOLVED_LOCATION,
   );
@@ -126,7 +134,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
 
   const [clock, setClock] = useState<LiveClockSnapshot>(() => {
     const loc = getCachedLocation() || DEFAULT_RESOLVED_LOCATION;
-    return buildClock(new Date(), loc.timeZone, loc.locale);
+    return buildClock(new Date(), loc.timeZone, localeEngine.profile.bcp47, localeEngine.profile.clockFormat);
   });
 
   // Resilient IP geolocation on mount
@@ -145,15 +153,22 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // 1-second live clock driven by IANA timezone
+  // 1-second live clock driven by IANA timezone + active IL/US clock format
   useEffect(() => {
     const sync = () => {
-      setClock(buildClock(new Date(), location.timeZone, location.locale));
+      setClock(
+        buildClock(
+          new Date(),
+          location.timeZone,
+          localeEngine.profile.bcp47,
+          localeEngine.profile.clockFormat,
+        ),
+      );
     };
     sync();
     const id = window.setInterval(sync, 1000);
     return () => window.clearInterval(id);
-  }, [location.timeZone, location.locale]);
+  }, [location.timeZone, localeEngine.profile.bcp47, localeEngine.profile.clockFormat]);
 
   const refreshWeather = useCallback(
     async (force = false) => {

@@ -132,7 +132,7 @@ function PopupHeader({
 }
 
 const POPUP_SHELL_CLASS =
-  'rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] backdrop-blur-xl border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.20)] overflow-hidden';
+  'rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.20)] overflow-hidden';
 
 export function BottomBarInfoPopups({
   activeKind,

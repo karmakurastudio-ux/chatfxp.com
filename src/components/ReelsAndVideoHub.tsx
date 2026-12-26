@@ -703,7 +703,7 @@ export function ReelsAndVideoHub({
   return (
     <div dir="rtl" className="max-w-[1680px] mx-auto space-y-3.5 pb-28 md:pb-24">
       {/* ── COMPACT 1-LINE HEADER STRIP (Replaces oversized green banner) ── */}
-      <header className="rounded-2xl bg-white/90 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-[#e2e5dc] dark:border-[#1c352c] px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2.5 flex-wrap">
+      <header className="rounded-2xl bg-white/90 dark:bg-[#0d1e19]/92 border border-[#e2e5dc] dark:border-[#1c352c] px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2.5 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-[#0f5e43]/12 dark:bg-emerald-500/15 border border-[#0f5e43]/20 flex items-center justify-center shrink-0">
             {sectionMode === 'reels' ? (

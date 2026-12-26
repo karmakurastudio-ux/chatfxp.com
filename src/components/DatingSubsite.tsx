@@ -647,7 +647,7 @@ export function DatingSubsite({
   if (!ageVerified) {
     return (
       <div dir="rtl" className="max-w-md mx-auto py-8 pb-28">
-        <div className="rounded-3xl bg-white/94 dark:bg-[#0d1e19]/94 backdrop-blur-xl border border-[#e2e5dc] dark:border-[#1c352c] p-6 shadow-xl space-y-4 text-center">
+        <div className="rounded-3xl bg-white/94 dark:bg-[#0d1e19]/94 border border-[#e2e5dc] dark:border-[#1c352c] p-6 shadow-xl space-y-4 text-center">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-100 dark:bg-rose-950/45 text-rose-600 dark:text-rose-300 flex items-center justify-center">
             <ShieldCheck className="w-6 h-6" />
           </div>
@@ -694,7 +694,7 @@ export function DatingSubsite({
   return (
     <div dir="rtl" className="max-w-[920px] mx-auto space-y-3.5 pb-28 md:pb-16">
       {/* ── ULTRA-SLIM TOP FILTER STRIP (Single Compact Bar — Zero Sidebar Clutter) ── */}
-      <header className="relative rounded-2xl bg-white/90 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-[#e2e5dc] dark:border-[#1c352c] px-2.5 py-2 shadow-xs flex items-center justify-between gap-2">
+      <header className="relative rounded-2xl bg-white/90 dark:bg-[#0d1e19]/92 border border-[#e2e5dc] dark:border-[#1c352c] px-2.5 py-2 shadow-xs flex items-center justify-between gap-2">
         {/* Quick "This or This" Intent Pills + Filter Popover Trigger */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
           {QUICK_INTENT_PILLS.map((pill) => {
@@ -764,7 +764,7 @@ export function DatingSubsite({
 
         {/* Lightweight Filter Popover (Age / City / Gender) */}
         {filterPopoverOpen && (
-          <div className="absolute left-2.5 top-[calc(100%+8px)] z-30 w-72 rounded-2xl bg-white/96 dark:bg-[#0d1e19]/96 backdrop-blur-xl border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-3.5 space-y-3">
+          <div className="absolute left-2.5 top-[calc(100%+8px)] z-30 w-72 rounded-2xl bg-white/96 dark:bg-[#0d1e19]/96 border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-3.5 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold text-slate-900 dark:text-white">סינון מהיר</span>
               <button
@@ -898,7 +898,7 @@ export function DatingSubsite({
             )}
           </div>
         ) : !activeProfile ? (
-          <div className="w-full max-w-[400px] rounded-3xl bg-white/92 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-[#e2e5dc] dark:border-[#1c352c] p-8 text-center space-y-3.5 shadow-lg">
+          <div className="w-full max-w-[400px] rounded-3xl bg-white/92 dark:bg-[#0d1e19]/92 border border-[#e2e5dc] dark:border-[#1c352c] p-8 text-center space-y-3.5 shadow-lg">
             <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
               <Sparkles className="w-6 h-6" />
             </div>
@@ -995,7 +995,7 @@ export function DatingSubsite({
                 {likeStampOpacity > 0.12 && (
                   <div
                     style={{ opacity: likeStampOpacity }}
-                    className="absolute top-12 right-5 z-20 px-3.5 py-1 rounded-xl border-4 border-emerald-400 text-emerald-300 text-xl font-black tracking-wide rotate-12 pointer-events-none bg-black/25 backdrop-blur-[2px]"
+                    className="absolute top-12 right-5 z-20 px-3.5 py-1 rounded-xl border-4 border-emerald-400 text-emerald-300 text-xl font-black tracking-wide rotate-12 pointer-events-none bg-black/25"
                   >
                     אהבתי ❤️
                   </div>
@@ -1003,14 +1003,14 @@ export function DatingSubsite({
                 {passStampOpacity > 0.12 && (
                   <div
                     style={{ opacity: passStampOpacity }}
-                    className="absolute top-12 left-5 z-20 px-3.5 py-1 rounded-xl border-4 border-rose-400 text-rose-300 text-xl font-black tracking-wide -rotate-12 pointer-events-none bg-black/25 backdrop-blur-[2px]"
+                    className="absolute top-12 left-5 z-20 px-3.5 py-1 rounded-xl border-4 border-rose-400 text-rose-300 text-xl font-black tracking-wide -rotate-12 pointer-events-none bg-black/25"
                   >
                     דלג ✕
                   </div>
                 )}
 
                 {/* Top Corner Online Status Dot */}
-                <div className="absolute top-6 right-3.5 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-[11px] font-bold text-white pointer-events-none">
+                <div className="absolute top-6 right-3.5 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 border border-white/15 text-[11px] font-bold text-white pointer-events-none">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   <span>מחובר/ת</span>
                 </div>
@@ -1023,7 +1023,7 @@ export function DatingSubsite({
                     setDetailsOpen((v) => !v);
                   }}
                   aria-label="עוד פרטים על הפרופיל"
-                  className="absolute top-6 left-3.5 z-20 h-8 px-2.5 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/20 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                  className="absolute top-6 left-3.5 z-20 h-8 px-2.5 rounded-full bg-black/50 hover:bg-black/70 border border-white/20 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
                 >
                   <Info className="w-3.5 h-3.5" />
                   <span>עוד פרטים</span>
@@ -1058,7 +1058,7 @@ export function DatingSubsite({
                     {resolveVibePills(activeProfile).map((vibe) => (
                       <span
                         key={vibe}
-                        className="px-2.5 py-0.5 rounded-full bg-white/18 backdrop-blur-md border border-white/20 text-[11px] font-bold text-white"
+                        className="px-2.5 py-0.5 rounded-full bg-white/18 border border-white/20 text-[11px] font-bold text-white"
                       >
                         {vibe}
                       </span>
@@ -1070,7 +1070,7 @@ export function DatingSubsite({
                 {detailsOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute inset-x-0 bottom-0 z-30 max-h-[78%] rounded-t-3xl bg-white/96 dark:bg-[#0d1e19]/96 backdrop-blur-xl text-slate-900 dark:text-white p-4 overflow-y-auto space-y-3 shadow-2xl animate-in slide-in-from-bottom-4 duration-200"
+                    className="absolute inset-x-0 bottom-0 z-30 max-h-[78%] rounded-t-3xl bg-white/96 dark:bg-[#0d1e19]/96 text-slate-900 dark:text-white p-4 overflow-y-auto space-y-3 shadow-2xl animate-in slide-in-from-bottom-4 duration-200"
                   >
                     <div className="flex items-center justify-between border-b border-[#ecefe8] dark:border-[#1c352c] pb-2">
                       <div>
@@ -1215,7 +1215,7 @@ export function DatingSubsite({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
           onClick={() => setMatchesModalOpen(false)}
         >
           <div
@@ -1288,7 +1288,7 @@ export function DatingSubsite({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
           onClick={() => setProfileModalOpen(false)}
         >
           <div

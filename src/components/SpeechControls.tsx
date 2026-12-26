@@ -72,7 +72,7 @@ export function FloatingTtsPill({ offsetBottomClass = 'bottom-16' }: { offsetBot
       dir="rtl"
       role="region"
       aria-label="בקרת הקראה קולית"
-      className={`fixed left-1/2 -translate-x-1/2 ${offsetBottomClass} z-50 max-w-[92vw] sm:max-w-sm px-2.5 py-1.5 rounded-full bg-slate-950/92 dark:bg-slate-100/95 text-white dark:text-slate-950 shadow-xl backdrop-blur-md border border-slate-800/70 dark:border-slate-300 flex items-center gap-1.5`}
+      className={`fixed left-1/2 -translate-x-1/2 ${offsetBottomClass} z-50 max-w-[92vw] sm:max-w-sm px-2.5 py-1.5 rounded-full bg-slate-950/92 dark:bg-slate-100/95 text-white dark:text-slate-950 shadow-xl border border-slate-800/70 dark:border-slate-300 flex items-center gap-1.5`}
     >
       <Volume2 className="w-3.5 h-3.5 shrink-0 opacity-80" />
       <span className="text-[11px] font-medium truncate max-w-[130px] sm:max-w-[165px]">

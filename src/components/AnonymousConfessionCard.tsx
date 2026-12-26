@@ -140,7 +140,7 @@ export function AnonymousConfessionCard({
 
   return (
     <article
-      className={`rounded-2xl border p-4 shadow-xs backdrop-blur-md space-y-3 text-right transition-shadow hover:shadow-md ${mood.cardClass}`}
+      className={`rounded-2xl border p-4 shadow-xs space-y-3 text-right transition-shadow hover:shadow-md ${mood.cardClass}`}
     >
       {/* Header: Verified Anonymous Shield + Mood Badge + Safety Report */}
       <div className="flex items-start justify-between gap-3">
@@ -319,7 +319,7 @@ export function QuickAnonymousConfessionBox({
 
   return (
     <section
-      className={`rounded-2xl text-white border border-white/15 p-3.5 sm:p-4 shadow-sm backdrop-blur-md ${
+      className={`rounded-2xl text-white border border-white/15 p-3.5 sm:p-4 shadow-sm ${
         isObservant
           ? 'bg-gradient-to-l from-[#1b2434]/95 via-[#132922]/95 to-[#292014]/95'
           : 'bg-gradient-to-l from-indigo-950/90 via-[#122620]/92 to-[#0f3528]/92'

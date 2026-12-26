@@ -195,7 +195,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
       className="max-w-5xl mx-auto space-y-5 pb-28 md:pb-16"
     >
       {/* ── 1. UNIFIED CELESTIAL FROSTED-GLASS HEADER + 12-SIGN RESPONSIVE 2-ROW GRID ── */}
-      <section className="relative overflow-hidden rounded-3xl bg-white/78 dark:bg-[#0c1124]/82 backdrop-blur-md border border-indigo-200/60 dark:border-indigo-400/20 p-4 sm:p-5 shadow-[0_12px_36px_rgba(49,46,129,0.08)] dark:shadow-[0_16px_42px_rgba(6,8,22,0.5)]">
+      <section className="relative overflow-hidden rounded-3xl bg-white/78 dark:bg-[#0c1124]/82 border border-indigo-200/60 dark:border-indigo-400/20 p-4 sm:p-5 shadow-[0_12px_36px_rgba(49,46,129,0.08)] dark:shadow-[0_16px_42px_rgba(6,8,22,0.5)]">
         {/* Subtle Twilight Indigo-to-Violet Glow */}
         <div
           aria-hidden="true"
@@ -290,7 +290,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
       {subTab === 'daily_weekly' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           {/* Elevated Main Reading Card */}
-          <article className="lg:col-span-8 relative overflow-hidden rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-7 flex flex-col justify-between gap-6 shadow-[0_8px_28px_rgba(30,27,75,0.06)]">
+          <article className="lg:col-span-8 relative overflow-hidden rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-7 flex flex-col justify-between gap-6 shadow-[0_8px_28px_rgba(30,27,75,0.06)]">
             <ConstellationAccent />
 
             <div className="relative space-y-6">
@@ -400,7 +400,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
             </div>
 
             {/* Crystal Showcase with Soft Glowing Gem Badge */}
-            <div className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-sky-200/60 dark:border-sky-400/20 p-5 space-y-3 shadow-[0_8px_24px_rgba(14,116,144,0.06)]">
+            <div className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 border border-sky-200/60 dark:border-sky-400/20 p-5 space-y-3 shadow-[0_8px_24px_rgba(14,116,144,0.06)]">
               <div className="flex items-center gap-3">
                 <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400/25 via-indigo-400/20 to-violet-500/25 border border-sky-300/50 dark:border-sky-300/30 flex items-center justify-center shrink-0">
                   <span
@@ -432,7 +432,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
       {/* ── TAB 2: ANNUAL FORECAST ── */}
       {subTab === 'annual' && (
         <div className="space-y-4">
-          <article className="relative overflow-hidden rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-7 space-y-5">
+          <article className="relative overflow-hidden rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-7 space-y-5">
             <ConstellationAccent />
             <div className="relative flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-indigo-100/80 dark:border-indigo-400/15">
               <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700 dark:text-violet-300">
@@ -447,7 +447,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
           </article>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-rose-200/55 dark:border-rose-400/20 p-5 sm:p-6 space-y-3">
+            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 border border-rose-200/55 dark:border-rose-400/20 p-5 sm:p-6 space-y-3">
               <h3 className="text-sm font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
                 <Heart className="w-4 h-4" />
                 <span>אהבה וזוגיות</span>
@@ -478,7 +478,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
               </div>
             </article>
 
-            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-sky-200/55 dark:border-sky-400/20 p-5 sm:p-6 space-y-3">
+            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 border border-sky-200/55 dark:border-sky-400/20 p-5 sm:p-6 space-y-3">
               <h3 className="text-sm font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
                 <Briefcase className="w-4 h-4" />
                 <span>קריירה, עבודה וכסף</span>
@@ -496,7 +496,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
               </div>
             </article>
 
-            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/20 p-5 sm:p-6 space-y-3">
+            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 border border-indigo-200/55 dark:border-indigo-400/20 p-5 sm:p-6 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
                   <Hash className="w-4 h-4" />
@@ -520,7 +520,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
               </div>
             </article>
 
-            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-emerald-200/55 dark:border-emerald-400/20 p-5 sm:p-6 space-y-3">
+            <article className="rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 border border-emerald-200/55 dark:border-emerald-400/20 p-5 sm:p-6 space-y-3">
               <h3 className="text-sm font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                 <Compass className="w-4 h-4" />
                 <span>ציר זמן שנתי וקריסטל מלווה</span>
@@ -559,7 +559,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
       {/* ── TAB 3: ZODIAC PROFILE & COMPATIBILITY MATRIX ── */}
       {subTab === 'profile' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <article className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-7 space-y-5">
+          <article className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-7 space-y-5">
             <ConstellationAccent />
             <div className="relative flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-indigo-100/80 dark:border-indigo-400/15">
               <h2 className="text-xs font-bold text-indigo-700 dark:text-violet-300 flex items-center gap-1.5">
@@ -605,7 +605,7 @@ export const HoroscopeHub: React.FC<HoroscopeHubProps> = ({
             </div>
           </article>
 
-          <article className="lg:col-span-5 rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 backdrop-blur-md border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-6 space-y-4">
+          <article className="lg:col-span-5 rounded-3xl bg-white/86 dark:bg-[#0d1326]/86 border border-indigo-200/55 dark:border-indigo-400/18 p-5 sm:p-6 space-y-4">
             <h3 className="text-sm font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
               <Heart className="w-4 h-4" />
               <span>מטריצת התאמה זוגית</span>

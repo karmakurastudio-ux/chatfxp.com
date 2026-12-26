@@ -279,7 +279,7 @@ export function PortalHubsDrawer({
       aria-label="תפריט מתחמי הפורטל"
       onClick={pinned ? onClose : undefined}
       className={`fixed inset-0 z-50 flex justify-start ${
-        pinned ? 'bg-slate-950/35 backdrop-blur-[2px]' : 'pointer-events-none bg-transparent'
+        pinned ? 'bg-slate-950/35' : 'pointer-events-none bg-transparent'
       }`}
     >
       <aside
@@ -305,7 +305,7 @@ export function PortalHubsDrawer({
             onClose();
           }
         }}
-        className="pointer-events-auto rtl-drawer-slide-in milk-glass-drawer bg-white/92 dark:bg-[var(--portal-surface)]/95 backdrop-blur-md border-l border-[var(--portal-border)] w-[320px] max-w-[88vw] h-dvh max-h-dvh flex flex-col overflow-hidden"
+        className="pointer-events-auto rtl-drawer-slide-in milk-glass-drawer bg-white/92 dark:bg-[var(--portal-surface)]/95 border-l border-[var(--portal-border)] w-[320px] max-w-[88vw] h-dvh max-h-dvh flex flex-col overflow-hidden"
       >
         {/* Crisp Single-Row Drawer Header */}
         <div className="px-4 h-14 sm:h-12 border-b border-[var(--portal-border)] flex items-center justify-between gap-2 shrink-0">

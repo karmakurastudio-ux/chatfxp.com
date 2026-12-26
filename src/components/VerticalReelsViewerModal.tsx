@@ -455,7 +455,7 @@ export function VerticalReelsViewerModal({
       role="dialog"
       aria-modal="true"
       aria-label={`נגן רילס אנכי · ${activeReel.titleHe}`}
-      className="fixed inset-0 z-50 bg-[#050d0a]/95 backdrop-blur-md flex items-center justify-center p-0 sm:p-4 lg:p-6"
+      className="fixed inset-0 z-50 bg-[#050d0a]/95 flex items-center justify-center p-0 sm:p-4 lg:p-6"
       onClick={onClose}
     >
       <div
@@ -538,7 +538,7 @@ export function VerticalReelsViewerModal({
 
           {/* Compact Keyboard Shortcuts Pill Overlay */}
           {showShortcuts && (
-            <div className="absolute inset-x-4 top-16 z-30 rounded-2xl bg-black/85 backdrop-blur-md border border-white/15 p-3.5 text-[11px] text-white space-y-1.5 shadow-2xl">
+            <div className="absolute inset-x-4 top-16 z-30 rounded-2xl bg-black/85 border border-white/15 p-3.5 text-[11px] text-white space-y-1.5 shadow-2xl">
               <div className="flex items-center justify-between font-bold text-[#e2b35b]">
                 <span>קיצורי מקלדת ומחוות</span>
                 <button type="button" onClick={() => setShowShortcuts(false)} className="text-white/70 hover:text-white">
@@ -602,7 +602,7 @@ export function VerticalReelsViewerModal({
               className="flex flex-col items-center gap-0.5 group"
             >
               <span
-                className={`w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-sm transition-transform active:scale-90 ${
+                className={`w-11 h-11 rounded-full flex items-center justify-center transition-transform active:scale-90 ${
                   isLiked ? 'bg-rose-600 text-white' : 'bg-black/55 hover:bg-black/75 text-white'
                 }`}
               >
@@ -619,7 +619,7 @@ export function VerticalReelsViewerModal({
               aria-label="תגובות חיות"
               className="flex flex-col items-center gap-0.5 lg:hidden"
             >
-              <span className="w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 flex items-center justify-center backdrop-blur-sm">
+              <span className="w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 flex items-center justify-center">
                 <MessageCircle className="w-5 h-5" />
               </span>
               <span className="text-[11px] font-mono tabular-nums font-bold drop-shadow">
@@ -634,7 +634,7 @@ export function VerticalReelsViewerModal({
               className="flex flex-col items-center gap-0.5"
             >
               <span
-                className={`w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-sm transition-colors ${
+                className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
                   isSaved
                     ? 'bg-[#c79236] text-slate-950'
                     : 'bg-black/55 hover:bg-black/75 text-white'
@@ -653,7 +653,7 @@ export function VerticalReelsViewerModal({
               aria-label="שתף לפיד"
               className="flex flex-col items-center gap-0.5"
             >
-              <span className="w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 flex items-center justify-center backdrop-blur-sm">
+              <span className="w-11 h-11 rounded-full bg-black/55 hover:bg-black/75 flex items-center justify-center">
                 <Share2 className="w-5 h-5" />
               </span>
               <span className="text-[10px] font-semibold drop-shadow">שתף</span>

@@ -109,7 +109,7 @@ export function FeedSortAndInterestsBar({
               setDropdownOpen((v) => !v);
             }}
             aria-expanded={dropdownOpen}
-            className="min-h-[44px] sm:min-h-[36px] px-3 rounded-xl bg-white/95 dark:bg-[#0d1e19]/95 backdrop-blur-md border border-[#d6ddd3] dark:border-[#1c352c] shadow-2xs text-xs font-bold text-[#0b4f38] dark:text-emerald-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] sm:min-h-[36px] px-3 rounded-xl bg-white/95 dark:bg-[#0d1e19]/95 border border-[#d6ddd3] dark:border-[#1c352c] shadow-2xs text-xs font-bold text-[#0b4f38] dark:text-emerald-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
             <CurrentSortIcon className="w-3.5 h-3.5 shrink-0" />
             <span>מיין לפי: {currentSort.shortHe}</span>
@@ -128,7 +128,7 @@ export function FeedSortAndInterestsBar({
               setBlockManagerOpen((v) => !v);
             }}
             aria-expanded={blockManagerOpen}
-            className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-xl backdrop-blur-md text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors ${
+            className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors ${
               blockedTags.length > 0
                 ? 'bg-amber-50/95 dark:bg-amber-950/75 text-amber-900 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/60'
                 : 'bg-white/95 dark:bg-[#0d1e19]/95 border-[#d6ddd3] dark:border-[#1c352c] text-slate-800 dark:text-slate-100 hover:border-[#0f5e43]/40'
@@ -191,7 +191,7 @@ export function FeedSortAndInterestsBar({
                     key={tag}
                     type="button"
                     onClick={() => onSelectQuickTag(isSelected ? '' : tag)}
-                    className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 border backdrop-blur-md transition-colors ${
+                    className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors ${
                       isSelected
                         ? 'theme-accent-btn border-transparent font-bold shadow-xs'
                         : 'bg-white/92 dark:bg-[#0d1e19]/92 border-[#d6ddd3] dark:border-[#1c352c] text-slate-800 dark:text-slate-100 hover:border-[#0f5e43]/50'
@@ -209,7 +209,7 @@ export function FeedSortAndInterestsBar({
 
       {/* Sort Dropdown Popover (Rendered Outside overflow-x-auto so it is never clipped) */}
       {dropdownOpen && (
-        <div className="absolute right-0 top-[52px] z-40 w-64 max-w-[calc(100vw-24px)] rounded-2xl bg-white/98 dark:bg-[#0d1e19]/98 backdrop-blur-xl border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-1.5 space-y-0.5">
+        <div className="absolute right-0 top-[52px] z-40 w-64 max-w-[calc(100vw-24px)] rounded-2xl bg-white/98 dark:bg-[#0d1e19]/98 border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-1.5 space-y-0.5">
           <div className="px-2.5 py-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
             מיין פיד לפי
           </div>
@@ -249,7 +249,7 @@ export function FeedSortAndInterestsBar({
 
       {/* Block / Mute Tags Manager Popover */}
       {blockManagerOpen && (
-        <div className="mt-1 rounded-2xl bg-white/98 dark:bg-[#0d1e19]/98 backdrop-blur-xl border border-[#e2e5dc] dark:border-[#1c352c] p-3.5 space-y-3 shadow-xl">
+        <div className="mt-1 rounded-2xl bg-white/98 dark:bg-[#0d1e19]/98 border border-[#e2e5dc] dark:border-[#1c352c] p-3.5 space-y-3 shadow-xl">
           <div className="flex items-center justify-between gap-2">
             <div className="text-xs font-bold text-slate-900 dark:text-white">
               סינון וחסימת תגיות אישית
