@@ -173,7 +173,7 @@ export function PartnersSubsite({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl bg-white/92 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-white/65 dark:border-[#1c352c] px-3.5 py-2.5 sm:p-5 shadow-xs">
+  <section className="rounded-2xl bg-white/92 dark:bg-[#0d1e19]/92 border border-white/65 dark:border-[#1c352c] px-3.5 py-2.5 sm:p-5 shadow-xs">
         <div className="flex items-center justify-between gap-2.5">
           <div className="min-w-0">
             <div className="hidden md:flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">

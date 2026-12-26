@@ -222,7 +222,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
       className="max-w-5xl mx-auto space-y-4"
     >
       {/* Top Spotlight Header + Horizontal Scrollable Utility Switcher */}
-      <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/70 dark:border-sky-500/25 p-4 sm:p-6 shadow-sm space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/70 dark:border-sky-500/25 p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg sm:text-xl font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
@@ -298,7 +298,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 1. SHABBAT & DAILY ZMANIM */}
       {section === 'shabbat' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
@@ -395,7 +395,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 2. INTERACTIVE HEBREW-GREGORIAN CALENDAR */}
       {section === 'calendar' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -468,7 +468,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 3. ANNUAL VACATION & SCHOOL BREAK SCHEDULE */}
       {section === 'vacations' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-3">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-3">
           <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
             לוח חופשות שנתי — מערכת החינוך וימי שבתון בישראל
           </h2>
@@ -496,7 +496,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 4. BEN GURION AIRPORT LOAD METER */}
       {section === 'airport' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
@@ -556,7 +556,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 5. BABY NAME MEANINGS DIRECTORY */}
       {section === 'names' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
               פירוש שמות לתינוקות ({filteredNames.length})
@@ -629,7 +629,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 6. BLESSINGS & PRAYERS ACCORDION */}
       {section === 'blessings' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
               ברכות, תפילות ותפילת הדרך
@@ -704,7 +704,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 7. PRICE COMPARISON / DEALS GRID */}
       {section === 'deals' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
               השוואת מחירים וסיילים חמים
@@ -780,7 +780,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 8. DISEASE & MEDICATION A-Z INDEX (WITH DISCLAIMER) */}
       {section === 'health' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="p-3 rounded-2xl bg-amber-500/12 border border-amber-500/30 flex items-start gap-2.5 text-xs text-amber-950 dark:text-amber-100">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <p>
@@ -845,7 +845,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 9. WEEKLY CHARTS / HITLIST LEADERBOARD */}
       {section === 'charts' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
               היטליסט שבועי · מצעד המוזיקה, הפודקאסטים והטרנדים
@@ -918,7 +918,7 @@ export const DailyUtilitiesHub: React.FC<DailyUtilitiesHubProps> = ({
 
       {/* 10. BROADCAST & EVENT SCHEDULE */}
       {section === 'schedule' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-3">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-3">
           <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
             לוח שידורים ואירועי LIVE להערב
           </h2>

@@ -829,7 +829,7 @@ export function JungleLoginGatePage({
             </button>
 
             {qrStatus === 'scanned' ? (
-              <div className="mt-4 max-w-[300px] rounded-xl bg-emerald-500/25 border border-emerald-300/60 px-3.5 py-2 text-xs font-bold text-white inline-flex items-center gap-2 backdrop-blur-sm">
+  <div className="mt-4 max-w-[300px] rounded-xl bg-emerald-500/25 border border-emerald-300/60 px-3.5 py-2 text-xs font-bold text-white inline-flex items-center gap-2">
                 <Smartphone className="w-4 h-4 text-emerald-200 shrink-0" />
                 <span>{t.qrScannedBanner}</span>
               </div>

@@ -32,7 +32,7 @@ export function P2PCallInviteOverlay({
           role="dialog"
           aria-live="assertive"
           aria-label={`בקשת שיחת ${activeIncoming.mode === 'video' ? 'וידאו' : 'קול'} מ-${activeIncoming.callerName}`}
-          className="rounded-2xl bg-slate-950/95 text-white border border-blue-500/50 shadow-2xl p-4 space-y-3 backdrop-blur-md"
+  className="rounded-2xl bg-slate-950/95 text-white border border-blue-500/50 shadow-2xl p-4 space-y-3"
         >
           <div className="flex items-center gap-3">
             <div className="relative shrink-0">
@@ -98,7 +98,7 @@ export function P2PCallInviteOverlay({
         <div
           role="status"
           aria-live="polite"
-          className="rounded-2xl bg-slate-900/95 text-white border border-slate-700 shadow-2xl px-4 py-3 flex items-center justify-between gap-3 backdrop-blur-md"
+  className="rounded-2xl bg-slate-900/95 text-white border border-slate-700 shadow-2xl px-4 py-3 flex items-center justify-between gap-3"
         >
           <div className="min-w-0 flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">

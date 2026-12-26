@@ -446,7 +446,7 @@ export function FloatingDmDock({ onOpenProfile, chromeHidden = false }: Floating
 
       {/* Mobile: full-screen drawer when opened */}
       {mobileDockOpen && activeMobileDm && (
-        <div className="md:hidden fixed inset-0 z-[95] bg-slate-950/40 backdrop-blur-xs flex flex-col">
+  <div className="md:hidden fixed inset-0 z-[95] bg-slate-950/40 flex flex-col">
           <div className="flex-1 min-h-0">
             <DmWindowCard dm={activeMobileDm} onOpenProfile={onOpenProfile} mobileFullscreen />
           </div>

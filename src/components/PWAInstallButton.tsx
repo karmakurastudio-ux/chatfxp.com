@@ -113,7 +113,7 @@ export function PWAInstallButton({
         anchorEl={buttonRef.current}
         preferredWidth={340}
         ariaLabel="הוראות התקנת chatfxp"
-        className="rounded-2xl bg-[#fbfaf6]/[0.98] dark:bg-[#081c15]/[0.98] backdrop-blur-xl border border-emerald-200/90 dark:border-emerald-700/55 shadow-[0_22px_58px_rgba(2,14,10,0.48)] p-4 space-y-3.5 text-right"
+  className="rounded-2xl bg-[#fbfaf6]/[0.98] dark:bg-[#081c15]/[0.98] border border-emerald-200/90 dark:border-emerald-700/55 shadow-[0_22px_58px_rgba(2,14,10,0.48)] p-4 space-y-3.5 text-right"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">

@@ -343,7 +343,7 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
     <section
       dir="rtl"
       aria-label="תגובות ודיון קהילתי"
-      className="mt-6 rounded-2xl bg-white/92 dark:bg-[#0b1c17]/92 backdrop-blur-xl border border-[#dce3d7] dark:border-[#1d372e] p-4 sm:p-5 space-y-4"
+  className="mt-6 rounded-2xl bg-white/92 dark:bg-[#0b1c17]/92 border border-[#dce3d7] dark:border-[#1d372e] p-4 sm:p-5 space-y-4"
     >
       {/* Header Row: Title, Count, Expand/Collapse All, Quick Copy Link, Typo Report */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70 dark:border-emerald-900/50">
@@ -805,7 +805,7 @@ export const ThreadedTalkbacksSection: React.FC<ThreadedTalkbacksSectionProps> =
           role="dialog"
           aria-modal="true"
           aria-label="דיווח על טעות לשון או עובדה"
-          className="fixed inset-0 z-[75] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
+  className="fixed inset-0 z-[75] bg-black/45 flex items-center justify-center p-4"
         >
           <form
             onSubmit={handleSubmitTypo}

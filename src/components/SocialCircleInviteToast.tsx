@@ -105,7 +105,7 @@ export function SocialCircleInviteToast({
         <div
           role="dialog"
           aria-label={`הזמנת חברות מ${pendingInvite.persona.nameHe}`}
-          className="pointer-events-auto rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl p-3 space-y-2.5"
+  className="pointer-events-auto rounded-2xl bg-white/98 dark:bg-[#091814]/98 border border-[#d6ddd3] dark:border-[#1f3b31] shadow-2xl p-3 space-y-2.5"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -163,7 +163,7 @@ export function SocialCircleInviteToast({
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-auto rounded-2xl bg-white/98 dark:bg-[#091814]/98 backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-xl p-3 space-y-2"
+  className="pointer-events-auto rounded-2xl bg-white/98 dark:bg-[#091814]/98 border border-[#d6ddd3] dark:border-[#1f3b31] shadow-xl p-3 space-y-2"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-2 min-w-0">

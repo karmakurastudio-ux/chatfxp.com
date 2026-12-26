@@ -398,7 +398,7 @@ export function LiveCallStage({
   if (variant === 'modal') {
     return (
       <div
-        className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+  className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-3 sm:p-6"
         role="dialog"
         aria-modal="true"
         aria-label={`שיחת וידאו וקול — ${activeCallRoom.name}`}

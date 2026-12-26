@@ -166,7 +166,7 @@ export const DailyPasukAndRabbiCard: React.FC<DailyPasukAndRabbiCardProps> = ({
   return (
     <section
       dir="rtl"
-      className="rounded-2xl bg-gradient-to-l from-[#102520]/95 via-[#0f1f2b]/95 to-[#1c1a33]/95 text-white border border-amber-300/25 p-4 shadow-sm backdrop-blur-xl space-y-3"
+  className="rounded-2xl bg-gradient-to-l from-[#102520]/95 via-[#0f1f2b]/95 to-[#1c1a33]/95 text-white border border-amber-300/25 p-4 shadow-sm space-y-3"
     >
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">

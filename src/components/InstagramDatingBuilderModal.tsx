@@ -291,7 +291,7 @@ export function InstagramDatingBuilderModal({
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5"
+  className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-2.5 sm:p-5"
       onClick={onClose}
     >
       <div

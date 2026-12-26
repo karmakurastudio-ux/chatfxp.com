@@ -155,12 +155,12 @@ export function ExternalProfilePreview({
           <div className="absolute inset-0 bg-gradient-to-t from-[#06140f]/85 via-[#06140f]/20 to-transparent" />
 
           {/* Chosen Logo Emblem */}
-          <div className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-black/50 backdrop-blur-md text-white text-xs font-bold border border-white/15">
+  <div className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-black/50 text-white text-xs font-bold border border-white/15">
             <span className="text-sm">{logoPreset.emoji}</span>
             <span>{logoPreset.labelHe}</span>
           </div>
 
-          <div className="absolute bottom-3 left-4 hidden sm:inline-flex items-center gap-1.5 text-xs text-emerald-100 bg-black/40 backdrop-blur-xs px-2.5 py-1 rounded-lg">
+  <div className="absolute bottom-3 left-4 hidden sm:inline-flex items-center gap-1.5 text-xs text-emerald-100 bg-black/40 px-2.5 py-1 rounded-lg">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span>{liveStatus}</span>
           </div>

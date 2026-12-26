@@ -200,7 +200,7 @@ export function PostViewStatsPill({ post, className = '' }: PostViewStatsPillPro
               width: 232,
               transform: coords.placement === 'above' ? 'translateY(-100%)' : 'none',
             }}
-            className="z-[90] rounded-2xl border border-white/75 dark:border-emerald-200/20 bg-white/92 dark:bg-[#0b1c17]/94 backdrop-blur-xl shadow-xl p-3 text-right space-y-2"
+  className="z-[90] rounded-2xl border border-white/75 dark:border-emerald-200/20 bg-white/92 dark:bg-[#0b1c17]/94 shadow-xl p-3 text-right space-y-2"
           >
             <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#e5eae2] dark:border-[#1c352c]">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-900 dark:text-white">

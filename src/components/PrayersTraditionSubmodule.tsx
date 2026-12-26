@@ -445,7 +445,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
           )}
 
           {/* Header Controls: 4 Filterable Tabs + Nusach Switcher + Font Size + Search */}
-          <div className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-4 sm:p-5 space-y-4">
+  <div className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white">
@@ -698,7 +698,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
           </div>
 
           {/* Live Countdown + City Picker + Shabbat Cards */}
-          <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-xs font-bold text-sky-700 dark:text-sky-300">
@@ -765,7 +765,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
           </section>
 
           {/* Compact Weekly Torah Portion Card + Forum Discussion Link */}
-          <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-emerald-200/70 dark:border-emerald-500/25 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-emerald-200/70 dark:border-emerald-500/25 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="text-xs font-extrabold text-[#0f5e43] dark:text-emerald-400">
                 פרשת השבוע · {shabbatInfo?.shabbatDateHe || 'שבת קודש הקרובה'}
@@ -792,7 +792,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
       {/* 3. BOOK OF PSALMS (ALL 150 CHAPTERS + GUIDED AUTO-PLAY + AUTO-ADVANCE) */}
       {tab === 'psalms' && (
         <section className="space-y-4 overflow-x-hidden">
-          <div className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <div className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
@@ -939,7 +939,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
 
       {/* 4. COUNTING THE OMER (49-DAY TRACKER) */}
       {tab === 'omer' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
@@ -1012,7 +1012,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
 
       {/* 5. JERUSALEM / KOTEL COMPASS */}
       {tab === 'compass' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
@@ -1066,7 +1066,7 @@ export const PrayersTraditionSubmodule: React.FC<PrayersTraditionSubmoduleProps>
 
       {/* 6. PERSONAL HEBREW DATE REMINDERS */}
       {tab === 'reminders' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div>
             <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
               תזכורות תאריכים עבריים אישיים

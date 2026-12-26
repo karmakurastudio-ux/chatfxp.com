@@ -86,7 +86,7 @@ export function ReportAndBlockModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+  className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -250,7 +250,7 @@ export function SafetyAndModerationQueueModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+  className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
     >
       <div

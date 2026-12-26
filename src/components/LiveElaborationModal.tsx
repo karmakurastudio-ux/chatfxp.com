@@ -515,7 +515,7 @@ export function LiveElaborationModal({
   return (
     <div
       dir="rtl"
-      className="fixed inset-x-0 top-0 bottom-[62px] md:bottom-[38px] z-40 bg-slate-950/38 backdrop-blur-[2px] flex items-end justify-center"
+  className="fixed inset-x-0 top-0 bottom-[62px] md:bottom-[38px] z-40 bg-slate-950/38 flex items-end justify-center"
       onClick={onClose}
     >
       <div

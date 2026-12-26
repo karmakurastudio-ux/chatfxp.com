@@ -147,7 +147,7 @@ export function ProudSubsite({
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Compact Collapsible Mobile Community Header (~64px) / Full Hero on md+ */}
-      <section className="rounded-2xl overflow-hidden bg-white/92 dark:bg-[#0d1e19]/92 backdrop-blur-md border border-white/65 dark:border-[#1c352c] shadow-xs">
+  <section className="rounded-2xl overflow-hidden bg-white/92 dark:bg-[#0d1e19]/92 border border-white/65 dark:border-[#1c352c] shadow-xs">
         {/* Authentic 6-stripe Pride Rainbow Ribbon */}
         <div
           className="h-1.5 w-full bg-gradient-to-l from-red-500 via-amber-400 via-emerald-500 via-sky-500 to-violet-600"

@@ -220,7 +220,7 @@ export function MyPersonalSpaceModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+  className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label="המרחב האישי שלי"

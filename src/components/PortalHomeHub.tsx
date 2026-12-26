@@ -2281,7 +2281,7 @@ export function PortalHomeHub({
         {/* ── LEFT STICKY FROSTED-GLASS RAIL (Online Friends First · Compact Channels · Collapsible Passport) ── */}
         <aside
           aria-label="עולם ואנשי קשר מחוברים"
-          className="hidden xl:flex flex-col w-[236px] 2xl:w-[248px] max-w-[248px] shrink-0 sticky top-[56px] max-h-[calc(100dvh-112px)] overflow-y-auto no-scrollbar p-2.5 space-y-2.5 rounded-2xl bg-white/80 dark:bg-[#071813]/85 backdrop-blur-md border border-white/55 dark:border-emerald-200/18 shadow-lg"
+  className="hidden xl:flex flex-col w-[236px] 2xl:w-[248px] max-w-[248px] shrink-0 sticky top-[56px] max-h-[calc(100dvh-112px)] overflow-y-auto no-scrollbar p-2.5 space-y-2.5 rounded-2xl bg-white/80 dark:bg-[#071813]/85 border border-white/55 dark:border-emerald-200/18 shadow-lg"
         >
           {/* 1. TOP PRIORITY: "מחוברים עכשיו" (Online Friends) — always clearly visible above bottom dock */}
           <div className="rounded-2xl bg-white/75 dark:bg-emerald-950/35 border border-emerald-950/10 dark:border-emerald-300/15 p-2 space-y-1.5 shadow-sm">

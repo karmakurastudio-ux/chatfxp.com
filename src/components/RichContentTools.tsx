@@ -856,7 +856,7 @@ function YouTubePreviewCard({ yt, compact = false }: { yt: ZeroApiMediaRef; comp
               type="button"
               onClick={() => requestTopicFromMedia(yt)}
               title="פתח דיון חדש מהסרטון הזה"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-900 text-white text-[11px] font-medium border border-white/15 backdrop-blur-xs transition-colors"
+  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-900 text-white text-[11px] font-medium border border-white/15 transition-colors"
             >
               <MessageSquarePlus className="w-3 h-3" />
               <span>פתח דיון</span>
@@ -865,7 +865,7 @@ function YouTubePreviewCard({ yt, compact = false }: { yt: ZeroApiMediaRef; comp
               type="button"
               onClick={handleOpenInDock}
               title="הפעל בנגן ברקע בזמן הגלישה"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-900 text-white text-[11px] font-medium border border-white/15 backdrop-blur-xs transition-colors"
+  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-900 text-white text-[11px] font-medium border border-white/15 transition-colors"
             >
               <PictureInPicture2 className="w-3 h-3" />
               <span>נגן ברקע</span>
@@ -1226,7 +1226,7 @@ export function RichContentRenderer({
       {/* Reference Photo Lightbox */}
       {lightboxSrc && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4"
+  className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4"
           onClick={() => setLightboxSrc(null)}
           role="dialog"
           aria-modal="true"

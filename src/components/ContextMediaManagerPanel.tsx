@@ -435,7 +435,7 @@ export function ContextMediaQuickModal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4"
+  className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-2 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"

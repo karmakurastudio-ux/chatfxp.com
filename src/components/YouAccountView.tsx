@@ -536,7 +536,7 @@ export function YouAccountView({
             type="button"
             onClick={() => setActiveTab('setup')}
             title="שנה לוגו או סמל אישי"
-            className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-black/50 hover:bg-black/70 backdrop-blur-md text-white text-xs font-bold border border-white/15 transition-colors"
+  className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-black/50 hover:bg-black/70 text-white text-xs font-bold border border-white/15 transition-colors"
           >
             <span className="text-sm">{activeLogoPreset.emoji}</span>
             <span>{activeLogoPreset.labelHe}</span>
@@ -547,7 +547,7 @@ export function YouAccountView({
             <button
               type="button"
               onClick={() => setActiveTab('setup')}
-              className="h-8 px-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 backdrop-blur-md text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+  className="h-8 px-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <ImageIcon className="w-3.5 h-3.5" />
               <span>העלה / חתוך באנר</span>
@@ -555,7 +555,7 @@ export function YouAccountView({
             <button
               type="button"
               onClick={cycleCoverVariant}
-              className="h-8 px-2.5 rounded-xl bg-black/45 hover:bg-black/65 backdrop-blur-md text-white text-xs font-semibold hidden sm:inline-flex items-center gap-1.5 transition-colors"
+  className="h-8 px-2.5 rounded-xl bg-black/45 hover:bg-black/65 text-white text-xs font-semibold hidden sm:inline-flex items-center gap-1.5 transition-colors"
             >
               <Palette className="w-3.5 h-3.5" />
               <span>{COVER_STYLES[prefs.coverVariant].labelHe}</span>
@@ -1387,7 +1387,7 @@ export function YouAccountView({
                         aria-modal="true"
                         aria-label="אישור מחיקת פרופיל וחשבון"
                         onClick={() => !deletingAccount && setDeleteModalOpen(false)}
-                        className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+  className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
                       >
                         <div
                           onClick={(e) => e.stopPropagation()}

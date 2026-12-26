@@ -91,12 +91,12 @@ export function ApplyModeratorModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+  className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="הגשת מועמדות לניהול תת-קהילה"
     >
-      <div className="bg-white/95 dark:bg-[#0b1f19]/96 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-800/50 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
+  <div className="bg-white/95 dark:bg-[#0b1f19]/96 border border-[#d5e2d2] dark:border-emerald-800/50 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
         <div className="px-5 py-4 border-b border-[#e2eadf] dark:border-emerald-900/45 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-[#0f5e43] text-white flex items-center justify-center shrink-0">

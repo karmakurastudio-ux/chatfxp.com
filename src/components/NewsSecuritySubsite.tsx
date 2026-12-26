@@ -420,7 +420,7 @@ export function NewsSecuritySubsite({
       {/* ── CONSOLIDATED SINGLE-ROW COLLAPSIBLE NEWS TOOLBAR (Collapsed by default so articles stay above the fold) ── */}
       <section
         aria-label="סרגל חדשות, מקורות ופרשת השבוע"
-        className="bg-[#f3f7f0]/88 dark:bg-[#0b2119]/84 backdrop-blur-xl border border-[#cde0cc]/80 dark:border-emerald-700/35 rounded-2xl px-3 py-2 shadow-sm"
+  className="bg-[#f3f7f0]/88 dark:bg-[#0b2119]/84 border border-[#cde0cc]/80 dark:border-emerald-700/35 rounded-2xl px-3 py-2 shadow-sm"
       >
         <div className="flex items-center justify-between gap-2 min-h-[34px]">
           {/* Start: Compact Title + Single-Row Scrollable Topic Chips */}
@@ -725,7 +725,7 @@ export function NewsSecuritySubsite({
             const leadBeam = getArticleBeamStyle(leadArticle, true);
             const isLeadCopied = copiedArticleId === leadArticle.id;
             return (
-              <article className="bg-[#f4f8f2]/90 dark:bg-[#0c231b]/86 backdrop-blur-xl border border-[#cde0cc]/80 dark:border-emerald-700/40 rounded-2xl overflow-hidden shadow-md">
+  <article className="bg-[#f4f8f2]/90 dark:bg-[#0c231b]/86 border border-[#cde0cc]/80 dark:border-emerald-700/40 rounded-2xl overflow-hidden shadow-md">
                 <div className={`h-1 w-full ${leadBeam.beamClass}`} />
                 <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)] md:h-[240px] lg:h-[260px]">
                   <div className="order-2 md:order-1 p-4 lg:p-5 flex flex-col justify-between gap-2.5 min-w-0 overflow-hidden">
@@ -846,7 +846,7 @@ export function NewsSecuritySubsite({
                       <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
                       מבזק חם
                     </span>
-                    <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-sm text-white text-[10.5px] font-semibold">
+  <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/65 text-white text-[10.5px] font-semibold">
                       {leadArticle.sourceName} · {formatHebrewTimeAgo(leadArticle.publishedAt)}
                     </span>
                   </div>
@@ -867,7 +867,7 @@ export function NewsSecuritySubsite({
                 return (
                   <article
                     key={item.id}
-                    className="group bg-[#f4f8f2]/88 dark:bg-[#0c231b]/84 backdrop-blur-lg border border-[#cde0cc]/75 dark:border-emerald-700/35 rounded-2xl overflow-hidden shadow-sm hover:border-[#0f5e43]/55 dark:hover:border-emerald-400/50 transition-colors flex flex-col justify-between"
+  className="group bg-[#f4f8f2]/88 dark:bg-[#0c231b]/84 border border-[#cde0cc]/75 dark:border-emerald-700/35 rounded-2xl overflow-hidden shadow-sm hover:border-[#0f5e43]/55 dark:hover:border-emerald-400/50 transition-colors flex flex-col justify-between"
                   >
                     <div>
                       <div className={`h-1 w-full ${beam.beamClass}`} />
@@ -1160,7 +1160,7 @@ export function NewsSecuritySubsite({
         className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch scroll-mt-24"
       >
         {/* VirusTotal / DNS Scanner */}
-        <section className="xl:col-span-7 bg-white/88 dark:bg-[#0b1f19]/90 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-900/45 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+  <section className="xl:col-span-7 bg-white/88 dark:bg-[#0b1f19]/90 border border-[#d5e2d2] dark:border-emerald-900/45 rounded-2xl p-5 flex flex-col justify-between space-y-4">
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -1280,7 +1280,7 @@ export function NewsSecuritySubsite({
         </section>
 
         {/* IP8 Auto-Detection Inspector */}
-        <section className="xl:col-span-5 bg-white/88 dark:bg-[#0b1f19]/90 backdrop-blur-md border border-[#d5e2d2] dark:border-emerald-900/45 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+  <section className="xl:col-span-5 bg-white/88 dark:bg-[#0b1f19]/90 border border-[#d5e2d2] dark:border-emerald-900/45 rounded-2xl p-5 flex flex-col justify-between space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">

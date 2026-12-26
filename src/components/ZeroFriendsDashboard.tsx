@@ -194,7 +194,7 @@ export const ZeroFriendsDashboard: React.FC<ZeroFriendsDashboardProps> = ({
     <section
       dir="rtl"
       aria-label="לוח גילוי ציבורי ועדכונים חיים"
-      className={`rounded-2xl bg-white/92 dark:bg-[#0c1e19]/92 border border-[#dce3d7] dark:border-[#1c362d] shadow-xs backdrop-blur-xl transition-all ${
+  className={`rounded-2xl bg-white/92 dark:bg-[#0c1e19]/92 border border-[#dce3d7] dark:border-[#1c362d] shadow-xs transition-all ${
         expanded ? 'p-4 space-y-4' : 'px-3.5 py-2.5'
       }`}
     >

@@ -168,7 +168,7 @@ export const MysticAndToolsSubmodule: React.FC<MysticAndToolsSubmoduleProps> = (
         <div className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Daily Tarot / Affirmation Card Draw */}
-            <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-purple-200/70 dark:border-purple-500/25 p-5 flex flex-col justify-between gap-4">
+  <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 border border-purple-200/70 dark:border-purple-500/25 p-5 flex flex-col justify-between gap-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-extrabold text-slate-950 dark:text-white flex items-center gap-1.5">
@@ -240,7 +240,7 @@ export const MysticAndToolsSubmodule: React.FC<MysticAndToolsSubmoduleProps> = (
             </article>
 
             {/* 100% Client-Side Gematria & Numerology Calculator */}
-            <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 backdrop-blur-xl border border-sky-200/70 dark:border-sky-500/25 p-5 space-y-4">
+  <article className="rounded-3xl bg-white/92 dark:bg-[#0d1624]/92 border border-sky-200/70 dark:border-sky-500/25 p-5 space-y-4">
               <div>
                 <h2 className="text-base font-extrabold text-slate-950 dark:text-white flex items-center gap-1.5">
                   <Calculator className="w-4 h-4 text-sky-600 dark:text-sky-400" />
@@ -307,7 +307,7 @@ export const MysticAndToolsSubmodule: React.FC<MysticAndToolsSubmoduleProps> = (
           </div>
 
           {/* Fast Launch Grid into All High-Retention Everyday Mini-Widgets */}
-          <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-4 sm:p-5">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-4 sm:p-5">
             <h3 className="text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-3">
               גישה מהירה לשאר הכלים השימושיים (חשוב לדעת)
             </h3>
@@ -339,7 +339,7 @@ export const MysticAndToolsSubmodule: React.FC<MysticAndToolsSubmoduleProps> = (
 
       {/* VIEW 2: BABY NAMES DIRECTORY WITH GEMATRIA FILTER */}
       {innerTool === 'names_gematria' && (
-        <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 backdrop-blur-xl border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
+  <section className="rounded-3xl bg-white/92 dark:bg-[#091b22]/92 border border-sky-200/60 dark:border-sky-500/20 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
               פירוש שמות לתינוקות לפי מגדר, מקור, אות וגימטריה ({enrichedNames.length})

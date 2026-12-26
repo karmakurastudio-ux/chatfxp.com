@@ -133,7 +133,7 @@ export const AuthFooterLegal: React.FC<AuthFooterLegalProps> = ({
           aria-modal="true"
           aria-label={modalTitle}
           onClick={() => setLegalTopic(null)}
-          className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+  className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
