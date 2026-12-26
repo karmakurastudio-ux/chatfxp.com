@@ -43,7 +43,20 @@ export function detectSafeLocaleAndCountry(): { locale: string; countryCode: str
   return { locale, countryCode };
 }
 
-const app = initializeApp(firebaseConfig);
+function resolveFirebaseAuthDomain(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname.toLowerCase();
+    if (host === 'chatfxp.com' || host.endsWith('.chatfxp.com')) {
+      return 'www.chatfxp.com';
+    }
+  }
+  return firebaseConfig.authDomain;
+}
+
+const app = initializeApp({
+  ...firebaseConfig,
+  authDomain: resolveFirebaseAuthDomain(),
+});
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;

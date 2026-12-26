@@ -64,6 +64,7 @@ export default defineConfig(() => {
           globIgnores: ['**/assets/aistudio/**', '**/images/**'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
+            /^\/__\//,
             /^\/api\//,
             /^\/(forum|news|nightlife|travel|shabbat|robots\.txt|sitemap|llms|ai\.txt|rss\.xml)/,
             /^\/threads\//,

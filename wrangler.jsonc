@@ -43,6 +43,8 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": [
+      "/__/auth/*",
+      "/__/firebase/*",
       "/api/*",
       "/go/*",
       "/sitemap.xml",

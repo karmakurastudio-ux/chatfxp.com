@@ -484,6 +484,39 @@ export default {
       return wrapped;
     };
 
+    // 0. Firebase Auth reverse-proxy (/__/auth/* and /__/firebase/* -> rosy-bonbon-bvc14.firebaseapp.com)
+    // Prepared so Google Sign-In can use www.chatfxp.com once authorized in Firebase Console & Google Cloud OAuth.
+    if (path.startsWith('/__/auth/') || path.startsWith('/__/firebase/')) {
+      const upstreamUrl = new URL(
+        `${url.pathname}${url.search}`,
+        'https://rosy-bonbon-bvc14.firebaseapp.com',
+      );
+      const forwardHeaders = new Headers(request.headers);
+      forwardHeaders.delete('host');
+      forwardHeaders.set('X-Forwarded-Host', url.host);
+      forwardHeaders.set('X-Forwarded-Proto', 'https');
+
+      const init: RequestInit = {
+        method: request.method,
+        headers: forwardHeaders,
+        redirect: 'manual',
+      };
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        init.body = request.body;
+      }
+
+      const upstreamRes = await fetch(upstreamUrl.toString(), init);
+      const resHeaders = new Headers(upstreamRes.headers);
+      if (!resHeaders.has('Cache-Control')) {
+        resHeaders.set('Cache-Control', 'private, no-store');
+      }
+      return new Response(upstreamRes.body, {
+        status: upstreamRes.status,
+        statusText: upstreamRes.statusText,
+        headers: resHeaders,
+      });
+    }
+
     // 1. Authenticated GSC & Autonomous SEO Loop admin routes -> direct chatfxp-seo Service Binding (never edge-cached)
     if ((path.startsWith('/api/seo/gsc/') || path.startsWith('/api/seo/auto/')) && env.SEO_SERVICE) {
       return env.SEO_SERVICE.fetch(request);

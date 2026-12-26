@@ -37,6 +37,8 @@ export default {
     assets: {
       notFoundHandling: 'single-page-application',
       runWorkerFirst: [
+        '/__/auth/*',
+        '/__/firebase/*',
         '/api/*',
         '/go/*',
         '/sitemap.xml',
