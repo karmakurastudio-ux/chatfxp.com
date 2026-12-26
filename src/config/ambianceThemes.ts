@@ -1,4 +1,8 @@
 import jungleCanopyImg from '../assets/images/jungle_canopy_morning_1797871341859.webp';
+import starryNightImg from '../assets/images/art_starry_night_1798225645620.jpg';
+import waterLiliesImg from '../assets/images/art_water_lilies_1798225645621.jpg';
+import mediterraneanOasisImg from '../assets/images/art_mediterranean_oasis_1798236252786.jpg';
+import renaissanceCodexImg from '../assets/images/art_renaissance_codex_1798225647419.jpg';
 import christmasWinterImg from '../assets/images/skin_christmas_winter_1798202842246.jpg';
 import halloweenMidnightImg from '../assets/images/skin_halloween_midnight_1798202840800.jpg';
 import hanukkahLightsImg from '../assets/images/skin_hanukkah_lights_1798202842126.jpg';
@@ -12,6 +16,10 @@ import desertSunsetImg from '../assets/images/skin_desert_sunset_1798202872688.j
 import { detectActiveHolidaySkin, type ActiveHolidayMatch } from './holidayCalendar';
 
 export type AmbianceThemeId =
+  | 'mediterranean_oasis'
+  | 'van_gogh_starry'
+  | 'monet_lilies'
+  | 'renaissance_davinci'
   | 'tropical_emerald'
   | 'christmas_winter'
   | 'halloween_midnight'
@@ -24,9 +32,13 @@ export type AmbianceThemeId =
   | 'cozy_cafe'
   | 'desert_sunset';
 
-export type SkinCategoryId = 'holidays' | 'seasons' | 'moods';
+export type SkinCategoryId = 'art' | 'seasons' | 'moods' | 'holidays';
 
 export type LogoCostumeId =
+  | 'olive_sun'
+  | 'starry_moon'
+  | 'water_lily'
+  | 'renaissance_quill'
   | 'jungle_crown'
   | 'santa_hat'
   | 'halloween_pumpkin'
@@ -97,19 +109,164 @@ export const SKIN_PREFS_STORAGE_KEY = 'chatfxp-monogram-skin-prefs-v1';
 export const MILK_GLASS_STORAGE_KEY = 'chatfxp-milk-glass-v1';
 
 export const SKIN_CATEGORIES: readonly { id: 'all' | SkinCategoryId; labelHe: string }[] = [
-  { id: 'all', labelHe: 'הכל (11)' },
-  { id: 'holidays', labelHe: 'חגים ואירועים' },
+  { id: 'art', labelHe: 'אמנות ואור יום' },
   { id: 'seasons', labelHe: 'ג׳ונגל ועונות' },
   { id: 'moods', labelHe: 'אווירה ומצב רוח' },
+  { id: 'holidays', labelHe: 'חגים ואירועים' },
+  { id: 'all', labelHe: 'הכל (15)' },
 ] as const;
 
 export const AMBIANCE_THEMES: readonly AmbianceThemeSpec[] = [
+  {
+    id: 'mediterranean_oasis',
+    category: 'art',
+    labelHe: 'ים תיכון בהיר · נווה מדבר',
+    subtitleHe: 'שמי תכלת צלולים, חול חם ועלי זית והדר רעננים — כרטיסים לבנים בהירים ונקיים',
+    audienceHe: 'אור יום בהיר · קליל ומרענן',
+    glassStyleLabelHe: 'זכוכית שמש בהירה עם מסגרת תכלת וירוק זית',
+    backdropClass: 'ambiance-mediterranean-oasis',
+    backdropImageUrl: mediterraneanOasisImg,
+    backdropTintLight:
+      'linear-gradient(180deg, rgba(246, 251, 255, 0.34) 0%, rgba(252, 249, 240, 0.26) 55%, rgba(224, 242, 254, 0.30) 100%)',
+    backdropTintDark:
+      'linear-gradient(180deg, rgba(6, 22, 34, 0.62) 0%, rgba(8, 28, 40, 0.56) 55%, rgba(6, 18, 28, 0.74) 100%)',
+    swatchPrimary: '#0284c7',
+    swatchSecondary: '#16a34a',
+    accentDotClass: 'bg-[#0284c7] dark:bg-[#38bdf8]',
+    logo: {
+      bgStart: '#0284c7',
+      bgEnd: '#0369a1',
+      ringColor: '#f59e0b',
+      monogramInk: '#ffffff',
+      wordmarkTintLight: '#0c4a6e',
+      wordmarkTintDark: '#e0f2fe',
+      costumeId: 'olive_sun',
+      costumeLabelHe: 'ענף זית ים-תיכוני ושמש חמימה',
+    },
+    stringLights: {
+      style: 'lanterns',
+      wireColorLight: 'rgba(2, 132, 199, 0.36)',
+      wireColorDark: 'rgba(56, 189, 248, 0.42)',
+      bulbColors: ['#38bdf8', '#fbbf24', '#22c55e', '#fde68a'],
+      glowColor: 'rgba(56, 189, 248, 0.55)',
+      labelHe: 'פנסי טרסה ים-תיכוניים',
+    },
+    toastHe: 'עברנו אל ים תיכון בהיר · תכלת, חול חם וירוק רענן ☀️',
+  },
+  {
+    id: 'van_gogh_starry',
+    category: 'art',
+    labelHe: 'ואן גוך · ליל כוכבים',
+    subtitleHe: 'כחול קובלט עשיר, כוכבי זהב זוהרים ומשיחות מכחול קלאסיות עם ממשק חד וברור',
+    audienceHe: 'אמנות קלאסית · קובלט וזהב',
+    glassStyleLabelHe: 'זכוכית קובלט צלולה עם נגיעות זהב כוכבים',
+    backdropClass: 'ambiance-van-gogh-starry',
+    backdropImageUrl: starryNightImg,
+    backdropTintLight:
+      'linear-gradient(180deg, rgba(240, 245, 255, 0.40) 0%, rgba(235, 242, 255, 0.30) 52%, rgba(23, 37, 84, 0.30) 100%)',
+    backdropTintDark:
+      'linear-gradient(180deg, rgba(10, 20, 48, 0.58) 0%, rgba(12, 24, 56, 0.52) 55%, rgba(8, 15, 36, 0.72) 100%)',
+    swatchPrimary: '#1d4ed8',
+    swatchSecondary: '#facc15',
+    accentDotClass: 'bg-[#1d4ed8] dark:bg-[#facc15]',
+    logo: {
+      bgStart: '#1d4ed8',
+      bgEnd: '#1e3a8a',
+      ringColor: '#facc15',
+      monogramInk: '#fef9c3',
+      wordmarkTintLight: '#1e3a8a',
+      wordmarkTintDark: '#fef08a',
+      costumeId: 'starry_moon',
+      costumeLabelHe: 'סהר מוזהב וכוכבי ליל ואן גוך',
+    },
+    stringLights: {
+      style: 'fireflies',
+      wireColorLight: 'rgba(29, 78, 216, 0.44)',
+      wireColorDark: 'rgba(250, 204, 21, 0.46)',
+      bulbColors: ['#facc15', '#60a5fa', '#fde047', '#93c5fd'],
+      glowColor: 'rgba(250, 204, 21, 0.68)',
+      labelHe: 'כוכבים זוהרים בזהב וקובלט',
+    },
+    toastHe: 'ערכת ואן גוך · ליל כוכבים הופעלה ✨',
+  },
+  {
+    id: 'monet_lilies',
+    category: 'art',
+    labelHe: 'קלוד מונה · חבצלות המים',
+    subtitleHe: 'אגם אימפרסיוניסטי שטוף אור בגווני טורקיז רך, לבנדר, שמנת ופריחה ורודה עדינה',
+    audienceHe: 'אמנות קלאסית · פסטל וטורקיז',
+    glassStyleLabelHe: 'זכוכית אגם מואר בגווני טורקיז, לבנדר וורוד',
+    backdropClass: 'ambiance-monet-lilies',
+    backdropImageUrl: waterLiliesImg,
+    backdropTintLight:
+      'linear-gradient(180deg, rgba(246, 252, 252, 0.36) 0%, rgba(248, 245, 253, 0.28) 55%, rgba(44, 110, 111, 0.22) 100%)',
+    backdropTintDark:
+      'linear-gradient(180deg, rgba(12, 32, 36, 0.58) 0%, rgba(18, 30, 46, 0.52) 55%, rgba(10, 22, 28, 0.72) 100%)',
+    swatchPrimary: '#0e7490',
+    swatchSecondary: '#ec4899',
+    accentDotClass: 'bg-[#0e7490] dark:bg-[#f472b6]',
+    logo: {
+      bgStart: '#2c6e6f',
+      bgEnd: '#4f5d95',
+      ringColor: '#f4a7b9',
+      monogramInk: '#fffbf7',
+      wordmarkTintLight: '#1f5354',
+      wordmarkTintDark: '#fce7f3',
+      costumeId: 'water_lily',
+      costumeLabelHe: 'פריחת חבצלת מים ורודה על עלה',
+    },
+    stringLights: {
+      style: 'fireflies',
+      wireColorLight: 'rgba(44, 110, 111, 0.38)',
+      wireColorDark: 'rgba(244, 167, 185, 0.42)',
+      bulbColors: ['#f4a7b9', '#5eead4', '#c4b5fd', '#fef3c7'],
+      glowColor: 'rgba(244, 167, 185, 0.60)',
+      labelHe: 'נצנוצי מים ופרחי לבנדר',
+    },
+    toastHe: 'ערכת קלוד מונה · חבצלות המים הופעלה 🌸',
+  },
+  {
+    id: 'renaissance_davinci',
+    category: 'art',
+    labelHe: 'רנסאנס חם · סקיצת דה וינצ׳י',
+    subtitleHe: 'קלף שנהב חמים, דיו ספיה קלאסי וזהב עתיק — קריאות מושלמת באווירת סדנת אמן',
+    audienceHe: 'אמנות קלאסית · שנהב, ספיה וזהב',
+    glassStyleLabelHe: 'זכוכית קלף בהירה עם מסגרת ספיה וזהב עתיק',
+    backdropClass: 'ambiance-renaissance-davinci',
+    backdropImageUrl: renaissanceCodexImg,
+    backdropTintLight:
+      'linear-gradient(180deg, rgba(253, 249, 240, 0.42) 0%, rgba(249, 242, 228, 0.34) 55%, rgba(124, 74, 34, 0.18) 100%)',
+    backdropTintDark:
+      'linear-gradient(180deg, rgba(28, 21, 14, 0.62) 0%, rgba(34, 24, 15, 0.56) 55%, rgba(20, 14, 9, 0.76) 100%)',
+    swatchPrimary: '#8c5322',
+    swatchSecondary: '#c89b3c',
+    accentDotClass: 'bg-[#8c5322] dark:bg-[#e5be67]',
+    logo: {
+      bgStart: '#8c5322',
+      bgEnd: '#5c3415',
+      ringColor: '#d4a648',
+      monogramInk: '#fffaf0',
+      wordmarkTintLight: '#5c3415',
+      wordmarkTintDark: '#fef3c7',
+      costumeId: 'renaissance_quill',
+      costumeLabelHe: 'נוצת כתיבה מוזהבת של רנסאנס',
+    },
+    stringLights: {
+      style: 'edison',
+      wireColorLight: 'rgba(124, 74, 34, 0.42)',
+      wireColorDark: 'rgba(212, 166, 72, 0.44)',
+      bulbColors: ['#d4a648', '#f59e0b', '#fde68a', '#b45309'],
+      glowColor: 'rgba(212, 166, 72, 0.60)',
+      labelHe: 'מנורות סטודיו בגוון זהב עתיק',
+    },
+    toastHe: 'ערכת רנסאנס · סקיצת דה וינצ׳י הופעלה 🖋️',
+  },
   {
     id: 'tropical_emerald',
     category: 'seasons',
     labelHe: 'חופת הג׳ונגל',
     subtitleHe: 'יער גשם טרופי שטוף שמש זהובה, זכוכית אמרלד ונורות גחליליות',
-    audienceHe: 'חתימת הבית · ברירת מחדל',
+    audienceHe: 'קלאסיקת הג׳ונגל · טבע ורוגע',
     glassStyleLabelHe: 'זכוכית אמרלד קריסטלית עם שוליים מוזהבים',
     backdropClass: 'ambiance-tropical-emerald',
     backdropImageUrl: jungleCanopyImg,
@@ -541,7 +698,7 @@ export interface SkinUserPrefs {
 
 const DEFAULT_SKIN_PREFS: SkinUserPrefs = {
   manualSkinId: null,
-  autoHolidayEnabled: true,
+  autoHolidayEnabled: false,
   decorationsMode: 'festive',
   dismissedHolidayKey: null,
 };
@@ -554,7 +711,7 @@ export function loadSkinPrefs(): SkinUserPrefs {
       const parsed = JSON.parse(raw) as Partial<SkinUserPrefs>;
       return {
         manualSkinId: normalizeSkinId(parsed.manualSkinId ?? null),
-        autoHolidayEnabled: typeof parsed.autoHolidayEnabled === 'boolean' ? parsed.autoHolidayEnabled : true,
+        autoHolidayEnabled: typeof parsed.autoHolidayEnabled === 'boolean' ? parsed.autoHolidayEnabled : false,
         decorationsMode: parsed.decorationsMode === 'calm' ? 'calm' : 'festive',
         dismissedHolidayKey: typeof parsed.dismissedHolidayKey === 'string' ? parsed.dismissedHolidayKey : null,
       };
@@ -562,7 +719,7 @@ export function loadSkinPrefs(): SkinUserPrefs {
     // Check legacy saved ambiance key (if user intentionally moved away from default)
     const legacy = window.localStorage.getItem(AMBIANCE_STORAGE_KEY);
     const migrated = normalizeSkinId(legacy);
-    if (migrated && migrated !== 'tropical_emerald') {
+    if (migrated && migrated !== 'tropical_emerald' && migrated !== 'mediterranean_oasis') {
       return {
         ...DEFAULT_SKIN_PREFS,
         manualSkinId: migrated,
@@ -614,8 +771,8 @@ export function resolveEffectiveSkin(prefs: SkinUserPrefs, now: Date = new Date(
     };
   }
   return {
-    skinId: 'tropical_emerald',
-    spec: getAmbianceSpec('tropical_emerald'),
+    skinId: 'mediterranean_oasis',
+    spec: getAmbianceSpec('mediterranean_oasis'),
     activeHoliday,
     isAutoHolidayApplied: false,
   };

@@ -2,10 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Bird,
+  ChevronDown,
+  ChevronUp,
   CloudRain,
   Droplets,
   Flame,
-  Power,
+  Pause,
+  Play,
+  SlidersHorizontal,
   Sparkles,
   Trees,
   Volume2,
@@ -1065,19 +1069,109 @@ const SOUNDBOARD_CHANNELS: readonly ChannelMeta[] = [
   },
 ];
 
-const SCENE_PRESETS: ReadonlyArray<{ id: SoundboardPresetId; labelHe: string; emoji: string }> = [
-  { id: 'jungle_default', labelHe: 'מפלים וציפורים', emoji: '🦜' },
-  { id: 'full_jungle', labelHe: 'ג׳ונגל מלא', emoji: '🌴' },
-  { id: 'rain_fire', labelHe: 'גשם ומדורה', emoji: '🔥' },
-  { id: 'tropical_beach', labelHe: 'חוף וציפורים', emoji: '🌊' },
-  { id: 'birds_only', labelHe: 'ציפורים בלבד', emoji: '🐦' },
+interface MiniPresetTile {
+  id: 'jungle_birds' | 'ocean_waves' | 'soft_rain' | 'campfire';
+  labelHe: string;
+  subHe: string;
+  icon: typeof Bird;
+  isActive: (p: AmbientPrefs) => boolean;
+  patch: Partial<AmbientPrefs>;
+}
+
+const MINI_PRESET_TILES: ReadonlyArray<MiniPresetTile> = [
+  {
+    id: 'jungle_birds',
+    labelHe: 'ציפורי ג׳ונגל',
+    subHe: 'ציוצים ומפל עדין',
+    icon: Bird,
+    isActive: (p) =>
+      p.masterEnabled &&
+      (p.birdsOn || p.waterfallOn) &&
+      !p.oceanOn &&
+      !p.rainforestOn &&
+      !p.fireplaceOn,
+    patch: {
+      masterEnabled: true,
+      birdsOn: true,
+      waterfallOn: true,
+      oceanOn: false,
+      rainforestOn: false,
+      fireplaceOn: false,
+      frogsOn: false,
+    },
+  },
+  {
+    id: 'ocean_waves',
+    labelHe: 'גלי אוקיינוס',
+    subHe: 'חוף שקט ונעים',
+    icon: Waves,
+    isActive: (p) =>
+      p.masterEnabled &&
+      p.oceanOn &&
+      !p.birdsOn &&
+      !p.waterfallOn &&
+      !p.rainforestOn &&
+      !p.fireplaceOn,
+    patch: {
+      masterEnabled: true,
+      oceanOn: true,
+      birdsOn: false,
+      waterfallOn: false,
+      rainforestOn: false,
+      fireplaceOn: false,
+      frogsOn: false,
+    },
+  },
+  {
+    id: 'soft_rain',
+    labelHe: 'גשם רגוע',
+    subHe: 'טיפות לריכוז ושלווה',
+    icon: CloudRain,
+    isActive: (p) =>
+      p.masterEnabled &&
+      p.rainforestOn &&
+      !p.oceanOn &&
+      !p.fireplaceOn &&
+      !p.birdsOn &&
+      !p.waterfallOn,
+    patch: {
+      masterEnabled: true,
+      rainforestOn: true,
+      oceanOn: false,
+      birdsOn: false,
+      waterfallOn: false,
+      fireplaceOn: false,
+      frogsOn: false,
+    },
+  },
+  {
+    id: 'campfire',
+    labelHe: 'מדורה חמימה',
+    subHe: 'פיצפוצי עץ מרגיעים',
+    icon: Flame,
+    isActive: (p) =>
+      p.masterEnabled &&
+      p.fireplaceOn &&
+      !p.oceanOn &&
+      !p.rainforestOn &&
+      !p.birdsOn &&
+      !p.waterfallOn,
+    patch: {
+      masterEnabled: true,
+      fireplaceOn: true,
+      oceanOn: false,
+      rainforestOn: false,
+      birdsOn: false,
+      waterfallOn: false,
+      frogsOn: false,
+    },
+  },
 ];
 
 export function AmbientNatureInlineControls({
   prefs,
   updatePrefs,
   toggleMaster,
-  applyPreset,
   triggerSfx,
 }: {
   prefs: AmbientPrefs;
@@ -1086,6 +1180,8 @@ export function AmbientNatureInlineControls({
   applyPreset?: (preset: SoundboardPresetId) => void;
   triggerSfx?: (kind: 'bird' | 'chime' | 'pop') => void;
 }) {
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
   const anyActive =
     prefs.masterEnabled &&
     (prefs.waterfallOn ||
@@ -1095,43 +1191,64 @@ export function AmbientNatureInlineControls({
       prefs.fireplaceOn ||
       prefs.frogsOn);
 
+  const handleMasterToggle = () => {
+    if (toggleMaster) {
+      toggleMaster();
+      return;
+    }
+    if (!anyActive) {
+      const anyChannel =
+        prefs.waterfallOn ||
+        prefs.birdsOn ||
+        prefs.rainforestOn ||
+        prefs.oceanOn ||
+        prefs.fireplaceOn ||
+        prefs.frogsOn;
+      updatePrefs({
+        masterEnabled: true,
+        ...(anyChannel ? {} : { birdsOn: true, waterfallOn: true }),
+      });
+    } else {
+      updatePrefs({ masterEnabled: false });
+    }
+  };
+
   return (
-    <div className="space-y-3 pt-1">
-      {/* Master Power + Master Volume Bar */}
-      <div className="rounded-xl bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-emerald-300/15 p-2.5 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <SoundBarsIndicator active={anyActive} />
-            <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-              {anyActive ? 'פסקול טבע וציפורים פעיל' : 'הסאונד מושתק כרגע'}
+    <div className="space-y-3">
+      {/* Single Master Play/Pause + Volume Control */}
+      <div className="flex items-center gap-2.5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.06] border border-black/[0.07] dark:border-white/10 p-2.5">
+        <button
+          type="button"
+          onClick={handleMasterToggle}
+          aria-pressed={anyActive}
+          aria-label={anyActive ? 'השהה צלילי טבע' : 'הפעל צלילי טבע'}
+          className={`w-10 h-10 rounded-xl inline-flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+            anyActive
+              ? 'theme-accent-btn shadow-sm'
+              : 'bg-white dark:bg-white/10 text-slate-700 dark:text-slate-200 border border-black/10 dark:border-white/15 hover:bg-slate-50'
+          }`}
+        >
+          {anyActive ? (
+            <Pause className="w-4.5 h-4.5 fill-current" />
+          ) : (
+            <Play className="w-4.5 h-4.5 fill-current" />
+          )}
+        </button>
+
+        <div className="flex-1 min-w-0 space-y-1">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-extrabold text-slate-900 dark:text-white truncate inline-flex items-center gap-1.5">
+              {anyActive ? (
+                <Volume2 className="w-3.5 h-3.5 text-[var(--theme-accent)] shrink-0" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              )}
+              <span>{anyActive ? 'פסקול רקע פעיל' : 'הסאונד מושהה'}</span>
+            </span>
+            <span className="font-mono tabular-nums font-bold text-slate-600 dark:text-slate-300 shrink-0">
+              {Math.round(prefs.masterVol * 100)}%
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              toggleMaster
-                ? toggleMaster()
-                : updatePrefs({ masterEnabled: !prefs.masterEnabled })
-            }
-            aria-pressed={anyActive}
-            className={`h-7 px-3 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
-              anyActive
-                ? 'bg-emerald-500 hover:bg-emerald-400 text-[#051a12] shadow-sm'
-                : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 border border-rose-500/35'
-            }`}
-          >
-            <Power className="w-3.5 h-3.5" />
-            <span>{anyActive ? 'פועל' : 'הפעל'}</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-          {anyActive ? (
-            <Volume2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-          ) : (
-            <VolumeX className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          )}
-          <span className="font-bold shrink-0">עוצמה כללית</span>
           <input
             type="range"
             min={0.05}
@@ -1139,160 +1256,201 @@ export function AmbientNatureInlineControls({
             step={0.05}
             value={prefs.masterVol}
             onChange={(e) => updatePrefs({ masterVol: Number(e.target.value), masterEnabled: true })}
-            aria-label="עוצמה כללית של לוח הסאונד"
-            className="flex-1 h-1.5 accent-emerald-500 cursor-pointer"
+            aria-label="עוצמה כללית של צלילי טבע"
+            style={{ accentColor: 'var(--theme-accent)' }}
+            className="w-full h-1.5 cursor-pointer"
           />
-          <span className="font-mono tabular-nums font-bold w-9 text-left">
-            {Math.round(prefs.masterVol * 100)}%
-          </span>
         </div>
       </div>
 
-      {/* Quick Scene Presets */}
-      {applyPreset && (
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {SCENE_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => applyPreset(preset.id)}
-              className="h-7 px-2.5 rounded-lg bg-white/80 dark:bg-[#0e261d] hover:bg-emerald-500/15 border border-black/10 dark:border-emerald-300/20 text-[11px] font-bold text-slate-800 dark:text-emerald-100 inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <span>{preset.emoji}</span>
-              <span>{preset.labelHe}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Full 6-Channel Interactive Soundboard Deck */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {SOUNDBOARD_CHANNELS.map((ch) => {
-          const Icon = ch.icon;
-          const isOn = Boolean(prefs[ch.onKey]) && prefs.masterEnabled;
-          const vol = Number(prefs[ch.volKey]);
-          const activeBars = isOn ? Math.max(1, Math.round(vol * 6)) : 0;
-
+      {/* 4 Clean Preset Tiles */}
+      <div className="grid grid-cols-2 gap-2">
+        {MINI_PRESET_TILES.map((tile) => {
+          const Icon = tile.icon;
+          const active = tile.isActive(prefs);
           return (
-            <div
-              key={ch.id}
-              className={`rounded-xl p-2.5 border transition-all space-y-2 ${
-                isOn
-                  ? 'bg-emerald-500/[0.09] dark:bg-emerald-500/[0.12] border-emerald-500/40 shadow-xs'
-                  : 'bg-white/60 dark:bg-[#0b1f18]/75 border-black/10 dark:border-white/10'
+            <button
+              key={tile.id}
+              type="button"
+              onClick={() => {
+                if (active) {
+                  updatePrefs({ masterEnabled: false });
+                } else {
+                  updatePrefs(tile.patch);
+                }
+              }}
+              aria-pressed={active}
+              style={
+                active
+                  ? {
+                      borderColor: 'var(--theme-accent)',
+                      backgroundColor: 'var(--theme-accent-soft)',
+                      boxShadow: '0 0 0 1px color-mix(in srgb, var(--theme-accent) 30%, transparent), 0 8px 20px -8px color-mix(in srgb, var(--theme-accent) 45%, transparent)',
+                    }
+                  : undefined
+              }
+              className={`rounded-2xl p-3 text-right border transition-all cursor-pointer flex flex-col gap-1.5 ${
+                active
+                  ? ''
+                  : 'bg-white/95 dark:bg-white/[0.04] border-slate-200/90 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50/90 dark:hover:bg-white/[0.07]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    updatePrefs({ [ch.onKey]: !prefs[ch.onKey] } as Partial<AmbientPrefs>)
+                <span
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--theme-accent)',
+                          color: '#ffffff',
+                        }
+                      : undefined
                   }
-                  className="flex items-center gap-2 min-w-0 text-right cursor-pointer"
-                >
-                  <span
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                      isOn
-                        ? 'bg-emerald-500/25 text-emerald-700 dark:text-emerald-200'
-                        : 'bg-black/[0.06] dark:bg-white/[0.07] text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate leading-tight">
-                      {ch.labelHe}
-                    </div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                      {ch.subHe}
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    updatePrefs({ [ch.onKey]: !prefs[ch.onKey] } as Partial<AmbientPrefs>)
-                  }
-                  aria-pressed={isOn}
-                  className={`h-6.5 px-2.5 rounded-lg text-[10.5px] font-extrabold transition-colors shrink-0 cursor-pointer ${
-                    isOn
-                      ? 'bg-emerald-500 text-[#051a12]'
-                      : 'bg-slate-200/80 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300'
+                  className={`w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0 transition-colors ${
+                    active
+                      ? 'shadow-xs'
+                      : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  {isOn ? 'פעיל' : 'כבוי'}
-                </button>
-              </div>
-
-              {/* Visual Level-Meter Bar + Tactile Slider */}
-              <div className="flex items-center gap-2">
-                <div className="flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
-                  {[1, 2, 3, 4, 5, 6].map((seg) => (
-                    <span
-                      key={seg}
-                      style={{ height: `${4 + seg * 1.4}px` }}
-                      className={`w-[3px] rounded-full transition-colors ${
-                        seg <= activeBars ? ch.barColor : 'bg-slate-300/50 dark:bg-white/10'
-                      }`}
-                    />
-                  ))}
-                </div>
-                <input
-                  type="range"
-                  min={0.05}
-                  max={1}
-                  step={0.05}
-                  value={vol}
-                  onChange={(e) =>
-                    updatePrefs({
-                      [ch.volKey]: Number(e.target.value),
-                      [ch.onKey]: true,
-                      masterEnabled: true,
-                    } as Partial<AmbientPrefs>)
-                  }
-                  aria-label={`עוצמת ${ch.labelHe}`}
-                  className={`flex-1 h-1.5 cursor-pointer ${ch.accentClass}`}
-                />
-                <span className="font-mono tabular-nums text-[10px] font-bold text-slate-600 dark:text-slate-300 w-7 text-left">
-                  {Math.round(vol * 100)}%
+                  <Icon className="w-4 h-4" />
                 </span>
+                {active && (
+                  <span
+                    style={{ color: 'var(--theme-accent-text)' }}
+                    className="text-[10px] font-extrabold whitespace-nowrap"
+                  >
+                    פועל
+                  </span>
+                )}
               </div>
-            </div>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                  {tile.labelHe}
+                </div>
+                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                  {tile.subHe}
+                </div>
+              </div>
+            </button>
           );
         })}
       </div>
 
-      {/* Fun Instant SFX + One-Click Silence Row */}
-      <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-black/10 dark:border-emerald-300/15">
-        {triggerSfx && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => triggerSfx('bird')}
-              className="h-7.5 px-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>ציוץ עכשיו 🦜</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => triggerSfx('chime')}
-              className="h-7.5 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <span>פעמון במבוק 🎋</span>
-            </button>
-          </div>
-        )}
-
+      {/* Subtle Collapsible Advanced Mixer Toggle */}
+      <div className="pt-1 border-t border-black/[0.07] dark:border-white/10">
         <button
           type="button"
-          onClick={() => updatePrefs({ masterEnabled: false })}
-          className="h-7.5 px-3 rounded-lg bg-rose-500/12 hover:bg-rose-500/22 text-rose-600 dark:text-rose-300 border border-rose-500/30 text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer mr-auto"
+          onClick={() => setAdvancedOpen((v) => !v)}
+          aria-expanded={advancedOpen}
+          className="w-full h-8 px-2 rounded-xl text-[11.5px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] flex items-center justify-between transition-colors cursor-pointer"
         >
-          <VolumeX className="w-3.5 h-3.5" />
-          <span>השתק הכל</span>
+          <span className="inline-flex items-center gap-1.5">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--theme-accent)]" />
+            <span>מיקסר מתקדם</span>
+          </span>
+          {advancedOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
+
+        {advancedOpen && (
+          <div className="mt-2 space-y-2 max-h-[240px] overflow-y-auto pr-0.5">
+            {SOUNDBOARD_CHANNELS.map((ch) => {
+              const Icon = ch.icon;
+              const isOn = Boolean(prefs[ch.onKey]) && prefs.masterEnabled;
+              const vol = Number(prefs[ch.volKey]);
+              return (
+                <div
+                  key={ch.id}
+                  className="rounded-xl px-2.5 py-2 bg-slate-50/90 dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/10 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePrefs({
+                          [ch.onKey]: !prefs[ch.onKey],
+                          masterEnabled: true,
+                        } as Partial<AmbientPrefs>)
+                      }
+                      className="flex items-center gap-2 min-w-0 text-right cursor-pointer"
+                    >
+                      <Icon
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isOn ? 'text-[var(--theme-accent)]' : 'text-slate-400'
+                        }`}
+                      />
+                      <span className="text-[11.5px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                        {ch.labelHe}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePrefs({
+                          [ch.onKey]: !prefs[ch.onKey],
+                          masterEnabled: true,
+                        } as Partial<AmbientPrefs>)
+                      }
+                      aria-pressed={isOn}
+                      style={
+                        isOn
+                          ? { backgroundColor: 'var(--theme-accent)', color: '#ffffff' }
+                          : undefined
+                      }
+                      className={`h-6 px-2 rounded-lg text-[10px] font-extrabold transition-colors cursor-pointer shrink-0 ${
+                        isOn
+                          ? ''
+                          : 'bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {isOn ? 'פעיל' : 'כבוי'}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={0.05}
+                      max={1}
+                      step={0.05}
+                      value={vol}
+                      onChange={(e) =>
+                        updatePrefs({
+                          [ch.volKey]: Number(e.target.value),
+                          [ch.onKey]: true,
+                          masterEnabled: true,
+                        } as Partial<AmbientPrefs>)
+                      }
+                      aria-label={`עוצמת ${ch.labelHe}`}
+                      style={{ accentColor: 'var(--theme-accent)' }}
+                      className="flex-1 h-1.5 cursor-pointer"
+                    />
+                    <span className="font-mono tabular-nums text-[10px] font-bold text-slate-500 dark:text-slate-400 w-7 text-left">
+                      {Math.round(vol * 100)}%
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+
+            {triggerSfx && (
+              <div className="flex items-center gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => triggerSfx('bird')}
+                  className="flex-1 h-7.5 px-2 rounded-lg bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200/80 dark:hover:bg-white/15 text-slate-800 dark:text-slate-100 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3 text-[var(--theme-accent)]" />
+                  <span>ציוץ 🦜</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerSfx('chime')}
+                  className="flex-1 h-7.5 px-2 rounded-lg bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200/80 dark:hover:bg-white/15 text-slate-800 dark:text-slate-100 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                >
+                  <span>פעמון במבוק 🎋</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1316,7 +1474,7 @@ export function AmbientNaturePopover() {
     const updatePosition = () => {
       const rect = buttonRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const clampedLeft = Math.max(12, Math.min(window.innerWidth - 440, rect.left));
+      const clampedLeft = Math.max(12, Math.min(window.innerWidth - 360, rect.left));
       const bottom = Math.max(66, window.innerHeight - rect.top + 10);
       setPopoverPos({ bottom, left: clampedLeft });
     };
@@ -1346,11 +1504,11 @@ export function AmbientNaturePopover() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label="לוח סאונד וציפורים"
-        title="לוח סאונד וטבע — מפל, ציפורים ואפקטים"
+        aria-label="קולות וציפורים"
+        title="קולות טבע וציפורים"
         className={`portal-nav-tab h-8 px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
           anyActive
-            ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 font-bold'
+            ? 'portal-nav-tab-active font-bold'
             : open
               ? 'portal-nav-tab-active font-bold'
               : 'text-slate-700 dark:text-slate-200'
@@ -1368,20 +1526,20 @@ export function AmbientNaturePopover() {
             ref={popoverRef}
             dir="rtl"
             role="dialog"
-            aria-label="לוח סאונד וטבע מלא"
+            aria-label="קולות וציפורים"
             style={{ bottom: `${popoverPos.bottom}px`, left: `${popoverPos.left}px` }}
-            className="fixed z-[80] w-[420px] max-w-[calc(100vw-24px)] rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] backdrop-blur-xl border border-[#c3dac0] dark:border-emerald-700/45 shadow-2xl p-3.5 space-y-2"
+            className="fixed z-[140] w-[340px] max-w-[calc(100vw-24px)] rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] backdrop-blur-xl border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.22)] p-3.5 space-y-2.5"
           >
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#e5ebe3] dark:border-[#1c352c]">
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-white/10">
               <div className="text-xs font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
-                <Waves className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300" />
-                <span>לוח סאונד וטבע מלא</span>
+                <Waves className="w-4 h-4 text-[var(--theme-accent)]" />
+                <span>קולות וציפורים</span>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="סגור לוח סאונד"
-                className="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-[#132922] flex items-center justify-center"
+                aria-label="סגור קולות וציפורים"
+                className="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Check, Moon, RotateCcw, Sparkles, Sun, Wand2, X } from 'lucide-react';
+import { Calendar, Check, Moon, Palette, RotateCcw, Sun, X } from 'lucide-react';
 import {
   AMBIANCE_THEMES,
   SKIN_CATEGORIES,
@@ -9,7 +9,6 @@ import {
 } from '../config/ambianceThemes';
 import type { ActiveHolidayMatch } from '../config/holidayCalendar';
 import { ChatFxpMark } from './PortalLogo';
-import { MiniStringLightsPreview } from './TopBarStringLights';
 import { AnchoredBottomPopover } from './AnchoredBottomPopover';
 
 interface SkinStudioModalProps {
@@ -57,7 +56,8 @@ export function SkinStudioModal({
   onToggleMilkGlass,
   onStopMedia,
 }: SkinStudioModalProps) {
-  const [selectedCategory, setSelectedCategory] = useState<'all' | SkinCategoryId>('all');
+  // Lead immediately with the bright, curated Art & Daylight pack instead of dark holiday clutter
+  const [selectedCategory, setSelectedCategory] = useState<'all' | SkinCategoryId>('art');
 
   const visibleSkins = useMemo(() => {
     if (selectedCategory === 'all') return AMBIANCE_THEMES;
@@ -69,326 +69,293 @@ export function SkinStudioModal({
       open={open}
       onClose={onClose}
       anchorEl={anchorEl}
-      preferredWidth={640}
+      preferredWidth={620}
       ariaLabel="סטודיו ערכות עיצוב ותלבושות"
-      className="rounded-2xl sm:rounded-3xl bg-[#f7faf6]/[0.98] dark:bg-[#081914]/[0.98] backdrop-blur-xl border border-[#cfe0d2] dark:border-emerald-400/25 shadow-[0_24px_70px_rgba(3,12,9,0.52)] max-h-[min(78dvh,640px)] overflow-hidden"
+      className="rounded-2xl sm:rounded-3xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] backdrop-blur-xl border shadow-[0_24px_64px_rgba(15,23,42,0.22)] max-h-[min(78dvh,640px)] overflow-hidden"
     >
-      {/* Top Popover Header */}
-        <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="w-7 h-7 rounded-xl theme-accent-btn inline-flex items-center justify-center shrink-0">
-                <Wand2 className="w-4 h-4" />
-              </span>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white tracking-tight">
-                ערכות עיצוב ותלבושות לאתר
+      {/* Clean Bright Header */}
+      <div
+        className="px-4 sm:px-5 pt-4 pb-3 border-b flex items-start justify-between gap-3 shrink-0"
+        style={{ borderColor: 'var(--portal-border)' }}
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="w-8 h-8 rounded-xl theme-accent-btn inline-flex items-center justify-center shrink-0">
+              <Palette className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-[17px] font-extrabold text-slate-950 dark:text-white tracking-tight">
+                ערכות עיצוב ואמנות לאתר
               </h2>
-              {activeHoliday && (
-                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-500/18 text-amber-800 dark:text-amber-300 border border-amber-500/30 inline-flex items-center gap-1">
-                  <Calendar className="w-3 h-3" />
-                  <span>חג פעיל היום: {activeHoliday.eventLabelHe}</span>
-                </span>
-              )}
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                כל ערכה מחליפה את פלטת הצבעים המלאה, הכפתורים, הכרטיסים והרקע — בקריאות חדה ובהירה
+              </p>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300/85 mt-1">
-              כל ערכה משנה יחד את הרקע, זכוכית החלונות, צבעי הלוגו והתלבושת שעליו, ושרשרת נורות הבר העליון
-            </p>
           </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="סגור סטודיו עיצוב"
+          className="min-w-[38px] min-h-[38px] rounded-xl flex items-center justify-center text-slate-500 dark:text-slate-300 hover:bg-black/6 dark:hover:bg-white/10 shrink-0 transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Scrollable Body */}
+      <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+        {/* Compact Mode & Style Controls */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* Light / Dark Mode Switch */}
+          <div className="p-1 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              onClick={() => onSetTheme('light')}
+              className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                theme === 'light'
+                  ? 'bg-white text-slate-950 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+              }`}
+            >
+              <Sun className="w-3.5 h-3.5" />
+              <span>בהיר</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSetTheme('dark')}
+              className={`h-8 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                theme === 'dark'
+                  ? 'bg-slate-900 text-white shadow-xs ring-1 ring-white/15'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+              }`}
+            >
+              <Moon className="w-3.5 h-3.5" />
+              <span>כהה</span>
+            </button>
+          </div>
+
+          {/* Liquid Milk Glass Switch */}
           <button
             type="button"
-            onClick={onClose}
-            aria-label="סגור סטודיו עיצוב"
-            className="min-w-[38px] min-h-[38px] rounded-xl flex items-center justify-center text-slate-500 dark:text-slate-300 hover:bg-black/6 dark:hover:bg-white/10 shrink-0 transition-colors"
+            role="switch"
+            aria-checked={milkGlassEnabled}
+            onClick={onToggleMilkGlass}
+            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-2 text-right hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <span className="text-[11.5px] font-bold text-slate-800 dark:text-white truncate">
+              זכוכית בהירה
+            </span>
+            <span
+              className="text-[10.5px] font-extrabold shrink-0"
+              style={{ color: milkGlassEnabled ? 'var(--theme-accent-text)' : undefined }}
+            >
+              {milkGlassEnabled ? 'פועל' : 'אטום'}
+            </span>
+          </button>
+
+          {/* Decorations Switch */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={decorationsMode === 'festive'}
+            onClick={onToggleDecorationsMode}
+            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-2 text-right hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+          >
+            <span className="text-[11.5px] font-bold text-slate-800 dark:text-white truncate">
+              עיטורי לוגו
+            </span>
+            <span
+              className="text-[10.5px] font-extrabold shrink-0"
+              style={{ color: decorationsMode === 'festive' ? 'var(--theme-accent-text)' : undefined }}
+            >
+              {decorationsMode === 'festive' ? 'פעיל' : 'נקי'}
+            </span>
+          </button>
+
+          {/* Auto-Holiday Switch */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoHolidayEnabled}
+            onClick={onToggleAutoHoliday}
+            className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-2 text-right hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+          >
+            <span className="text-[11.5px] font-bold text-slate-800 dark:text-white truncate inline-flex items-center gap-1">
+              <Calendar className="w-3 h-3 shrink-0 opacity-70" />
+              <span>חגים אוט׳</span>
+            </span>
+            <span
+              className="text-[10.5px] font-extrabold shrink-0"
+              style={{ color: autoHolidayEnabled ? 'var(--theme-accent-text)' : undefined }}
+            >
+              {autoHolidayEnabled ? 'פועל' : 'כבוי'}
+            </span>
           </button>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
-          {/* Quick Controls Bar: Light/Dark + Liquid Glass + Auto-Holiday + Decorations */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {/* Theme Mode */}
-            <div className="p-1 rounded-xl bg-black/5 dark:bg-white/6 border border-black/8 dark:border-white/10 grid grid-cols-2 gap-1">
-              <button
-                type="button"
-                onClick={() => onSetTheme('light')}
-                className={`h-9 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
-                  theme === 'light'
-                    ? 'bg-white text-slate-950 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                <Sun className="w-3.5 h-3.5" />
-                <span>בהיר</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onSetTheme('dark')}
-                className={`h-9 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
-                  theme === 'dark'
-                    ? 'bg-slate-900 text-white shadow-xs ring-1 ring-white/15'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                <Moon className="w-3.5 h-3.5" />
-                <span>כהה</span>
-              </button>
-            </div>
-
-            {/* Auto-Holiday Switch */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoHolidayEnabled}
-              onClick={onToggleAutoHoliday}
-              className="px-3 py-2 rounded-xl bg-black/4 dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-center justify-between gap-2 text-right hover:bg-black/7 dark:hover:bg-white/8 transition-colors"
-            >
-              <div className="min-w-0">
-                <div className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
-                  התלבשות בחגים
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  {autoHolidayEnabled ? 'אוטומטי בתאריכי חג' : 'ידני בלבד'}
-                </div>
-              </div>
-              <span
-                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
-                  autoHolidayEnabled
-                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-300/60 text-slate-600 dark:bg-slate-700/70 dark:text-slate-400'
-                }`}
-              >
-                {autoHolidayEnabled ? 'פועל' : 'כבוי'}
-              </span>
-            </button>
-
-            {/* Decorations Intensity Switch */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={decorationsMode === 'festive'}
-              onClick={onToggleDecorationsMode}
-              className="px-3 py-2 rounded-xl bg-black/4 dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-center justify-between gap-2 text-right hover:bg-black/7 dark:hover:bg-white/8 transition-colors"
-            >
-              <div className="min-w-0">
-                <div className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
-                  תלבושת ונורות
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  {decorationsMode === 'festive' ? 'כובע לוגו + כבל לד' : 'רקע וזכוכית בלבד'}
-                </div>
-              </div>
-              <span
-                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
-                  decorationsMode === 'festive'
-                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-300/60 text-slate-600 dark:bg-slate-700/70 dark:text-slate-400'
-                }`}
-              >
-                {decorationsMode === 'festive' ? 'חגיגי' : 'רגוע'}
-              </span>
-            </button>
-
-            {/* Liquid Milk Glass Switch */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={milkGlassEnabled}
-              onClick={onToggleMilkGlass}
-              className="px-3 py-2 rounded-xl bg-black/4 dark:bg-white/5 border border-black/8 dark:border-white/10 flex items-center justify-between gap-2 text-right hover:bg-black/7 dark:hover:bg-white/8 transition-colors"
-            >
-              <div className="min-w-0">
-                <div className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
-                  זכוכית נוזלית
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  {milkGlassEnabled ? 'שקיפות מותאמת' : 'כרטיסים אטומים'}
-                </div>
-              </div>
-              <span
-                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
-                  milkGlassEnabled
-                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-300/60 text-slate-600 dark:bg-slate-700/70 dark:text-slate-400'
-                }`}
-              >
-                {milkGlassEnabled ? 'פועל' : 'כבוי'}
-              </span>
-            </button>
-          </div>
-
-          {/* Category Tabs + Reset Button */}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {SKIN_CATEGORIES.map((cat) => {
-                const isSelected = selectedCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                    className={`h-8 px-3 rounded-xl text-xs font-bold transition-all ${
-                      isSelected
-                        ? 'theme-accent-btn shadow-xs'
-                        : 'bg-black/5 dark:bg-white/6 text-slate-700 dark:text-slate-200 hover:bg-black/10 dark:hover:bg-white/12'
-                    }`}
-                  >
-                    {cat.labelHe}
-                  </button>
-                );
-              })}
-            </div>
-
-            {manualSkinId && (
-              <button
-                type="button"
-                onClick={onResetToAutoOrDefault}
-                className="h-8 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 bg-black/5 dark:bg-white/6 text-slate-700 dark:text-slate-200 hover:bg-black/10 dark:hover:bg-white/12 transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>
-                  {autoHolidayEnabled && activeHoliday
-                    ? `חזור לאוטומטי (${activeHoliday.eventLabelHe})`
-                    : 'איפוס לחופת הג׳ונגל'}
-                </span>
-              </button>
-            )}
-          </div>
-
-          {/* 11-Skin Visual Gallery Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {visibleSkins.map((item) => {
-              const selected = activeSkinId === item.id;
-              const isTodayHoliday = activeHoliday?.skinId === item.id;
-
+        {/* Category Tabs + Reset */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {SKIN_CATEGORIES.map((cat) => {
+              const isSelected = selectedCategory === cat.id;
               return (
                 <button
-                  key={item.id}
+                  key={cat.id}
                   type="button"
-                  onClick={() => onSelectSkin(item.id)}
-                  className={`group relative rounded-2xl overflow-hidden text-right border transition-all duration-200 flex flex-col ${
-                    selected
-                      ? 'border-[var(--theme-accent)] ring-2 ring-[var(--theme-accent)]/35 shadow-lg scale-[1.005]'
-                      : 'border-black/10 dark:border-white/12 hover:border-[var(--theme-accent)]/55 hover:shadow-md'
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`h-8 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    isSelected
+                      ? 'theme-accent-btn shadow-xs'
+                      : 'bg-slate-100 dark:bg-white/[0.07] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-white/[0.12]'
                   }`}
                 >
-                  {/* Visual Wallpaper + Draped Mini LED Cable + Monogram Logo Preview Header */}
-                  <div className="relative h-24 w-full overflow-hidden bg-slate-900">
-                    <img
-                      src={item.backdropImageUrl}
-                      alt={item.labelHe}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    {/* Subtle gradient scrim for crisp miniature chrome readability */}
-                    <div
-                      className="absolute inset-0"
-                      style={{
-                        background:
-                          'linear-gradient(180deg, rgba(6,14,18,0.46) 0%, rgba(6,14,18,0.18) 48%, rgba(6,14,18,0.72) 100%)',
-                      }}
-                    />
-
-                    {/* Miniature draped LED string light cable along top edge */}
-                    {decorationsMode === 'festive' && (
-                      <div className="absolute inset-x-0 top-0.5 px-1">
-                        <MiniStringLightsPreview skin={item} />
-                      </div>
-                    )}
-
-                    {/* Top corner status badges */}
-                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                      {isTodayHoliday && (
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-400/95 text-slate-950 shadow-xs">
-                          {isAutoHolidayApplied && selected ? 'חג פעיל אוטומטית' : 'חג היום'}
-                        </span>
-                      )}
-                      {selected && (
-                        <span className="w-6 h-6 rounded-full theme-accent-btn inline-flex items-center justify-center shadow-sm">
-                          <Check className="w-3.5 h-3.5" />
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Miniature Monogram Logo + Liquid Glass Sample Box */}
-                    <div className="absolute inset-x-3 bottom-2.5 flex items-end justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <ChatFxpMark
-                          skin={item}
-                          showCostume={decorationsMode === 'festive'}
-                          className="w-9 h-9 drop-shadow-md"
-                        />
-                        <div className="text-right">
-                          <div className="text-xs font-extrabold text-white drop-shadow-xs leading-tight">
-                            {item.labelHe}
-                          </div>
-                          <div className="text-[10px] text-white/85 drop-shadow-xs leading-tight">
-                            {item.audienceHe}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Mini Liquid Glass Box preview swatch */}
-                      <div
-                        className="px-2 py-1 rounded-lg backdrop-blur-md border text-[10px] font-bold text-white/95 shrink-0 flex items-center gap-1.5 shadow-xs"
-                        style={{
-                          background: `linear-gradient(135deg, ${item.swatchPrimary}99, ${item.swatchSecondary}77)`,
-                          borderColor: `${item.logo.ringColor}88`,
-                        }}
-                      >
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: item.logo.ringColor }}
-                        />
-                        <span>זכוכית</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Description & Costume Details Footer */}
-                  <div className="px-3 py-2.5 bg-white/95 dark:bg-[#0d221b]/95 flex-1 flex flex-col justify-between gap-1.5">
-                    <p className="text-[11px] text-slate-700 dark:text-slate-200/90 leading-snug line-clamp-2">
-                      {item.subtitleHe}
-                    </p>
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400 pt-1 border-t border-black/6 dark:border-white/8">
-                      <span className="truncate inline-flex items-center gap-1">
-                        <Sparkles className="w-3 h-3 shrink-0" style={{ color: item.swatchPrimary }} />
-                        <span className="truncate">{item.logo.costumeLabelHe}</span>
-                      </span>
-                      <span className="shrink-0 font-semibold text-slate-600 dark:text-slate-300">
-                        {item.stringLights.style === 'neon'
-                          ? 'פס ניאון'
-                          : item.stringLights.style === 'bunting' || item.stringLights.style === 'pennants'
-                            ? 'דגלונים + לד'
-                            : 'שרשרת לד'}
-                      </span>
-                    </div>
-                  </div>
+                  {cat.labelHe}
                 </button>
               );
             })}
           </div>
 
-          {mediaPlaying && onStopMedia && (
-            <div className="pt-2 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2 text-xs">
-              <span className="text-slate-600 dark:text-slate-300 truncate">
-                מתנגן ברקע: {mediaTitleHe}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onStopMedia();
-                  onClose();
-                }}
-                className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap"
-              >
-                עצור שמע
-              </button>
-            </div>
+          {manualSkinId && (
+            <button
+              type="button"
+              onClick={onResetToAutoOrDefault}
+              className="h-8 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 bg-slate-100 dark:bg-white/[0.07] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-white/[0.12] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>איפוס לברירת מחדל</span>
+            </button>
           )}
         </div>
+
+        {/* Bright Artistic Skin Gallery Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {visibleSkins.map((item) => {
+            const selected = activeSkinId === item.id;
+            const isTodayHoliday = activeHoliday?.skinId === item.id;
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectSkin(item.id)}
+                className={`group relative rounded-2xl overflow-hidden text-right border transition-all duration-200 flex flex-col cursor-pointer bg-white dark:bg-[#0f1f1a] ${
+                  selected
+                    ? 'ring-2 shadow-md'
+                    : 'border-slate-200 dark:border-white/12 hover:shadow-md'
+                }`}
+                style={
+                  selected
+                    ? {
+                        borderColor: item.swatchPrimary,
+                        boxShadow: `0 0 0 2px ${item.swatchPrimary}33, 0 10px 24px -10px ${item.swatchPrimary}55`,
+                      }
+                    : undefined
+                }
+              >
+                {/* Luminous Artwork Preview Header */}
+                <div className="relative h-28 w-full overflow-hidden bg-slate-100 dark:bg-slate-900">
+                  <img
+                    src={item.backdropImageUrl}
+                    alt={item.labelHe}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  {/* Measured bottom gradient scrim only — keeps upper artwork bright & vibrant */}
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(15,23,42,0.06) 0%, rgba(15,23,42,0.16) 52%, rgba(15,23,42,0.72) 100%)',
+                    }}
+                  />
+
+                  {/* Top Left Selection Indicator */}
+                  <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                    {isTodayHoliday && (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-400 text-slate-950 shadow-xs">
+                        {isAutoHolidayApplied && selected ? 'חג פעיל' : 'חג היום'}
+                      </span>
+                    )}
+                    {selected && (
+                      <span
+                        className="w-6 h-6 rounded-full text-white inline-flex items-center justify-center shadow-sm"
+                        style={{ backgroundColor: item.swatchPrimary }}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Bottom Artwork Overlay: Logo + Name */}
+                  <div className="absolute inset-x-3 bottom-2.5 flex items-end justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ChatFxpMark
+                        skin={item}
+                        showCostume={decorationsMode === 'festive'}
+                        className="w-9 h-9 drop-shadow-md shrink-0"
+                      />
+                      <div className="text-right min-w-0">
+                        <div className="text-[13px] font-extrabold text-white drop-shadow-xs leading-tight truncate">
+                          {item.labelHe}
+                        </div>
+                        <div className="text-[10.5px] text-white/90 drop-shadow-xs leading-tight truncate">
+                          {item.audienceHe}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bright Readable Footer with Live 3-Color UI Palette Swatches */}
+                <div className="px-3.5 py-2.5 bg-white dark:bg-[#0e1e19] flex-1 flex flex-col justify-between gap-2">
+                  <p className="text-[11.5px] text-slate-700 dark:text-slate-200 leading-snug line-clamp-2">
+                    {item.subtitleHe}
+                  </p>
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-white/8 text-[10.5px]">
+                    <span className="text-slate-500 dark:text-slate-400 truncate">
+                      {item.logo.costumeLabelHe}
+                    </span>
+                    <span className="inline-flex items-center gap-1 shrink-0" aria-label="פלטת צבעי הערכה">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: item.swatchPrimary }}
+                      />
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: item.swatchSecondary }}
+                      />
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: item.logo.ringColor }}
+                      />
+                    </span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {mediaPlaying && onStopMedia && (
+          <div className="pt-2 border-t border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 text-xs">
+            <span className="text-slate-600 dark:text-slate-300 truncate">
+              מתנגן ברקע: {mediaTitleHe}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onStopMedia();
+                onClose();
+              }}
+              className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 font-bold whitespace-nowrap cursor-pointer"
+            >
+              עצור שמע
+            </button>
+          </div>
+        )}
+      </div>
     </AnchoredBottomPopover>
   );
 }

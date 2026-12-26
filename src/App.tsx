@@ -41,12 +41,15 @@ import {
   ArrowRight,
   Bell,
   Bookmark,
+  Calendar,
   Check,
   ChevronDown,
   ChevronLeft,
+  CloudSun,
   Crown,
   Feather,
   Film,
+  Flame,
   Gamepad2,
   Headphones,
   Heart,
@@ -74,6 +77,7 @@ import {
   Sun,
   Tag,
   Trees,
+  TrendingUp,
   User as UserIcon,
   Users,
   Video,
@@ -140,6 +144,7 @@ import { JungleBackdropLayer } from './components/JungleBackdropLayer';
 import { TopBarStringLights } from './components/TopBarStringLights';
 import { SkinStudioModal } from './components/SkinStudioModal';
 import { AnchoredBottomPopover } from './components/AnchoredBottomPopover';
+import { BottomBarInfoPopups, type BottomInfoPopupKind } from './components/BottomBarInfoPopups';
 import { RadioTunerNavBar, type RadioTunerTab } from './components/RadioTunerNavBar';
 import { HoneypotSandboxPage } from './components/HoneypotSandboxPage';
 import { isHoneypotPath } from './utils/honeypotGuard';
@@ -653,8 +658,9 @@ export function App() {
   const activeAmbiance = resolvedSkin.spec;
   const [milkGlassEnabled, setMilkGlassEnabled] = useState<boolean>(loadSavedMilkGlass);
   const [activeDockPopover, setActiveDockPopover] = useState<
-    null | 'music' | 'sounds' | 'pet' | 'themes' | 'install'
+    null | 'music' | 'sounds' | 'pet' | 'themes' | 'install' | BottomInfoPopupKind
   >(null);
+  const [infoPopupAnchorEl, setInfoPopupAnchorEl] = useState<HTMLElement | null>(null);
   const ambiancePickerOpen = activeDockPopover === 'themes';
   const setAmbiancePickerOpen = useCallback(
     (next: boolean | ((prev: boolean) => boolean)) => {
@@ -747,6 +753,10 @@ export function App() {
   const dockMoreBtnRef = useRef<HTMLButtonElement | null>(null);
   const dockPetBtnRef = useRef<HTMLButtonElement | null>(null);
   const dockThemesBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dockStocksBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dockNewsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dockWeatherBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dockCalendarBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const petPlayOpen = activeDockPopover === 'pet';
   const dockMoreOpen = activeDockPopover === 'sounds';
@@ -783,7 +793,7 @@ export function App() {
   }, [closePanel]);
 
   const openDockPopover = useCallback(
-    (id: 'music' | 'sounds' | 'pet' | 'themes' | 'install') => {
+    (id: 'music' | 'sounds' | 'pet' | 'themes' | 'install' | BottomInfoPopupKind) => {
       if (id === 'music') {
         setActiveDockPopover('music');
         openPanel('music');
@@ -796,7 +806,10 @@ export function App() {
   );
 
   const toggleDockPopover = useCallback(
-    (id: 'music' | 'sounds' | 'pet' | 'themes' | 'install') => {
+    (
+      id: 'music' | 'sounds' | 'pet' | 'themes' | 'install' | BottomInfoPopupKind,
+      triggerEl?: HTMLElement | null,
+    ) => {
       if (id === 'music') {
         if (activePanel === 'music' || activeDockPopover === 'music') {
           setActiveDockPopover(null);
@@ -808,9 +821,25 @@ export function App() {
         return;
       }
       closePanel('music');
+      if (
+        id === 'stocks' ||
+        id === 'news' ||
+        id === 'weather' ||
+        id === 'calendar'
+      ) {
+        if (activeDockPopover === id && (!triggerEl || infoPopupAnchorEl === triggerEl)) {
+          setActiveDockPopover(null);
+          setInfoPopupAnchorEl(null);
+        } else {
+          setInfoPopupAnchorEl(triggerEl ?? null);
+          setActiveDockPopover(id);
+        }
+        return;
+      }
+      setInfoPopupAnchorEl(null);
       setActiveDockPopover((curr) => (curr === id ? null : id));
     },
-    [activeDockPopover, activePanel, closePanel, openPanel],
+    [activeDockPopover, activePanel, closePanel, infoPopupAnchorEl, openPanel],
   );
 
   useEffect(() => {
@@ -7449,7 +7478,8 @@ export function App() {
               compactOnScroll={isPageScrolled}
               inlineBottom
               onStartTopicFromHeadline={handleStartTopicFromHeadline}
-              onOpenNewsHub={() => openElaboration('broker')}
+              onOpenNewsHub={() => toggleDockPopover('stocks', dockStocksBtnRef.current)}
+              onOpenInfoPopup={(kind, triggerEl) => toggleDockPopover(kind, triggerEl)}
             />
           </div>
 
@@ -7459,7 +7489,117 @@ export function App() {
           />
 
           {/* Left/End: Full Direct Visible Controls — Zero Hidden Menus */}
-          <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+          <div className="flex items-center gap-1 lg:gap-1.5 shrink-0">
+            {/* Compact Focused Live Info Pills (each opens its own small popup above its button) */}
+            <button
+              ref={dockStocksBtnRef}
+              type="button"
+              data-dock-popover-trigger="stocks"
+              onClick={(e) => toggleDockPopover('stocks', e.currentTarget)}
+              aria-expanded={activeDockPopover === 'stocks'}
+              title="מניות וקריפטו"
+              style={
+                activeDockPopover === 'stocks'
+                  ? {
+                      backgroundColor: 'var(--theme-accent-soft)',
+                      color: 'var(--theme-accent-text)',
+                      borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
+                    }
+                  : undefined
+              }
+              className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                activeDockPopover === 'stocks'
+                  ? ''
+                  : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+              }`}
+            >
+              <TrendingUp className="w-3.5 h-3.5 shrink-0 text-[var(--theme-accent)]" />
+              <span className="hidden xl:inline">מניות</span>
+            </button>
+
+            <button
+              ref={dockNewsBtnRef}
+              type="button"
+              data-dock-popover-trigger="news"
+              onClick={(e) => toggleDockPopover('news', e.currentTarget)}
+              aria-expanded={activeDockPopover === 'news'}
+              title="חדשות ומבזקים"
+              style={
+                activeDockPopover === 'news'
+                  ? {
+                      backgroundColor: 'var(--theme-accent-soft)',
+                      color: 'var(--theme-accent-text)',
+                      borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
+                    }
+                  : undefined
+              }
+              className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                activeDockPopover === 'news'
+                  ? ''
+                  : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+              }`}
+            >
+              <Flame className="w-3.5 h-3.5 shrink-0 text-[var(--theme-accent)]" />
+              <span className="hidden xl:inline">חדשות</span>
+            </button>
+
+            <button
+              ref={dockWeatherBtnRef}
+              type="button"
+              data-dock-popover-trigger="weather"
+              onClick={(e) => toggleDockPopover('weather', e.currentTarget)}
+              aria-expanded={activeDockPopover === 'weather'}
+              title="תחזית מזג אוויר"
+              style={
+                activeDockPopover === 'weather'
+                  ? {
+                      backgroundColor: 'var(--theme-accent-soft)',
+                      color: 'var(--theme-accent-text)',
+                      borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
+                    }
+                  : undefined
+              }
+              className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                activeDockPopover === 'weather'
+                  ? ''
+                  : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+              }`}
+            >
+              <CloudSun className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+              <span className="hidden xl:inline">תחזית</span>
+            </button>
+
+            <button
+              ref={dockCalendarBtnRef}
+              type="button"
+              data-dock-popover-trigger="calendar"
+              onClick={(e) => toggleDockPopover('calendar', e.currentTarget)}
+              aria-expanded={activeDockPopover === 'calendar'}
+              title="לוח שנה וחגים"
+              style={
+                activeDockPopover === 'calendar'
+                  ? {
+                      backgroundColor: 'var(--theme-accent-soft)',
+                      color: 'var(--theme-accent-text)',
+                      borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
+                    }
+                  : undefined
+              }
+              className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                activeDockPopover === 'calendar'
+                  ? ''
+                  : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5 shrink-0 text-[var(--theme-accent)]" />
+              <span className="hidden 2xl:inline">לוח שנה</span>
+            </button>
+
+            <span
+              aria-hidden="true"
+              className="h-6 w-px bg-[#d8dfd5] dark:bg-[#1c352c] mx-0.5 shrink-0"
+            />
+
             {/* Play / Pause Music */}
             <button
               type="button"
@@ -7473,16 +7613,24 @@ export function App() {
                     : 'השהה מוזיקה'
                   : 'הפעל מוזיקה'
               }
-              className={`h-10 w-10 rounded-xl inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+              style={
                 mediaPlayback.isPlaying
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm'
-                  : 'bg-emerald-500/16 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-500/28'
+                  ? undefined
+                  : {
+                      backgroundColor: 'var(--theme-accent-soft)',
+                      color: 'var(--theme-accent-text)',
+                    }
+              }
+              className={`h-9 w-9 rounded-xl inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                mediaPlayback.isPlaying
+                  ? 'theme-accent-btn shadow-sm'
+                  : 'hover:opacity-90'
               }`}
             >
               {mediaPlayback.isPlaying ? (
-                <Pause className="w-4.5 h-4.5 fill-current" />
+                <Pause className="w-4 h-4 fill-current" />
               ) : (
-                <Play className="w-4.5 h-4.5 fill-current" />
+                <Play className="w-4 h-4 fill-current" />
               )}
             </button>
 
@@ -7499,58 +7647,77 @@ export function App() {
                   ? `מתנגן: ${mediaPlayback.titleHe}`
                   : 'פתח נגן מוזיקה, מגה-מיקס 107.5 FM ורדיו'
               }
-              className={`h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              style={
                 activePanel === 'music' || mediaPlayback.isPlaying
-                  ? 'bg-emerald-500/18 text-[#0b4f38] dark:text-emerald-200 border border-emerald-500/35'
-                  : 'bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+                  ? {
+                      backgroundColor: 'var(--theme-accent-soft)',
+                      color: 'var(--theme-accent-text)',
+                      borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
+                    }
+                  : undefined
+              }
+              className={`h-9 px-2.5 lg:px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                activePanel === 'music' || mediaPlayback.isPlaying
+                  ? ''
+                  : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
               }`}
             >
               <Headphones className="w-4 h-4 shrink-0" />
-              <span className="max-w-[110px] truncate">
-                {mediaPlayback.isPlaying && mediaPlayback.titleHe ? mediaPlayback.titleHe : 'מוזיקה ומיקסים'}
+              <span className="max-w-[96px] truncate hidden lg:inline">
+                {mediaPlayback.isPlaying && mediaPlayback.titleHe ? mediaPlayback.titleHe : 'מוזיקה'}
               </span>
             </button>
 
-            {/* Full Always-On Nature & Birds Soundboard Control (Split: Open Board + 1-Tap Quick Mute) */}
-            <div className="inline-flex items-center rounded-xl overflow-hidden border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-500/14 shrink-0">
+            {/* Compact Sound & Birds Control (Open Mini-Player + 1-Tap Quick Mute) */}
+            <div
+              className="inline-flex items-center rounded-xl overflow-hidden border shrink-0"
+              style={{
+                borderColor: 'color-mix(in srgb, var(--theme-accent) 30%, transparent)',
+                backgroundColor: 'var(--theme-accent-soft)',
+              }}
+            >
               <button
                 ref={dockMoreBtnRef}
                 type="button"
                 data-dock-popover-trigger="sounds"
                 onClick={() => toggleDockPopover('sounds')}
                 aria-expanded={dockMoreOpen}
-                title="פתח את לוח הסאונד המלא — מפל, ציפורים, גשם, ים ומדורה"
-                className={`h-10 px-3 lg:px-3.5 text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+                title="קולות וציפורים"
+                style={
                   dockMoreOpen
-                    ? 'bg-emerald-600 text-white'
-                    : ambientNature.anyActive
-                      ? 'text-[#0b4f38] dark:text-emerald-200 hover:bg-emerald-500/20'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-black/[0.06] dark:hover:bg-white/[0.1]'
-                }`}
+                    ? { backgroundColor: 'var(--theme-accent)', color: '#ffffff' }
+                    : { color: 'var(--theme-accent-text)' }
+                }
+                className="h-9 px-2.5 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer hover:opacity-90"
               >
                 <SoundBarsIndicator active={ambientNature.anyActive} />
-                <span>קולות וציפורים</span>
-                {ambientNature.anyActive && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/25 text-[10px] font-mono font-extrabold tabular-nums">
-                    {ambientNature.activeChannelCount}
-                  </span>
-                )}
+                <span className="hidden lg:inline">קולות וציפורים</span>
               </button>
               <button
                 type="button"
                 onClick={() => ambientNature.toggleMaster()}
                 aria-label={ambientNature.anyActive ? 'השתק קולות רקע וציפורים' : 'הפעל קולות רקע וציפורים'}
                 title={ambientNature.anyActive ? 'השתק קולות רקע וציפורים בלחיצה' : 'הפעל מחדש קולות רקע וציפורים'}
-                className={`h-10 w-9 border-r border-emerald-500/25 inline-flex items-center justify-center transition-colors cursor-pointer ${
+                style={
                   ambientNature.anyActive
-                    ? 'text-[#0b4f38] dark:text-emerald-200 hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300'
-                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-emerald-500/20 hover:text-emerald-700 dark:hover:text-emerald-200'
+                    ? {
+                        borderColor: 'color-mix(in srgb, var(--theme-accent) 25%, transparent)',
+                        color: 'var(--theme-accent-text)',
+                      }
+                    : {
+                        borderColor: 'color-mix(in srgb, var(--theme-accent) 25%, transparent)',
+                      }
+                }
+                className={`h-9 w-8 border-r inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  ambientNature.anyActive
+                    ? 'hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-300'
+                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
                 }`}
               >
                 {ambientNature.anyActive ? (
-                  <Volume2 className="w-4 h-4" />
+                  <Volume2 className="w-3.5 h-3.5" />
                 ) : (
-                  <VolumeX className="w-4 h-4" />
+                  <VolumeX className="w-3.5 h-3.5" />
                 )}
               </button>
             </div>
@@ -7562,7 +7729,7 @@ export function App() {
               data-dock-popover-trigger="pet"
               onClick={() => toggleDockPopover('pet')}
               aria-expanded={petPlayOpen}
-              className={`h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`h-9 px-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 petPlayOpen
                   ? 'bg-amber-500/22 text-amber-900 dark:text-amber-200 border border-amber-500/40'
                   : 'bg-black/[0.04] dark:bg-white/[0.07] text-amber-800 dark:text-[#f2c464] hover:bg-amber-500/15'
@@ -7572,10 +7739,10 @@ export function App() {
               <span aria-hidden="true" className="text-base leading-none">
                 {crittersVisible ? COMPANION_PET_BY_ID[petId].emoji : '🥭'}
               </span>
-              <span>פנק חיה</span>
+              <span className="hidden xl:inline">פנק חיה</span>
             </button>
 
-            {/* Direct Skins & Holiday Costumes Studio Button */}
+            {/* Direct Skins & Artistic Themes Studio Button */}
             <button
               ref={dockThemesBtnRef}
               type="button"
@@ -7583,17 +7750,26 @@ export function App() {
               onClick={() => toggleDockPopover('themes')}
               aria-expanded={ambiancePickerOpen}
               title={`ערכות עיצוב ותלבושות — פעיל עכשיו: ${activeAmbiance.labelHe}`}
-              className={`h-10 px-3 lg:px-3.5 rounded-xl text-xs lg:text-[13px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              style={
                 ambiancePickerOpen
-                  ? 'bg-emerald-500/18 text-[#0b4f38] dark:text-emerald-200 border border-emerald-500/35'
-                  : 'bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+                  ? {
+                      backgroundColor: 'var(--theme-accent-soft)',
+                      color: 'var(--theme-accent-text)',
+                      borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
+                    }
+                  : undefined
+              }
+              className={`h-9 px-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                ambiancePickerOpen
+                  ? ''
+                  : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
               }`}
             >
               <Palette className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
-              <span className="hidden xl:inline">ערכות עיצוב</span>
+              <span className="hidden 2xl:inline">ערכות עיצוב</span>
             </button>
 
-            {/* Compact Icon-Only Install App Button (frees horizontal room for the breaking news ticker) */}
+            {/* Compact Icon-Only Install App Button */}
             <PWAInstallButton
               iconOnly
               dockTriggerId="install"
@@ -7607,25 +7783,25 @@ export function App() {
         </div>
       </nav>
 
-      {/* ── FULL INTERACTIVE SOUNDBOARD DECK (Anchored directly above "קולות וציפורים") ── */}
+      {/* ── SLEEK COMPACT SOUND & NATURE MINI-PLAYER (Anchored directly above "קולות וציפורים") ── */}
       <AnchoredBottomPopover
         open={dockMoreOpen}
         onClose={closeAllDockPopovers}
         anchorEl={dockMoreBtnRef.current}
-        preferredWidth={460}
-        ariaLabel="לוח סאונד וטבע מלא"
-        className="rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] backdrop-blur-xl border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_24px_60px_rgba(2,12,9,0.52)] p-4 space-y-2.5"
+        preferredWidth={340}
+        ariaLabel="קולות וציפורים"
+        className="rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] backdrop-blur-xl border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.20)] p-3.5 space-y-2.5"
       >
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-black/10 dark:border-white/10">
-          <span className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
-            <Waves className="w-4.5 h-4.5 text-[#0f5e43] dark:text-emerald-300" />
-            <span>לוח סאונד וטבע מלא · שליטה בזמן אמת</span>
+        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-white/10">
+          <span className="inline-flex items-center gap-2 text-xs sm:text-[13px] font-extrabold text-slate-900 dark:text-white">
+            <Waves className="w-4 h-4 text-[var(--theme-accent)]" />
+            <span>קולות וציפורים</span>
           </span>
           <button
             type="button"
             onClick={closeAllDockPopovers}
-            aria-label="סגור לוח סאונד"
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer"
+            aria-label="סגור קולות וציפורים"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -7640,6 +7816,39 @@ export function App() {
           />
         </div>
       </AnchoredBottomPopover>
+
+      {/* ── 4 FOCUSED BOTTOM-BAR INFO POPUPS (One open at a time, zero background blur) ── */}
+      <BottomBarInfoPopups
+        activeKind={
+          activeDockPopover === 'stocks' ||
+          activeDockPopover === 'news' ||
+          activeDockPopover === 'weather' ||
+          activeDockPopover === 'calendar'
+            ? activeDockPopover
+            : null
+        }
+        anchorEl={
+          infoPopupAnchorEl ??
+          (activeDockPopover === 'stocks'
+            ? dockStocksBtnRef.current
+            : activeDockPopover === 'news'
+              ? dockNewsBtnRef.current
+              : activeDockPopover === 'weather'
+                ? dockWeatherBtnRef.current
+                : activeDockPopover === 'calendar'
+                  ? dockCalendarBtnRef.current
+                  : null)
+        }
+        onClose={closeAllDockPopovers}
+        onStartTopicFromHeadline={handleStartTopicFromHeadline}
+        onSelectLocationPreset={(preset) => {
+          setManualUserLocation(preset);
+          setDetectedCity(preset.city);
+          setGpsCoords({ lat: preset.lat, lng: preset.lng });
+          notify(`המיקום עודכן ל-${preset.city} (${preset.country})`);
+        }}
+        onRequestBrowserGps={requestBrowserLocation}
+      />
 
       {/* ── AUTO-POP CASCADING RIGHT DRAWER (RTL Start Side · Hubs -> Nested Sub-Categories) ── */}
       <PortalHubsDrawer

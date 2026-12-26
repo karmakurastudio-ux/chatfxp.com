@@ -2264,6 +2264,7 @@ export function PostFeedSubsite({
                 saved={Boolean(dailyNuggets.state.savedIds[nuggetAfterPost.id])}
                 vote={dailyNuggets.state.votes[nuggetAfterPost.id]}
                 quizResult={dailyNuggets.state.quizResults[nuggetAfterPost.id]}
+                pollChoice={dailyNuggets.state.pollVotes[nuggetAfterPost.id]}
                 challengeAccepted={Boolean(
                   dailyNuggets.state.acceptedChallenges[nuggetAfterPost.id],
                 )}
@@ -2272,6 +2273,7 @@ export function PostFeedSubsite({
                 onToggleSave={dailyNuggets.toggleSave}
                 onVote={dailyNuggets.voteReaction}
                 onAnswerQuiz={dailyNuggets.answerQuiz}
+                onVotePoll={dailyNuggets.votePoll}
                 onToggleChallenge={dailyNuggets.toggleChallengeAccepted}
                 onShowAnother={dailyNuggets.showAnotherInCategory}
                 onDismiss={dailyNuggets.dismissCategoryForToday}

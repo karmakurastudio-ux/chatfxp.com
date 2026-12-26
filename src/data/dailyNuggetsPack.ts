@@ -18,7 +18,8 @@ export type DailyNuggetCategory =
   | 'articulation'
   | 'fun_fact'
   | 'ways_1001'
-  | 'quiz';
+  | 'quiz'
+  | 'poll';
 
 export type NuggetVoteOption = 'knew' | 'surprised';
 
@@ -109,6 +110,12 @@ export interface QuizNugget extends DailyNuggetBase {
   difficultyHe: 'קליל' | 'בינוני' | 'מאתגר';
 }
 
+export interface PollNugget extends DailyNuggetBase {
+  category: 'poll';
+  questionHe: string;
+  options: readonly { id: string; labelHe: string; baseVotes: number }[];
+}
+
 export type DailyNuggetItem =
   | History20YNugget
   | GuinnessNugget
@@ -118,7 +125,8 @@ export type DailyNuggetItem =
   | ArticulationNugget
   | FunFactNugget
   | Ways1001Nugget
-  | QuizNugget;
+  | QuizNugget
+  | PollNugget;
 
 export interface DailyNuggetsPack {
   version: number;
@@ -199,17 +207,25 @@ export const NUGGET_CATEGORY_META: Record<DailyNuggetCategory, NuggetCategoryMet
     knewLabelHe: 'קליל לי',
     surprisedLabelHe: 'הפתיע אותי',
   },
+  poll: {
+    id: 'poll',
+    labelHe: 'סקר בזק יומי',
+    shortLabelHe: 'סקר מהיר',
+    knewLabelHe: 'אהבתי',
+    surprisedLabelHe: 'הפתיע אותי',
+  },
 };
 
 /** Balanced weave order so consecutive nuggets always feel fresh and varied */
 export const NUGGET_ROTATION_ORDER: readonly DailyNuggetCategory[] = [
+  'poll',
+  'joke',
   'quiz',
   'history_20y',
-  'joke',
+  'fun_fact',
   'articulation',
   'guinness',
   'ways_1001',
-  'fun_fact',
   'empowerment',
   'quote',
 ];
@@ -718,6 +734,72 @@ export const LOCAL_FALLBACK_NUGGETS: readonly DailyNuggetItem[] = [
     explanationHe: 'עקפת את המקום השני ותפסת את מקומו — אז עכשיו אתה במקום השני (הרץ שבמקום הראשון עדיין לפניך!).',
     baseLikes: 78,
     baseKnewVotes: 69,
+    baseSurprisedVotes: 31,
+  },
+
+  // ── 10. סקר בזק יומי (קהילה לכל הגילאים) ──
+  {
+    id: 'poll-weekend-vibe',
+    category: 'poll',
+    titleHe: 'איך אתם אוהבים לפתוח את סוף השבוע?',
+    bodyHe: 'הצביעו וגלו מה רוב הגולשים מעדיפים השבוע.',
+    questionHe: 'מה הבחירה המנצחת שלכם?',
+    options: [
+      { id: 'coffee', labelHe: 'קפה שקט בבוקר בחוץ', baseVotes: 64 },
+      { id: 'sea', labelHe: 'ים או טיול בטבע', baseVotes: 88 },
+      { id: 'sleep', labelHe: 'לישון עד מאוחר בכיף', baseVotes: 53 },
+      { id: 'friends', labelHe: 'בראנץ׳ עם חברים ומשפחה', baseVotes: 47 },
+    ],
+    baseLikes: 92,
+    baseKnewVotes: 42,
+    baseSurprisedVotes: 38,
+  },
+  {
+    id: 'poll-morning-drink',
+    category: 'poll',
+    titleHe: 'מה המשקה שאי אפשר לפתוח איתו בוקר בלעדיו?',
+    bodyHe: 'המבחן הקלאסי של הבוקר — תורכם להכריע.',
+    questionHe: 'מה בכוס שלכם?',
+    options: [
+      { id: 'black', labelHe: 'קפה שחור חזק', baseVotes: 59 },
+      { id: 'latte', labelHe: 'הפוך או אייס קפה', baseVotes: 84 },
+      { id: 'tea', labelHe: 'תה צמחים או נענע', baseVotes: 41 },
+      { id: 'water', labelHe: 'מים קרים ויאללה לדרך', baseVotes: 29 },
+    ],
+    baseLikes: 75,
+    baseKnewVotes: 36,
+    baseSurprisedVotes: 28,
+  },
+  {
+    id: 'poll-superpower',
+    category: 'poll',
+    titleHe: 'אם הייתם בוחרים כוח על אחד ליום אחד — מה הייתם לוקחים?',
+    bodyHe: 'בלי להתלבט יותר מדי, לכו עם האינטואיציה.',
+    questionHe: 'איזה כוח לוקחים?',
+    options: [
+      { id: 'teleport', labelHe: 'השתגרות לכל מקום בעולם', baseVotes: 112 },
+      { id: 'languages', labelHe: 'לדעת כל שפה בעולם מיד', baseVotes: 67 },
+      { id: 'fly', labelHe: 'לעוף מעל העיר בשקיעה', baseVotes: 54 },
+      { id: 'time', labelHe: 'לעצור את הזמן לשעה', baseVotes: 79 },
+    ],
+    baseLikes: 118,
+    baseKnewVotes: 51,
+    baseSurprisedVotes: 62,
+  },
+  {
+    id: 'poll-snack-battle',
+    category: 'poll',
+    titleHe: 'ערב סרט בבית: איזה נשנוש לוקח בגדול?',
+    bodyHe: 'ההכרעה הכי חשובה של הערב.',
+    questionHe: 'מה שמים בקערה?',
+    options: [
+      { id: 'popcorn', labelHe: 'פופקורן חם עם מלח', baseVotes: 95 },
+      { id: 'chocolate', labelHe: 'שוקולד או עוגיות', baseVotes: 71 },
+      { id: 'fruit', labelHe: 'פירות חתוכים קרים', baseVotes: 44 },
+      { id: 'nachos', labelHe: 'נאצ׳וס עם מטבלים', baseVotes: 58 },
+    ],
+    baseLikes: 84,
+    baseKnewVotes: 39,
     baseSurprisedVotes: 31,
   },
 ];

@@ -495,12 +495,12 @@ html.dark[data-ambiance='midnight_gold'] {
 .theme-accent-btn {
   background: linear-gradient(180deg, var(--theme-accent) 0%, var(--theme-accent-hover, var(--theme-accent)) 100%);
   color: var(--theme-accent-fg);
-  box-shadow: 0 2px 10px -3px rgba(15, 94, 67, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  box-shadow: 0 2px 10px -3px var(--skin-btn-glow, rgba(15, 94, 67, 0.34)), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease, filter 160ms ease;
 }
 .theme-accent-btn:hover {
   filter: brightness(1.06);
-  box-shadow: 0 6px 16px -4px rgba(15, 94, 67, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  box-shadow: 0 6px 16px -4px var(--skin-btn-glow, rgba(15, 94, 67, 0.42)), inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 .theme-accent-btn:active {
   transform: scale(0.975);
@@ -894,19 +894,15 @@ html::-webkit-scrollbar-thumb:active {
 }
 
 .portal-nav-tab:hover {
-  background-color: rgba(15, 94, 67, 0.095);
+  background-color: var(--theme-accent-soft);
   color: var(--theme-accent-text);
-  box-shadow:
-    0 0 0 1px rgba(15, 94, 67, 0.22),
-    0 0 14px -2px rgba(199, 146, 54, 0.34);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent) 22%, transparent);
 }
 
 .dark .portal-nav-tab:hover {
-  background-color: rgba(16, 185, 129, 0.14);
-  color: #a7f3d0;
-  box-shadow:
-    0 0 0 1px rgba(16, 185, 129, 0.34),
-    0 0 16px -2px rgba(226, 179, 91, 0.30);
+  background-color: var(--theme-accent-soft);
+  color: var(--theme-accent-text);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent) 34%, transparent);
 }
 
 .portal-nav-tab:hover::after {
@@ -915,35 +911,32 @@ html::-webkit-scrollbar-thumb:active {
 }
 
 .portal-nav-tab-active {
-  background: linear-gradient(135deg, rgba(15, 94, 67, 0.16) 0%, rgba(199, 146, 54, 0.15) 100%);
-  color: #083d2a;
+  background: linear-gradient(135deg, var(--theme-accent-soft) 0%, var(--theme-gold-soft) 100%);
+  color: var(--theme-accent-text);
   box-shadow:
-    0 0 0 1px rgba(15, 94, 67, 0.42),
-    0 0 18px -3px rgba(15, 94, 67, 0.38),
+    0 0 0 1px color-mix(in srgb, var(--theme-accent) 38%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .dark .portal-nav-tab-active {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24) 0%, rgba(226, 179, 91, 0.18) 100%);
-  color: #ecfdf5;
+  background: linear-gradient(135deg, var(--theme-accent-soft) 0%, var(--theme-gold-soft) 100%);
+  color: var(--theme-accent-text);
   box-shadow:
-    0 0 0 1px rgba(52, 211, 153, 0.55),
-    0 0 20px -3px rgba(16, 185, 129, 0.48),
+    0 0 0 1px color-mix(in srgb, var(--theme-accent) 52%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .portal-nav-tab-active::after {
   opacity: 1;
   transform: scaleX(1);
-  box-shadow: 0 0 8px rgba(199, 146, 54, 0.75);
 }
 
 .portal-nav-tab-active:hover {
-  background: linear-gradient(135deg, rgba(15, 94, 67, 0.21) 0%, rgba(199, 146, 54, 0.20) 100%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--theme-accent) 18%, transparent) 0%, var(--theme-gold-soft) 100%);
 }
 
 .dark .portal-nav-tab-active:hover {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.30) 0%, rgba(226, 179, 91, 0.22) 100%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--theme-accent) 26%, transparent) 0%, var(--theme-gold-soft) 100%);
 }
 
 /* Live Pulse Field Blink Cues (Trigger ONLY when the underlying value actually adjusts) */
@@ -2175,5 +2168,222 @@ html.dark[data-ambiance='desert_sunset'] {
     0 14px 36px -14px rgba(12, 5, 16, 0.72),
     inset 0 1px 0 rgba(253, 186, 116, 0.20);
 }
+
+/* ── 11. BRIGHT MEDITERRANEAN / DAYLIGHT OASIS (Crisp Sky Blue + Warm Sand + Fresh Leaf Green) ── */
+.ambiance-mediterranean-oasis {
+  background-color: #f4f9fc;
+}
+.dark .ambiance-mediterranean-oasis {
+  background-color: #071722;
+}
+html[data-ambiance='mediterranean_oasis'] {
+  --portal-canvas-bg: #f4f9fc;
+  --portal-surface: #ffffff;
+  --portal-border: #d4e8f5;
+  --theme-accent: #0284c7;
+  --theme-accent-hover: #0369a1;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(2, 132, 199, 0.11);
+  --theme-accent-text: #0369a1;
+  --theme-gold: #16a34a;
+  --theme-gold-soft: rgba(22, 163, 74, 0.12);
+  --theme-gold-text: #15803d;
+  --skin-btn-glow: rgba(2, 132, 199, 0.40);
+  --scroller-thumb: linear-gradient(180deg, #0ea5e9 0%, #16a34a 100%);
+  --scroller-thumb-solid: #0284c7;
+  --scroller-thumb-hover: #0369a1;
+  --milk-glass-surface: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(248, 252, 255, 0.88) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(246, 251, 255, 0.94) 100%);
+  --milk-glass-border: rgba(125, 211, 252, 0.62);
+  --milk-glass-shadow:
+    0 10px 28px -14px rgba(3, 105, 161, 0.16),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+}
+html.dark[data-ambiance='mediterranean_oasis'] {
+  --portal-canvas-bg: #071722;
+  --portal-surface: #0c2231;
+  --portal-border: #1a3b52;
+  --theme-accent: #38bdf8;
+  --theme-accent-hover: #7dd3fc;
+  --theme-accent-fg: #052030;
+  --theme-accent-soft: rgba(56, 189, 248, 0.18);
+  --theme-accent-text: #7dd3fc;
+  --theme-gold: #4ade80;
+  --theme-gold-soft: rgba(74, 222, 128, 0.16);
+  --theme-gold-text: #86efac;
+  --skin-btn-glow: rgba(56, 189, 248, 0.48);
+  --scroller-thumb: linear-gradient(180deg, #38bdf8 0%, #4ade80 100%);
+  --scroller-thumb-solid: #38bdf8;
+  --scroller-thumb-hover: #7dd3fc;
+  --milk-glass-surface: linear-gradient(155deg, rgba(12, 34, 49, 0.84) 0%, rgba(9, 25, 38, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(10, 29, 43, 0.94) 0%, rgba(8, 22, 34, 0.91) 100%);
+  --milk-glass-border: rgba(56, 189, 248, 0.28);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(2, 12, 22, 0.70),
+    inset 0 1px 0 rgba(186, 230, 253, 0.18);
+}
+
+/* ── 12. VAN GOGH — STARRY NIGHT (Rich Cobalt Blue + Glowing Golden Yellow Accents) ── */
+.ambiance-van-gogh-starry {
+  background-color: #f2f5fd;
+}
+.dark .ambiance-van-gogh-starry {
+  background-color: #0b1633;
+}
+html[data-ambiance='van_gogh_starry'] {
+  --portal-canvas-bg: #f2f5fd;
+  --portal-surface: #ffffff;
+  --portal-border: #d6e0fa;
+  --theme-accent: #1d4ed8;
+  --theme-accent-hover: #1e40af;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(29, 78, 216, 0.11);
+  --theme-accent-text: #1e3a8a;
+  --theme-gold: #eab308;
+  --theme-gold-soft: rgba(250, 204, 21, 0.20);
+  --theme-gold-text: #854d0e;
+  --skin-btn-glow: rgba(29, 78, 216, 0.44);
+  --scroller-thumb: linear-gradient(180deg, #2563eb 0%, #facc15 100%);
+  --scroller-thumb-solid: #1d4ed8;
+  --scroller-thumb-hover: #1e40af;
+  --milk-glass-surface: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(244, 248, 255, 0.88) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(242, 246, 255, 0.94) 100%);
+  --milk-glass-border: rgba(147, 197, 253, 0.68);
+  --milk-glass-shadow:
+    0 12px 30px -14px rgba(30, 58, 138, 0.18),
+    inset 0 1.5px 0 rgba(254, 249, 195, 0.88);
+}
+html.dark[data-ambiance='van_gogh_starry'] {
+  --portal-canvas-bg: #0b1633;
+  --portal-surface: #11224a;
+  --portal-border: #233c78;
+  --theme-accent: #facc15;
+  --theme-accent-hover: #fde047;
+  --theme-accent-fg: #111c3a;
+  --theme-accent-soft: rgba(250, 204, 21, 0.18);
+  --theme-accent-text: #fef08a;
+  --theme-gold: #60a5fa;
+  --theme-gold-soft: rgba(96, 165, 250, 0.18);
+  --theme-gold-text: #bfdbfe;
+  --skin-btn-glow: rgba(250, 204, 21, 0.50);
+  --scroller-thumb: linear-gradient(180deg, #facc15 0%, #3b82f6 100%);
+  --scroller-thumb-solid: #facc15;
+  --scroller-thumb-hover: #fde047;
+  --milk-glass-surface: linear-gradient(155deg, rgba(16, 32, 72, 0.84) 0%, rgba(11, 22, 52, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(14, 28, 64, 0.94) 0%, rgba(10, 20, 48, 0.91) 100%);
+  --milk-glass-border: rgba(250, 204, 21, 0.30);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(5, 10, 28, 0.74),
+    inset 0 1px 0 rgba(254, 240, 138, 0.22);
+}
+
+/* ── 13. CLAUDE MONET — WATER LILIES (Soft Sunlit Teal + Lavender + Cream + Blush Pink) ── */
+.ambiance-monet-lilies {
+  background-color: #f4faf9;
+}
+.dark .ambiance-monet-lilies {
+  background-color: #0e1e22;
+}
+html[data-ambiance='monet_lilies'] {
+  --portal-canvas-bg: #f4faf9;
+  --portal-surface: #fffdf9;
+  --portal-border: #d5e8e6;
+  --theme-accent: #0e7490;
+  --theme-accent-hover: #155e75;
+  --theme-accent-fg: #ffffff;
+  --theme-accent-soft: rgba(14, 116, 144, 0.11);
+  --theme-accent-text: #155e75;
+  --theme-gold: #db2777;
+  --theme-gold-soft: rgba(244, 167, 185, 0.24);
+  --theme-gold-text: #9d174d;
+  --skin-btn-glow: rgba(14, 116, 144, 0.38);
+  --scroller-thumb: linear-gradient(180deg, #2c6e6f 0%, #f4a7b9 100%);
+  --scroller-thumb-solid: #0e7490;
+  --scroller-thumb-hover: #7c83bc;
+  --milk-glass-surface: linear-gradient(155deg, rgba(255, 253, 250, 0.94) 0%, rgba(243, 250, 250, 0.88) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(255, 254, 251, 0.97) 0%, rgba(244, 249, 252, 0.94) 100%);
+  --milk-glass-border: rgba(165, 216, 218, 0.68);
+  --milk-glass-shadow:
+    0 12px 30px -14px rgba(44, 110, 111, 0.16),
+    inset 0 1.5px 0 rgba(255, 245, 248, 0.95);
+}
+html.dark[data-ambiance='monet_lilies'] {
+  --portal-canvas-bg: #0e1e22;
+  --portal-surface: #142b30;
+  --portal-border: #254850;
+  --theme-accent: #5eead4;
+  --theme-accent-hover: #99f6e4;
+  --theme-accent-fg: #082327;
+  --theme-accent-soft: rgba(94, 234, 212, 0.16);
+  --theme-accent-text: #99f6e4;
+  --theme-gold: #f4a7b9;
+  --theme-gold-soft: rgba(244, 167, 185, 0.20);
+  --theme-gold-text: #fbcfe8;
+  --skin-btn-glow: rgba(94, 234, 212, 0.44);
+  --scroller-thumb: linear-gradient(180deg, #5eead4 0%, #f4a7b9 100%);
+  --scroller-thumb-solid: #5eead4;
+  --scroller-thumb-hover: #f4a7b9;
+  --milk-glass-surface: linear-gradient(155deg, rgba(20, 43, 48, 0.84) 0%, rgba(16, 32, 42, 0.78) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(18, 38, 44, 0.94) 0%, rgba(14, 29, 38, 0.91) 100%);
+  --milk-glass-border: rgba(244, 167, 185, 0.28);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(6, 16, 20, 0.72),
+    inset 0 1px 0 rgba(244, 167, 185, 0.20);
+}
+
+/* ── 14. WARM RENAISSANCE SKETCH — DA VINCI (Aged Ivory Parchment + Sepia Ink + Antique Gold) ── */
+.ambiance-renaissance-davinci {
+  background-color: #fbf6ea;
+}
+.dark .ambiance-renaissance-davinci {
+  background-color: #19130c;
+}
+html[data-ambiance='renaissance_davinci'] {
+  --portal-canvas-bg: #fbf6ea;
+  --portal-surface: #fffdf7;
+  --portal-border: #e4d4b7;
+  --theme-accent: #8c5322;
+  --theme-accent-hover: #6e3f18;
+  --theme-accent-fg: #fffdf7;
+  --theme-accent-soft: rgba(140, 83, 34, 0.11);
+  --theme-accent-text: #6e3f18;
+  --theme-gold: #c89b3c;
+  --theme-gold-soft: rgba(200, 155, 60, 0.18);
+  --theme-gold-text: #7a5814;
+  --skin-btn-glow: rgba(140, 83, 34, 0.40);
+  --scroller-thumb: linear-gradient(180deg, #c89b3c 0%, #8c5322 100%);
+  --scroller-thumb-solid: #8c5322;
+  --scroller-thumb-hover: #6e3f18;
+  --milk-glass-surface: linear-gradient(155deg, rgba(255, 252, 244, 0.95) 0%, rgba(249, 242, 226, 0.89) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(255, 253, 247, 0.97) 0%, rgba(250, 244, 230, 0.94) 100%);
+  --milk-glass-border: rgba(200, 155, 60, 0.48);
+  --milk-glass-shadow:
+    0 12px 30px -14px rgba(92, 52, 21, 0.16),
+    inset 0 1.5px 0 rgba(255, 253, 245, 0.96);
+}
+html.dark[data-ambiance='renaissance_davinci'] {
+  --portal-canvas-bg: #19130c;
+  --portal-surface: #251c12;
+  --portal-border: #463522;
+  --theme-accent: #e0b354;
+  --theme-accent-hover: #ecc978;
+  --theme-accent-fg: #1d140a;
+  --theme-accent-soft: rgba(224, 179, 84, 0.18);
+  --theme-accent-text: #f3d693;
+  --theme-gold: #c89b3c;
+  --theme-gold-soft: rgba(200, 155, 60, 0.20);
+  --theme-gold-text: #f5deb0;
+  --skin-btn-glow: rgba(224, 179, 84, 0.46);
+  --scroller-thumb: linear-gradient(180deg, #e0b354 0%, #9a5f2a 100%);
+  --scroller-thumb-solid: #e0b354;
+  --scroller-thumb-hover: #f3d693;
+  --milk-glass-surface: linear-gradient(155deg, rgba(38, 28, 18, 0.86) 0%, rgba(28, 20, 13, 0.80) 100%);
+  --milk-glass-surface-strong: linear-gradient(180deg, rgba(34, 25, 16, 0.95) 0%, rgba(25, 18, 11, 0.92) 100%);
+  --milk-glass-border: rgba(224, 179, 84, 0.28);
+  --milk-glass-shadow:
+    0 14px 36px -14px rgba(10, 7, 3, 0.74),
+    inset 0 1px 0 rgba(243, 214, 147, 0.20);
+}
+
 
 

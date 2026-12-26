@@ -816,6 +816,7 @@ interface ContextRssAutoFlipBarProps {
   inlineBottom?: boolean;
   onStartTopicFromHeadline: (headline: string, url: string) => void;
   onOpenNewsHub: () => void;
+  onOpenInfoPopup?: (kind: 'news' | 'stocks', triggerEl: HTMLElement | null) => void;
   compact?: boolean;
 }
 
@@ -840,6 +841,7 @@ export function ContextRssAutoFlipBar({
   inlineBottom = false,
   onStartTopicFromHeadline,
   onOpenNewsHub,
+  onOpenInfoPopup,
   compact = false,
 }: ContextRssAutoFlipBarProps) {
   const {
@@ -902,7 +904,7 @@ export function ContextRssAutoFlipBar({
         }`}
       >
         {/* Spacious Category Switcher */}
-        <div className="hidden sm:flex items-center gap-1 shrink-0 bg-emerald-950/[0.06] dark:bg-white/[0.06] rounded-xl p-1 border border-emerald-900/[0.08] dark:border-emerald-300/12">
+        <div className="hidden sm:flex items-center gap-1 shrink-0 bg-black/[0.04] dark:bg-white/[0.06] rounded-xl p-1 border border-black/[0.07] dark:border-white/10">
           {TICKER_TABS.map((t) => {
             const active = tab === t.id;
             return (
@@ -910,9 +912,10 @@ export function ContextRssAutoFlipBar({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`h-7 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                style={active ? { color: 'var(--theme-accent-text)' } : undefined}
+                className={`h-7 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-white dark:bg-[#143027] text-[#0b4f38] dark:text-emerald-300 shadow-xs'
+                    ? 'bg-white dark:bg-[#132922] shadow-xs'
                     : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
@@ -932,8 +935,15 @@ export function ContextRssAutoFlipBar({
                   <button
                     key={q.id}
                     type="button"
-                    onClick={onOpenNewsHub}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/85 dark:bg-[#10241e]/85 border border-black/10 dark:border-white/10 text-xs whitespace-nowrap shrink-0 hover:border-[#0f5e43] transition-colors"
+                    data-dock-popover-trigger="stocks"
+                    onClick={(e) => {
+                      if (onOpenInfoPopup) {
+                        onOpenInfoPopup('stocks', e.currentTarget);
+                      } else {
+                        onOpenNewsHub();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/85 dark:bg-[#10241e]/85 border border-black/10 dark:border-white/10 text-xs whitespace-nowrap shrink-0 hover:border-[var(--theme-accent)] transition-colors cursor-pointer"
                   >
                     <span className="font-bold text-slate-950 dark:text-white">{q.symbol}</span>
                     <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100">
@@ -961,24 +971,43 @@ export function ContextRssAutoFlipBar({
             <>
               <button
                 type="button"
-                onClick={() => setHeadlinesPopoverOpen((v) => !v)}
+                data-dock-popover-trigger="news"
+                onClick={(e) => {
+                  if (onOpenInfoPopup) {
+                    onOpenInfoPopup('news', e.currentTarget);
+                  } else {
+                    setHeadlinesPopoverOpen((v) => !v);
+                  }
+                }}
                 aria-expanded={headlinesPopoverOpen}
                 title="הצג רשימת הכותרות האחרונות"
-                className="inline-flex items-center gap-1.5 px-3 py-1 h-8.5 rounded-xl text-xs lg:text-[13px] font-bold text-[#0b4f38] dark:text-emerald-300 bg-emerald-500/14 hover:bg-emerald-500/24 border border-emerald-600/20 dark:border-emerald-400/20 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 h-8.5 rounded-xl text-xs lg:text-[13px] font-bold border whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--theme-accent-soft)',
+                  color: 'var(--theme-accent-text)',
+                  borderColor: 'color-mix(in srgb, var(--theme-accent) 26%, transparent)',
+                }}
               >
                 <Flame className="w-3.5 h-3.5 shrink-0" />
                 <span>{currentArticle.sourceName}</span>
               </button>
               <button
                 type="button"
-                onClick={() => setHeadlinesPopoverOpen((v) => !v)}
+                data-dock-popover-trigger="news"
+                onClick={(e) => {
+                  if (onOpenInfoPopup) {
+                    onOpenInfoPopup('news', e.currentTarget);
+                  } else {
+                    setHeadlinesPopoverOpen((v) => !v);
+                  }
+                }}
                 aria-expanded={headlinesPopoverOpen}
                 className="flex-1 min-w-0 text-right py-1 px-1.5 cursor-pointer group/hl"
                 title={`${currentArticle.title} — לחץ לרשימת הכותרות האחרונות`}
               >
                 <span
                   key={`${tab}-${currentArticle.id || index}`}
-                  className="block w-full truncate text-[13.5px] lg:text-[14.5px] font-semibold leading-snug text-slate-900 dark:text-[#eef5ee] group-hover/hl:text-[#0b4f38] dark:group-hover/hl:text-emerald-300 transition-colors"
+                  className="block w-full truncate text-[13.5px] lg:text-[14.5px] font-semibold leading-snug text-slate-900 dark:text-[#eef5ee] group-hover/hl:text-[var(--theme-accent-text)] transition-colors"
                 >
                   {currentArticle.title}
                 </span>

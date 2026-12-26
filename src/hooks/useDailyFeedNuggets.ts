@@ -114,6 +114,19 @@ export function useDailyFeedNuggets() {
     [commitState],
   );
 
+  const votePoll = useCallback(
+    (nuggetId: string, optionId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        pollVotes: {
+          ...prev.pollVotes,
+          [nuggetId]: optionId,
+        },
+      }));
+    },
+    [commitState],
+  );
+
   const toggleChallengeAccepted = useCallback(
     (nuggetId: string) => {
       commitState((prev) => ({
@@ -185,6 +198,7 @@ export function useDailyFeedNuggets() {
     toggleSave,
     voteReaction,
     answerQuiz,
+    votePoll,
     toggleChallengeAccepted,
     dismissCategoryForToday,
     showAnotherInCategory,

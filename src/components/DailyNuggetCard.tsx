@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   Award,
+  BarChart2,
   Bookmark,
   BookmarkCheck,
   Brain,
@@ -37,12 +38,14 @@ interface DailyNuggetCardProps {
   saved: boolean;
   vote?: NuggetVoteOption;
   quizResult?: { answer: string; isCorrect: boolean };
+  pollChoice?: string;
   challengeAccepted?: boolean;
   canShowAnother: boolean;
   onToggleLike: (id: string) => void;
   onToggleSave: (id: string) => void;
   onVote: (id: string, option: NuggetVoteOption) => void;
   onAnswerQuiz: (quiz: QuizNugget, answer: string) => boolean;
+  onVotePoll?: (id: string, optionId: string) => void;
   onToggleChallenge: (id: string) => void;
   onShowAnother: (category: DailyNuggetCategory) => void;
   onDismiss: (category: DailyNuggetCategory) => void;
@@ -58,6 +61,7 @@ const CATEGORY_ICONS: Record<DailyNuggetCategory, typeof History> = {
   fun_fact: Lightbulb,
   ways_1001: ListOrdered,
   quiz: Brain,
+  poll: BarChart2,
 };
 
 function buildShareText(item: DailyNuggetItem): string {
@@ -84,18 +88,22 @@ export function DailyNuggetCard({
   saved,
   vote,
   quizResult,
+  pollChoice,
   challengeAccepted = false,
   canShowAnother,
   onToggleLike,
   onToggleSave,
   onVote,
   onAnswerQuiz,
+  onVotePoll,
   onToggleChallenge,
   onShowAnother,
   onDismiss,
 }: DailyNuggetCardProps) {
   const [punchlineOpen, setPunchlineOpen] = useState(false);
+  const [localPollChoice, setLocalPollChoice] = useState<string | undefined>(undefined);
   const [copiedNotice, setCopiedNotice] = useState<'quote' | 'share' | null>(null);
+  const activePollChoice = pollChoice ?? localPollChoice;
   const [quizDraft, setQuizDraft] = useState('');
 
   const meta = NUGGET_CATEGORY_META[item.category];
@@ -149,6 +157,8 @@ export function DailyNuggetCard({
         return `${item.seriesTitleHe}`;
       case 'quiz':
         return `רמה: ${item.difficultyHe}`;
+      case 'poll':
+        return 'הקול שלך קובע';
     }
   })();
 
@@ -156,9 +166,9 @@ export function DailyNuggetCard({
     <article
       dir="rtl"
       aria-label={`פינה יומית: ${meta.labelHe}`}
-      className="rounded-2xl bg-white dark:bg-[#0d1e19] border shadow-xs overflow-hidden transition-all duration-200"
+      className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border shadow-[0_6px_24px_-12px_rgba(15,23,42,0.12)] overflow-hidden transition-all duration-200"
       style={{
-        borderColor: 'color-mix(in srgb, var(--theme-accent) 30%, var(--portal-border, #e2e5dc))',
+        borderColor: 'color-mix(in srgb, var(--theme-accent) 28%, var(--portal-border, #e2e5dc))',
       }}
     >
       {/* Top Bar: Theme-Bound Category Kicker + Unboxed Metadata + Subtle Controls */}
@@ -656,17 +666,102 @@ export function DailyNuggetCard({
             )}
           </div>
         )}
+
+        {/* 10. QUICK POLL (Tap to vote & see live percentage bars) */}
+        {item.category === 'poll' && (() => {
+          const totalPollVotes = item.options.reduce(
+            (sum, o) => sum + o.baseVotes + (activePollChoice === o.id ? 1 : 0),
+            0,
+          );
+          return (
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <h3 className="font-display text-[15.5px] sm:text-[16.5px] font-extrabold text-slate-950 dark:text-white leading-snug">
+                  {item.titleHe}
+                </h3>
+                <p className="text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {item.questionHe}
+                </p>
+              </div>
+              <div className="space-y-2">
+                {item.options.map((opt) => {
+                  const isChosen = activePollChoice === opt.id;
+                  const count = opt.baseVotes + (isChosen ? 1 : 0);
+                  const pct = totalPollVotes > 0 ? Math.round((count / totalPollVotes) * 100) : 0;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setLocalPollChoice(opt.id);
+                        onVotePoll?.(item.id, opt.id);
+                      }}
+                      aria-pressed={isChosen}
+                      style={
+                        isChosen
+                          ? { borderColor: 'var(--theme-accent)' }
+                          : undefined
+                      }
+                      className={`relative w-full overflow-hidden rounded-xl border px-3.5 py-2.5 text-right transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                        isChosen
+                          ? 'bg-slate-50 dark:bg-white/[0.06] font-extrabold'
+                          : 'bg-slate-50/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25'
+                      }`}
+                    >
+                      {activePollChoice && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-0 right-0 transition-all duration-500 ease-out"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: isChosen
+                              ? 'color-mix(in srgb, var(--theme-accent) 20%, transparent)'
+                              : 'color-mix(in srgb, var(--theme-accent) 8%, transparent)',
+                          }}
+                        />
+                      )}
+                      <span className="relative z-10 text-xs sm:text-[13px] text-slate-900 dark:text-white inline-flex items-center gap-1.5 min-w-0">
+                        {isChosen && (
+                          <CheckCircle2
+                            className="w-4 h-4 shrink-0"
+                            style={{ color: 'var(--theme-accent)' }}
+                          />
+                        )}
+                        <span className="truncate">{opt.labelHe}</span>
+                      </span>
+                      {activePollChoice && (
+                        <span
+                          className="relative z-10 font-mono tabular-nums text-xs font-extrabold shrink-0"
+                          style={{
+                            color: isChosen ? 'var(--theme-accent-text)' : undefined,
+                          }}
+                        >
+                          {pct}%
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {activePollChoice && (
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                  {totalPollVotes} הצבעות בסקר זה · ניתן להחליף בחירה בכל רגע
+                </p>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
-      {/* Footer: Instant Feedback ("ידעתי!" / "הופתעתי!") + Like, Save & Share */}
-      <div className="px-4 py-2.5 border-t border-black/[0.06] dark:border-white/[0.08] bg-black/[0.015] dark:bg-white/[0.02] flex items-center justify-between gap-2 flex-wrap">
-        {/* Quick Reaction Vote */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+      {/* Footer: One-Tap Playful Reactions (👍, 😲, שמור, שתף) */}
+      <div className="px-4 py-2.5 border-t border-black/[0.06] dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => onVote(item.id, 'knew')}
             aria-pressed={vote === 'knew'}
-            className="h-8 px-2.5 rounded-xl text-[11.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all border"
+            aria-label={meta.knewLabelHe}
+            className="h-8 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all border cursor-pointer"
             style={
               vote === 'knew'
                 ? {
@@ -675,20 +770,21 @@ export function DailyNuggetCard({
                     borderColor: 'var(--theme-accent)',
                   }
                 : {
-                    backgroundColor: 'transparent',
-                    borderColor: 'color-mix(in srgb, var(--theme-accent) 24%, transparent)',
+                    backgroundColor: 'rgba(255,255,255,0.65)',
+                    borderColor: 'color-mix(in srgb, var(--theme-accent) 22%, transparent)',
                   }
             }
           >
-            <span>{meta.knewLabelHe}</span>
-            {vote && <span className="font-mono tabular-nums text-[10.5px] opacity-90">{knewPct}%</span>}
+            <span aria-hidden="true">👍</span>
+            <span className="font-mono tabular-nums text-[11px]">{knewCount}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onVote(item.id, 'surprised')}
             aria-pressed={vote === 'surprised'}
-            className="h-8 px-2.5 rounded-xl text-[11.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all border"
+            aria-label={meta.surprisedLabelHe}
+            className="h-8 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all border cursor-pointer"
             style={
               vote === 'surprised'
                 ? {
@@ -697,41 +793,38 @@ export function DailyNuggetCard({
                     borderColor: 'var(--theme-accent)',
                   }
                 : {
-                    backgroundColor: 'transparent',
-                    borderColor: 'color-mix(in srgb, var(--theme-accent) 24%, transparent)',
+                    backgroundColor: 'rgba(255,255,255,0.65)',
+                    borderColor: 'color-mix(in srgb, var(--theme-accent) 22%, transparent)',
                   }
             }
           >
-            <span>{meta.surprisedLabelHe}</span>
-            {vote && (
-              <span className="font-mono tabular-nums text-[10.5px] opacity-90">{surprisedPct}%</span>
-            )}
+            <span aria-hidden="true">😲</span>
+            <span className="font-mono tabular-nums text-[11px]">{surprisedCount}</span>
           </button>
-        </div>
 
-        {/* Lightweight Actions: Like, Save, Share */}
-        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => onToggleLike(item.id)}
             aria-pressed={liked}
             aria-label={liked ? 'הסר לייק' : 'אהבתי'}
-            className={`h-8 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+            className={`h-8 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
               liked
                 ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
             }`}
           >
             <Heart className={`w-3.5 h-3.5 shrink-0 ${liked ? 'fill-current' : ''}`} />
-            <span className="font-mono tabular-nums text-[11.5px]">{likesCount}</span>
+            <span className="font-mono tabular-nums text-[11px]">{likesCount}</span>
           </button>
+        </div>
 
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => onToggleSave(item.id)}
             aria-pressed={saved}
             aria-label={saved ? 'הסר משמורים' : 'שמור פינה'}
-            className="h-8 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+            className="h-8 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.08] cursor-pointer"
             style={saved ? { color: 'var(--theme-accent-text)' } : undefined}
           >
             {saved ? (
@@ -739,14 +832,14 @@ export function DailyNuggetCard({
             ) : (
               <Bookmark className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
             )}
-            <span className="hidden sm:inline text-[11.5px]">{saved ? 'נשמר' : 'שמור'}</span>
+            <span className="text-[11.5px]">{saved ? 'נשמר' : 'שמור'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => void triggerCopy(buildShareText(item), 'share')}
             aria-label="העתק לשיתוף"
-            className="h-8 px-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+            className="h-8 px-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
           >
             {copiedNotice === 'share' ? (
               <>
@@ -758,7 +851,7 @@ export function DailyNuggetCard({
             ) : (
               <>
                 <Share2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline text-[11.5px]">שתף</span>
+                <span className="text-[11.5px]">שתף</span>
               </>
             )}
           </button>

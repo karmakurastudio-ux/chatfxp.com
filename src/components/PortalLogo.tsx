@@ -14,6 +14,52 @@ import { isSafeMediaUrl } from '../utils/formatters';
 
 function LogoTipCostume({ costumeId }: { costumeId: LogoCostumeId }) {
   switch (costumeId) {
+    case 'olive_sun':
+      return (
+        <g className="skin-costume-sway" transform="translate(17, -8) rotate(12)">
+          <circle cx="13.5" cy="5.2" r="3.4" fill="#FBBF24" stroke="#FEF3C7" strokeWidth="0.7" />
+          <path d="M13.5 0.6 V1.8 M17.8 5.2 H19 M16.4 2.2 L17.3 1.3" stroke="#F59E0B" strokeWidth="1" strokeLinecap="round" />
+          <path d="M2 11.4 C4.8 7.6, 9.2 6.8, 12.6 8.6 C9.6 10.6, 6.2 12.2, 2 11.4 Z" fill="#16A34A" stroke="#14532D" strokeWidth="0.7" />
+          <path d="M6.4 10.2 C8.8 8.4, 11.4 7.8, 13.8 9.2 C11.4 11, 8.8 11.6, 6.4 10.2 Z" fill="#4ADE80" stroke="#166534" strokeWidth="0.65" />
+        </g>
+      );
+    case 'starry_moon':
+      return (
+        <g className="skin-costume-sway" transform="translate(17, -9) rotate(8)">
+          <circle cx="11.5" cy="7.2" r="6.2" fill="#FACC15" opacity="0.24" />
+          <path
+            d="M12.8 2.4 C9.2 2.4, 6.8 5.2, 7.2 8.4 C7.6 11.4, 10.6 13, 13.8 11.8 C11.2 11.6, 9.8 9.6, 10 7.2 C10.2 5, 11.4 3.4, 12.8 2.4 Z"
+            fill="#FACC15"
+            stroke="#FEF08A"
+            strokeWidth="0.75"
+          />
+          <path d="M3.2 4.2 L3.9 5.7 L5.4 6.4 L3.9 7.1 L3.2 8.6 L2.5 7.1 L1 6.4 L2.5 5.7 Z" fill="#FDE047" />
+          <circle cx="15.8" cy="4.4" r="1.2" fill="#93C5FD" />
+        </g>
+      );
+    case 'water_lily':
+      return (
+        <g className="skin-costume-sway" transform="translate(16, -8) rotate(10)">
+          <ellipse cx="10.2" cy="11.4" rx="7.6" ry="2.6" fill="#2C6E6F" stroke="#5EEAD4" strokeWidth="0.65" />
+          <path d="M4.2 10.4 C5.2 6.8, 8 6.4, 10.2 9.8 C12.4 6.4, 15.2 6.8, 16.2 10.4 Z" fill="#F4A7B9" stroke="#BE185D" strokeWidth="0.6" />
+          <path d="M6.8 10.2 C7.8 5.4, 12.6 5.4, 13.6 10.2 Z" fill="#FBCFE8" stroke="#EC4899" strokeWidth="0.6" />
+          <circle cx="10.2" cy="8.6" r="1.4" fill="#FDE047" />
+        </g>
+      );
+    case 'renaissance_quill':
+      return (
+        <g className="skin-costume-sway" transform="translate(16, -9) rotate(16)">
+          <path
+            d="M3 13 C6 6.2, 12.2 2, 18.6 1.8 C16.4 6.4, 12.2 10.4, 6.4 12.2 Z"
+            fill="#E5C07B"
+            stroke="#7C4A22"
+            strokeWidth="0.85"
+            strokeLinejoin="round"
+          />
+          <path d="M2.2 13.8 C6.8 9.2, 11.8 5.6, 17.2 2.8" stroke="#7C4A22" strokeWidth="1" strokeLinecap="round" fill="none" />
+          <circle cx="4.4" cy="11.8" r="1.2" fill="#C89B3C" />
+        </g>
+      );
     case 'santa_hat':
       return (
         <g className="skin-costume-sway" transform="translate(18, -9) rotate(16)">

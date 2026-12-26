@@ -32,6 +32,8 @@ export interface DailyNuggetsInteractionState {
   votes: Record<string, NuggetVoteOption>;
   /** Map of quiz nuggetId -> { answer, isCorrect } */
   quizResults: Record<string, { answer: string; isCorrect: boolean }>;
+  /** Map of poll nuggetId -> chosen option id */
+  pollVotes: Record<string, string>;
   /** Map of empowerment nuggetId -> true */
   acceptedChallenges: Record<string, boolean>;
   /** Date-scoped dismissed categories/nuggets: { [dateKey]: string[] } */
@@ -45,6 +47,7 @@ const DEFAULT_INTERACTION_STATE: DailyNuggetsInteractionState = {
   savedIds: {},
   votes: {},
   quizResults: {},
+  pollVotes: {},
   acceptedChallenges: {},
   dismissedByDate: {},
   categoryOffsetsByDate: {},
@@ -122,6 +125,7 @@ export function loadNuggetsInteractionState(): DailyNuggetsInteractionState {
       savedIds: parsed.savedIds && typeof parsed.savedIds === 'object' ? parsed.savedIds : {},
       votes: parsed.votes && typeof parsed.votes === 'object' ? parsed.votes : {},
       quizResults: parsed.quizResults && typeof parsed.quizResults === 'object' ? parsed.quizResults : {},
+      pollVotes: parsed.pollVotes && typeof parsed.pollVotes === 'object' ? parsed.pollVotes : {},
       acceptedChallenges:
         parsed.acceptedChallenges && typeof parsed.acceptedChallenges === 'object'
           ? parsed.acceptedChallenges
