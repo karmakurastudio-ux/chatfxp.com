@@ -9,6 +9,7 @@
  * 6. Live Trending Markets / Crypto Pulse (CoinGecko Trending API, CORS-safe)
  */
 
+import { cleanDisplayText } from '../core/text/cleanDisplayText';
 import { fetchResilientRssFeed } from './rssService';
 import { readTtlCache, writeTtlCache } from './ttlCache';
 
@@ -72,16 +73,7 @@ function extractDomain(url: string): string {
 }
 
 function cleanText(raw: string, maxLen = 240): string {
-  return raw
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
+  return cleanDisplayText(raw, maxLen);
 }
 
 /** 1. Live Israeli News, Economy, Tech & Culture RSS */

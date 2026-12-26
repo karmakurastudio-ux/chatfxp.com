@@ -1524,22 +1524,22 @@ export function AmbientNaturePopover() {
         createPortal(
           <div
             ref={popoverRef}
-            dir="rtl"
+            dir={typeof document !== 'undefined' ? (document.documentElement.dir || 'rtl') : 'rtl'}
             role="dialog"
             aria-label="קולות וציפורים"
             style={{ bottom: `${popoverPos.bottom}px`, left: `${popoverPos.left}px` }}
-            className="fixed z-[140] w-[340px] max-w-[calc(100vw-24px)] rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] backdrop-blur-xl border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.22)] p-3.5 space-y-2.5"
+            className="fixed z-[140] w-[340px] max-w-[calc(100vw-24px)] rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] shadow-[0_20px_50px_rgba(15,23,42,0.22)] p-3.5 space-y-2.5 text-[var(--text-primary)]"
           >
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-white/10">
-              <div className="text-xs font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
-                <Waves className="w-4 h-4 text-[var(--theme-accent)]" />
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border)]">
+              <div className="text-xs font-extrabold text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                <Waves className="w-4 h-4 text-[var(--accent)]" />
                 <span>קולות וציפורים</span>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="סגור קולות וציפורים"
-                className="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

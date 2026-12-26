@@ -27,6 +27,12 @@
       "id": "650cb4f5d10e41559ea80ad9b2c79b39"
     }
   ],
+  "services": [
+    {
+      "binding": "SEO_SERVICE",
+      "service": "chatfxp-seo"
+    }
+  ],
   "triggers": {
     "crons": [
       "*/20 * * * *",

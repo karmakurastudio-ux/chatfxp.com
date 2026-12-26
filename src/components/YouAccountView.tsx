@@ -127,7 +127,7 @@ interface YouAccountViewProps {
   theme: 'light' | 'dark';
   ambianceId: AmbianceThemeId;
   cookieDomainLabel: string;
-  jungleAudioOn?: boolean;
+  ambientAudioOn?: boolean;
   crittersVisible?: boolean;
   ambientWindowEnabled?: boolean;
   travelZoneId?: GlobalTravelZoneId;
@@ -145,7 +145,7 @@ interface YouAccountViewProps {
   onOpenPost?: (post: PortalPost) => void;
   onOpenNewPost?: () => void;
   onShareProfile?: () => void;
-  onToggleJungleAudio?: () => void;
+  onToggleAmbientAudio?: () => void;
   onToggleCritters?: () => void;
   onToggleAmbientWindow?: () => void;
   onSignInGoogle: () => void;
@@ -244,7 +244,7 @@ export function YouAccountView({
   savedCount,
   theme,
   ambianceId,
-  jungleAudioOn = false,
+  ambientAudioOn = false,
   crittersVisible = true,
   ambientWindowEnabled = true,
   travelZoneId = 'israel',
@@ -262,7 +262,7 @@ export function YouAccountView({
   onOpenPost,
   onOpenNewPost,
   onShareProfile,
-  onToggleJungleAudio,
+  onToggleAmbientAudio,
   onToggleCritters,
   onToggleAmbientWindow,
   onSignInGoogle,
@@ -1758,18 +1758,18 @@ export function YouAccountView({
                         <span>{theme === 'dark' ? 'עבור למצב יום' : 'עבור למצב לילה'}</span>
                       </button>
 
-                      {onToggleJungleAudio && (
+                      {onToggleAmbientAudio && (
                         <button
                           type="button"
-                          onClick={onToggleJungleAudio}
+                          onClick={onToggleAmbientAudio}
                           className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                            jungleAudioOn
+                            ambientAudioOn
                               ? 'theme-accent-btn'
-                              : 'bg-[#f4f2eb] dark:bg-[#132922] text-slate-700 dark:text-slate-200'
+                              : 'bg-[var(--surface-muted)] text-[var(--text-primary)]'
                           }`}
                         >
-                          {jungleAudioOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                          <span>{jungleAudioOn ? 'צלילי ג׳ונגל פעילים' : 'הפעל צלילי ג׳ונגל'}</span>
+                          {ambientAudioOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                          <span>{ambientAudioOn ? 'צלילי טבע פעילים' : 'הפעל צלילי טבע'}</span>
                         </button>
                       )}
 

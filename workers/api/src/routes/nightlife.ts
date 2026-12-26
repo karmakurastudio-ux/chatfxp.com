@@ -1,4 +1,5 @@
 import { jsonResponse } from '../lib/http';
+import { sanitizeText, sanitizeUrl } from '../../../shared/textNormalize';
 
 export type NightlifeCategory = 'tonight' | 'clubs' | 'rooftops' | 'bars_cafes' | 'abroad';
 
@@ -351,8 +352,8 @@ async function fetchGooglePlacesVenues(
     return list
       .filter((p) => p.displayName?.text)
       .map((p, idx) => {
-        const name = String(p.displayName?.text || '').trim();
-        const address = String(p.formattedAddress || loc.cityHe).trim();
+        const name = sanitizeText(p.displayName?.text, 120);
+        const address = sanitizeText(p.formattedAddress, 180) || loc.cityHe;
         const pLat = p.location?.latitude;
         const pLng = p.location?.longitude;
         const isOpenNow = Boolean(p.currentOpeningHours?.openNow);
@@ -363,7 +364,7 @@ async function fetchGooglePlacesVenues(
           name,
           category,
           section: categoryToSection(category),
-          typeLabelHe: p.primaryTypeDisplayName?.text || meta.labelHe,
+          typeLabelHe: sanitizeText(p.primaryTypeDisplayName?.text, 80) || meta.labelHe,
           address,
           cityHe: loc.cityHe,
           lat: typeof pLat === 'number' ? pLat : loc.lat,
@@ -381,7 +382,7 @@ async function fetchGooglePlacesVenues(
               : null,
           vibeTags,
           musicVibeHe: vibeTags.join(' · '),
-          mapsUrl: p.googleMapsUri || buildMapsUrl(name, address, pLat, pLng),
+          mapsUrl: sanitizeUrl(p.googleMapsUri, 400) || buildMapsUrl(name, address, pLat, pLng),
           source: 'google_places' as const,
         };
       });
@@ -420,12 +421,12 @@ async function fetchOsmOverpassVenues(
     const venues: NightlifeVenue[] = [];
     for (const el of data.elements || []) {
       const tags = el.tags || {};
-      const name = (tags['name:he'] || tags.name || '').trim();
+      const name = sanitizeText(tags['name:he'] || tags.name, 120);
       if (!name || seen.has(name.toLowerCase())) continue;
       seen.add(name.toLowerCase());
       const eLat = el.lat ?? el.center?.lat;
       const eLng = el.lon ?? el.center?.lon;
-      const street = [tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(' ').trim();
+      const street = sanitizeText([tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(' '), 140);
       const address = street ? `${street}, ${loc.cityHe}` : loc.cityHe;
       const amenity = tags.amenity || 'bar';
       const typeLabelHe =

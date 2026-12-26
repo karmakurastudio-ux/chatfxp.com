@@ -1,5 +1,14 @@
+import {
+  extractXmlTagText,
+  extractXmlTagUrl,
+  sanitizeFeedItem,
+  sanitizeText,
+  sanitizeUrl,
+} from '../../shared/textNormalize';
+
 interface IngestEnv extends Env {
   CLOUDFLARE_WORKER_SECRET?: string;
+  SEO_SERVICE?: Fetcher;
 }
 
 interface FeedItem {
@@ -259,24 +268,6 @@ async function readBoundedText(res: Response, maxBytes = MAX_XML_BYTES): Promise
   return new TextDecoder('utf-8', { fatal: false }).decode(combined);
 }
 
-function decodeXml(raw: string): string {
-  return raw
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function extractTag(block: string, tag: string): string {
-  const m = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i'));
-  return m ? decodeXml(m[1]) : '';
-}
-
 function getFallbackIlItems(): FeedItem[] {
   const nowIso = new Date().toISOString();
   return [
@@ -327,7 +318,7 @@ const FALLBACK_MEME_TOPICS: readonly string[] = [
 ];
 
 function cleanMemeConceptTitle(raw: string): string {
-  return decodeXml(raw)
+  return sanitizeText(raw)
     .replace(/\[(?:OC|Meme|Image|Video)\]/gi, '')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/\s+/g, ' ')
@@ -365,14 +356,14 @@ async function fetchMemeTopicFeed(
     let m: RegExpExecArray | null;
     while ((m = blockRe.exec(xml)) !== null && out.length < 8) {
       const block = m[0];
-      const rawTitle = extractTag(block, 'title');
+      const rawTitle = extractXmlTagText(block, 'title', 200);
       const conceptEn = cleanMemeConceptTitle(rawTitle);
       const normKey = conceptEn.toLowerCase();
       if (!isSafeMemeConcept(conceptEn) || seen.has(normKey)) continue;
       seen.add(normKey);
 
       const atomHref = block.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] || '';
-      const link = (atomHref || extractTag(block, 'link') || feedUrl).slice(0, 300);
+      const link = sanitizeUrl(atomHref || extractXmlTagUrl(block, 'link', 300) || feedUrl, 300);
       const slugHash = normKey.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 28);
       out.push({
         id: `meme-${source}-${slugHash || out.length}`,
@@ -515,20 +506,31 @@ async function fetchRssSource(src: { url: string; source: string; category: stri
     // Hard 256 KB raw byte cap + zero DOM libraries -> < 5 ms CPU
     const xml = await readBoundedText(res, MAX_XML_BYTES);
     const items: FeedItem[] = [];
-    const re = /<item\b[\s\S]*?<\/item>/gi;
+    const re = /<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi;
     let m: RegExpExecArray | null;
     while ((m = re.exec(xml)) !== null && items.length < maxItems) {
       const block = m[0];
-      const title = extractTag(block, 'title').slice(0, 180);
+      const title = extractXmlTagText(block, 'title', 180);
       if (title.length < 4) continue;
+      const atomHref = block.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] || '';
+      const link = sanitizeUrl(atomHref || extractXmlTagUrl(block, 'link', 400), 400);
+      const summary =
+        extractXmlTagText(block, 'description', 240) ||
+        extractXmlTagText(block, 'summary', 240) ||
+        extractXmlTagText(block, 'content', 240);
+      const publishedAt =
+        extractXmlTagText(block, 'pubDate', 80) ||
+        extractXmlTagText(block, 'published', 80) ||
+        extractXmlTagText(block, 'updated', 80) ||
+        new Date().toISOString();
       items.push({
         id: `${src.source.slice(0, 6)}-${items.length}-${title.slice(0, 10)}`,
         title,
-        link: extractTag(block, 'link').slice(0, 400),
-        source: src.source,
-        category: src.category,
-        publishedAt: extractTag(block, 'pubDate') || new Date().toISOString(),
-        summary: extractTag(block, 'description').slice(0, 240),
+        link,
+        source: sanitizeText(src.source, 80),
+        category: sanitizeText(src.category, 80),
+        publishedAt,
+        summary,
       });
     }
     return items;
@@ -728,16 +730,23 @@ async function readFeedSnapshotCached(region: 'il' | 'global', env: IngestEnv, c
   let snap: FeedSnapshot;
   if (rawCoalesced) {
     const parsed = JSON.parse(rawCoalesced) as CoalescedRssSnapshot;
+    const rawItems = region === 'global' ? (parsed.global || getFallbackGlobalItems()) : (parsed.il || getFallbackIlItems());
     snap = {
       region,
       updatedAt: parsed.updatedAt || new Date().toISOString(),
-      items: region === 'global' ? (parsed.global || getFallbackGlobalItems()) : (parsed.il || getFallbackIlItems()),
+      items: rawItems.map((item) => sanitizeFeedItem(item)),
     };
   } else {
     const legacy = await env.FEED_CACHE.get(`feeds:${region}`);
-    snap = legacy
-      ? (JSON.parse(legacy) as FeedSnapshot)
-      : { region, updatedAt: new Date().toISOString(), items: region === 'il' ? getFallbackIlItems() : getFallbackGlobalItems() };
+    if (legacy) {
+      const parsedLegacy = JSON.parse(legacy) as FeedSnapshot;
+      snap = {
+        ...parsedLegacy,
+        items: Array.isArray(parsedLegacy.items) ? parsedLegacy.items.map((item) => sanitizeFeedItem(item)) : [],
+      };
+    } else {
+      snap = { region, updatedAt: new Date().toISOString(), items: region === 'il' ? getFallbackIlItems() : getFallbackGlobalItems() };
+    }
   }
 
   ctx.waitUntil(
@@ -1335,7 +1344,7 @@ function extractMegamixEpisodes(featuredHtml: string, showHtml: string): Megamix
   const featuredTitleMatch = featuredHtml.match(/<title[^>]*>([^<]{2,160})<\/title>/i);
   const featuredDateMatch = featuredCorpus.match(/"(?:uploadDate|datePublished)"\s*:\s*"(\d{4}-\d{2}-\d{2})/i);
   const featuredTitle = featuredTitleMatch?.[1]
-    ? decodeXml(featuredTitleMatch[1]).replace(/\s*\|\s*107\.5\s*FM\s*$/i, '').trim()
+    ? sanitizeText(featuredTitleMatch[1], 160).replace(/\s*\|\s*107\.5\s*FM\s*$/i, '').trim()
     : 'מגה מיקס · פרק 191823 (107.5 FM)';
   byId.set(
     FEATURED_MEGAMIX_ID,
@@ -1360,9 +1369,9 @@ function extractMegamixEpisodes(featuredHtml: string, showHtml: string): Megamix
     if (byId.has(id)) continue;
     let title = `מגה מיקס · פרק ${id}`;
     try {
-      title = JSON.parse(`"${m[3]}"`) as string;
+      title = sanitizeText(JSON.parse(`"${m[3]}"`) as string, 160);
     } catch {
-      title = m[3];
+      title = sanitizeText(m[3], 160);
     }
     const date = (m[4] || '').slice(0, 10);
     const duration = m[6] || undefined;
@@ -1370,7 +1379,7 @@ function extractMegamixEpisodes(featuredHtml: string, showHtml: string): Megamix
       id,
       makeMegamixEntry({
         id,
-        title: title.trim() || `מגה מיקס · פרק ${id}`,
+        title: title || `מגה מיקס · פרק ${id}`,
         date,
         audioUrl,
         duration,
@@ -1412,10 +1421,17 @@ async function getMegamixesSnapshot(env: IngestEnv, ctx: ExecutionContext): Prom
   if (kvRaw) {
     const parsed = JSON.parse(kvRaw) as MegamixSnapshot;
     if (Array.isArray(parsed.episodes) && parsed.episodes.length > 0) {
+      const normalized: MegamixSnapshot = {
+        ...parsed,
+        episodes: parsed.episodes.map((ep) => ({
+          ...ep,
+          title: sanitizeText(ep.title, 160) || ep.title,
+        })),
+      };
       ctx.waitUntil(
         caches.default.put(
           cacheUrl,
-          new Response(kvRaw, {
+          new Response(JSON.stringify(normalized), {
             headers: {
               'Content-Type': 'application/json; charset=utf-8',
               'Cache-Control': 'public, max-age=1800, stale-while-revalidate=7200',
@@ -1423,7 +1439,7 @@ async function getMegamixesSnapshot(env: IngestEnv, ctx: ExecutionContext): Prom
           }),
         ),
       );
-      return parsed;
+      return normalized;
     }
   }
 
@@ -1681,8 +1697,8 @@ async function verifyYouTubeEmbeddable(videoId: string): Promise<{ ok: boolean; 
     const data = (await res.json()) as { author_name?: string; thumbnail_url?: string };
     return {
       ok: true,
-      authorName: typeof data.author_name === 'string' ? data.author_name.trim() : undefined,
-      thumbnailUrl: typeof data.thumbnail_url === 'string' ? data.thumbnail_url.trim() : undefined,
+      authorName: typeof data.author_name === 'string' ? sanitizeText(data.author_name, 100) || undefined : undefined,
+      thumbnailUrl: typeof data.thumbnail_url === 'string' ? sanitizeUrl(data.thumbnail_url, 400) || undefined : undefined,
     };
   } catch {
     return { ok: false };
@@ -1702,13 +1718,13 @@ async function fetchChannelReels(src: (typeof REEL_CHANNEL_SOURCES)[number]): Pr
     const candidates: Array<{ videoId: string; title: string; author: string; publishedAt: string; isShort: boolean }> = [];
 
     for (const block of entries.slice(0, 3)) {
-      const videoId = extractTag(block, 'yt:videoId').trim();
+      const videoId = extractXmlTagText(block, 'yt:videoId', 20);
       if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) continue;
-      const title = extractTag(block, 'title').slice(0, 140);
+      const title = extractXmlTagText(block, 'title', 140);
       if (title.length < 3) continue;
-      const author = extractTag(block, 'name') || src.authorFallback;
-      const publishedAt = extractTag(block, 'published') || new Date().toISOString();
-      const linkHref = block.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] || '';
+      const author = extractXmlTagText(block, 'name', 100) || src.authorFallback;
+      const publishedAt = extractXmlTagText(block, 'published', 80) || new Date().toISOString();
+      const linkHref = sanitizeUrl(block.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] || '', 300);
       const isShort = linkHref.includes('/shorts/') || /#shorts/i.test(title);
       candidates.push({ videoId, title, author, publishedAt, isShort });
     }
@@ -1788,7 +1804,25 @@ async function readReelsSnapshotCached(env: IngestEnv, ctx: ExecutionContext): P
   const raw = await env.FEED_CACHE.get(KV_REELS_KEY);
   let snap: ReelsSnapshot;
   if (raw) {
-    snap = JSON.parse(raw) as ReelsSnapshot;
+    const parsed = JSON.parse(raw) as ReelsSnapshot;
+    snap = {
+      ...parsed,
+      items: Array.isArray(parsed.items)
+        ? parsed.items.map((item) => {
+            const cleanTitle = sanitizeText(item.title, 140) || item.title;
+            const cleanTitleHe = sanitizeText(item.titleHe, 140) || cleanTitle;
+            const cleanAuthor = sanitizeText(item.author, 100) || item.author;
+            const cleanCreator = sanitizeText(item.creatorName, 100) || cleanAuthor;
+            return {
+              ...item,
+              title: cleanTitle,
+              titleHe: cleanTitleHe,
+              author: cleanAuthor,
+              creatorName: cleanCreator,
+            };
+          })
+        : [],
+    };
   } else {
     const fresh = await refreshReelsCron(env);
     snap = { version: 1, updatedAt: new Date().toISOString(), sha256: '', items: fresh.items };
@@ -1851,14 +1885,14 @@ async function fetchBarMitzvahLookup(dob: string, afterSunset: boolean, ctx: Exe
     const res = await fetch(convUrl, { headers: { 'User-Agent': 'chatfxp-barmitzvah/1.0' }, signal: AbortSignal.timeout(3000) });
     if (res.ok) {
       const conv = (await res.json()) as { hy?: number; hm?: string; hd?: number; hebrew?: string };
-      if (conv.hebrew) hebrewBirthDateHe = conv.hebrew;
+      if (conv.hebrew) hebrewBirthDateHe = sanitizeText(conv.hebrew, 120) || hebrewBirthDateHe;
       if (typeof conv.hy === 'number' && conv.hm && typeof conv.hd === 'number') {
         const bmYear = conv.hy + 13;
         const h2gUrl = `https://www.hebcal.com/converter?cfg=json&hy=${bmYear}&hm=${encodeURIComponent(conv.hm)}&hd=${conv.hd}&h2g=1`;
         const h2gRes = await fetch(h2gUrl, { headers: { 'User-Agent': 'chatfxp-barmitzvah/1.0' }, signal: AbortSignal.timeout(3000) });
         if (h2gRes.ok) {
           const h2g = (await h2gRes.json()) as { gy?: number; gm?: number; gd?: number; hebrew?: string };
-          if (h2g.hebrew) barMitzvahHebrewDateHe = h2g.hebrew;
+          if (h2g.hebrew) barMitzvahHebrewDateHe = sanitizeText(h2g.hebrew, 120) || barMitzvahHebrewDateHe;
           if (h2g.gy && h2g.gm && h2g.gd) {
             const bmIso = `${h2g.gy}-${String(h2g.gm).padStart(2, '0')}-${String(h2g.gd).padStart(2, '0')}`;
             barMitzvahGregorianDateHe = bmIso;
@@ -1874,7 +1908,7 @@ async function fetchBarMitzvahLookup(dob: string, afterSunset: boolean, ctx: Exe
               const pData = (await pRes.json()) as { items?: Array<{ category?: string; hebrew?: string; title?: string; date?: string }> };
               const parashaItem = (pData.items || []).find((it) => it.category === 'parashat');
               if (parashaItem) {
-                parashaHe = parashaItem.hebrew || parashaItem.title || parashaHe;
+                parashaHe = sanitizeText(parashaItem.hebrew || parashaItem.title, 120) || parashaHe;
                 if (parashaItem.date) shabbatDateHe = parashaItem.date.slice(0, 10);
               }
             }
@@ -2254,7 +2288,15 @@ export default {
     if (path === '/api/ingest/meme-topics' && request.method === 'GET') {
       const raw = await env.FEED_CACHE.get(KV_MEME_TOPICS_KEY);
       if (raw) {
-        return cachedJson({ ok: true, ...(JSON.parse(raw) as MemeTopicsSnapshot) }, 600);
+        const parsed = JSON.parse(raw) as MemeTopicsSnapshot;
+        const normalizedTopics = Array.isArray(parsed.topics)
+          ? parsed.topics.map((t) => ({
+              ...t,
+              conceptEn: sanitizeText(t.conceptEn, 140) || t.conceptEn,
+              link: sanitizeUrl(t.link, 300) || t.link,
+            }))
+          : [];
+        return cachedJson({ ok: true, ...parsed, topics: normalizedTopics }, 600);
       }
       const fresh = await refreshMemeTopicsCron(env);
       return cachedJson({ ok: true, version: 1, updatedAt: new Date().toISOString(), topics: fresh.topics }, 600);
@@ -2395,14 +2437,24 @@ export default {
         });
         if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
           const html = await readBoundedText(res, 65_536);
-          const ogTitle = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']{1,160})["']/i)
-            || html.match(/<title[^>]*>([^<]{1,160})<\/title>/i);
-          const ogDesc = html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']{1,240})["']/i)
-            || html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']{1,240})["']/i);
-          const ogImg = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']{1,400})["']/i);
-          if (ogTitle?.[1]) title = decodeXml(ogTitle[1]);
-          if (ogDesc?.[1]) description = decodeXml(ogDesc[1]);
-          if (ogImg?.[1] && isSafeExternalUrl(ogImg[1])) imageUrl = ogImg[1];
+          const ogTitle =
+            html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']{1,240})["']/i) ||
+            html.match(/<meta[^>]+content=["']([^"']{1,240})["'][^>]+property=["']og:title["']/i) ||
+            html.match(/<title[^>]*>([^<]{1,240})<\/title>/i);
+          const ogDesc =
+            html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']{1,360})["']/i) ||
+            html.match(/<meta[^>]+content=["']([^"']{1,360})["'][^>]+property=["']og:description["']/i) ||
+            html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']{1,360})["']/i) ||
+            html.match(/<meta[^>]+content=["']([^"']{1,360})["'][^>]+name=["']description["']/i);
+          const ogImg =
+            html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']{1,500})["']/i) ||
+            html.match(/<meta[^>]+content=["']([^"']{1,500})["'][^>]+property=["']og:image["']/i);
+          if (ogTitle?.[1]) title = sanitizeText(ogTitle[1], 180) || title;
+          if (ogDesc?.[1]) description = sanitizeText(ogDesc[1], 240) || description;
+          if (ogImg?.[1]) {
+            const cleanImg = sanitizeUrl(ogImg[1], 400);
+            if (cleanImg && isSafeExternalUrl(cleanImg)) imageUrl = cleanImg;
+          }
         }
       } catch {
         // Return clean domain fallback
@@ -2453,9 +2505,74 @@ export default {
     if (controller.cron === '*/20 * * * *') {
       ctx.waitUntil(Promise.all([refreshFeedsCron(env), refreshMemeTopicsCron(env)]));
     } else if (controller.cron === '*/30 * * * *') {
-      ctx.waitUntil(Promise.all([refreshMarketsCron(env), refreshDailySnapshotCron(env), refreshReelsCron(env)]));
+      ctx.waitUntil(
+        Promise.all([
+          refreshMarketsCron(env),
+          refreshDailySnapshotCron(env),
+          refreshReelsCron(env),
+          maybeTriggerDailyGscSync(env),
+          maybeTriggerWeeklySeoLoop(env),
+        ]),
+      );
     } else {
-      ctx.waitUntil(Promise.all([refreshFeedsCron(env), refreshMarketsCron(env), refreshDailySnapshotCron(env), refreshMemeTopicsCron(env), refreshReelsCron(env)]));
+      ctx.waitUntil(
+        Promise.all([
+          refreshFeedsCron(env),
+          refreshMarketsCron(env),
+          refreshDailySnapshotCron(env),
+          refreshMemeTopicsCron(env),
+          refreshReelsCron(env),
+          maybeTriggerDailyGscSync(env),
+          maybeTriggerWeeklySeoLoop(env),
+        ]),
+      );
     }
   },
 } satisfies ExportedHandler<IngestEnv>;
+
+/**
+ * Triggers chatfxp-seo's daily Google Search Console sync at most once per UTC day
+ * (after 04:00 UTC / 06:00 Israel time) via Service Binding, keeping total account
+ * Cron Triggers at 5/5 on Cloudflare Free Tier.
+ */
+async function maybeTriggerDailyGscSync(env: IngestEnv): Promise<void> {
+  if (!env.SEO_SERVICE || !env.CLOUDFLARE_WORKER_SECRET) return;
+  const now = new Date();
+  if (now.getUTCHours() < 4) return;
+  const todayKey = now.toISOString().slice(0, 10);
+  try {
+    const existing = await env.FEED_CACHE.getWithMetadata<{ dateKey?: string }>('seo:gsc:daily_report:v1');
+    if (existing.metadata?.dateKey === todayKey) return;
+    await env.SEO_SERVICE.fetch('https://chatfxp-seo.internal/api/seo/gsc/sync', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.CLOUDFLARE_WORKER_SECRET}` },
+    });
+  } catch {
+    // Non-fatal: never disrupt RSS/markets/reels cron if GSC is unconfigured or upstream fails
+  }
+}
+
+/**
+ * Triggers chatfxp-seo's autonomous weekly SEO loop at most once every 7 days
+ * (after 05:00 UTC, following the daily GSC sync) via Service Binding, keeping
+ * total account Cron Triggers at 5/5 on Cloudflare Free Tier.
+ */
+async function maybeTriggerWeeklySeoLoop(env: IngestEnv): Promise<void> {
+  if (!env.SEO_SERVICE || !env.CLOUDFLARE_WORKER_SECRET) return;
+  const now = new Date();
+  if (now.getUTCHours() < 5) return;
+  try {
+    const existing = await env.FEED_CACHE.getWithMetadata<{ lastWeeklyRunDate?: string }>('seo:auto:audit_log:v1');
+    const lastDate = existing.metadata?.lastWeeklyRunDate;
+    if (lastDate) {
+      const daysSince = (now.getTime() - Date.parse(`${lastDate}T00:00:00Z`)) / 86_400_000;
+      if (Number.isFinite(daysSince) && daysSince < 7) return;
+    }
+    await env.SEO_SERVICE.fetch('https://chatfxp-seo.internal/api/seo/auto/run', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.CLOUDFLARE_WORKER_SECRET}` },
+    });
+  } catch {
+    // Non-fatal: never disrupt ingest cron
+  }
+}

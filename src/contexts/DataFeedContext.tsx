@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useLocale } from '../core/locale/LocaleContext';
+import { cleanDisplayText } from '../core/text/cleanDisplayText';
 import {
   fetchLiveCryptoQuotes,
   fetchLiveStockQuotes,
@@ -27,6 +29,7 @@ interface DataFeedContextValue {
 const DataFeedContext = createContext<DataFeedContextValue | null>(null);
 
 export function DataFeedProvider({ children }: { children: ReactNode }) {
+  const { region } = useLocale();
   const [articles, setArticles] = useState<RssArticle[]>(() => getCachedRssArticles());
   const [cryptoQuotes, setCryptoQuotes] = useState<MarketQuoteItem[]>(() => getCachedMarkets().crypto);
   const [stockQuotes, setStockQuotes] = useState<MarketQuoteItem[]>(() => getCachedMarkets().stocks);
@@ -35,13 +38,16 @@ export function DataFeedProvider({ children }: { children: ReactNode }) {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number>(() => Date.now());
   const [activeReaderArticle, setActiveReaderArticle] = useState<RssArticle | null>(null);
 
-  const refreshRss = useCallback(async (force = false) => {
-    const items = await fetchResilientRssFeed(force);
-    if (items.length > 0) {
-      setArticles(items);
-      setLastUpdatedAt(Date.now());
-    }
-  }, []);
+  const refreshRss = useCallback(
+    async (force = false) => {
+      const items = await fetchResilientRssFeed(force, region.rssRegion);
+      if (items.length > 0) {
+        setArticles(items);
+        setLastUpdatedAt(Date.now());
+      }
+    },
+    [region.rssRegion],
+  );
 
   const refreshMarkets = useCallback(async (force = false) => {
     const [crypto, stocks] = await Promise.all([
@@ -56,7 +62,15 @@ export function DataFeedProvider({ children }: { children: ReactNode }) {
   const refreshEvents = useCallback(async () => {
     if (!isApiConfigured()) return;
     const evts = await fetchApiEvents();
-    if (evts) setCalendarEvents(evts);
+    if (evts) {
+      setCalendarEvents(
+        evts.map((ev) => ({
+          ...ev,
+          title: cleanDisplayText(ev.title, 140),
+          description: cleanDisplayText(ev.description, 240),
+        })),
+      );
+    }
   }, []);
 
   const refreshAll = useCallback(
@@ -71,7 +85,7 @@ export function DataFeedProvider({ children }: { children: ReactNode }) {
     [refreshRss, refreshMarkets, refreshEvents],
   );
 
-  // Initial hydration + RSS every 5m + Markets every 5m (matching Worker edge cache TTL)
+  // Initial hydration + RSS every 5m + Markets every 5m (re-hydrates cleanly on region flip)
   useEffect(() => {
     void refreshAll(false);
     const rssTimer = window.setInterval(() => void refreshRss(true), 5 * 60_000);

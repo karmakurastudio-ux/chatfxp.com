@@ -484,7 +484,12 @@ export default {
       return wrapped;
     };
 
-    // 1. SEO, Public HTML Previews (/topics, /topic/*, /category/*) & AI Directory files -> dedicated chatfxp-seo Service Binding
+    // 1. Authenticated GSC & Autonomous SEO Loop admin routes -> direct chatfxp-seo Service Binding (never edge-cached)
+    if ((path.startsWith('/api/seo/gsc/') || path.startsWith('/api/seo/auto/')) && env.SEO_SERVICE) {
+      return env.SEO_SERVICE.fetch(request);
+    }
+
+    // 1a. SEO, Public HTML Previews (/topics, /topic/*, /category/*) & AI Directory files -> dedicated chatfxp-seo Service Binding
     if (isSeoPublicRoute(path) && env.SEO_SERVICE) {
       const seoUrl = new URL(url.toString());
       if (SEO_PATHS.has(path) && !seoUrl.searchParams.has('host')) {

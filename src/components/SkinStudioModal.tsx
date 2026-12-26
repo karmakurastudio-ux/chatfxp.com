@@ -71,7 +71,7 @@ export function SkinStudioModal({
       anchorEl={anchorEl}
       preferredWidth={620}
       ariaLabel="סטודיו ערכות עיצוב ותלבושות"
-      className="rounded-2xl sm:rounded-3xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] backdrop-blur-xl border shadow-[0_24px_64px_rgba(15,23,42,0.22)] max-h-[min(78dvh,640px)] overflow-hidden"
+      className="rounded-2xl sm:rounded-3xl bg-[var(--surface-elevated)] border border-[var(--border)] shadow-[0_24px_64px_rgba(15,23,42,0.22)] max-h-[min(78dvh,640px)] overflow-hidden"
     >
       {/* Clean Bright Header */}
       <div

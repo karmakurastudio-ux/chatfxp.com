@@ -9,6 +9,9 @@
     "logs": { "enabled": true, "head_sampling_rate": 1 },
     "traces": { "enabled": true, "head_sampling_rate": 0.05 }
   },
+  "ai": {
+    "binding": "AI"
+  },
   "kv_namespaces": [
     {
       "binding": "FEED_CACHE",
@@ -16,6 +19,14 @@
     }
   ],
   "vars": {
-    "ROOT_DOMAIN": "chatfxp.com"
+    "ROOT_DOMAIN": "chatfxp.com",
+    "AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+    // Optional override (e.g. "sc-domain:chatfxp.com" or "https://chatfxp.com/"). Leave blank to auto-detect.
+    "GSC_SITE_URL": ""
   }
+  // Required Worker secrets (set via `wrangler secret put`, never commit):
+  // - GSC_SERVICE_ACCOUNT_JSON: Google Cloud Service Account JSON key
+  // - CLOUDFLARE_WORKER_SECRET: shared Bearer secret for /api/seo/gsc/* & /api/seo/auto/* admin triggers
+  // Note: Daily GSC sync & weekly auto-loop are triggered via chatfxp-ingest's existing cron (Service Binding)
+  // to stay within Cloudflare Free-Tier's 5-cron account limit.
 }

@@ -1,4 +1,5 @@
 import type { RssArticle, RssTopicId } from '../types/portal';
+import { cleanDisplayText, cleanDisplayUrl } from '../core/text/cleanDisplayText';
 import { fetchApiFeeds, isApiConfigured } from './apiClient';
 import { readTtlCache, writeTtlCache } from './ttlCache';
 
@@ -112,7 +113,19 @@ export const FALLBACK_RSS_HEADLINES: readonly RssArticle[] = [
 ];
 
 function stripHtml(input: string): string {
-  return input.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return cleanDisplayText(input);
+}
+
+function sanitizeArticle(a: RssArticle): RssArticle {
+  return {
+    ...a,
+    title: cleanDisplayText(a.title, 200),
+    summary: cleanDisplayText(a.summary, 260),
+    sourceName: cleanDisplayText(a.sourceName, 80),
+    topicLabelHe: cleanDisplayText(a.topicLabelHe, 60),
+    categoryHe: cleanDisplayText(a.categoryHe, 60),
+    link: cleanDisplayUrl(a.link),
+  };
 }
 
 async function fetchWithTimeout(url: string, timeoutMs = 5000): Promise<Response> {
@@ -147,7 +160,7 @@ async function fetchViaRss2Json(src: (typeof PUBLIC_RSS_SOURCES)[number]): Promi
     topicLabelHe: src.topicLabelHe,
     title: stripHtml(item.title || ''),
     summary: stripHtml(item.description || '').slice(0, 260),
-    link: item.link || '',
+    link: cleanDisplayUrl(item.link || ''),
     publishedAt: item.pubDate || new Date().toISOString(),
     categoryHe: src.topicLabelHe,
     isLive: true,
@@ -165,7 +178,7 @@ async function fetchViaAllOriginsXml(src: (typeof PUBLIC_RSS_SOURCES)[number]): 
   return nodes
     .map((node, i) => {
       const title = stripHtml(node.querySelector('title')?.textContent || '');
-      const link = (node.querySelector('link')?.textContent || '').trim();
+      const link = cleanDisplayUrl(node.querySelector('link')?.textContent || '');
       const summary = stripHtml(node.querySelector('description')?.textContent || '').slice(0, 260);
       const publishedAt = (node.querySelector('pubDate')?.textContent || '').trim() || new Date().toISOString();
       return {
@@ -188,46 +201,53 @@ async function fetchViaAllOriginsXml(src: (typeof PUBLIC_RSS_SOURCES)[number]): 
 function mapCategoryToTopicId(category: string, source: string): RssTopicId {
   const text = `${category} ${source}`.toLowerCase();
   if (text.includes('תרבות') || text.includes('מוזיקה') || text.includes('בידור')) return 'music_celebs';
-  if (text.includes('טק') || text.includes('טכנולוג') || text.includes('כלכליסט')) return 'invest_tech';
+  if (text.includes('טק') || text.includes('טכנולוג') || text.includes('כלכליסט') || text.includes('tech')) return 'invest_tech';
   return 'economy';
 }
 
 export function getCachedRssArticles(): RssArticle[] {
   const cached = readTtlCache<RssArticle[]>(RSS_CACHE_KEY);
-  return cached?.value?.length ? cached.value : [...FALLBACK_RSS_HEADLINES];
+  const raw = cached?.value?.length ? cached.value : [...FALLBACK_RSS_HEADLINES];
+  return raw.map(sanitizeArticle);
 }
 
 /**
  * Resilient CORS-safe RSS pipeline:
- * 1) Cloudflare Free-Tier Worker `/api/feeds?region=il` (edge Cache API + KV snapshot)
+ * 1) Cloudflare Free-Tier Worker `/api/feeds?region=il|global` (edge Cache API + KV snapshot)
  * 2) Same-origin `/api/rss` fallback (when running with local Express server)
- * 3) TTL localStorage cache / clean Hebrew fallback headlines (zero noisy CORS errors)
+ * 3) TTL localStorage cache / clean fallback headlines (zero noisy CORS errors)
  */
-export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssArticle[]> {
-  const cached = readTtlCache<RssArticle[]>(RSS_CACHE_KEY);
+export async function fetchResilientRssFeed(
+  forceRefresh = false,
+  region: 'il' | 'global' = 'il',
+): Promise<RssArticle[]> {
+  const cacheKey = region === 'global' ? `${RSS_CACHE_KEY}:global` : RSS_CACHE_KEY;
+  const cached = readTtlCache<RssArticle[]>(cacheKey);
   if (cached && !cached.isStale && cached.value.length > 0 && !forceRefresh) {
-    return cached.value;
+    return cached.value.map(sanitizeArticle);
   }
 
   // Tier 1: Cloudflare Worker /api/feeds edge-cached proxy
   if (isApiConfigured()) {
     try {
-      const apiItems = await fetchApiFeeds('il');
+      const apiItems = await fetchApiFeeds(region);
       if (apiItems && apiItems.length > 0) {
-        const mapped: RssArticle[] = apiItems.map((item) => ({
-          id: item.id,
-          sourceId: item.source.includes('כלכליסט') ? 'calcalist' : item.source.includes('וואלה') ? 'walla' : 'ynet',
-          sourceName: item.source,
-          topicId: mapCategoryToTopicId(item.category, item.source),
-          topicLabelHe: item.category || 'חדשות',
-          title: item.title,
-          summary: item.summary,
-          link: item.link,
-          publishedAt: item.publishedAt,
-          categoryHe: item.category || 'חדשות',
-          isLive: true,
-        }));
-        writeTtlCache(RSS_CACHE_KEY, mapped, RSS_TTL_MS);
+        const mapped: RssArticle[] = apiItems.map((item) =>
+          sanitizeArticle({
+            id: item.id,
+            sourceId: item.source.includes('כלכליסט') ? 'calcalist' : item.source.includes('וואלה') ? 'walla' : 'ynet',
+            sourceName: item.source,
+            topicId: mapCategoryToTopicId(item.category, item.source),
+            topicLabelHe: item.category || (region === 'global' ? 'Global News' : 'חדשות'),
+            title: item.title,
+            summary: item.summary,
+            link: item.link,
+            publishedAt: item.publishedAt,
+            categoryHe: item.category || (region === 'global' ? 'Global News' : 'חדשות'),
+            isLive: true,
+          }),
+        );
+        writeTtlCache(cacheKey, mapped, RSS_TTL_MS);
         return mapped;
       }
     } catch {
@@ -241,8 +261,8 @@ export async function fetchResilientRssFeed(forceRefresh = false): Promise<RssAr
     if (res.ok) {
       const data = (await res.json()) as { items?: RssArticle[] };
       if (Array.isArray(data.items) && data.items.length >= 3) {
-        const clean = data.items.filter((a) => a?.title?.trim());
-        writeTtlCache(RSS_CACHE_KEY, clean, RSS_TTL_MS);
+        const clean = data.items.filter((a) => a?.title?.trim()).map(sanitizeArticle);
+        writeTtlCache(cacheKey, clean, RSS_TTL_MS);
         return clean;
       }
     }

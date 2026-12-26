@@ -1,4 +1,5 @@
 import { jsonResponse } from '../lib/http';
+import { sanitizeText } from '../../../shared/textNormalize';
 
 interface CfGeoProps {
   country?: string;
@@ -421,7 +422,7 @@ async function fetchHebcalYearItems(yearArg: string): Promise<Array<{ nameHe: st
   for (const item of items) {
     if (item.category && item.category !== 'holiday') continue;
     const dateIso = String(item.date || '').slice(0, 10);
-    const nameHe = String(item.hebrew || item.title || '').trim();
+    const nameHe = sanitizeText(item.hebrew || item.title, 120);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || !nameHe) continue;
     out.push({ nameHe, dateIso });
   }
@@ -471,9 +472,10 @@ async function resolveNextHebrewHoliday(
       FALLBACK_HEBREW_HOLIDAYS[FALLBACK_HEBREW_HOLIDAYS.length - 1];
   }
 
+  const cleanNameHe = sanitizeText(upcoming.nameHe, 120) || upcoming.nameHe;
   return {
-    nameHe: upcoming.nameHe,
-    titleHe: upcoming.nameHe,
+    nameHe: cleanNameHe,
+    titleHe: cleanNameHe,
     dateIso: upcoming.dateIso,
     daysUntil: computeDaysUntil(todayIso, upcoming.dateIso),
   };
@@ -513,7 +515,7 @@ async function resolveNextLocalHoliday(
         const raw = (await res.json()) as Array<{ date?: string; localName?: string; name?: string }>;
         list = (Array.isArray(raw) ? raw : [])
           .map((item) => ({
-            name: String(item.localName || item.name || '').trim(),
+            name: sanitizeText(item.localName || item.name, 120),
             dateIso: String(item.date || '').slice(0, 10),
           }))
           .filter((item) => item.name.length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(item.dateIso));
@@ -529,9 +531,10 @@ async function resolveNextLocalHoliday(
 
   const upcoming = (list || []).find((h) => h.dateIso >= todayIso);
   if (!upcoming) return null;
+  const cleanName = sanitizeText(upcoming.name, 120) || upcoming.name;
   return {
-    name: upcoming.name,
-    titleHe: upcoming.name,
+    name: cleanName,
+    titleHe: cleanName,
     dateIso: upcoming.dateIso,
     daysUntil: computeDaysUntil(todayIso, upcoming.dateIso),
   };

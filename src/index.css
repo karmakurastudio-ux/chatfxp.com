@@ -324,6 +324,17 @@
   --theme-gold-fg: #1b1407;
   --theme-gold-soft: rgba(199, 146, 54, 0.14);
   --theme-gold-text: #8c621b;
+  /* Semantic Theme Tokens (Single Source of Truth for shell & popovers) */
+  --surface: var(--portal-surface);
+  --surface-elevated: #ffffff;
+  --surface-muted: #f3f5f1;
+  --accent: var(--theme-accent);
+  --accent-hover: var(--theme-accent-hover);
+  --accent-fg: var(--theme-accent-fg);
+  --accent-soft: var(--theme-accent-soft);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --border: var(--portal-border);
 }
 
 .dark {
@@ -345,6 +356,17 @@
   --theme-gold-fg: #140f05;
   --theme-gold-soft: rgba(226, 179, 91, 0.16);
   --theme-gold-text: #f3cf87;
+  /* Semantic Theme Tokens (Dark) */
+  --surface: var(--portal-surface);
+  --surface-elevated: #112620;
+  --surface-muted: #0a1914;
+  --accent: var(--theme-accent);
+  --accent-hover: var(--theme-accent-hover);
+  --accent-fg: var(--theme-accent-fg);
+  --accent-soft: var(--theme-accent-soft);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --border: var(--portal-border);
 }
 
 /* Classic White · Neutral Graphite Override */

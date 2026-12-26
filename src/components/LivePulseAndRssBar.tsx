@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { useDataFeedContext } from '../contexts/DataFeedContext';
 import { useLocationContext } from '../contexts/LocationContext';
+import { useLocale } from '../core/locale/LocaleContext';
+import { cleanDisplayText } from '../core/text/cleanDisplayText';
 import { type LocationPreset } from '../services/locationService';
 import { GlobalLocationPicker } from './GlobalLocationPicker';
 import { formatMarketPrice } from '../services/marketsService';
@@ -822,19 +824,19 @@ interface ContextRssAutoFlipBarProps {
 
 type TickerTab = 'news' | 'stocks' | 'crypto' | 'culture';
 
-const TICKER_TABS: ReadonlyArray<{ id: TickerTab; labelHe: string }> = [
-  { id: 'news', labelHe: 'חדשות' },
-  { id: 'stocks', labelHe: 'מניות' },
-  { id: 'crypto', labelHe: 'קריפטו' },
-  { id: 'culture', labelHe: 'תרבות' },
+const TICKER_TABS: ReadonlyArray<{ id: TickerTab; labelHe: string; labelEn: string }> = [
+  { id: 'news', labelHe: 'חדשות', labelEn: 'News' },
+  { id: 'stocks', labelHe: 'מניות', labelEn: 'Stocks' },
+  { id: 'crypto', labelHe: 'קריפטו', labelEn: 'Crypto' },
+  { id: 'culture', labelHe: 'תרבות', labelEn: 'Culture' },
 ];
 
 /**
  * Bottom Multi-Tab Live Ticker:
- * - Tabs: חדשות / מניות / קריפטו / תרבות
+ * - Tabs: חדשות / מניות / קריפטו / תרבות (or News / Stocks / Crypto / Culture)
  * - Pause on hover
  * - Green/Red % change badges for Crypto & Stocks (CoinGecko + markets refreshed every 60s)
- * - Clicking any headline opens the in-app frosted-glass ArticleReaderModal
+ * - Clicking any headline opens the anchored news/markets popup or in-app ArticleReaderModal
  */
 export function ContextRssAutoFlipBar({
   compactOnScroll = false,
@@ -844,6 +846,8 @@ export function ContextRssAutoFlipBar({
   onOpenInfoPopup,
   compact = false,
 }: ContextRssAutoFlipBarProps) {
+  const { dir, region } = useLocale();
+  const isEn = region.language === 'en';
   const {
     newsArticles,
     cultureArticles,
@@ -888,23 +892,25 @@ export function ContextRssAutoFlipBar({
 
   const currentArticle = !isMarketTab && activeArticles.length > 0 ? activeArticles[index % activeArticles.length] : null;
   const currentQuote = isMarketTab && activeMarkets.length > 0 ? activeMarkets[index % activeMarkets.length] : null;
+  const currentTitle = currentArticle ? cleanDisplayText(currentArticle.title, 200) : '';
+  const currentSource = currentArticle ? cleanDisplayText(currentArticle.sourceName, 80) : '';
 
   return (
     <>
       <div
-        dir="rtl"
+        dir={dir}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
         className={`group/ticker relative flex items-center gap-2.5 min-w-0 overflow-hidden ${
           inlineBottom
             ? 'flex-1 h-11 px-1'
             : compact
-              ? 'px-3 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80'
-              : 'px-3 sm:px-6 lg:px-8 h-10 border-b border-[#e2e5dc]/80 dark:border-[#1c352c]/80 bg-[#f8f7f2]/95 dark:bg-[#0a1915]/95'
+              ? 'px-3 py-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]'
+              : 'px-3 sm:px-6 lg:px-8 h-10 border-b border-[var(--border)] bg-[var(--surface)]'
         }`}
       >
         {/* Spacious Category Switcher */}
-        <div className="hidden sm:flex items-center gap-1 shrink-0 bg-black/[0.04] dark:bg-white/[0.06] rounded-xl p-1 border border-black/[0.07] dark:border-white/10">
+        <div className="hidden sm:flex items-center gap-1 shrink-0 bg-[var(--surface-muted)] rounded-xl p-1 border border-[var(--border)]">
           {TICKER_TABS.map((t) => {
             const active = tab === t.id;
             return (
@@ -915,11 +921,11 @@ export function ContextRssAutoFlipBar({
                 style={active ? { color: 'var(--theme-accent-text)' } : undefined}
                 className={`h-7 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-white dark:bg-[#132922] shadow-xs'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    ? 'bg-[var(--surface-elevated)] shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {t.labelHe}
+                {isEn ? t.labelEn : t.labelHe}
               </button>
             );
           })}
@@ -943,10 +949,10 @@ export function ContextRssAutoFlipBar({
                         onOpenNewsHub();
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/85 dark:bg-[#10241e]/85 border border-black/10 dark:border-white/10 text-xs whitespace-nowrap shrink-0 hover:border-[var(--theme-accent)] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] text-xs whitespace-nowrap shrink-0 hover:border-[var(--accent)] transition-colors cursor-pointer"
                   >
-                    <span className="font-bold text-slate-950 dark:text-white">{q.symbol}</span>
-                    <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100">
+                    <span className="font-bold text-[var(--text-primary)]">{cleanDisplayText(q.symbol, 20)}</span>
+                    <span className="font-mono tabular-nums text-[var(--text-primary)]">
                       {formatMarketPrice(q)}
                     </span>
                     <span
@@ -964,7 +970,9 @@ export function ContextRssAutoFlipBar({
                 );
               })}
               {!currentQuote && (
-                <span className="text-xs text-slate-600 dark:text-slate-300">טוען נתוני שוק...</span>
+                <span className="text-xs text-[var(--text-secondary)]">
+                  {isEn ? 'Loading market quotes...' : 'טוען נתוני שוק...'}
+                </span>
               )}
             </div>
           ) : currentArticle ? (
@@ -980,16 +988,16 @@ export function ContextRssAutoFlipBar({
                   }
                 }}
                 aria-expanded={headlinesPopoverOpen}
-                title="הצג רשימת הכותרות האחרונות"
+                title={isEn ? 'Show latest headlines' : 'הצג רשימת הכותרות האחרונות'}
                 className="inline-flex items-center gap-1.5 px-3 py-1 h-8.5 rounded-xl text-xs lg:text-[13px] font-bold border whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 style={{
-                  backgroundColor: 'var(--theme-accent-soft)',
+                  backgroundColor: 'var(--accent-soft)',
                   color: 'var(--theme-accent-text)',
-                  borderColor: 'color-mix(in srgb, var(--theme-accent) 26%, transparent)',
+                  borderColor: 'color-mix(in srgb, var(--accent) 26%, transparent)',
                 }}
               >
                 <Flame className="w-3.5 h-3.5 shrink-0" />
-                <span>{currentArticle.sourceName}</span>
+                <span>{currentSource}</span>
               </button>
               <button
                 type="button"
@@ -1002,60 +1010,60 @@ export function ContextRssAutoFlipBar({
                   }
                 }}
                 aria-expanded={headlinesPopoverOpen}
-                className="flex-1 min-w-0 text-right py-1 px-1.5 cursor-pointer group/hl"
-                title={`${currentArticle.title} — לחץ לרשימת הכותרות האחרונות`}
+                className="flex-1 min-w-0 text-start py-1 px-1.5 cursor-pointer group/hl"
+                title={`${currentTitle} — ${isEn ? 'Click for latest headlines' : 'לחץ לרשימת הכותרות האחרונות'}`}
               >
                 <span
                   key={`${tab}-${currentArticle.id || index}`}
-                  className="block w-full truncate text-[13.5px] lg:text-[14.5px] font-semibold leading-snug text-slate-900 dark:text-[#eef5ee] group-hover/hl:text-[var(--theme-accent-text)] transition-colors"
+                  className="block w-full truncate text-[13.5px] lg:text-[14.5px] font-semibold leading-snug text-[var(--text-primary)] group-hover/hl:text-[var(--theme-accent-text)] transition-colors"
                 >
-                  {currentArticle.title}
+                  {currentTitle}
                 </span>
               </button>
             </>
           ) : (
-            <span className="text-xs text-slate-500 dark:text-slate-400 px-1">
-              טוען מבזקים חיים...
+            <span className="text-xs text-[var(--text-secondary)] px-1">
+              {isEn ? 'Loading live headlines...' : 'טוען מבזקים חיים...'}
             </span>
           )}
 
           {/* Hover-only floating controls pill — occupies zero horizontal space at rest */}
-          <div className="absolute left-0 inset-y-0 flex items-center gap-0.5 pl-0.5 pr-4 opacity-0 pointer-events-none group-hover/ticker:opacity-100 group-hover/ticker:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity duration-150 bg-gradient-to-r from-[#fbfaf6] via-[#fbfaf6]/95 to-transparent dark:from-[#071310] dark:via-[#071310]/95 dark:to-transparent">
+          <div className="absolute end-0 inset-y-0 flex items-center gap-0.5 ps-4 pe-0.5 opacity-0 pointer-events-none group-hover/ticker:opacity-100 group-hover/ticker:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity duration-150 bg-[var(--surface)]/95">
             {currentArticle && !compactOnScroll && (
               <button
                 type="button"
-                onClick={() => onStartTopicFromHeadline(currentArticle.title, currentArticle.link || '')}
-                className="hidden lg:inline-flex items-center gap-1 h-6.5 px-2 rounded-md text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:text-[#0b4f38] dark:hover:text-emerald-300 hover:bg-emerald-500/12 whitespace-nowrap transition-colors"
-                title="פתח דיון בקהילה על מבזק זה"
+                onClick={() => onStartTopicFromHeadline(currentTitle, currentArticle.link || '')}
+                className="hidden lg:inline-flex items-center gap-1 h-6.5 px-2 rounded-md text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)] whitespace-nowrap transition-colors"
+                title={isEn ? 'Discuss this headline in the community' : 'פתח דיון בקהילה על מבזק זה'}
               >
                 <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
-                <span>דיון</span>
+                <span>{isEn ? 'Discuss' : 'דיון'}</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => listLength > 0 && setIndex((prev) => (prev - 1 + listLength) % listLength)}
-              aria-label="כותרת קודמת"
-              title="כותרת קודמת"
-              className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-emerald-500/12 transition-colors"
+              aria-label={isEn ? 'Previous headline' : 'כותרת קודמת'}
+              title={isEn ? 'Previous headline' : 'כותרת קודמת'}
+              className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--accent-soft)] transition-colors"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => listLength > 0 && setIndex((prev) => (prev + 1) % listLength)}
-              aria-label="כותרת הבאה"
-              title="כותרת הבאה"
-              className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-emerald-500/12 transition-colors"
+              aria-label={isEn ? 'Next headline' : 'כותרת הבאה'}
+              title={isEn ? 'Next headline' : 'כותרת הבאה'}
+              className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--accent-soft)] transition-colors"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => void handleRefresh()}
-              aria-label="רענן מבזקים ושווקים"
-              title="רענן מבזקים"
-              className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-emerald-500/12 transition-colors"
+              aria-label={isEn ? 'Refresh feeds and markets' : 'רענן מבזקים ושווקים'}
+              title={isEn ? 'Refresh' : 'רענן מבזקים'}
+              className="w-6.5 h-6.5 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--accent-soft)] transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
@@ -1063,27 +1071,32 @@ export function ContextRssAutoFlipBar({
         </div>
       </div>
 
-      {/* Viewport-Safe Latest Headlines Preview List */}
+      {/* Viewport-Safe Latest Headlines Preview List (Zero background blur) */}
       {headlinesPopoverOpen && (
         <div
-          dir="rtl"
-          className="fixed inset-0 z-[70] bg-slate-950/35 backdrop-blur-[1px] flex items-end sm:items-end justify-center sm:justify-start sm:p-4 sm:pb-14"
+          dir={dir}
+          className="fixed inset-0 z-[70] bg-transparent flex items-end sm:items-end justify-center sm:justify-start sm:p-4 sm:pb-14"
           onClick={() => setHeadlinesPopoverOpen(false)}
           role="dialog"
           aria-modal="true"
-          aria-label="רשימת הכותרות האחרונות"
+          aria-label={isEn ? 'Latest headlines' : 'רשימת הכותרות האחרונות'}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:w-[460px] max-h-[82dvh] sm:max-h-[76dvh] rounded-t-3xl sm:rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_22px_54px_rgba(2,12,9,0.58)] flex flex-col overflow-hidden"
+            className="w-full sm:w-[460px] max-h-[82dvh] sm:max-h-[76dvh] rounded-t-3xl sm:rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] shadow-[0_22px_54px_rgba(2,12,9,0.45)] flex flex-col overflow-hidden text-[var(--text-primary)]"
           >
-            <div className="px-4 py-3 border-b border-[#dde6da] dark:border-emerald-900/60 flex items-center justify-between gap-2 shrink-0">
+            <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <Flame className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                <h3 className="text-sm font-extrabold text-slate-950 dark:text-[#eef5ee] truncate">
-                  {tab === 'culture' ? 'כותרות תרבות אחרונות' : 'הכותרות האחרונות'}
+                <Flame className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                <h3 className="text-sm font-extrabold text-[var(--text-primary)] truncate">
+                  {tab === 'culture'
+                    ? isEn ? 'Latest Culture Headlines' : 'כותרות תרבות אחרונות'
+                    : isEn ? 'Latest Headlines' : 'הכותרות האחרונות'}
                 </h3>
-                <span className="text-[10.5px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[#0b4f38] dark:text-emerald-300 tabular-nums">
+                <span
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--theme-accent-text)' }}
+                  className="text-[10.5px] font-bold px-1.5 py-0.5 rounded-md tabular-nums"
+                >
                   {topHeadlines.length}
                 </span>
               </div>
@@ -1091,75 +1104,83 @@ export function ContextRssAutoFlipBar({
                 <button
                   type="button"
                   onClick={() => void handleRefresh()}
-                  aria-label="רענן כותרות"
-                  title="רענן כותרות"
-                  className="w-8 h-8 rounded-xl text-slate-600 dark:text-emerald-200 hover:bg-emerald-500/12 flex items-center justify-center transition-colors"
+                  aria-label={isEn ? 'Refresh headlines' : 'רענן כותרות'}
+                  title={isEn ? 'Refresh headlines' : 'רענן כותרות'}
+                  className="w-8 h-8 rounded-xl text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] flex items-center justify-center transition-colors"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
                 </button>
                 <button
                   type="button"
                   onClick={() => setHeadlinesPopoverOpen(false)}
-                  aria-label="סגור חלון כותרות"
-                  className="min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] rounded-xl bg-black/[0.05] dark:bg-emerald-900/40 text-slate-700 dark:text-emerald-100 flex items-center justify-center shrink-0"
+                  aria-label={isEn ? 'Close headlines' : 'סגור חלון כותרות'}
+                  className="min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] rounded-xl bg-[var(--surface-muted)] text-[var(--text-primary)] flex items-center justify-center shrink-0"
                 >
                   <span aria-hidden="true" className="text-base leading-none">×</span>
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto divide-y divide-[#e3ebe0] dark:divide-emerald-900/50">
+            <div className="flex-1 overflow-y-auto divide-y divide-[var(--border)]">
               {topHeadlines.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-600 dark:text-slate-300">
-                  אין כותרות זמינות כרגע — נסה לרענן בעוד רגע.
+                <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
+                  {isEn ? 'No headlines available yet — try refreshing.' : 'אין כותרות זמינות כרגע — נסה לרענן בעוד רגע.'}
                 </div>
               ) : (
-                topHeadlines.map((art, i) => (
-                  <div
-                    key={art.id || `${art.title}-${i}`}
-                    className="px-4 py-2.5 hover:bg-emerald-500/10 dark:hover:bg-emerald-400/10 flex items-start gap-2.5 transition-colors group/row"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHeadlinesPopoverOpen(false);
-                        openArticleReader(art);
-                      }}
-                      className="flex items-start gap-2.5 min-w-0 flex-1 text-right cursor-pointer"
+                topHeadlines.map((art, i) => {
+                  const safeTitle = cleanDisplayText(art.title, 200);
+                  const safeSummary = cleanDisplayText(art.summary, 220);
+                  const safeSource = cleanDisplayText(art.sourceName, 80);
+                  return (
+                    <div
+                      key={art.id || `${safeTitle}-${i}`}
+                      className="px-4 py-2.5 hover:bg-[var(--surface-muted)] flex items-start gap-2.5 transition-colors group/row"
                     >
-                      <span className="w-6 h-6 rounded-lg bg-emerald-500/12 dark:bg-emerald-500/18 text-[#0b4f38] dark:text-emerald-300 text-[11px] font-mono font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
-                        {i + 1}
-                      </span>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-[13px] font-semibold text-slate-950 dark:text-[#f2f7f2] leading-snug">
-                          {art.title}
-                        </p>
-                        {art.summary && (
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300/85 line-clamp-1">
-                            {art.summary}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeadlinesPopoverOpen(false);
+                          openArticleReader(art);
+                        }}
+                        className="flex items-start gap-2.5 min-w-0 flex-1 text-start cursor-pointer"
+                      >
+                        <span
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--theme-accent-text)' }}
+                          className="w-6 h-6 rounded-lg text-[11px] font-mono font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5"
+                        >
+                          {i + 1}
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
+                            {safeTitle}
                           </p>
-                        )}
-                        <p className="text-[10.5px] font-bold text-[#0f5e43] dark:text-emerald-400/90">
-                          {art.sourceName}
-                        </p>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHeadlinesPopoverOpen(false);
-                        onStartTopicFromHeadline(art.title, art.link || '');
-                      }}
-                      title="פתח דיון בקהילה על כתבה זו"
-                      aria-label="פתח דיון בקהילה"
-                      className="w-7 h-7 rounded-lg opacity-70 group-hover/row:opacity-100 hover:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5 transition-all"
-                    >
-                      <MessageSquarePlus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))
+                          {safeSummary && (
+                            <p className="text-[11px] text-[var(--text-secondary)] line-clamp-1">
+                              {safeSummary}
+                            </p>
+                          )}
+                          <p className="text-[10.5px] font-bold text-[var(--accent)]">
+                            {safeSource}
+                          </p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeadlinesPopoverOpen(false);
+                          onStartTopicFromHeadline(safeTitle, art.link || '');
+                        }}
+                        title={isEn ? 'Start community discussion' : 'פתח דיון בקהילה על כתבה זו'}
+                        aria-label={isEn ? 'Start community discussion' : 'פתח דיון בקהילה'}
+                        className="w-7 h-7 rounded-lg opacity-70 group-hover/row:opacity-100 hover:bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0 mt-0.5 transition-all"
+                      >
+                        <MessageSquarePlus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })
               )}
             </div>
-            <div className="p-3 border-t border-[#dde6da] dark:border-emerald-900/60 bg-[#ebf2e8]/80 dark:bg-[#061510] flex items-center justify-between gap-2 shrink-0">
+            <div className="p-3 border-t border-[var(--border)] bg-[var(--surface)] flex items-center justify-between gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1168,7 +1189,7 @@ export function ContextRssAutoFlipBar({
                 }}
                 className="flex-1 min-h-[40px] sm:min-h-[36px] rounded-xl theme-accent-btn text-xs font-bold"
               >
-                לכל המבזקים והשווקים
+                {isEn ? 'All News & Markets' : 'לכל המבזקים והשווקים'}
               </button>
             </div>
           </div>

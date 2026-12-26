@@ -64,7 +64,8 @@ import { HEVRUTA_STUDY_GROUPS, SHIDDUCH_PROFILES } from '../services/traditionMo
 import { formatHebrewTimeAgo } from '../utils/formatters';
 import { buildPetTreatMessage, emitPetHappyHop, loadSavedPetChoice } from '../utils/petCompanion';
 import { UserAvatar } from './PortalLogo';
-import { HUB_CASCADE_GROUPS, type HubSubItemAction } from './PortalHubsDrawer';
+import { getVisibleHubGroups, type HubSubItemAction } from '../config/hubs';
+import { useLocale } from '../core/locale/LocaleContext';
 import { PostReactionBar } from './PostReactionBar';
 import { MultiSourceLiveFeed } from './MultiSourceLiveFeed';
 import { DailyNuggetCard } from './DailyNuggetCard';
@@ -72,7 +73,6 @@ import { useDailyFeedNuggets } from '../hooks/useDailyFeedNuggets';
 import type { LiveFeedSourceCategory } from '../services/multiSourceFeedService';
 import { DailyPasukAndRabbiCard, ShabbatQuietBanner } from './DailyPasukAndRabbiCard';
 import { ZeroFriendsDashboard } from './ZeroFriendsDashboard';
-import { RightDrawerConsolidatedTools } from './drawer/RightDrawerConsolidatedTools';
 import { AnonymousConfessionCard } from './AnonymousConfessionCard';
 import type { SemanticMatchResult } from '../config/affiliates';
 import { emitLivingMemorySignal } from '../hooks/useLivingProfile';
@@ -611,6 +611,9 @@ export function PortalHomeHub({
   onChangeSortMode,
   onNotify,
 }: PortalHomeHubProps) {
+  const { region, features, dir } = useLocale();
+  const isEn = region.language === 'en';
+  const visibleHubGroups = getVisibleHubGroups(features);
   const [feedView, setFeedView] = useState<HomeFeedViewId>('open_feed');
   const [liveFeedCategory, setLiveFeedCategory] = useState<LiveFeedSourceCategory>('all');
   const dailyNuggets = useDailyFeedNuggets();
@@ -902,23 +905,23 @@ export function PortalHomeHub({
   }, [communityMembers, profile?.uid, friendUids, recentPosts]);
 
   const railActiveClass =
-    "relative overflow-hidden bg-emerald-500/20 border border-emerald-500/45 dark:border-emerald-400/35 text-emerald-950 dark:text-white font-semibold shadow-[0_0_16px_rgba(16,185,129,0.26)] before:content-[''] before:absolute before:right-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-l-full before:bg-emerald-500 dark:before:bg-emerald-400 before:shadow-[0_0_10px_rgba(52,211,153,0.95)]";
+    "relative overflow-hidden bg-emerald-500/20 border border-emerald-500/45 dark:border-emerald-400/35 text-emerald-950 dark:text-white font-semibold shadow-[0_0_16px_rgba(16,185,129,0.26)] before:content-[''] before:absolute before:start-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-e-full before:bg-emerald-500 dark:before:bg-emerald-400 before:shadow-[0_0_10px_rgba(52,211,153,0.95)]";
 
   return (
-    <div dir="rtl" className="w-full pb-20">
+    <div dir={dir} className="w-full pb-20">
       <div className="flex items-start gap-3.5 xl:gap-5">
-        {/* ── RIGHT STICKY FROSTED-GLASS NAVIGATION RAIL (Narrowed & Collapsible to 60px Icon Rail) ── */}
+        {/* ── START STICKY NAVIGATION RAIL (Narrowed & Collapsible to 60px Icon Rail) ── */}
         <aside
-          aria-label="ניווט ראשי וקיצורים"
-          className={`hidden lg:flex flex-col shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto overflow-x-hidden no-scrollbar rounded-2xl bg-white/75 dark:bg-[#071813]/82 backdrop-blur-md border border-white/40 border-l border-l-white/40 dark:border-emerald-200/18 shadow-lg transition-[width,padding] duration-200 ${
+          aria-label={isEn ? 'Primary navigation & shortcuts' : 'ניווט ראשי וקיצורים'}
+          className={`hidden lg:flex flex-col shrink-0 sticky top-[56px] max-h-[calc(100dvh-102px)] overflow-y-auto overflow-x-hidden no-scrollbar rounded-2xl bg-[var(--surface)] border border-[var(--border)] shadow-lg transition-[width,padding] duration-200 ${
             rightRailCollapsed ? 'w-[60px] p-1.5 items-center space-y-1' : 'w-[228px] xl:w-[240px] max-w-[240px] p-2 space-y-0.5'
           }`}
         >
           {/* Compact Rail Header with Collapse/Expand Toggle (No Duplicate DNA Profile Block) */}
           <div className={`w-full flex items-center pb-1 ${rightRailCollapsed ? 'justify-center' : 'justify-between px-1.5'}`}>
             {!rightRailCollapsed && (
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-                מתחמי הפורטל
+              <span className="text-[11px] font-bold text-[var(--text-secondary)] truncate">
+                {isEn ? 'Portal Hubs' : 'מתחמי הפורטל'}
               </span>
             )}
             <button
@@ -926,7 +929,7 @@ export function PortalHomeHub({
               onClick={toggleRightRail}
               title={rightRailCollapsed ? 'הרחב סרגל צד' : 'כווץ לסרגל אייקונים'}
               aria-label={rightRailCollapsed ? 'הרחב סרגל צד' : 'כווץ לסרגל אייקונים'}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-[#0f5e43] dark:text-slate-300 dark:hover:text-emerald-400 hover:bg-white/75 dark:hover:bg-[#112c24]/80 transition-colors shrink-0"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors shrink-0"
             >
               {rightRailCollapsed ? (
                 <PanelRightOpen className="w-4 h-4" />
@@ -943,32 +946,26 @@ export function PortalHomeHub({
               <button
                 type="button"
                 onClick={() => onSelectSubsite('news')}
-                title="חדשות ומבזקים"
+                title={isEn ? 'News & Headlines' : 'חדשות ומבזקים'}
                 aria-current={isNewsActive ? 'page' : undefined}
                 className={`w-full rounded-xl flex items-center transition-all duration-150 ${
                   isNewsActive
                     ? railActiveClass
-                    : 'border border-transparent hover:bg-[#eaece4] dark:hover:bg-[#11241e]'
-                } ${rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'}`}
+                    : 'border border-transparent hover:bg-[var(--surface-muted)]'
+                } ${rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-start'}`}
               >
                 <span
                   className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                     isNewsActive
-                      ? 'bg-emerald-500/25 text-[#0f5e43] dark:text-emerald-300'
-                      : 'bg-emerald-100/80 dark:bg-emerald-950/60 text-[#0f5e43] dark:text-emerald-400'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'bg-[var(--accent-soft)] text-[var(--accent)]'
                   }`}
                 >
                   <Newspaper className="w-4 h-4" />
                 </span>
                 {!rightRailCollapsed && (
-                  <span
-                    className={`text-[13px] truncate ${
-                      isNewsActive
-                        ? 'text-emerald-950 dark:text-white font-semibold'
-                        : 'font-semibold text-slate-900 dark:text-slate-100'
-                    }`}
-                  >
-                    חדשות ומבזקים
+                  <span className="text-[13px] truncate font-semibold text-[var(--text-primary)]">
+                    {isEn ? 'News & Headlines' : 'חדשות ומבזקים'}
                   </span>
                 )}
               </button>
@@ -979,17 +976,17 @@ export function PortalHomeHub({
           <button
             type="button"
             onClick={() => onOpenReelsVideo?.()}
-            title="רילס, סטנדאפ ומוזיקה"
-            className={`w-full rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center transition-colors ${
-              rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'
+            title={isEn ? 'Video, Reels & Music' : 'רילס, סטנדאפ ומוזיקה'}
+            className={`w-full rounded-xl hover:bg-[var(--surface-muted)] flex items-center transition-colors ${
+              rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-start'
             }`}
           >
             <span className="w-8 h-8 rounded-xl bg-rose-100/80 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
               <Film className="w-4 h-4" />
             </span>
             {!rightRailCollapsed && (
-              <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                רילס, סטנדאפ ומוזיקה
+              <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+                {isEn ? 'Video, Reels & Music' : 'רילס, סטנדאפ ומוזיקה'}
               </span>
             )}
           </button>
@@ -999,24 +996,24 @@ export function PortalHomeHub({
             <button
               type="button"
               onClick={onOpenGames}
-              title="משחקים, טריוויה ואתגרים"
-              className={`w-full rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center transition-colors ${
-                rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'
+              title={isEn ? 'Games & Challenges' : 'משחקים, טריוויה ואתגרים'}
+              className={`w-full rounded-xl hover:bg-[var(--surface-muted)] flex items-center transition-colors ${
+                rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-start'
               }`}
             >
               <span className="w-8 h-8 rounded-xl bg-amber-100/80 dark:bg-amber-950/40 text-amber-700 dark:text-[#e2b35b] flex items-center justify-center shrink-0">
                 <Gamepad2 className="w-4 h-4" />
               </span>
               {!rightRailCollapsed && (
-                <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  משחקים, טריוויה ואתגרים
+                <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+                  {isEn ? 'Games & Challenges' : 'משחקים, טריוויה ואתגרים'}
                 </span>
               )}
             </button>
           )}
 
-          {/* Cascading Hub Groups (High-contrast emerald active highlight with glowing 3px RTL indicator bar) */}
-          {HUB_CASCADE_GROUPS.slice(0, 6).map((group) => {
+          {/* Cascading Hub Groups driven by src/config/hubs.ts (includes Nightlife & region-gated hubs) */}
+          {visibleHubGroups.slice(0, 6).map((group) => {
             const Icon = group.icon;
             const isExpanded = !rightRailCollapsed && expandedRailGroupId === group.id;
             const isGroupActive =
@@ -1024,42 +1021,31 @@ export function PortalHomeHub({
               activeSubsite !== undefined &&
               (activeSubsite === group.hubId ||
                 group.subItems.some((s) => s.targetSubsite === activeSubsite));
+            const groupLabel = isEn ? group.labelEn : group.labelHe;
             return (
               <div key={group.id} className="w-full space-y-0.5">
                 <div
                   className={`flex items-center rounded-xl transition-all duration-150 ${
                     isGroupActive
                       ? railActiveClass
-                      : 'border border-transparent hover:bg-[#eaece4] dark:hover:bg-[#11241e]'
+                      : 'border border-transparent hover:bg-[var(--surface-muted)]'
                   } ${rightRailCollapsed ? 'justify-center' : ''}`}
                 >
                   <button
                     type="button"
                     onClick={() => onSelectSubsite(group.hubId)}
-                    title={group.labelHe}
+                    title={groupLabel}
                     aria-current={isGroupActive ? 'page' : undefined}
                     className={`flex items-center transition-colors ${
-                      rightRailCollapsed ? 'justify-center p-1.5 w-full' : 'flex-1 min-w-0 px-2 py-1.5 gap-2 text-right'
+                      rightRailCollapsed ? 'justify-center p-1.5 w-full' : 'flex-1 min-w-0 px-2 py-1.5 gap-2 text-start'
                     }`}
                   >
-                    <span
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                        isGroupActive
-                          ? 'bg-emerald-500/25 text-[#0f5e43] dark:text-emerald-300'
-                          : 'bg-[#eff3ee] dark:bg-[#132922] text-[#0f5e43] dark:text-emerald-400'
-                      }`}
-                    >
+                    <span className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
                       <Icon className="w-4 h-4" />
                     </span>
                     {!rightRailCollapsed && (
-                      <span
-                        className={`text-[13px] truncate ${
-                          isGroupActive
-                            ? 'text-emerald-950 dark:text-white font-semibold'
-                            : 'font-semibold text-slate-900 dark:text-slate-100'
-                        }`}
-                      >
-                        {group.labelHe}
+                      <span className="text-[13px] truncate font-semibold text-[var(--text-primary)]">
+                        {groupLabel}
                       </span>
                     )}
                   </button>
@@ -1068,13 +1054,9 @@ export function PortalHomeHub({
                     <button
                       type="button"
                       onClick={() => setExpandedRailGroupId((prev) => (prev === group.id ? null : group.id))}
-                      aria-label={`הצג תתי-נושאים של ${group.labelHe}`}
+                      aria-label={isEn ? `Toggle ${groupLabel}` : `הצג תתי-נושאים של ${groupLabel}`}
                       aria-expanded={isExpanded}
-                      className={`w-7 h-7 ml-1 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                        isGroupActive
-                          ? 'text-[#0f5e43] dark:text-emerald-200 hover:bg-emerald-500/20'
-                          : 'text-slate-400 hover:text-[#0f5e43] dark:hover:text-emerald-400'
-                      }`}
+                      className="w-7 h-7 ms-1 rounded-lg flex items-center justify-center shrink-0 text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors"
                     >
                       {isExpanded ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -1086,7 +1068,7 @@ export function PortalHomeHub({
                 </div>
 
                 {isExpanded && (
-                  <div className="pr-9 pl-2 pb-1 space-y-0.5">
+                  <div className="ps-9 pe-2 pb-1 space-y-0.5">
                     {group.subItems.map((sub) => {
                       const isSubActive = !isHomeHubOpen && activeSubsite === sub.targetSubsite;
                       return (
@@ -1098,14 +1080,14 @@ export function PortalHomeHub({
                             else onSelectSubsite(sub.targetSubsite);
                           }}
                           aria-current={isSubActive ? 'page' : undefined}
-                          className={`w-full py-1 px-2 rounded-lg text-right text-xs flex items-center justify-between gap-1.5 transition-all duration-150 ${
+                          className={`w-full py-1 px-2 rounded-lg text-start text-xs flex items-center justify-between gap-1.5 transition-all duration-150 ${
                             isSubActive
                               ? railActiveClass
-                              : 'border border-transparent font-medium text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132922] hover:text-[#0f5e43] dark:hover:text-emerald-400'
+                              : 'border border-transparent font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          <span className="truncate">{sub.labelHe}</span>
-                          <ChevronLeft className={`w-3 h-3 shrink-0 ${isSubActive ? 'opacity-100 text-emerald-700 dark:text-emerald-300' : 'opacity-50'}`} />
+                          <span className="truncate">{isEn ? sub.labelEn : sub.labelHe}</span>
+                          <ChevronLeft className={`w-3 h-3 shrink-0 ${isSubActive ? 'opacity-100 text-[var(--accent)]' : 'opacity-50'}`} />
                         </button>
                       );
                     })}
@@ -1115,51 +1097,24 @@ export function PortalHomeHub({
             );
           })}
 
-          {/* Standard Music Nav Link (No Embedded Live Player Card) */}
+          {/* Standard Music Nav Link (Single DJ Player lives in BottomDock) */}
           <button
             type="button"
             onClick={() => onOpenMusicDock?.()}
-            title="מוזיקה ומגה-מיקס"
-            className={`w-full rounded-xl hover:bg-[#eaece4] dark:hover:bg-[#11241e] flex items-center transition-colors ${
-              rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-right'
+            title={isEn ? 'Music & Megamix' : 'מוזיקה ומגה-מיקס'}
+            className={`w-full rounded-xl hover:bg-[var(--surface-muted)] flex items-center transition-colors ${
+              rightRailCollapsed ? 'justify-center p-1.5' : 'px-2 py-1.5 gap-2 text-start'
             }`}
           >
             <span className="w-8 h-8 rounded-xl bg-amber-100/80 dark:bg-amber-950/40 text-[#b07d24] dark:text-[#e2b35b] flex items-center justify-center shrink-0">
               <Headphones className="w-4 h-4" />
             </span>
             {!rightRailCollapsed && (
-              <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                מוזיקה ומגה-מיקס
+              <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+                {isEn ? 'Music & Megamix' : 'מוזיקה ומגה-מיקס'}
               </span>
             )}
           </button>
-
-          {/* Consolidated Collapsible Spirituality, Zmanim & Airport Tools (Migrated from removed Mega-Menu, tradition-aware) */}
-          <RightDrawerConsolidatedTools
-            variant="rail"
-            iconOnly={rightRailCollapsed}
-            traditionLevel={traditionLevel}
-            activeSubsite={isHomeHubOpen ? undefined : activeSubsite}
-            onSelectSubsite={onSelectSubsite}
-            onOpenHoroscope={() =>
-              onOpenSpiritualityModule ? onOpenSpiritualityModule('horoscope') : onOpenSpirituality?.()
-            }
-            onOpenTradition={() =>
-              onOpenSpiritualityModule
-                ? onOpenSpiritualityModule('tradition', 'shabbat')
-                : onOpenSpirituality?.()
-            }
-            onOpenMysticTools={() =>
-              onOpenSpiritualityModule
-                ? onOpenSpiritualityModule('mystic_tools')
-                : onOpenSpirituality?.()
-            }
-            onOpenAirportLoad={() =>
-              onOpenSpiritualityModule
-                ? onOpenSpiritualityModule('mystic_tools', 'airport')
-                : onOpenSpirituality?.()
-            }
-          />
 
           {/* Show More / Less Hubs (Hidden in collapsed icon rail) */}
           {!rightRailCollapsed && (
@@ -1484,8 +1439,8 @@ export function PortalHomeHub({
                 );
               })}
 
-              {/* Values-Oriented Shidduchim / Dating Adaptive Tab */}
-              {isTraditionalOrObservant && (
+              {/* Values-Oriented Shidduchim / Dating Adaptive Tab (Region-gated) */}
+              {features.shidduch && isTraditionalOrObservant && (
                 <button
                   type="button"
                   role="tab"
@@ -1500,7 +1455,7 @@ export function PortalHomeHub({
                   className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
                     feedView === 'shidduchim'
                       ? 'theme-accent-btn font-bold shadow-xs'
-                      : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                      : 'bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border)] hover:border-[var(--accent)]'
                   }`}
                 >
                   <Heart className="w-3 h-3 text-rose-500" />
@@ -1515,12 +1470,12 @@ export function PortalHomeHub({
                 aria-expanded={discoveryPanelOpen}
                 className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border ${
                   discoveryPanelOpen
-                    ? 'bg-[#0f5e43]/12 dark:bg-emerald-500/20 border-[#0f5e43]/35 text-[#0f5e43] dark:text-emerald-300 font-bold'
-                    : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent)]/35 text-[var(--theme-accent-text)] font-bold'
+                    : 'bg-[var(--surface)] text-[var(--text-primary)] border-[var(--border)] hover:border-[var(--accent)]'
                 }`}
               >
                 <Compass className="w-3 h-3 shrink-0" />
-                <span>גילוי ומט״ח</span>
+                <span>{isEn ? 'Discovery & FX' : 'גילוי ומט״ח'}</span>
               </button>
 
               {/* Compact Topics & Trending Tags Dropdown */}
@@ -1531,15 +1486,15 @@ export function PortalHomeHub({
                   aria-expanded={topicsMenuOpen}
                   className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border ${
                     topicsMenuOpen || selectedBestOfId !== 'all_best' || ['hub_banners', 'travel_nightlife', 'tech_radar'].includes(feedView)
-                      ? 'bg-[#0f5e43]/12 dark:bg-emerald-500/20 border-[#0f5e43]/35 text-[#0f5e43] dark:text-emerald-300 font-bold'
-                      : 'bg-white/90 dark:bg-[#0d1e19]/90 text-slate-700 dark:text-slate-200 border-[#e2e5dc] dark:border-[#1c352c] hover:border-[#0f5e43]'
+                      ? 'bg-[var(--accent-soft)] border-[var(--accent)]/35 text-[var(--theme-accent-text)] font-bold'
+                      : 'bg-[var(--surface)] text-[var(--text-primary)] border-[var(--border)] hover:border-[var(--accent)]'
                   }`}
                 >
                   <Hash className="w-3 h-3 shrink-0" />
                   <span>
                     {selectedBestOfId !== 'all_best'
-                      ? BEST_OF_CURATED_INTERESTS.find((b) => b.id === selectedBestOfId)?.labelHe || 'נושאים ותגיות'
-                      : 'נושאים ותגיות'}
+                      ? BEST_OF_CURATED_INTERESTS.find((b) => b.id === selectedBestOfId)?.labelHe || (isEn ? 'Topics & Tags' : 'נושאים ותגיות')
+                      : isEn ? 'Topics & Tags' : 'נושאים ותגיות'}
                   </span>
                   <ChevronDown className={`w-3 h-3 transition-transform ${topicsMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -1547,7 +1502,7 @@ export function PortalHomeHub({
                 {topicsMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-9 z-40 w-[290px] sm:w-[320px] rounded-2xl bg-white/95 dark:bg-[#0a1c16]/95 backdrop-blur-xl border border-[#e2e5dc] dark:border-[#1c352c] shadow-xl p-3 space-y-2.5"
+                    className="absolute start-0 top-9 z-40 w-[290px] sm:w-[320px] rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] shadow-xl p-3 space-y-2.5"
                   >
                     {/* Trending Hashtags */}
                     {liveTrends.length > 0 && (
@@ -1973,7 +1928,7 @@ export function PortalHomeHub({
                 );
               })}
             </div>
-          ) : feedView === 'shidduchim' ? (
+          ) : features.shidduch && feedView === 'shidduchim' ? (
             /* 4A. VALUES-ORIENTED SHIDDUCHIM & MARRIAGE-MINDED INTRODUCTIONS */
             <div className="space-y-4">
               <div className="rounded-2xl bg-gradient-to-l from-amber-50/95 via-white/95 to-emerald-50/90 dark:from-[#1f1e15]/95 dark:via-[#0d1e19]/95 dark:to-[#0f241d]/95 border border-amber-300/60 dark:border-amber-700/40 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -2059,21 +2014,23 @@ export function PortalHomeHub({
           ) : (
             /* 4B. RICH OPEN SOCIAL FEED STREAM (Facebook-Style Airy Cards + Anonymous Confession Cards) */
             <div className="space-y-4">
-              {/* Calm Shabbat Quiet Mode Banner + Daily Pasuk & AI Rabbi Card (Traditional / Observant Modes) */}
+              {/* Calm Shabbat Quiet Mode Banner + Daily Pasuk & AI Rabbi Card (Region + Tradition Gated) */}
               {isTraditionalOrObservant && (
                 <>
-                  {onToggleShabbatQuietMode && (
+                  {features.shabbatZmanim && onToggleShabbatQuietMode && (
                     <ShabbatQuietBanner
                       shabbatQuietMode={shabbatQuietMode}
                       onToggleQuietMode={onToggleShabbatQuietMode}
-                      cityName={detectedCity || 'ישראל'}
+                      cityName={detectedCity || region.defaultCountryLabel}
                     />
                   )}
-                  <DailyPasukAndRabbiCard
-                    compact
-                    onOpenSiddur={onOpenSpirituality}
-                    onNotify={onNotify}
-                  />
+                  {features.dailyPasuk && (
+                    <DailyPasukAndRabbiCard
+                      compact
+                      onOpenSiddur={onOpenSpirituality}
+                      onNotify={onNotify}
+                    />
+                  )}
                 </>
               )}
 

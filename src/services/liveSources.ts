@@ -4,6 +4,8 @@
  * staying 100% resilient in the browser with local fallback fixtures.
  */
 
+import { cleanDisplayText, cleanDisplayUrl } from '../core/text/cleanDisplayText';
+
 export interface LiveRssHeadline {
   id: string;
   titleHe: string;
@@ -198,7 +200,15 @@ export async function fetchLiveNewsAndFinanceRss(): Promise<{
     if (res.ok) {
       const data = (await res.json()) as { items?: LiveRssHeadline[] };
       if (Array.isArray(data?.items) && data.items.length > 0) {
-        return { items: data.items, source: 'worker_rss' };
+        return {
+          items: data.items.map((it) => ({
+            ...it,
+            titleHe: cleanDisplayText(it.titleHe, 200),
+            sourceHe: cleanDisplayText(it.sourceHe, 80),
+            url: cleanDisplayUrl(it.url),
+          })),
+          source: 'worker_rss',
+        };
       }
     }
   } catch {

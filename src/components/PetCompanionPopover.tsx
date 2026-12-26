@@ -55,16 +55,16 @@ export function PetCompanionPopover({
       anchorEl={anchorEl}
       preferredWidth={276}
       ariaLabel="החבר הקטן שלי — בחירת חיה ופינוק"
-      className={`rounded-2xl bg-[#f3f7f0]/[0.98] dark:bg-[#0b2119]/[0.98] backdrop-blur-xl border border-[#c3dbbf]/90 dark:border-emerald-700/50 shadow-[0_20px_54px_rgba(2,14,10,0.46)] p-3 space-y-2.5 ${className}`}
+      className={`rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] shadow-[0_20px_54px_rgba(2,14,10,0.42)] p-3 space-y-2.5 text-[var(--text-primary)] ${className}`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#d7e5d4] dark:border-emerald-900/60">
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border)]">
         <div className="min-w-0">
-          <div className="text-xs font-extrabold text-slate-900 dark:text-emerald-50 flex items-center gap-1.5">
+          <div className="text-xs font-extrabold text-[var(--text-primary)] flex items-center gap-1.5">
             <span aria-hidden="true">{activePet.emoji}</span>
             <span className="truncate">{petVisible ? activePet.nameHe : 'מצב שקט פעיל'}</span>
           </div>
-          <div className="text-[10.5px] text-emerald-800/80 dark:text-emerald-300/80">
+          <div className="text-[10.5px] text-[var(--text-secondary)]">
             משחק קטן עם בונוס XP למתחם המשחקים
           </div>
         </div>
@@ -78,7 +78,7 @@ export function PetCompanionPopover({
             type="button"
             onClick={onClose}
             aria-label="סגור חלון פנק חיה"
-            className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer"
+            className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -87,7 +87,7 @@ export function PetCompanionPopover({
 
       {/* Pet Switcher (Strictly 1 active companion) */}
       <div className="space-y-1">
-        <div className="text-[10.5px] font-bold text-slate-600 dark:text-emerald-200/80">
+        <div className="text-[10.5px] font-bold text-[var(--text-secondary)]">
           בחר חבר אחד שילווה אותך:
         </div>
         <div className="grid grid-cols-3 gap-1.5">
@@ -102,10 +102,19 @@ export function PetCompanionPopover({
                   if (!petVisible) onTogglePetVisible();
                 }}
                 aria-pressed={selected}
+                style={
+                  selected
+                    ? {
+                        backgroundColor: 'var(--accent-soft)',
+                        borderColor: 'var(--accent)',
+                        color: 'var(--theme-accent-text)',
+                      }
+                    : undefined
+                }
                 className={`h-12 rounded-xl border text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 cursor-pointer ${
                   selected
-                    ? 'bg-emerald-600/18 dark:bg-emerald-500/22 border-[#0f5e43] dark:border-emerald-400 text-[#0f5e43] dark:text-emerald-200 shadow-xs'
-                    : 'bg-white/60 dark:bg-[#081a14]/70 border-[#d5e3d2] dark:border-emerald-900/60 text-slate-700 dark:text-slate-200 hover:bg-emerald-500/10'
+                    ? 'shadow-xs'
+                    : 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--text-primary)] hover:border-[var(--accent)]'
                 }`}
               >
                 <span aria-hidden="true" className="text-base leading-none">
@@ -134,7 +143,12 @@ export function PetCompanionPopover({
         <button
           type="button"
           onClick={() => handleThrow('toy')}
-          className={`h-10 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/24 dark:bg-emerald-500/20 dark:hover:bg-emerald-500/30 border border-emerald-600/30 text-[#0f5e43] dark:text-emerald-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer ${
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+            color: 'var(--theme-accent-text)',
+          }}
+          className={`h-10 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer hover:opacity-90 ${
             recentThrow === 'toy' ? 'scale-95' : ''
           }`}
         >
@@ -143,8 +157,8 @@ export function PetCompanionPopover({
         </button>
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#d7e5d4] dark:border-emerald-900/60">
-        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800/80 dark:text-emerald-300/75">
+      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]">
+        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--text-secondary)]">
           <Sparkles className="w-3 h-3 text-amber-500" />
           תפיסה מזכה ב-+8 XP
         </span>
@@ -152,7 +166,7 @@ export function PetCompanionPopover({
         <button
           type="button"
           onClick={onTogglePetVisible}
-          className="h-7 px-2.5 rounded-lg bg-white/70 dark:bg-[#081a14]/75 hover:bg-emerald-500/12 border border-[#d5e3d2] dark:border-emerald-900/60 text-[10.5px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+          className="h-7 px-2.5 rounded-lg bg-[var(--surface-muted)] hover:opacity-90 border border-[var(--border)] text-[10.5px] font-bold text-[var(--text-primary)] inline-flex items-center gap-1 transition-colors cursor-pointer"
         >
           {petVisible ? (
             <>

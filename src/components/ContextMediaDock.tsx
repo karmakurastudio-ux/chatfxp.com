@@ -1242,7 +1242,7 @@ export function ContextMediaDock({
             }
             className={
               isExpanded
-                ? 'fixed z-[140] max-h-[min(80dvh,calc(100dvh-96px))] flex flex-col rounded-2xl bg-white/[0.98] dark:bg-[#091814]/[0.98] backdrop-blur-xl border border-[#d6ddd3] dark:border-[#1f3b31] shadow-[0_24px_64px_rgba(2,12,9,0.52)] overflow-hidden font-sans'
+                ? 'fixed z-[140] max-h-[min(80dvh,calc(100dvh-96px))] flex flex-col rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border)] shadow-[0_24px_64px_rgba(2,12,9,0.48)] overflow-hidden font-sans text-[var(--text-primary)]'
                 : 'fixed -left-[9999px] -top-[9999px] w-[360px] h-[200px] opacity-0 pointer-events-none overflow-hidden'
             }
           >

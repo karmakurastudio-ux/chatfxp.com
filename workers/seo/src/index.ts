@@ -1,3 +1,25 @@
+import {
+  getGscAccessToken,
+  inspectSingleUrl,
+  isAuthorizedGscRequest,
+  isUrlOnRootDomain,
+  parseServiceAccount,
+  readCachedGscReport,
+  runDailyGscSync,
+  submitAndCheckSitemap,
+  verifyGscProperty,
+} from './gsc';
+import type { PreviewInventoryItem, SeoFaqItem } from './seoAutoLoop';
+import {
+  getActiveOverrideForPath,
+  KV_SEO_AUDIT_LOG_KEY,
+  loadSeoAuditLog,
+  loadSeoOverrides,
+  loadSeoOverridesCached,
+  rollbackSeoOverridePath,
+  runWeeklySeoAutoLoop,
+} from './seoAutoLoop';
+
 interface DomainMeta {
   subsite: string;
   defaultDomain: string;
@@ -9,7 +31,14 @@ interface DomainMeta {
 
 interface Env {
   FEED_CACHE: KVNamespace;
+  AI?: {
+    run(model: string, input: Record<string, unknown>): Promise<unknown>;
+  };
+  AI_MODEL?: string;
   ROOT_DOMAIN?: string;
+  GSC_SERVICE_ACCOUNT_JSON?: string;
+  GSC_SITE_URL?: string;
+  CLOUDFLARE_WORKER_SECRET?: string;
 }
 
 interface KvPublicPost {
@@ -514,6 +543,38 @@ function renderNotFoundHtml(rootDomain: string, requestedPath: string, reasonHe:
   });
 }
 
+function renderFaqSectionHtml(faq: SeoFaqItem[]): string {
+  if (!Array.isArray(faq) || faq.length === 0) return '';
+  return `<section class="card" aria-label="שאלות נפוצות">
+    <h2>שאלות נפוצות</h2>
+    <div style="display:grid;gap:12px">
+      ${faq
+        .map(
+          (item) => `<div style="background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:12px;padding:13px">
+            <h3 style="margin:0 0 6px;color:#d1fae5">${escapeHtml(item.question)}</h3>
+            <p style="margin:0;font-size:.92rem;color:#cbd5e1">${escapeHtml(item.answer)}</p>
+          </div>`,
+        )
+        .join('')}
+    </div>
+  </section>`;
+}
+
+function buildFaqJsonLd(faq: SeoFaqItem[]): Record<string, unknown> | null {
+  if (!Array.isArray(faq) || faq.length === 0) return null;
+  return {
+    '@type': 'FAQPage',
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.answer,
+      },
+    })),
+  };
+}
+
 async function renderTopicPreview(env: Env, rootDomain: string, rawSlug: string): Promise<Response> {
   const slug = rawSlug.trim();
   if (!slug || !isSafeSlug(slug)) {
@@ -521,7 +582,7 @@ async function renderTopicPreview(env: Env, rootDomain: string, rawSlug: string)
   }
 
   const curated = PUBLIC_THREAD_SLUGS.find((t) => t.slug === slug);
-  const kvPosts = await loadPublicKvPosts(env);
+  const [kvPosts, overridesMap] = await Promise.all([loadPublicKvPosts(env), loadSeoOverridesCached(env)]);
   const kvPost = curated ? null : kvPosts.find((p) => p.id === slug) || null;
 
   if (!curated && !kvPost) {
@@ -545,8 +606,18 @@ async function renderTopicPreview(env: Env, rootDomain: string, rawSlug: string)
   const likesCount = curated ? 18 : kvPost!.likesCount;
   const commentsCount = curated ? 6 : kvPost!.commentsCount;
   const imageUrl = `https://${rootDomain}${curated ? curated.imagePath : catMeta.imagePath}`;
-  const canonical = `https://${rootDomain}/topic/${encodeURIComponent(slug)}`;
+  const topicPath = `/topic/${encodeURIComponent(slug)}`;
+  const canonical = `https://${rootDomain}${topicPath}`;
   const loginCtaUrl = `https://${rootDomain}/?auth=signin&subsite=${encodeURIComponent(subsite)}`;
+
+  const kvOverride = getActiveOverrideForPath(overridesMap, topicPath);
+  const pageTitle = kvOverride?.title || `${title} | ${categoryLabel} — chatfxp.com`;
+  const pageDescription = kvOverride?.description || summary;
+  const introOverrideHtml = kvOverride?.introHe
+    ? `<p style="font-size:.98rem;color:#a7f3d0;background:rgba(16,185,129,.08);border:1px solid rgba(52,211,153,.22);border-radius:12px;padding:12px 14px;margin:12px 0 0">${escapeHtml(kvOverride.introHe)}</p>`
+    : '';
+  const faqHtml = kvOverride?.faq ? renderFaqSectionHtml(kvOverride.faq) : '';
+  const faqJsonLd = kvOverride?.faq ? buildFaqJsonLd(kvOverride.faq) : null;
 
   const related = [
     ...kvPosts
@@ -558,61 +629,60 @@ async function renderTopicPreview(env: Env, rootDomain: string, rawSlug: string)
       .map((t) => ({ slug: t.slug, title: t.titleHe, summary: t.summaryHe })),
   ].slice(0, 4);
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebSite',
-        '@id': `https://${rootDomain}/#website`,
+  const graph: unknown[] = [
+    {
+      '@type': 'WebSite',
+      '@id': `https://${rootDomain}/#website`,
+      url: `https://${rootDomain}/`,
+      name: 'chatfxp.com — פורטל הקהילות הישראלי',
+      inLanguage: 'he-IL',
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'chatfxp.com', item: `https://${rootDomain}/` },
+        { '@type': 'ListItem', position: 2, name: 'נושאים ציבוריים', item: `https://${rootDomain}/topics` },
+        { '@type': 'ListItem', position: 3, name: categoryLabel, item: `https://${rootDomain}/category/${subsite}` },
+        { '@type': 'ListItem', position: 4, name: title, item: canonical },
+      ],
+    },
+    {
+      '@type': 'DiscussionForumPosting',
+      '@id': `${canonical}#post`,
+      url: canonical,
+      headline: title,
+      text: body,
+      description: pageDescription,
+      datePublished: publishedAt,
+      dateModified: publishedAt,
+      inLanguage: 'he-IL',
+      image: imageUrl,
+      author: {
+        '@type': 'Person',
+        name: authorName,
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'chatfxp.com',
         url: `https://${rootDomain}/`,
-        name: 'chatfxp.com — פורטל הקהילות הישראלי',
-        inLanguage: 'he-IL',
       },
-      {
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'chatfxp.com', item: `https://${rootDomain}/` },
-          { '@type': 'ListItem', position: 2, name: 'נושאים ציבוריים', item: `https://${rootDomain}/topics` },
-          { '@type': 'ListItem', position: 3, name: categoryLabel, item: `https://${rootDomain}/category/${subsite}` },
-          { '@type': 'ListItem', position: 4, name: title, item: canonical },
-        ],
-      },
-      {
-        '@type': 'DiscussionForumPosting',
-        '@id': `${canonical}#post`,
-        url: canonical,
-        headline: title,
-        text: body,
-        description: summary,
-        datePublished: publishedAt,
-        dateModified: publishedAt,
-        inLanguage: 'he-IL',
-        image: imageUrl,
-        author: {
-          '@type': 'Person',
-          name: authorName,
+      isPartOf: { '@id': `https://${rootDomain}/#website` },
+      interactionStatistic: [
+        {
+          '@type': 'InteractionCounter',
+          interactionType: 'https://schema.org/LikeAction',
+          userInteractionCount: likesCount,
         },
-        publisher: {
-          '@type': 'Organization',
-          name: 'chatfxp.com',
-          url: `https://${rootDomain}/`,
+        {
+          '@type': 'InteractionCounter',
+          interactionType: 'https://schema.org/CommentAction',
+          userInteractionCount: commentsCount,
         },
-        isPartOf: { '@id': `https://${rootDomain}/#website` },
-        interactionStatistic: [
-          {
-            '@type': 'InteractionCounter',
-            interactionType: 'https://schema.org/LikeAction',
-            userInteractionCount: likesCount,
-          },
-          {
-            '@type': 'InteractionCounter',
-            interactionType: 'https://schema.org/CommentAction',
-            userInteractionCount: commentsCount,
-          },
-        ],
-      },
-    ],
-  };
+      ],
+    },
+  ];
+  if (faqJsonLd) graph.push(faqJsonLd);
+  const jsonLd = { '@context': 'https://schema.org', '@graph': graph };
 
   const relatedHtml =
     related.length > 0
@@ -632,8 +702,8 @@ async function renderTopicPreview(env: Env, rootDomain: string, rawSlug: string)
       : '';
 
   const html = renderPublicHtmlShell({
-    title: `${title} | ${categoryLabel} — chatfxp.com`,
-    description: summary,
+    title: pageTitle,
+    description: pageDescription,
     canonical,
     ogType: 'article',
     imageUrl,
@@ -653,6 +723,7 @@ async function renderTopicPreview(env: Env, rootDomain: string, rawSlug: string)
           <time datetime="${escapeHtml(publishedAt)}">${escapeHtml(formatHeDate(publishedAt))}</time>
         </div>
         <h1>${escapeHtml(title)}</h1>
+        ${introOverrideHtml}
         <p style="font-size:1.05rem;color:#e2e8f0;margin-top:12px">${escapeHtml(body)}</p>
         ${
           tags.length > 0
@@ -667,6 +738,7 @@ async function renderTopicPreview(env: Env, rootDomain: string, rawSlug: string)
           <a class="cta" href="${escapeHtml(loginCtaUrl)}">כניסה לפורטל המלא ולהשתתפות בדיון</a>
         </div>
       </article>
+      ${faqHtml}
       ${relatedHtml}
     `,
   });
@@ -676,6 +748,7 @@ async function renderTopicPreview(env: Env, rootDomain: string, rawSlug: string)
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'public, max-age=300, stale-while-revalidate=900',
+      'X-SEO-Override': kvOverride ? 'active' : 'none',
     },
   });
 }
@@ -690,9 +763,10 @@ async function renderCategoryPreview(env: Env, rootDomain: string, rawCategory: 
     );
   }
 
-  const [kvPosts, rssData] = await Promise.all([
+  const [kvPosts, rssData, overridesMap] = await Promise.all([
     loadPublicKvPosts(env),
     catMeta.subsite === 'news' ? loadPublicKvRss(env) : Promise.resolve({ updatedAt: '', items: [] as KvRssItem[] }),
+    loadSeoOverridesCached(env),
   ]);
 
   const catKvPosts = kvPosts.filter((p) => p.subsite === catMeta.subsite);
@@ -730,49 +804,58 @@ async function renderCategoryPreview(env: Env, rootDomain: string, rawCategory: 
       : [];
 
   const displayCards = topicCards.length > 0 ? topicCards : fallbackGeneral;
-  const canonical = `https://${rootDomain}/category/${catMeta.subsite}`;
+  const catPath = `/category/${catMeta.subsite}`;
+  const canonical = `https://${rootDomain}${catPath}`;
   const imageUrl = `https://${rootDomain}${catMeta.imagePath}`;
   const shortTitle = catMeta.titleHe.split('—')[0].trim();
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebSite',
-        '@id': `https://${rootDomain}/#website`,
-        url: `https://${rootDomain}/`,
-        name: 'chatfxp.com — פורטל הקהילות הישראלי',
-        inLanguage: 'he-IL',
+  const kvOverride = getActiveOverrideForPath(overridesMap, catPath);
+  const pageTitle = kvOverride?.title || `${shortTitle} | קטגוריה ציבורית — chatfxp.com`;
+  const pageDescription = kvOverride?.description || catMeta.descriptionHe;
+  const introOverrideHtml = kvOverride?.introHe
+    ? `<p style="color:#a7f3d0;background:rgba(16,185,129,.08);border:1px solid rgba(52,211,153,.22);border-radius:12px;padding:11px 14px;margin:12px 0 0;font-size:.95rem">${escapeHtml(kvOverride.introHe)}</p>`
+    : '';
+  const faqHtml = kvOverride?.faq ? renderFaqSectionHtml(kvOverride.faq) : '';
+  const faqJsonLd = kvOverride?.faq ? buildFaqJsonLd(kvOverride.faq) : null;
+
+  const graph: unknown[] = [
+    {
+      '@type': 'WebSite',
+      '@id': `https://${rootDomain}/#website`,
+      url: `https://${rootDomain}/`,
+      name: 'chatfxp.com — פורטל הקהילות הישראלי',
+      inLanguage: 'he-IL',
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'chatfxp.com', item: `https://${rootDomain}/` },
+        { '@type': 'ListItem', position: 2, name: 'נושאים ציבוריים', item: `https://${rootDomain}/topics` },
+        { '@type': 'ListItem', position: 3, name: shortTitle, item: canonical },
+      ],
+    },
+    {
+      '@type': 'CollectionPage',
+      '@id': `${canonical}#collection`,
+      url: canonical,
+      name: pageTitle,
+      description: pageDescription,
+      inLanguage: 'he-IL',
+      isPartOf: { '@id': `https://${rootDomain}/#website` },
+      mainEntity: {
+        '@type': 'ItemList',
+        numberOfItems: displayCards.length,
+        itemListElement: displayCards.slice(0, 20).map((item, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          url: `https://${rootDomain}/topic/${item.slug}`,
+          name: item.title,
+        })),
       },
-      {
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'chatfxp.com', item: `https://${rootDomain}/` },
-          { '@type': 'ListItem', position: 2, name: 'נושאים ציבוריים', item: `https://${rootDomain}/topics` },
-          { '@type': 'ListItem', position: 3, name: shortTitle, item: canonical },
-        ],
-      },
-      {
-        '@type': 'CollectionPage',
-        '@id': `${canonical}#collection`,
-        url: canonical,
-        name: catMeta.titleHe,
-        description: catMeta.descriptionHe,
-        inLanguage: 'he-IL',
-        isPartOf: { '@id': `https://${rootDomain}/#website` },
-        mainEntity: {
-          '@type': 'ItemList',
-          numberOfItems: displayCards.length,
-          itemListElement: displayCards.slice(0, 20).map((item, idx) => ({
-            '@type': 'ListItem',
-            position: idx + 1,
-            url: `https://${rootDomain}/topic/${item.slug}`,
-            name: item.title,
-          })),
-        },
-      },
-    ],
-  };
+    },
+  ];
+  if (faqJsonLd) graph.push(faqJsonLd);
+  const jsonLd = { '@context': 'https://schema.org', '@graph': graph };
 
   const newsSectionHtml =
     catMeta.subsite === 'news' && rssData.items.length > 0
@@ -794,8 +877,8 @@ async function renderCategoryPreview(env: Env, rootDomain: string, rawCategory: 
       : '';
 
   const html = renderPublicHtmlShell({
-    title: `${shortTitle} | קטגוריה ציבורית — chatfxp.com`,
-    description: catMeta.descriptionHe,
+    title: pageTitle,
+    description: pageDescription,
     canonical,
     ogType: 'website',
     imageUrl,
@@ -810,7 +893,8 @@ async function renderCategoryPreview(env: Env, rootDomain: string, rawCategory: 
       <section class="card">
         <span class="badge">מתחם ציבורי פתוח · ${escapeHtml(catMeta.subsite)}</span>
         <h1 style="margin-top:10px">${escapeHtml(shortTitle)}</h1>
-        <p style="color:#cbd5e1;margin:0">${escapeHtml(catMeta.descriptionHe)}</p>
+        <p style="color:#cbd5e1;margin:0">${escapeHtml(pageDescription)}</p>
+        ${introOverrideHtml}
         <div class="cta-box">
           <div>
             <strong style="display:block;color:#fff">הצטרפו למתחם ${escapeHtml(shortTitle)} בפורטל האינטראקטיבי</strong>
@@ -839,6 +923,7 @@ async function renderCategoryPreview(env: Env, rootDomain: string, rawCategory: 
             .join('')}
         </div>
       </section>
+      ${faqHtml}
       ${newsSectionHtml}
     `,
   });
@@ -848,14 +933,16 @@ async function renderCategoryPreview(env: Env, rootDomain: string, rawCategory: 
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'public, max-age=300, stale-while-revalidate=900',
+      'X-SEO-Override': kvOverride ? 'active' : 'none',
     },
   });
 }
 
 async function renderTopicsIndex(env: Env, rootDomain: string): Promise<Response> {
-  const [kvPosts, daily] = await Promise.all([
+  const [kvPosts, daily, overridesMap] = await Promise.all([
     loadPublicKvPosts(env),
     loadPublicDailySnapshot(env),
+    loadSeoOverridesCached(env),
   ]);
   const canonical = `https://${rootDomain}/topics`;
   const imageUrl = `https://${rootDomain}/images/portal_hero_tech.jpg`;
@@ -864,45 +951,55 @@ async function renderTopicsIndex(env: Env, rootDomain: string): Promise<Response
     countsBySubsite.set(p.subsite, (countsBySubsite.get(p.subsite) || 0) + 1);
   }
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebSite',
-        '@id': `https://${rootDomain}/#website`,
-        url: `https://${rootDomain}/`,
-        name: 'chatfxp.com — פורטל קהילות חברתי מונע AI בעברית',
-        inLanguage: 'he-IL',
+  const kvOverride = getActiveOverrideForPath(overridesMap, '/topics');
+  const pageTitle = kvOverride?.title || 'אינדקס דיונים, מדריכים וקטגוריות ציבוריות | chatfxp.com';
+  const pageDescription =
+    kvOverride?.description ||
+    'גלו דיונים פתוחים, מדריכי קהילה, חדשות, חומרה, חיי לילה וטיולים בעברית ב-chatfxp.com — פתוח לקריאה ללא הרשמה.';
+  const introOverrideHtml = kvOverride?.introHe
+    ? `<p style="color:#a7f3d0;background:rgba(16,185,129,.08);border:1px solid rgba(52,211,153,.22);border-radius:12px;padding:11px 14px;margin:12px 0 0;font-size:.95rem">${escapeHtml(kvOverride.introHe)}</p>`
+    : '';
+  const faqHtml = kvOverride?.faq ? renderFaqSectionHtml(kvOverride.faq) : '';
+  const faqJsonLd = kvOverride?.faq ? buildFaqJsonLd(kvOverride.faq) : null;
+
+  const graph: unknown[] = [
+    {
+      '@type': 'WebSite',
+      '@id': `https://${rootDomain}/#website`,
+      url: `https://${rootDomain}/`,
+      name: 'chatfxp.com — פורטל קהילות חברתי מונע AI בעברית',
+      inLanguage: 'he-IL',
+    },
+    {
+      '@type': 'CollectionPage',
+      '@id': `${canonical}#collection`,
+      url: canonical,
+      name: pageTitle,
+      description: pageDescription,
+      inLanguage: 'he-IL',
+      isPartOf: { '@id': `https://${rootDomain}/#website` },
+      mainEntity: {
+        '@type': 'ItemList',
+        numberOfItems: PUBLIC_THREAD_SLUGS.length + Math.min(kvPosts.length, 20),
+        itemListElement: [
+          ...PUBLIC_THREAD_SLUGS.map((t, i) => ({
+            '@type': 'ListItem',
+            position: i + 1,
+            url: `https://${rootDomain}/topic/${t.slug}`,
+            name: t.titleHe,
+          })),
+          ...kvPosts.slice(0, 20).map((p, i) => ({
+            '@type': 'ListItem',
+            position: PUBLIC_THREAD_SLUGS.length + i + 1,
+            url: `https://${rootDomain}/topic/${p.id}`,
+            name: p.title,
+          })),
+        ],
       },
-      {
-        '@type': 'CollectionPage',
-        '@id': `${canonical}#collection`,
-        url: canonical,
-        name: 'אינדקס דיונים, מדריכים וקטגוריות ציבוריות | chatfxp.com',
-        description: 'תצוגה מקדימה פתוחה לכל הקטגוריות והדיונים הפומביים בקהילת chatfxp.com בעברית.',
-        inLanguage: 'he-IL',
-        isPartOf: { '@id': `https://${rootDomain}/#website` },
-        mainEntity: {
-          '@type': 'ItemList',
-          numberOfItems: PUBLIC_THREAD_SLUGS.length + Math.min(kvPosts.length, 20),
-          itemListElement: [
-            ...PUBLIC_THREAD_SLUGS.map((t, i) => ({
-              '@type': 'ListItem',
-              position: i + 1,
-              url: `https://${rootDomain}/topic/${t.slug}`,
-              name: t.titleHe,
-            })),
-            ...kvPosts.slice(0, 20).map((p, i) => ({
-              '@type': 'ListItem',
-              position: PUBLIC_THREAD_SLUGS.length + i + 1,
-              url: `https://${rootDomain}/topic/${p.id}`,
-              name: p.title,
-            })),
-          ],
-        },
-      },
-    ],
-  };
+    },
+  ];
+  if (faqJsonLd) graph.push(faqJsonLd);
+  const jsonLd = { '@context': 'https://schema.org', '@graph': graph };
 
   const dailyQuoteHtml = daily?.bibleQuote?.verseNikudHe
     ? `<section class="card">
@@ -915,8 +1012,8 @@ async function renderTopicsIndex(env: Env, rootDomain: string): Promise<Response
     : '';
 
   const html = renderPublicHtmlShell({
-    title: 'אינדקס דיונים, מדריכים וקטגוריות ציבוריות | chatfxp.com',
-    description: 'גלו דיונים פתוחים, מדריכי קהילה, חדשות, חומרה, חיי לילה וטיולים בעברית ב-chatfxp.com — פתוח לקריאה ללא הרשמה.',
+    title: pageTitle,
+    description: pageDescription,
     canonical,
     ogType: 'website',
     imageUrl,
@@ -927,6 +1024,7 @@ async function renderTopicsIndex(env: Env, rootDomain: string): Promise<Response
         <span class="badge">תצוגה מקדימה ציבורית · מתעדכן מהענן</span>
         <h1 style="margin-top:10px">אינדקס הנושאים והקהילות של chatfxp.com</h1>
         <p style="color:#cbd5e1;margin:0">כל הדיונים והמדריכים הציבוריים הפתוחים לקריאה חופשית בעברית — לצד גישה מהירה לפורטל האינטראקטיבי המלא.</p>
+        ${introOverrideHtml}
         <div class="cta-box">
           <div>
             <strong style="display:block;color:#fff">מוכנים להצטרף לשיחה החיה?</strong>
@@ -986,6 +1084,7 @@ async function renderTopicsIndex(env: Env, rootDomain: string): Promise<Response
             </section>`
           : ''
       }
+      ${faqHtml}
     `,
   });
 
@@ -994,6 +1093,7 @@ async function renderTopicsIndex(env: Env, rootDomain: string): Promise<Response
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'public, max-age=300, stale-while-revalidate=900',
+      'X-SEO-Override': kvOverride ? 'active' : 'none',
     },
   });
 }
@@ -1342,6 +1442,315 @@ async function buildRssXml(env: Env, rootDomain: string): Promise<string> {
   ].join('\n');
 }
 
+async function getCoreInspectionUrls(env: Env, rootDomain: string): Promise<string[]> {
+  const base = `https://${rootDomain}`;
+  const urls: string[] = [
+    `${base}/`,
+    `${base}/topics`,
+    `${base}/category/forum`,
+    `${base}/category/news`,
+    `${base}/category/nightlife`,
+    `${base}/category/sector51`,
+    `${base}/category/partners`,
+  ];
+
+  // Include top public /topic/<slug> URLs (newest KV public post if available + curated slugs)
+  const kvPosts = await loadPublicKvPosts(env);
+  for (const post of kvPosts.slice(0, 2)) {
+    if (post.id && isSafeSlug(post.id)) {
+      urls.push(`${base}/topic/${encodeURIComponent(post.id)}`);
+    }
+  }
+  for (const curated of PUBLIC_THREAD_SLUGS) {
+    if (urls.length >= 10) break;
+    urls.push(`${base}/topic/${encodeURIComponent(curated.slug)}`);
+  }
+  return Array.from(new Set(urls)).slice(0, 10);
+}
+
+function noStoreJson(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+async function handleGscAdminRoutes(
+  request: Request,
+  url: URL,
+  env: Env,
+  rootDomain: string,
+): Promise<Response | null> {
+  const path = url.pathname;
+  if (!path.startsWith('/api/seo/gsc/')) return null;
+
+  if (!isAuthorizedGscRequest(request, env)) {
+    return noStoreJson({ ok: false, error: 'Unauthorized' }, 401);
+  }
+
+  // GET /api/seo/gsc/status (?verify=1 to live-verify via GSC Sites API)
+  if (path === '/api/seo/gsc/status' && request.method === 'GET') {
+    const sa = parseServiceAccount(env.GSC_SERVICE_ACCOUNT_JSON);
+    const cached = await readCachedGscReport(env);
+    let verification = null;
+    if (sa && url.searchParams.get('verify') === '1') {
+      try {
+        const token = await getGscAccessToken(sa);
+        verification = await verifyGscProperty(token, rootDomain, env.GSC_SITE_URL);
+      } catch (err) {
+        verification = {
+          verified: false,
+          siteUrl: null,
+          permissionLevel: null,
+          canSubmitSitemap: false,
+          availableProperties: [],
+          error: err instanceof Error ? err.message : 'Auth verification failed',
+        };
+      }
+    }
+    return noStoreJson({
+      ok: true,
+      configured: Boolean(sa),
+      serviceAccountEmail: sa?.clientEmail || null,
+      projectId: sa?.projectId || null,
+      rootDomain,
+      configuredSiteUrlOverride: env.GSC_SITE_URL || null,
+      verification,
+      cachedReport: cached.metadata
+        ? {
+            exists: Boolean(cached.report),
+            dateKey: cached.metadata.dateKey || cached.report?.dateKey || null,
+            generatedAt: cached.metadata.generatedAt || cached.report?.generatedAt || null,
+          }
+        : { exists: Boolean(cached.report), dateKey: cached.report?.dateKey || null, generatedAt: cached.report?.generatedAt || null },
+    });
+  }
+
+  // GET /api/seo/gsc/report — compact KV JSON summary ready for Google AI Studio
+  if (path === '/api/seo/gsc/report' && request.method === 'GET') {
+    const cached = await readCachedGscReport(env);
+    if (!cached.report) {
+      return noStoreJson(
+        {
+          ok: false,
+          error: 'No cached GSC daily report yet. Run POST /api/seo/gsc/sync after configuring GSC_SERVICE_ACCOUNT_JSON.',
+        },
+        404,
+      );
+    }
+    return noStoreJson({ ok: true, report: cached.report });
+  }
+
+  // POST /api/seo/gsc/submit-sitemap — submit https://chatfxp.com/sitemap.xml & log warnings/errors
+  if (path === '/api/seo/gsc/submit-sitemap' && request.method === 'POST') {
+    const sa = parseServiceAccount(env.GSC_SERVICE_ACCOUNT_JSON);
+    if (!sa) {
+      return noStoreJson({ ok: false, error: 'GSC_SERVICE_ACCOUNT_JSON secret is not configured.' }, 503);
+    }
+    const body = (await request.json().catch(() => ({}))) as { sitemapUrl?: string };
+    const sitemapUrl = (body.sitemapUrl || `https://${rootDomain}/sitemap.xml`).trim();
+    if (!isUrlOnRootDomain(sitemapUrl, rootDomain)) {
+      return noStoreJson({ ok: false, error: `sitemapUrl must belong to ${rootDomain}` }, 400);
+    }
+    try {
+      const token = await getGscAccessToken(sa);
+      const property = await verifyGscProperty(token, rootDomain, env.GSC_SITE_URL);
+      if (!property.verified || !property.siteUrl) {
+        return noStoreJson({ ok: false, property, error: property.error || 'GSC property not verified.' }, 403);
+      }
+      if (!property.canSubmitSitemap) {
+        return noStoreJson(
+          {
+            ok: false,
+            property,
+            error: `Service account has "${property.permissionLevel}" access; Full or Owner permission is required to submit sitemaps.`,
+          },
+          403,
+        );
+      }
+      const sitemap = await submitAndCheckSitemap(token, property.siteUrl, sitemapUrl, rootDomain);
+      return noStoreJson({ ok: sitemap.submitted && sitemap.errors === 0, property, sitemap });
+    } catch (err) {
+      return noStoreJson({ ok: false, error: err instanceof Error ? err.message : 'Sitemap submission failed' }, 502);
+    }
+  }
+
+  // POST /api/seo/gsc/inspect — run urlInspection on a single chatfxp.com URL
+  if (path === '/api/seo/gsc/inspect' && request.method === 'POST') {
+    const sa = parseServiceAccount(env.GSC_SERVICE_ACCOUNT_JSON);
+    if (!sa) {
+      return noStoreJson({ ok: false, error: 'GSC_SERVICE_ACCOUNT_JSON secret is not configured.' }, 503);
+    }
+    const body = (await request.json().catch(() => ({}))) as { url?: string };
+    const targetUrl = (url.searchParams.get('url') || body.url || `https://${rootDomain}/`).trim();
+    if (!isUrlOnRootDomain(targetUrl, rootDomain)) {
+      return noStoreJson({ ok: false, error: `Inspection URL must belong to ${rootDomain}` }, 400);
+    }
+    try {
+      const token = await getGscAccessToken(sa);
+      const property = await verifyGscProperty(token, rootDomain, env.GSC_SITE_URL);
+      if (!property.verified || !property.siteUrl) {
+        return noStoreJson({ ok: false, property, error: property.error || 'GSC property not verified.' }, 403);
+      }
+      const inspection = await inspectSingleUrl(token, property.siteUrl, targetUrl);
+      return noStoreJson({ ok: !inspection.error, property: { siteUrl: property.siteUrl, permissionLevel: property.permissionLevel }, inspection });
+    } catch (err) {
+      return noStoreJson({ ok: false, error: err instanceof Error ? err.message : 'URL inspection failed' }, 502);
+    }
+  }
+
+  // POST /api/seo/gsc/sync — full daily sync (verify -> submit sitemap -> analytics -> core inspections -> KV)
+  if (path === '/api/seo/gsc/sync' && request.method === 'POST') {
+    const coreUrls = await getCoreInspectionUrls(env, rootDomain);
+    const result = await runDailyGscSync(env, coreUrls);
+    return noStoreJson(result, result.ok ? 200 : result.error?.includes('not configured') ? 503 : 502);
+  }
+
+  return noStoreJson({ ok: false, error: `Unknown GSC route: ${path}` }, 404);
+}
+
+async function buildPreviewInventory(env: Env): Promise<PreviewInventoryItem[]> {
+  const kvPosts = await loadPublicKvPosts(env);
+  const items: PreviewInventoryItem[] = [
+    {
+      path: '/topics',
+      title: 'אינדקס דיונים, מדריכים וקטגוריות ציבוריות | chatfxp.com',
+      description: 'גלו דיונים פתוחים, מדריכי קהילה, חדשות, חומרה, חיי לילה וטיולים בעברית ב-chatfxp.com — פתוח לקריאה ללא הרשמה.',
+      bodyText: 'כל הדיונים והמדריכים הציבוריים הפתוחים לקריאה חופשית בעברית — לצד גישה מהירה לפורטל האינטראקטיבי המלא.',
+      kind: 'topics_index',
+    },
+  ];
+
+  for (const cat of PUBLIC_CATEGORY_CATALOG) {
+    const shortTitle = cat.titleHe.split('—')[0].trim();
+    items.push({
+      path: `/category/${cat.subsite}`,
+      title: `${shortTitle} | קטגוריה ציבורית — chatfxp.com`,
+      description: cat.descriptionHe,
+      bodyText: cat.descriptionHe,
+      kind: 'category',
+      categoryHe: shortTitle,
+    });
+  }
+
+  for (const t of PUBLIC_THREAD_SLUGS) {
+    items.push({
+      path: `/topic/${t.slug}`,
+      title: `${t.titleHe} | ${t.categoryHe} — chatfxp.com`,
+      description: t.summaryHe,
+      bodyText: t.bodyHe,
+      kind: 'topic',
+      categoryHe: t.categoryHe,
+    });
+  }
+
+  for (const p of kvPosts.slice(0, 25)) {
+    if (!p.id || !isSafeSlug(p.id)) continue;
+    items.push({
+      path: `/topic/${p.id}`,
+      title: `${p.title} | ${p.category} — chatfxp.com`,
+      description: p.body.slice(0, 165),
+      bodyText: p.body,
+      kind: 'topic',
+      categoryHe: p.category,
+    });
+  }
+
+  return items;
+}
+
+async function handleSeoAutoRoutes(
+  request: Request,
+  url: URL,
+  env: Env,
+  rootDomain: string,
+): Promise<Response | null> {
+  const path = url.pathname;
+  if (!path.startsWith('/api/seo/auto/')) return null;
+
+  if (!isAuthorizedGscRequest(request, env)) {
+    return noStoreJson({ ok: false, error: 'Unauthorized' }, 401);
+  }
+
+  // GET /api/seo/auto/status — audit log, override summary & structural issues for Google AI Studio
+  if (path === '/api/seo/auto/status' && request.method === 'GET') {
+    const [overridesMap, auditLog] = await Promise.all([
+      loadSeoOverrides(env),
+      loadSeoAuditLog(env),
+    ]);
+    const records = Object.values(overridesMap.overrides);
+    const stats = {
+      total: records.length,
+      active: records.filter((r) => r.status === 'active').length,
+      kept: records.filter((r) => r.status === 'kept').length,
+      rolledBack: records.filter((r) => r.status === 'rolled_back').length,
+    };
+    return noStoreJson({
+      ok: true,
+      aiBindingConfigured: Boolean(env.AI),
+      aiModel: env.AI_MODEL || '@cf/meta/llama-3.1-8b-instruct-fp8-fast',
+      kvKeys: {
+        gscReport: 'seo:gsc:daily_report:v1',
+        overrides: 'seo:auto:overrides:v1',
+        auditLog: 'seo:auto:audit_log:v1',
+      },
+      overrideStats: stats,
+      lastWeeklyRunDate: auditLog.lastWeeklyRunDate,
+      lastWeeklyRunAt: auditLog.lastWeeklyRunAt,
+      weeklySummary: auditLog.weeklySummary,
+      structuralIssuesForAiStudio: auditLog.structuralIssuesForAiStudio,
+      entries: auditLog.entries,
+    });
+  }
+
+  // GET /api/seo/auto/overrides — full KV override map
+  if (path === '/api/seo/auto/overrides' && request.method === 'GET') {
+    const overridesMap = await loadSeoOverrides(env);
+    return noStoreJson({ ok: true, ...overridesMap });
+  }
+
+  // POST /api/seo/auto/run (?dryRun=1&maxRewrites=4&refreshGsc=1)
+  if (path === '/api/seo/auto/run' && request.method === 'POST') {
+    const body = (await request.json().catch(() => ({}))) as {
+      dryRun?: boolean;
+      maxRewrites?: number;
+      refreshGsc?: boolean;
+    };
+    const dryRun = url.searchParams.get('dryRun') === '1' || body.dryRun === true;
+    const refreshGsc = url.searchParams.get('refreshGsc') === '1' || body.refreshGsc === true;
+    const maxParam = Number(url.searchParams.get('maxRewrites') || body.maxRewrites || 4);
+    const maxRewrites = Number.isFinite(maxParam) ? maxParam : 4;
+
+    const [inventory, coreUrls] = await Promise.all([
+      buildPreviewInventory(env),
+      getCoreInspectionUrls(env, rootDomain),
+    ]);
+    const result = await runWeeklySeoAutoLoop(env, inventory, {
+      dryRun,
+      maxRewrites,
+      forceRefreshGsc: refreshGsc,
+      coreUrls,
+    });
+    return noStoreJson(result, result.ok ? 200 : 503);
+  }
+
+  // POST /api/seo/auto/rollback { "path": "/topic/..." }
+  if (path === '/api/seo/auto/rollback' && request.method === 'POST') {
+    const body = (await request.json().catch(() => ({}))) as { path?: string };
+    const targetPath = (url.searchParams.get('path') || body.path || '').trim();
+    if (!targetPath) {
+      return noStoreJson({ ok: false, error: 'Missing required "path" parameter.' }, 400);
+    }
+    const result = await rollbackSeoOverridePath(env, targetPath);
+    return noStoreJson(result, result.ok ? 200 : 404);
+  }
+
+  return noStoreJson({ ok: false, error: `Unknown SEO auto-loop route: ${path}` }, 404);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -1352,14 +1761,27 @@ export default {
       return Response.json({ ok: true, service: 'chatfxp-seo', ts: new Date().toISOString() });
     }
 
+    // Authenticated Google Search Console API admin & automation routes (always no-store)
+    const gscRes = await handleGscAdminRoutes(request, url, env, rootDomain);
+    if (gscRes) return gscRes;
+
+    // Authenticated Autonomous SEO Loop status, dry-run/live trigger & manual rollback routes (always no-store)
+    const autoRes = await handleSeoAutoRoutes(request, url, env, rootDomain);
+    if (autoRes) return autoRes;
+
     if (path === '/__seo/meta') {
       const targetHost = url.searchParams.get('host') || url.hostname;
       const targetPath = url.searchParams.get('path') || '/';
       const meta = resolveDomainMeta(targetHost);
       const canonical = `https://${targetHost}${targetPath === '/' ? '/' : targetPath}`;
+      const overridesMap = await loadSeoOverridesCached(env);
+      const ov = getActiveOverrideForPath(overridesMap, targetPath);
       return Response.json({
         ok: true,
         ...meta,
+        titleHe: ov?.title || meta.titleHe,
+        descriptionHe: ov?.description || meta.descriptionHe,
+        overrideActive: Boolean(ov),
         canonical,
         imageUrl: `https://${rootDomain}${meta.imagePath}`,
       });
@@ -1432,5 +1854,28 @@ export default {
     }
 
     return Response.json({ ok: false, error: `Unknown SEO path: ${path}` }, { status: 404 });
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (!env.GSC_SERVICE_ACCOUNT_JSON) return;
+    const rootDomain = env.ROOT_DOMAIN || 'chatfxp.com';
+    ctx.waitUntil(
+      (async () => {
+        const coreUrls = await getCoreInspectionUrls(env, rootDomain);
+        const res = await runDailyGscSync(env, coreUrls);
+        if (!res.ok) {
+          console.warn('[gsc_scheduled_sync_failed]', res.error || 'unknown');
+          return;
+        }
+        // Run autonomous weekly SEO loop if >= 7 days since last weekly run
+        const auditMeta = await env.FEED_CACHE.getWithMetadata<{ lastWeeklyRunDate?: string }>(KV_SEO_AUDIT_LOG_KEY);
+        const lastDate = auditMeta.metadata?.lastWeeklyRunDate;
+        const daysSince = lastDate ? (Date.now() - Date.parse(`${lastDate}T00:00:00Z`)) / 86_400_000 : 999;
+        if (daysSince >= 7) {
+          const inventory = await buildPreviewInventory(env);
+          await runWeeklySeoAutoLoop(env, inventory, { coreUrls });
+        }
+      })(),
+    );
   },
 } satisfies ExportedHandler<Env>;

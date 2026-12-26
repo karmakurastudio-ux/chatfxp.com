@@ -1,4 +1,11 @@
 import type { FeedSnapshot, FeedSnapshotItem, MarketQuote, MarketsSnapshot } from '../types';
+import {
+  extractXmlTagText,
+  extractXmlTagUrl,
+  sanitizeFeedItem,
+  sanitizeText,
+  sanitizeUrl,
+} from '../../../shared/textNormalize';
 import { logError, logInfo } from './http';
 
 const IL_RSS_SOURCES: ReadonlyArray<{ url: string; source: string; category: string }> = [
@@ -179,36 +186,20 @@ function ensureCompleteMarketSnapshot(raw: Partial<MarketsSnapshot> | null | und
   });
 
   const quotes = [...stocks, ...crypto];
+  const rawHeadlines =
+    Array.isArray(raw?.headlines) && raw!.headlines!.length > 0 ? raw!.headlines! : getFallbackIlItems().slice(0, 2);
   return {
     updatedAt: typeof raw?.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : new Date().toISOString(),
     quotes,
     items: quotes,
     stocks,
     crypto,
-    headlines: Array.isArray(raw?.headlines) && raw!.headlines!.length > 0 ? raw!.headlines! : getFallbackIlItems().slice(0, 2),
+    headlines: rawHeadlines.map((item) => sanitizeFeedItem(item)),
   };
 }
 
-function decodeXmlEntities(raw: string): string {
-  return raw
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function extractTag(block: string, tag: string): string {
-  const match = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i'));
-  return match ? decodeXmlEntities(match[1]) : '';
-}
-
 /**
- * Lightweight bounded RSS item extractor designed to stay strictly under 10ms CPU.
+ * Lightweight bounded RSS/Atom item extractor designed to stay strictly under 10ms CPU.
  * Reads at most 180 KB per feed and caps to maxItems (10-12).
  */
 async function fetchRssSource(
@@ -224,21 +215,29 @@ async function fetchRssSource(
     // Slice raw XML length to keep regex parsing comfortably under 10ms CPU
     const xml = (await res.text()).slice(0, 180_000);
     const items: FeedSnapshotItem[] = [];
-    const itemRegex = /<item\b[\s\S]*?<\/item>/gi;
+    const itemRegex = /<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi;
     let match: RegExpExecArray | null;
     while ((match = itemRegex.exec(xml)) !== null && items.length < maxItems) {
       const block = match[0];
-      const title = extractTag(block, 'title').slice(0, 180);
+      const title = extractXmlTagText(block, 'title', 180);
       if (title.length < 4) continue;
-      const link = extractTag(block, 'link').slice(0, 400);
-      const summary = extractTag(block, 'description').slice(0, 240);
-      const pubDate = extractTag(block, 'pubDate') || new Date().toISOString();
+      const atomHref = block.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] || '';
+      const link = sanitizeUrl(atomHref || extractXmlTagUrl(block, 'link', 400), 400);
+      const summary =
+        extractXmlTagText(block, 'description', 240) ||
+        extractXmlTagText(block, 'summary', 240) ||
+        extractXmlTagText(block, 'content', 240);
+      const pubDate =
+        extractXmlTagText(block, 'pubDate', 80) ||
+        extractXmlTagText(block, 'published', 80) ||
+        extractXmlTagText(block, 'updated', 80) ||
+        new Date().toISOString();
       items.push({
         id: `${src.source.slice(0, 6)}-${items.length}-${title.slice(0, 10)}`,
         title,
         link,
-        source: src.source,
-        category: src.category,
+        source: sanitizeText(src.source, 80),
+        category: sanitizeText(src.category, 80),
         publishedAt: pubDate,
         summary,
       });
@@ -425,15 +424,20 @@ export async function getCachedFeedSnapshot(
   const coalescedRaw = await env.FEED_CACHE.get('snapshot:rss:v1');
   if (coalescedRaw) {
     const parsed = JSON.parse(coalescedRaw) as { updatedAt?: string; il?: FeedSnapshotItem[]; global?: FeedSnapshotItem[] };
+    const rawItems = region === 'global' ? (parsed.global || getFallbackGlobalItems()) : (parsed.il || getFallbackIlItems());
     snapshot = {
       region,
       updatedAt: parsed.updatedAt || new Date().toISOString(),
-      items: region === 'global' ? (parsed.global || getFallbackGlobalItems()) : (parsed.il || getFallbackIlItems()),
+      items: rawItems.map((item) => sanitizeFeedItem(item)),
     };
   } else {
     const legacyRaw = await env.FEED_CACHE.get(region === 'global' ? 'feeds:global' : 'feeds:il');
     if (legacyRaw) {
-      snapshot = JSON.parse(legacyRaw) as FeedSnapshot;
+      const parsedLegacy = JSON.parse(legacyRaw) as FeedSnapshot;
+      snapshot = {
+        ...parsedLegacy,
+        items: Array.isArray(parsedLegacy.items) ? parsedLegacy.items.map((item) => sanitizeFeedItem(item)) : [],
+      };
     } else {
       snapshot = {
         region,
