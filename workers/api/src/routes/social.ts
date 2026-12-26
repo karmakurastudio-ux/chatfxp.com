@@ -266,8 +266,10 @@ export async function handleSocialAndAuthRoutes(
       user: {
         id: user.id,
         full_name: user.full_name || user.displayName,
+        display_name: user.displayName || user.username || user.full_name || '',
         email: user.email,
         dob: user.dob || '',
+        birth_date: user.dob || '',
         username: user.username || user.displayName,
         alt_nickname: user.alt_nickname || '',
         use_alt_nickname_default: Boolean(user.use_alt_nickname_default),
@@ -282,43 +284,68 @@ export async function handleSocialAndAuthRoutes(
     });
   }
 
-  if (path === '/api/users/me' && method === 'PUT') {
+  if (path === '/api/users/me' && (method === 'PUT' || method === 'PATCH' || method === 'POST')) {
     const user = await getSessionUser(request, env);
     if (!user) {
       return errorResponse(request, env, 'נדרשת התחברות לעדכון הפרופיל.', 401);
     }
     const body = await readJsonBody<{
       full_name?: string;
+      fullName?: string;
+      display_name?: string;
+      displayName?: string;
       dob?: string;
+      birth_date?: string;
+      birthDate?: string;
       username?: string;
       alt_nickname?: string;
+      altNickname?: string;
       use_alt_nickname_default?: boolean;
+      useAltNicknameDefault?: boolean;
       auth_provider?: 'google' | 'email_otp';
       avatar_url?: string;
+      avatarUrl?: string;
       onboarding_completed?: boolean;
+      onboardingCompleted?: boolean;
       preferred_topics?: string[];
+      preferredTopics?: string[];
     }>(request);
 
-    const fullName = (body?.full_name ?? user.full_name ?? user.displayName).trim().slice(0, 80);
+    const rawFullName = body?.full_name ?? body?.fullName ?? body?.display_name ?? body?.displayName;
+    const fullName = (rawFullName ?? user.full_name ?? user.displayName).trim().slice(0, 80);
     const username = (body?.username ?? user.username ?? user.displayName).trim().slice(0, 40);
-    const rawDob = (body?.dob ?? user.dob ?? '').trim();
+    const displayName = (
+      body?.display_name ??
+      body?.displayName ??
+      username ??
+      fullName ??
+      user.displayName
+    )
+      .trim()
+      .slice(0, 80);
+    const rawDob = (body?.dob ?? body?.birth_date ?? body?.birthDate ?? user.dob ?? '').trim();
     const dob = /^\d{4}-\d{2}-\d{2}$/.test(rawDob) ? rawDob : user.dob || '';
-    const altNickname = (body?.alt_nickname ?? user.alt_nickname ?? '').trim().slice(0, 40);
+    const altNickname = (body?.alt_nickname ?? body?.altNickname ?? user.alt_nickname ?? '')
+      .trim()
+      .slice(0, 40);
+    const rawUseAlt = body?.use_alt_nickname_default ?? body?.useAltNicknameDefault;
     const useAltDefault =
-      typeof body?.use_alt_nickname_default === 'boolean'
-        ? body.use_alt_nickname_default
-        : Boolean(user.use_alt_nickname_default);
+      typeof rawUseAlt === 'boolean' ? rawUseAlt : Boolean(user.use_alt_nickname_default);
     const authProvider: 'google' | 'email_otp' =
       body?.auth_provider === 'google' || user.auth_provider === 'google' ? 'google' : 'email_otp';
-    const avatarUrl = (body?.avatar_url ?? user.avatarUrl ?? '').trim().slice(0, 500);
+    const avatarUrl = (body?.avatar_url ?? body?.avatarUrl ?? user.avatarUrl ?? '')
+      .trim()
+      .slice(0, 500);
+    const rawOnboarding = body?.onboarding_completed ?? body?.onboardingCompleted;
     const onboardingCompleted =
-      typeof body?.onboarding_completed === 'boolean'
-        ? body.onboarding_completed
+      typeof rawOnboarding === 'boolean'
+        ? Boolean(user.onboarding_completed) || rawOnboarding
         : Boolean(user.onboarding_completed);
-    const preferredTopics = Array.isArray(body?.preferred_topics)
+    const rawTopics = body?.preferred_topics ?? body?.preferredTopics;
+    const preferredTopics = Array.isArray(rawTopics)
       ? Array.from(
           new Set(
-            body.preferred_topics
+            rawTopics
               .map((t) => String(t ?? '').trim().slice(0, 40))
               .filter((t) => t.length >= 2),
           ),
@@ -344,7 +371,7 @@ export async function handleSocialAndAuthRoutes(
     )
       .bind(
         fullName,
-        username || fullName || user.displayName,
+        displayName || username || fullName || user.displayName,
         username,
         dob,
         altNickname,
@@ -362,8 +389,10 @@ export async function handleSocialAndAuthRoutes(
       user: {
         id: user.id,
         full_name: fullName,
+        display_name: displayName || username || fullName || user.displayName,
         email: user.email,
         dob,
+        birth_date: dob,
         username,
         alt_nickname: altNickname,
         use_alt_nickname_default: useAltDefault,

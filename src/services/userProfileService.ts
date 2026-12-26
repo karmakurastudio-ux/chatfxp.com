@@ -204,11 +204,45 @@ export function loadLocalUserProfile(uid: string): PortalUserRecord | null {
   }
 }
 
+export const ONBOARDING_FLAG_PREFIX = 'chatfxp-onboarding-v1-';
+
+export function hasCompletedOnboardingLocal(uid: string): boolean {
+  if (typeof window === 'undefined' || !uid) return false;
+  try {
+    if (window.localStorage.getItem(`${ONBOARDING_FLAG_PREFIX}${uid}`) === '1') {
+      return true;
+    }
+    const local = loadLocalUserProfile(uid);
+    return Boolean(local?.onboarding_completed);
+  } catch {
+    return false;
+  }
+}
+
+export function markOnboardingCompletedLocal(uid: string): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    window.localStorage.setItem(`${ONBOARDING_FLAG_PREFIX}${uid}`, '1');
+    const existing = loadLocalUserProfile(uid);
+    if (existing && !existing.onboarding_completed) {
+      window.localStorage.setItem(
+        `${STORAGE_PREFIX}${uid}`,
+        JSON.stringify({ ...existing, onboarding_completed: true }),
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function saveLocalUserProfile(record: PortalUserRecord): PortalUserRecord {
   const normalized = normalizeRecord(record);
   if (typeof window !== 'undefined' && normalized.id) {
     try {
       window.localStorage.setItem(`${STORAGE_PREFIX}${normalized.id}`, JSON.stringify(normalized));
+      if (normalized.onboarding_completed) {
+        window.localStorage.setItem(`${ONBOARDING_FLAG_PREFIX}${normalized.id}`, '1');
+      }
     } catch {
       // ignore quota errors
     }
@@ -220,7 +254,7 @@ export function deleteLocalUserProfile(uid: string): void {
   if (typeof window === 'undefined' || !uid) return;
   try {
     window.localStorage.removeItem(`${STORAGE_PREFIX}${uid}`);
-    window.localStorage.removeItem(`chatfxp-onboarding-v1-${uid}`);
+    window.localStorage.removeItem(`${ONBOARDING_FLAG_PREFIX}${uid}`);
   } catch {
     // ignore storage errors
   }
@@ -231,6 +265,7 @@ export async function fetchUserProfileRecord(
   authToken?: string | null,
 ): Promise<PortalUserRecord | null> {
   const local = loadLocalUserProfile(uid);
+  const localFlagDone = hasCompletedOnboardingLocal(uid);
   try {
     const headers: Record<string, string> = {};
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
@@ -243,7 +278,9 @@ export async function fetchUserProfileRecord(
           ...data.user,
           id: data.user.id || uid,
           onboarding_completed:
-            Boolean(data.user.onboarding_completed) || Boolean(local?.onboarding_completed),
+            Boolean(data.user.onboarding_completed) ||
+            Boolean(local?.onboarding_completed) ||
+            localFlagDone,
           preferred_topics:
             Array.isArray(data.user.preferred_topics) && data.user.preferred_topics.length > 0
               ? data.user.preferred_topics
@@ -254,6 +291,9 @@ export async function fetchUserProfileRecord(
     }
   } catch {
     // Safe fallback to local record when Cloudflare Worker is not connected
+  }
+  if (local && localFlagDone && !local.onboarding_completed) {
+    return saveLocalUserProfile({ ...local, onboarding_completed: true });
   }
   return local;
 }

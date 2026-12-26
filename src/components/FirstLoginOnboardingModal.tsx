@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -15,11 +15,33 @@ import {
 import { ENRICHED_AVATARS, type PublicProfile } from '../types/portal';
 import { useLocationContext } from '../contexts/LocationContext';
 import { GlobalLocationPicker } from './GlobalLocationPicker';
+import { WheelDatePicker } from '../shared/ui/WheelDatePicker';
 import {
   calculateAgeFromDob,
   ONBOARDING_DISCOVERY_TOPICS,
   type PortalUserRecord,
 } from '../services/userProfileService';
+
+function suggestUsernameFromGoogle(
+  googleName?: string | null,
+  email?: string | null,
+): string {
+  const fromName = (googleName || '')
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^\p{L}\p{N}_.-]/gu, '')
+    .replace(/^[_.-]+|[_.-]+$/g, '')
+    .slice(0, 28);
+  if (fromName.length >= 2) return fromName;
+
+  const localPart = (email || '').split('@')[0] || '';
+  const fromEmail = localPart
+    .trim()
+    .replace(/[^a-zA-Z0-9_.-]/g, '_')
+    .replace(/^[_.-]+|[_.-]+$/g, '')
+    .slice(0, 28);
+  return fromEmail.length >= 2 ? fromEmail : '';
+}
 
 const ORIENTATION_CARDS = [
   {
@@ -56,6 +78,8 @@ interface FirstLoginOnboardingModalProps {
   initialStep?: 1 | 2 | 3;
   currentUid: string;
   userEmail?: string | null;
+  googleDisplayName?: string | null;
+  googlePhotoUrl?: string | null;
   userProfileRecord?: PortalUserRecord | null;
   profile: PublicProfile | null;
   realFriendsCount: number;
@@ -82,6 +106,8 @@ export function FirstLoginOnboardingModal({
   open,
   initialStep = 1,
   userEmail,
+  googleDisplayName,
+  googlePhotoUrl,
   userProfileRecord,
   profile,
   acceptedInviteName,
@@ -91,21 +117,39 @@ export function FirstLoginOnboardingModal({
 }: FirstLoginOnboardingModalProps) {
   const { gpsBusy, selectLocationPreset, upgradeToBrowserGps } = useLocationContext();
   const [step, setStep] = useState<1 | 2 | 3>(initialStep);
-  const [fullName, setFullName] = useState(
-    userProfileRecord?.full_name || profile?.fullName || profile?.displayName || '',
-  );
-  const [email, setEmail] = useState(userProfileRecord?.email || userEmail || '');
+
+  const resolvedInitialFullName =
+    userProfileRecord?.full_name ||
+    profile?.fullName ||
+    googleDisplayName ||
+    profile?.displayName ||
+    '';
+  const resolvedInitialEmail = userProfileRecord?.email || userEmail || '';
+  const resolvedInitialUsername =
+    userProfileRecord?.username ||
+    profile?.username ||
+    profile?.handle?.replace(/^@/, '') ||
+    suggestUsernameFromGoogle(googleDisplayName, resolvedInitialEmail) ||
+    profile?.displayName ||
+    '';
+  const resolvedInitialAvatar =
+    userProfileRecord?.avatar_url ||
+    profile?.avatarUrl ||
+    googlePhotoUrl ||
+    ENRICHED_AVATARS[0]?.url ||
+    '';
+
+  const [fullName, setFullName] = useState(resolvedInitialFullName);
+  const [email, setEmail] = useState(resolvedInitialEmail);
   const [dob, setDob] = useState(userProfileRecord?.dob || profile?.dob || '');
-  const [displayName, setDisplayName] = useState(
-    userProfileRecord?.username || profile?.username || profile?.displayName || '',
-  );
+  const [displayName, setDisplayName] = useState(resolvedInitialUsername);
   const [altNickname, setAltNickname] = useState(
     userProfileRecord?.alt_nickname || profile?.altNickname || '',
   );
   const [useAltNicknameDefault, setUseAltNicknameDefault] = useState(
     Boolean(userProfileRecord?.use_alt_nickname_default ?? profile?.useAltNicknameDefault),
   );
-  const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl || ENRICHED_AVATARS[0]?.url || '');
+  const [avatarUrl, setAvatarUrl] = useState(resolvedInitialAvatar);
   const [city, setCity] = useState(profile?.city || 'תל אביב-יפו');
   const [selectedTopics, setSelectedTopics] = useState<string[]>(() => {
     if (userProfileRecord?.preferred_topics?.length) {
@@ -116,6 +160,18 @@ export function FirstLoginOnboardingModal({
   const [activeTourCard, setActiveTourCard] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const avatarChoices = useMemo(() => {
+    const base = ENRICHED_AVATARS.slice(0, 8);
+    const cleanGooglePhoto = (googlePhotoUrl || '').trim();
+    if (cleanGooglePhoto && !base.some((av) => av.url === cleanGooglePhoto)) {
+      return [
+        { id: 'google-account-photo', label: 'תמונת Google', url: cleanGooglePhoto },
+        ...base,
+      ];
+    }
+    return base;
+  }, [googlePhotoUrl]);
+
   // Hydrate fields & initial step ONLY when transitioning closed -> open,
   // NEVER resetting `step` back to 1 when `onSaveProfile` updates `profile` / `userProfileRecord` mid-flow!
   const wasOpenRef = useRef(false);
@@ -123,16 +179,37 @@ export function FirstLoginOnboardingModal({
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
+      const nextEmail = userProfileRecord?.email || userEmail || '';
+      const nextFullName =
+        userProfileRecord?.full_name ||
+        profile?.fullName ||
+        googleDisplayName ||
+        profile?.displayName ||
+        '';
+      const nextUsername =
+        userProfileRecord?.username ||
+        profile?.username ||
+        profile?.handle?.replace(/^@/, '') ||
+        suggestUsernameFromGoogle(googleDisplayName, nextEmail) ||
+        profile?.displayName ||
+        '';
+      const nextAvatar =
+        userProfileRecord?.avatar_url ||
+        profile?.avatarUrl ||
+        googlePhotoUrl ||
+        ENRICHED_AVATARS[0]?.url ||
+        '';
+
       setStep(initialStep);
-      setFullName(userProfileRecord?.full_name || profile?.fullName || profile?.displayName || '');
-      setEmail(userProfileRecord?.email || userEmail || '');
+      setFullName(nextFullName);
+      setEmail(nextEmail);
       setDob(userProfileRecord?.dob || profile?.dob || '');
-      setDisplayName(userProfileRecord?.username || profile?.username || profile?.displayName || '');
+      setDisplayName(nextUsername);
       setAltNickname(userProfileRecord?.alt_nickname || profile?.altNickname || '');
       setUseAltNicknameDefault(
         Boolean(userProfileRecord?.use_alt_nickname_default ?? profile?.useAltNicknameDefault),
       );
-      setAvatarUrl(profile?.avatarUrl || ENRICHED_AVATARS[0]?.url || '');
+      setAvatarUrl(nextAvatar);
       setCity(profile?.city || 'תל אביב-יפו');
       setSelectedTopics(
         userProfileRecord?.preferred_topics?.length
@@ -143,7 +220,7 @@ export function FirstLoginOnboardingModal({
       setErrorMsg(null);
     }
     wasOpenRef.current = open;
-  }, [open, initialStep, profile, userEmail, userProfileRecord]);
+  }, [open, initialStep, profile, userEmail, googleDisplayName, googlePhotoUrl, userProfileRecord]);
 
   // Smoothly scroll modal body back to top when switching steps
   useEffect(() => {
@@ -181,8 +258,17 @@ export function FirstLoginOnboardingModal({
       .slice(0, 7);
 
   const buildProfilePayload = (markCompleted: boolean) => {
-    const cleanFullName = (fullName.trim() || displayName.trim() || 'חבר קהילה').slice(0, 80);
-    const cleanUsername = (displayName.trim() || cleanFullName).slice(0, 40);
+    const cleanFullName = (
+      fullName.trim() ||
+      googleDisplayName?.trim() ||
+      displayName.trim() ||
+      'חבר קהילה'
+    ).slice(0, 80);
+    const cleanUsername = (
+      displayName.trim() ||
+      suggestUsernameFromGoogle(googleDisplayName, email || userEmail) ||
+      cleanFullName
+    ).slice(0, 40);
     const cleanEmail = (email.trim().toLowerCase() || userEmail || '').slice(0, 160);
     const preferred = selectedTopics.length > 0 ? selectedTopics : ['news_rss', 'tech', 'dj_music'];
 
@@ -199,7 +285,7 @@ export function FirstLoginOnboardingModal({
         city: (city || 'תל אביב-יפו').slice(0, 60),
         topics: mapTopicIdsToLabels(preferred),
         preferredTopics: preferred,
-        avatarUrl: avatarUrl || undefined,
+        avatarUrl: avatarUrl || googlePhotoUrl || undefined,
         onboardingCompleted: markCompleted,
       },
     };
@@ -239,13 +325,14 @@ export function FirstLoginOnboardingModal({
     }
 
     setErrorMsg(null);
-    persistInBackground(false);
+    // Mark onboardingCompleted: true right away on "שמור והמשך" so refresh/re-login never re-opens it
+    persistInBackground(true);
     setStep(2);
   };
 
   const handleNextFromStep2 = () => {
     setErrorMsg(null);
-    persistInBackground(false);
+    persistInBackground(true);
     setStep(3);
   };
 
@@ -379,7 +466,7 @@ export function FirstLoginOnboardingModal({
                   בחר אווטאר לפרופיל
                 </span>
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                  {ENRICHED_AVATARS.slice(0, 8).map((av) => {
+                  {avatarChoices.map((av) => {
                     const selected = avatarUrl === av.url;
                     return (
                       <button
@@ -446,44 +533,37 @@ export function FirstLoginOnboardingModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="onboarding-email"
-                    className="block text-xs font-bold text-slate-900 dark:text-slate-100"
-                  >
-                    כתובת אימייל
-                  </label>
-                  <input
-                    id="onboarding-email"
-                    type="email"
-                    dir="ltr"
-                    readOnly={Boolean(userEmail)}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    className="w-full h-10 px-3.5 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-left text-slate-950 dark:text-white focus:outline-none read-only:opacity-75"
-                  />
-                </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="onboarding-email"
+                  className="block text-xs font-bold text-slate-900 dark:text-slate-100"
+                >
+                  כתובת אימייל
+                </label>
+                <input
+                  id="onboarding-email"
+                  type="email"
+                  dir="ltr"
+                  readOnly={Boolean(userEmail)}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full h-10 px-3.5 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-left text-slate-950 dark:text-white focus:outline-none read-only:opacity-75"
+                />
+              </div>
 
-                <div className="space-y-1">
-                  <label
-                    htmlFor="onboarding-dob"
-                    className="block text-xs font-bold text-slate-900 dark:text-slate-100"
-                  >
-                    תאריך לידה
-                  </label>
-                  <input
-                    id="onboarding-dob"
-                    type="date"
-                    dir="ltr"
-                    min="1920-01-01"
-                    max={new Date().toISOString().slice(0, 10)}
-                    value={dob}
-                    onChange={(e) => setDob(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl bg-[#f8faf8] dark:bg-[#0d221c] border border-[#d6e2da] dark:border-[#1e3d32] text-sm text-left text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="onboarding-dob"
+                  className="block text-xs font-bold text-slate-900 dark:text-slate-100"
+                >
+                  תאריך לידה
+                </label>
+                <WheelDatePicker
+                  id="onboarding-dob"
+                  value={dob}
+                  onChange={setDob}
+                />
               </div>
 
               <div className="rounded-2xl bg-[#f4f8f5] dark:bg-[#0f261e] border border-[#d9e7de] dark:border-[#204236] p-3.5 space-y-2.5">

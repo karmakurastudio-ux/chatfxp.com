@@ -65,6 +65,7 @@ import {
   consumePendingRegistrationDraft,
   deleteUserProfileAccount,
   fetchUserProfileRecord,
+  hasCompletedOnboardingLocal,
   upsertUserProfileRecord,
   type PortalUserProfileDraft,
   type PortalUserRecord,
@@ -1375,18 +1376,13 @@ export function usePortalWorkspace() {
           });
 
           if (didProvision && !onboardingResolvedUidsRef.current.has(user.uid)) {
-            let localSeenProvision = false;
-            try {
-              localSeenProvision =
-                window.localStorage.getItem(`chatfxp-onboarding-v1-${user.uid}`) === '1';
-            } catch {
-              localSeenProvision = false;
-            }
-            if (!localSeenProvision) {
+            if (!hasCompletedOnboardingLocal(user.uid)) {
               onboardingResolvedUidsRef.current.add(user.uid);
               // Open first-login onboarding & invite-friends flow once for newly provisioned real users
               setOnboardingStep(1);
               setOnboardingOpen(true);
+            } else {
+              onboardingResolvedUidsRef.current.add(user.uid);
             }
           }
         }
@@ -1424,7 +1420,10 @@ export function usePortalWorkspace() {
                 });
               }
               setAcceptedInviteName(inviterName);
-              if (!onboardingResolvedUidsRef.current.has(user.uid)) {
+              if (
+                !onboardingResolvedUidsRef.current.has(user.uid) &&
+                !hasCompletedOnboardingLocal(user.uid)
+              ) {
                 onboardingResolvedUidsRef.current.add(user.uid);
                 setOnboardingStep(2);
                 setOnboardingOpen(true);
@@ -2817,7 +2816,14 @@ export function usePortalWorkspace() {
             alt_nickname: pendingDraft?.alt_nickname ?? baseRecord?.alt_nickname ?? '',
             use_alt_nickname_default:
               pendingDraft?.use_alt_nickname_default ?? baseRecord?.use_alt_nickname_default ?? false,
+            avatar_url:
+              baseRecord?.avatar_url ||
+              currentUserProfile?.avatarUrl ||
+              authUser?.photoURL ||
+              '',
             auth_provider: authUser ? 'google' : 'email_otp',
+            onboarding_completed:
+              Boolean(baseRecord?.onboarding_completed) || hasCompletedOnboardingLocal(effectiveUid),
           },
           bearerToken,
         );
@@ -2830,17 +2836,12 @@ export function usePortalWorkspace() {
           aliasName: finalRecord.alt_nickname.slice(0, 32),
         });
       }
-      let localSeen = false;
-      try {
-        localSeen = window.localStorage.getItem(`chatfxp-onboarding-v1-${effectiveUid}`) === '1';
-      } catch {
-        localSeen = false;
-      }
-      if (
-        !finalRecord.onboarding_completed &&
-        !localSeen &&
-        !onboardingResolvedUidsRef.current.has(effectiveUid)
-      ) {
+      const alreadyCompleted =
+        Boolean(finalRecord.onboarding_completed) || hasCompletedOnboardingLocal(effectiveUid);
+      if (alreadyCompleted) {
+        onboardingResolvedUidsRef.current.add(effectiveUid);
+        setOnboardingOpen(false);
+      } else if (!onboardingResolvedUidsRef.current.has(effectiveUid)) {
         onboardingResolvedUidsRef.current.add(effectiveUid);
         setOnboardingStep(1);
         setOnboardingOpen(true);

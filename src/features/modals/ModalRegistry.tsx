@@ -24,7 +24,10 @@ import { useUIStore } from '../../core/store/useUIStore';
 import { savePersonalSpace } from '../../data/ageAndPersonalSpace';
 import { saveLocalAvatarOverride } from '../../data/illustratedAvatars';
 import { auth, db } from '../../firebase';
-import { upsertUserProfileRecord } from '../../services/userProfileService';
+import {
+  markOnboardingCompletedLocal,
+  upsertUserProfileRecord,
+} from '../../services/userProfileService';
 import { VALIDATION_LIMITS } from '../../types/portal';
 import { requestAmbientPresetPlayback } from '../../utils/ambientSoundSynth';
 import { clearCrossSubdomainSsoSession } from '../../utils/crossSubdomainSso';
@@ -585,6 +588,8 @@ export function ModalRegistry({ ws }: { ws: PortalWorkspace }) {
             initialStep={ws.onboardingStep}
             currentUid={ws.effectiveUid}
             userEmail={ws.effectiveEmail}
+            googleDisplayName={ws.authUser?.displayName}
+            googlePhotoUrl={ws.authUser?.photoURL}
             userProfileRecord={ws.userProfileRecord}
             profile={ws.effectiveProfile}
             realFriendsCount={ws.liveFriendshipsCount}
@@ -604,6 +609,17 @@ export function ModalRegistry({ ws }: { ws: PortalWorkspace }) {
               onboardingCompleted,
             }) => {
               try {
+                const resolvedCompleted =
+                  onboardingCompleted ?? ws.userProfileRecord?.onboarding_completed ?? false;
+                if (resolvedCompleted) {
+                  ws.onboardingResolvedUidsRef.current.add(ws.effectiveUid!);
+                  markOnboardingCompletedLocal(ws.effectiveUid!);
+                }
+                const resolvedAvatar =
+                  avatarUrl ||
+                  ws.userProfileRecord?.avatar_url ||
+                  ws.authUser?.photoURL ||
+                  '';
                 const bearerToken =
                   ws.otpSession?.token ||
                   (await ws.authUser?.getIdToken?.().catch(() => null)) ||
@@ -617,9 +633,9 @@ export function ModalRegistry({ ws }: { ws: PortalWorkspace }) {
                     username: username || displayName,
                     alt_nickname: altNickname,
                     use_alt_nickname_default: useAltNicknameDefault,
+                    avatar_url: resolvedAvatar,
                     preferred_topics: preferredTopics,
-                    onboarding_completed:
-                      onboardingCompleted ?? ws.userProfileRecord?.onboarding_completed ?? false,
+                    onboarding_completed: resolvedCompleted,
                   },
                   bearerToken,
                 );
@@ -630,13 +646,24 @@ export function ModalRegistry({ ws }: { ws: PortalWorkspace }) {
                     aliasName: altNickname.trim().slice(0, 32),
                   });
                 }
-                if (avatarUrl) {
-                  saveLocalAvatarOverride(ws.effectiveUid, avatarUrl);
-                  ws.setLocalAvatarOverride(avatarUrl);
-                  ws.setCurrentUserProfile((prev) =>
-                    prev ? { ...prev, displayName, city, topics, avatarUrl } : prev,
-                  );
+                if (resolvedAvatar) {
+                  saveLocalAvatarOverride(ws.effectiveUid, resolvedAvatar);
+                  ws.setLocalAvatarOverride(resolvedAvatar);
                 }
+                ws.setCurrentUserProfile((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        displayName,
+                        fullName: fullName || prev.fullName,
+                        username: username || displayName,
+                        dob: dob || prev.dob,
+                        city,
+                        topics,
+                        avatarUrl: resolvedAvatar || prev.avatarUrl,
+                      }
+                    : prev,
+                );
                 if (ws.authUser) {
                   const payload: Record<string, unknown> = {
                     displayName,
@@ -644,8 +671,8 @@ export function ModalRegistry({ ws }: { ws: PortalWorkspace }) {
                     topics,
                     updatedAt: serverTimestamp(),
                   };
-                  if (avatarUrl && avatarUrl.length <= VALIDATION_LIMITS.avatarUrlMax) {
-                    payload.avatarUrl = avatarUrl;
+                  if (resolvedAvatar && resolvedAvatar.length <= VALIDATION_LIMITS.avatarUrlMax) {
+                    payload.avatarUrl = resolvedAvatar;
                   }
                   await updateDoc(doc(db, 'publicProfiles', ws.authUser.uid), payload).catch(
                     () => {},
@@ -662,11 +689,7 @@ export function ModalRegistry({ ws }: { ws: PortalWorkspace }) {
             }}
             onComplete={(preferredTopics) => {
               ws.onboardingResolvedUidsRef.current.add(ws.effectiveUid!);
-              try {
-                window.localStorage.setItem(`chatfxp-onboarding-v1-${ws.effectiveUid}`, '1');
-              } catch {
-                // ignore
-              }
+              markOnboardingCompletedLocal(ws.effectiveUid!);
               ws.setOnboardingOpen(false);
               ws.notify('ברוך הבא ל-chatfxp! הפיד שלך מותאם אישית 🎉');
               void (async () => {
@@ -691,11 +714,7 @@ export function ModalRegistry({ ws }: { ws: PortalWorkspace }) {
             }}
             onClose={() => {
               ws.onboardingResolvedUidsRef.current.add(ws.effectiveUid!);
-              try {
-                window.localStorage.setItem(`chatfxp-onboarding-v1-${ws.effectiveUid}`, '1');
-              } catch {
-                // ignore
-              }
+              markOnboardingCompletedLocal(ws.effectiveUid!);
               ws.setOnboardingOpen(false);
               void (async () => {
                 try {
