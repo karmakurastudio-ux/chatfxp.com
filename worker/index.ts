@@ -709,6 +709,26 @@ function applyHtmlRewriter(response: Response, url: URL, rootDomain: string, met
         }
       },
     })
+    .on('body', {
+      element(el) {
+        if (!noindex) {
+          const noscriptHtml =
+            `<noscript><main dir="rtl" lang="he" style="max-width:760px;margin:2rem auto;padding:1.25rem;font-family:system-ui,Heebo,sans-serif;line-height:1.6">` +
+            `<h1>${escapeXml(meta.titleHe)}</h1>` +
+            `<p>${escapeXml(meta.descriptionHe)}</p>` +
+            `<nav aria-label="ניווט ראשי ב-chatfxp">` +
+            `<a href="https://${rootDomain}/topics">אינדקס דיונים</a> · ` +
+            `<a href="https://${rootDomain}/forum">פורומים וקהילות</a> · ` +
+            `<a href="https://${rootDomain}/news">חדשות וכלכלה</a> · ` +
+            `<a href="https://${rootDomain}/nightlife">חיי לילה והופעות</a> · ` +
+            `<a href="https://${rootDomain}/travel">טיולים ושותפים</a> · ` +
+            `<a href="https://${rootDomain}/shabbat">פרשת השבוע וזמני שבת</a> · ` +
+            `<a href="https://${rootDomain}/sitemap.xml">מפת אתר</a>` +
+            `</nav></main></noscript>`;
+          el.append(noscriptHtml, { html: true });
+        }
+      },
+    })
     .transform(response);
 
   const headers = new Headers(transformed.headers);
@@ -1003,6 +1023,18 @@ export default {
         statusText: upstreamRes.statusText,
         headers: resHeaders,
       });
+    }
+
+    // 0b. Consolidate www.chatfxp.com -> chatfxp.com (301) for SEO canonicalization
+    // Keep /__/auth/*, /__/firebase/* (handled above) and /api/* working on www without redirecting POSTs/CORS.
+    if (
+      url.hostname.toLowerCase() === `www.${rootDomain.toLowerCase()}` &&
+      !path.startsWith('/api/') &&
+      (request.method === 'GET' || request.method === 'HEAD')
+    ) {
+      const canonicalUrl = new URL(url.toString());
+      canonicalUrl.hostname = rootDomain;
+      return Response.redirect(canonicalUrl.toString(), 301);
     }
 
     // 1. Authenticated GSC & Autonomous SEO Loop admin routes -> direct chatfxp-seo Service Binding (never edge-cached)
