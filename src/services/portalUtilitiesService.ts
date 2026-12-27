@@ -241,18 +241,104 @@ function formatTimeIsoToHHMM(isoStr: string | undefined, fallback: string, timeZ
   }
 }
 
-export async function fetchShabbatAndZmanim(cityName: string): Promise<ShabbatZmanimInfo> {
-  const target = resolveTargetCoordinates(cityName);
-  const geo = HEBCAL_CITY_GEONAMES[target.name];
+export interface ShabbatLocationOverride {
+  lat?: number;
+  lng?: number;
+  timeZone?: string;
+}
+
+/**
+ * Lightweight NOAA solar sunset calculation (returns UTC Date of sunset for a given UTC date & lat/lng).
+ * Used as a dynamic location/timezone-aware fallback whenever the Hebcal API is slow or unavailable.
+ */
+function computeSolarSunsetUtc(date: Date, lat: number, lng: number): Date | null {
+  try {
+    const startOfYear = Date.UTC(date.getUTCFullYear(), 0, 0);
+    const dayOfYear = Math.floor((date.getTime() - startOfYear) / 86_400_000);
+    const rad = Math.PI / 180;
+    const gamma = ((2 * Math.PI) / 365) * (dayOfYear - 1);
+    const eqTime =
+      229.18 *
+      (0.000075 +
+        0.001868 * Math.cos(gamma) -
+        0.032077 * Math.sin(gamma) -
+        0.014615 * Math.cos(2 * gamma) -
+        0.040849 * Math.sin(2 * gamma));
+    const decl =
+      0.006918 -
+      0.399912 * Math.cos(gamma) +
+      0.070257 * Math.sin(gamma) -
+      0.006758 * Math.cos(2 * gamma) +
+      0.000907 * Math.sin(2 * gamma) -
+      0.002697 * Math.cos(3 * gamma) +
+      0.00148 * Math.sin(3 * gamma);
+    const zenith = 90.833 * rad;
+    const cosHa =
+      Math.cos(zenith) / (Math.cos(lat * rad) * Math.cos(decl)) -
+      Math.tan(lat * rad) * Math.tan(decl);
+    if (!Number.isFinite(cosHa) || cosHa < -1 || cosHa > 1) return null;
+    const haDeg = Math.acos(cosHa) / rad;
+    const sunsetMinutesUtc = 720 - 4 * (lng - haDeg) - eqTime;
+    const midnightUtc = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+    return new Date(midnightUtc + Math.round(sunsetMinutesUtc * 60_000));
+  } catch {
+    return null;
+  }
+}
+
+function getUpcomingFridayAndSaturdayUtc(now = new Date()): { friday: Date; saturday: Date } {
+  const day = now.getUTCDay();
+  const daysUntilFri = (5 - day + 7) % 7;
+  const friday = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilFri, 12, 0, 0),
+  );
+  const saturday = new Date(friday.getTime() + 86_400_000);
+  return { friday, saturday };
+}
+
+export async function fetchShabbatAndZmanim(
+  cityName: string,
+  override?: ShabbatLocationOverride,
+): Promise<ShabbatZmanimInfo> {
+  const resolved = resolveTargetCoordinates(cityName);
+  const target = {
+    ...resolved,
+    lat: typeof override?.lat === 'number' && Number.isFinite(override.lat) ? override.lat : resolved.lat,
+    lng: typeof override?.lng === 'number' && Number.isFinite(override.lng) ? override.lng : resolved.lng,
+    timeZone: override?.timeZone?.trim() || resolved.timeZone,
+  };
+  const geo =
+    override?.lat != null && override?.lng != null ? undefined : HEBCAL_CITY_GEONAMES[target.name];
   const candleOffsetMin = geo?.candleOffsetMin ?? (target.name === 'ירושלים' ? 40 : 18);
   const todayIso = new Date().toISOString().slice(0, 10);
   const tzEncoded = encodeURIComponent(target.timeZone);
 
+  // Dynamically compute solar sunset fallback for the exact location + timezone
+  const { friday, saturday } = getUpcomingFridayAndSaturdayUtc();
+  const friSunset = computeSolarSunsetUtc(friday, target.lat, target.lng);
+  const satSunset = computeSolarSunsetUtc(saturday, target.lat, target.lng);
+  const dynamicCandleFallback = friSunset
+    ? formatTimeIsoToHHMM(
+        new Date(friSunset.getTime() - candleOffsetMin * 60_000).toISOString(),
+        '16:33',
+        target.timeZone,
+      )
+    : target.name === 'ירושלים'
+      ? '16:14'
+      : '16:33';
+  const dynamicHavdalahFallback = satSunset
+    ? formatTimeIsoToHHMM(
+        new Date(satSunset.getTime() + 42 * 60_000).toISOString(),
+        '17:34',
+        target.timeZone,
+      )
+    : '17:34';
+
   const fallback: ShabbatZmanimInfo = {
     city: target.name,
     parashaHe: 'פרשת השבוע',
-    candleLighting: target.name === 'ירושלים' ? '16:14' : target.name === 'חיפה' ? '16:22' : '16:33',
-    havdalah: target.name === 'ירושלים' ? '17:32' : '17:34',
+    candleLighting: dynamicCandleFallback,
+    havdalah: dynamicHavdalahFallback,
     shabbatDateHe: 'שבת קודש הקרובה',
     zmanim: {
       alotHaShachar: '05:19',
@@ -261,8 +347,10 @@ export async function fetchShabbatAndZmanim(cityName: string): Promise<ShabbatZm
       chatzot: '11:40',
       minchaGedola: '12:10',
       plagHaMincha: '15:39',
-      sunset: '16:45',
-      tzeitHaKochavim: '17:12',
+      sunset: friSunset ? formatTimeIsoToHHMM(friSunset.toISOString(), '16:45', target.timeZone) : '16:45',
+      tzeitHaKochavim: satSunset
+        ? formatTimeIsoToHHMM(new Date(satSunset.getTime() + 30 * 60_000).toISOString(), '17:12', target.timeZone)
+        : '17:12',
     },
     live: false,
   };
@@ -538,7 +626,7 @@ export async function fetchBenGurionAirportLoad(): Promise<AirportLoadStatus> {
     updatedAtHe: now.toLocaleTimeString('he-IL', {
       hour: '2-digit',
       minute: '2-digit',
-      timeZone: 'Asia/Jerusalem',
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     }),
     live,
     tipHe:

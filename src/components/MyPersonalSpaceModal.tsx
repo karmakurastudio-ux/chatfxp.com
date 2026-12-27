@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 import { claimMediaFocus, subscribeMediaFocus } from '../utils/zeroApiMedia';
 import {
@@ -218,41 +219,48 @@ export function MyPersonalSpaceModal({
   const nextLevelTarget = Math.max(100, Math.ceil((karmaPoints + 1) / 100) * 100);
   const levelProgressPct = Math.min(100, Math.round((karmaPoints / nextLevelTarget) * 100));
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-3 sm:p-5"
+      dir="rtl"
+      onClick={onClose}
+      className="fixed inset-0 z-[120] bg-black/50 flex items-center justify-center pt-16 sm:pt-8 pb-4 px-3 sm:px-5"
       role="dialog"
       aria-modal="true"
       aria-label="המרחב האישי שלי"
     >
-      <div className="w-full max-w-2xl max-h-[90dvh] bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl max-h-[85vh] bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 rounded-[20px] shadow-[0_24px_64px_rgba(15,23,42,0.22)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col"
+      >
         {/* Clean Personal Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-neutral-200/70 dark:border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <UserAvatar
               src={selectedAvatar}
               name={profile?.displayName || 'אורח'}
               size="md"
             />
-            <div className="min-w-0">
+            <div className="min-w-0 text-start">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900 dark:text-white truncate">
+                <h2 className="text-[15px] font-bold leading-[1.15] text-neutral-900 dark:text-white truncate">
                   המרחב של {profile?.displayName || 'אורח'}
                 </h2>
-                <span className="text-xs text-slate-400">·</span>
+                <span className="text-xs text-neutral-400">·</span>
                 <span className="text-xs font-mono tabular-nums text-amber-600 dark:text-amber-400 inline-flex items-center gap-1 whitespace-nowrap">
                   <Flame className="w-3.5 h-3.5" />
                   {streakDays} ימים · {karmaPoints} קארמה
                 </span>
               </div>
-              <div className="mt-1 flex items-center gap-2">
-                <div className="w-28 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div className="mt-1.5 flex items-center gap-2">
+                <div className="w-28 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
                   <div
                     className="h-full bg-[#0f5e43] dark:bg-emerald-400 rounded-full transition-all"
                     style={{ width: `${levelProgressPct}%` }}
                   />
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono tabular-nums">
                   {karmaPoints}/{nextLevelTarget}
                 </span>
               </div>
@@ -263,40 +271,42 @@ export function MyPersonalSpaceModal({
             type="button"
             onClick={onClose}
             aria-label="סגור מרחב אישי"
-            className="h-9 w-9 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center shrink-0"
+            className="h-8 w-8 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/80 dark:hover:bg-white/15 flex items-center justify-center transition-all duration-150 active:scale-[0.98] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* 4 Visual Mouse-First Tabs */}
-        <div className="px-5 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {(
-            [
-              { id: 'avatar', label: 'אווטאר ופרופיל', icon: User },
-              { id: 'hobbies', label: `תחביבים (${draft.hobbies.length})`, icon: Heart },
-              { id: 'music', label: `מוזיקה (${draft.pinnedMusic.length})`, icon: Headphones },
-              { id: 'videos', label: `וידאו (${draft.pinnedVideos.length})`, icon: Video },
-            ] as const
-          ).map((t) => {
-            const Icon = t.icon;
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                    : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
+        {/* 4 Visual Tabs — Native iOS Segmented Control */}
+        <div className="px-5 py-3 border-b border-neutral-200/70 dark:border-white/10">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-white/[0.08] max-w-full overflow-x-auto no-scrollbar">
+            {(
+              [
+                { id: 'avatar', label: 'אווטאר ופרופיל', icon: User },
+                { id: 'hobbies', label: `תחביבים (${draft.hobbies.length})`, icon: Heart },
+                { id: 'music', label: `מוזיקה (${draft.pinnedMusic.length})`, icon: Headphones },
+                { id: 'videos', label: `וידאו (${draft.pinnedVideos.length})`, icon: Video },
+              ] as const
+            ).map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  className={`h-8 px-3.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.98] ${
+                    active
+                      ? 'bg-white dark:bg-[#2c2c2e] text-neutral-900 dark:text-white shadow-xs'
+                      : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Tab Body */}
@@ -703,7 +713,7 @@ export function MyPersonalSpaceModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/60">
+        <div className="px-5 py-3.5 border-t border-neutral-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 bg-neutral-50/70 dark:bg-white/[0.03]">
           <div className="flex items-center gap-2">
             {profile ? (
               <div className="flex items-center gap-3 flex-wrap">
@@ -713,7 +723,7 @@ export function MyPersonalSpaceModal({
                     onClose();
                     onOpenFullProfileSettings();
                   }}
-                  className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 underline underline-offset-4"
+                  className="text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:text-[#0f5e43] dark:hover:text-emerald-400 underline underline-offset-4 transition-colors duration-150"
                 >
                   הגדרות פרופיל מלאות
                 </button>
@@ -725,7 +735,7 @@ export function MyPersonalSpaceModal({
               <button
                 type="button"
                 onClick={onRequestAuth}
-                className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                className="text-xs font-medium text-[#0f5e43] dark:text-emerald-400 hover:underline transition-colors duration-150"
               >
                 התחבר עם Google לשמירה בענן
               </button>
@@ -736,14 +746,14 @@ export function MyPersonalSpaceModal({
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-3.5 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold"
+              className="h-9 px-4 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/80 dark:hover:bg-white/15 text-xs font-medium transition-all duration-150 active:scale-[0.98]"
             >
               ביטול
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="h-9 px-4 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className="h-9 px-4 rounded-full bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98]"
             >
               <Check className="w-4 h-4" />
               <span>שמור מרחב אישי</span>
@@ -751,6 +761,7 @@ export function MyPersonalSpaceModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

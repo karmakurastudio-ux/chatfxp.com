@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   CheckCircle2,
@@ -201,27 +202,29 @@ export function LoginV3Modal({
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       dir="rtl"
       role="dialog"
       aria-modal="true"
       aria-label="כניסה לחשבון chatfxp"
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[120] bg-black/50 flex items-end sm:items-center justify-center pt-16 sm:pt-8 pb-0 sm:pb-4 px-0 sm:px-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="milk-glass-drawer w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border overflow-hidden"
+        className="w-full sm:max-w-md max-h-[85vh] overflow-y-auto rounded-t-[24px] sm:rounded-[20px] bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_24px_64px_rgba(15,23,42,0.22)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
       >
         {/* Header */}
-        <div className="px-5 py-4 bg-gradient-to-l from-[#0f5e43] to-[#0a3f2d] text-white flex items-center justify-between gap-3">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2 text-[11px] font-semibold text-[#e2b35b]">
+        <div className="px-5 py-4 border-b border-neutral-200/70 dark:border-white/10 flex items-center justify-between gap-3">
+          <div className="space-y-0.5 min-w-0 text-start">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#0f5e43] dark:text-emerald-400">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               <span>כניסה בטוחה ומהירה</span>
             </div>
-            <h2 className="font-display text-lg font-bold tracking-tight truncate">
+            <h2 className="font-display text-[17px] font-bold leading-[1.15] tracking-tight text-neutral-900 dark:text-white truncate">
               התחברות ל-chatfxp · ישראל והעולם
             </h2>
           </div>
@@ -229,25 +232,25 @@ export function LoginV3Modal({
             type="button"
             onClick={onClose}
             aria-label="סגור חלון כניסה"
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors shrink-0"
+            className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/80 dark:hover:bg-white/15 flex items-center justify-center transition-all duration-150 active:scale-[0.98] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Method Tabs */}
-        <div className="p-4 sm:p-5 space-y-4">
-          <div className={`grid ${onEmailPasswordAuth ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-xl bg-white/65 dark:bg-[#071310]/70 border border-emerald-950/10 dark:border-emerald-200/15`}>
+        {/* Method Tabs — Native iOS Segmented Control */}
+        <div className="p-5 space-y-4">
+          <div className={`grid ${onEmailPasswordAuth ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-white/[0.08]`}>
             <button
               type="button"
               onClick={() => {
                 setMethod('google');
                 setErrorMsg('');
               }}
-              className={`min-h-[38px] rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors ${
+              className={`min-h-[36px] rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-[0.98] ${
                 method === 'google'
-                  ? 'theme-accent-btn shadow-xs'
-                  : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
+                  ? 'bg-white dark:bg-[#2c2c2e] text-neutral-900 dark:text-white shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
               }`}
             >
               <LogIn className="w-3.5 h-3.5" />
@@ -260,10 +263,10 @@ export function LoginV3Modal({
                   setMethod('password');
                   setErrorMsg('');
                 }}
-                className={`min-h-[38px] rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors ${
+                className={`min-h-[36px] rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-[0.98] ${
                   method === 'password'
-                    ? 'theme-accent-btn shadow-xs'
-                    : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#2c2c2e] text-neutral-900 dark:text-white shadow-xs'
+                    : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
                 }`}
               >
                 <KeyRound className="w-3.5 h-3.5" />
@@ -276,10 +279,10 @@ export function LoginV3Modal({
                 setMethod('email_otp');
                 setErrorMsg('');
               }}
-              className={`min-h-[38px] rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors ${
+              className={`min-h-[36px] rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-[0.98] ${
                 method === 'email_otp'
-                  ? 'theme-accent-btn shadow-xs'
-                  : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
+                  ? 'bg-white dark:bg-[#2c2c2e] text-neutral-900 dark:text-white shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
               }`}
             >
               <Mail className="w-3.5 h-3.5" />
@@ -450,7 +453,7 @@ export function LoginV3Modal({
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[44px] px-4 rounded-xl theme-accent-btn text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full min-h-[44px] px-4 rounded-full bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-sm font-medium inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-all duration-150 active:scale-[0.98]"
               >
                 <KeyRound className="w-4 h-4" />
                 <span>
@@ -464,12 +467,12 @@ export function LoginV3Modal({
             </form>
           ) : method === 'google' ? (
             <div className="space-y-4">
-              <div className="rounded-xl bg-white dark:bg-[#0a1915] border border-[#e2e5dc] dark:border-[#1c352c] p-4 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#0f5e43] dark:text-emerald-400">
+              <div className="rounded-2xl bg-neutral-50 dark:bg-white/[0.04] p-4 space-y-1.5 text-start">
+                <div className="flex items-center gap-2 text-xs font-bold leading-[1.2] text-[#0f5e43] dark:text-emerald-400">
                   <Globe className="w-4 h-4 shrink-0" />
                   <span>כניסה אחת משותפת לכל המתחמים והיעדים</span>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p className="text-xs leading-[1.5] text-neutral-600 dark:text-neutral-300">
                   הפרופיל, הדואר, ההתראות, תחומי העניין והדרכון הגלובלי מסונכרנים אוטומטית בין כל 19 המתחמים והחדרים החיים.
                 </p>
               </div>
@@ -481,7 +484,7 @@ export function LoginV3Modal({
                   await onSignInGoogle();
                   onClose();
                 }}
-                className="w-full min-h-[46px] px-4 rounded-xl theme-accent-btn text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-opacity shadow-sm"
+                className="w-full min-h-[44px] px-4 rounded-full bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-sm font-medium inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-all duration-150 active:scale-[0.98]"
               >
                 <LogIn className="w-4 h-4" />
                 <span>{signingInGoogle ? 'מתחבר עם Google...' : 'המשך עם חשבון Google'}</span>
@@ -490,7 +493,7 @@ export function LoginV3Modal({
               <button
                 type="button"
                 onClick={() => setMethod('email_otp')}
-                className="w-full text-center text-xs font-medium text-[#0f5e43] dark:text-emerald-400 hover:underline py-1"
+                className="w-full text-center text-xs font-medium text-[#0f5e43] dark:text-emerald-400 hover:underline py-1 transition-colors duration-150"
               >
                 אין לך גישה ל-Google? היכנס עם קוד חד-פעמי לאימייל ←
               </button>
@@ -647,6 +650,7 @@ export function LoginV3Modal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

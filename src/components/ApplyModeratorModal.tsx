@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarDays, CheckCircle2, FileText, ShieldCheck, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -89,24 +90,31 @@ export function ApplyModeratorModal({
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
+      dir="rtl"
+      onClick={onClose}
+      className="fixed inset-0 z-[120] bg-black/50 flex items-center justify-center pt-16 sm:pt-8 pb-4 px-3 sm:px-4"
       role="dialog"
       aria-modal="true"
       aria-label="הגשת מועמדות לניהול תת-קהילה"
     >
-      <div className="bg-white/95 dark:bg-[#0b1f19]/96 border border-[#d5e2d2] dark:border-emerald-800/50 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
-        <div className="px-5 py-4 border-b border-[#e2eadf] dark:border-emerald-900/45 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#0f5e43] text-white flex items-center justify-center shrink-0">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-[20px] bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_24px_64px_rgba(15,23,42,0.22)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
+      >
+        <div className="px-5 py-4 border-b border-neutral-200/70 dark:border-white/10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-[#0f5e43] text-white flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+            <div className="min-w-0 text-start">
+              <h2 className="text-[15px] font-bold leading-[1.15] text-neutral-900 dark:text-white truncate">
                 הגש מועמדות לניהול {subsiteMeta.shortLabelHe}
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <p className="text-xs font-normal leading-[1.45] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
                 ניהול קהילת {subsiteMeta.shortLabelHe}
               </p>
             </div>
@@ -115,61 +123,62 @@ export function ApplyModeratorModal({
             type="button"
             onClick={onClose}
             aria-label="סגור"
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/80 dark:hover:bg-white/15 flex items-center justify-center transition-all duration-150 active:scale-[0.98] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-5 space-y-5">
           {submitted || alreadyApplied ? (
-            <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 space-y-2 text-center">
-              <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
-              <div className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="py-4 px-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 space-y-2.5 text-center">
+              <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto" />
+              <div className="text-[15px] font-bold leading-[1.2] text-neutral-900 dark:text-white">
                 המועמדות שלך נקלטה בתור ההנהלה
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300">
+              <p className="text-xs leading-[1.5] text-neutral-600 dark:text-neutral-300">
                 נתוני הוותק והיסטוריית הפוסטים שלך הועברו לבדיקת הנהלת הקהילה.
               </p>
               <button
                 type="button"
                 onClick={onClose}
-                className="mt-2 px-4 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-semibold transition-colors"
+                className="mt-2 h-9 px-5 rounded-full bg-[#0f5e43] hover:bg-[#0b4b35] text-white text-xs font-medium transition-all duration-150 active:scale-[0.98]"
               >
                 חזרה לקהילה
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-[13px] font-normal leading-[1.5] text-neutral-600 dark:text-neutral-300 text-start">
                 מנהל קהילה מקבל הרשאות נעיצת פוסטים וטיפול בתוכן מפר בתוך{' '}
-                <strong>{subsiteMeta.shortLabelHe}</strong>. המערכת מצרפת אוטומטית את הנתונים הבאים לבדיקת ההנהלה:
+                <strong className="font-bold text-neutral-900 dark:text-white">{subsiteMeta.shortLabelHe}</strong>.
+                הנתונים הבאים מצורפים אוטומטית לבדיקת ההנהלה:
               </p>
 
-              {/* Auto-recorded metrics */}
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#f4f7f2] dark:bg-[#0f2920] border border-[#dce6d8] dark:border-emerald-900/45">
-                <div className="flex items-center gap-2.5">
+              {/* Auto-recorded metrics — flat tinted strip without boxy nested borders */}
+              <div className="grid grid-cols-2 divide-x divide-x-reverse divide-neutral-200/70 dark:divide-white/10 rounded-2xl bg-neutral-50 dark:bg-white/[0.04] py-3">
+                <div className="flex items-center gap-2.5 px-4">
                   <CalendarDays className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                  <div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">ותק חשבון</div>
-                    <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                  <div className="text-start">
+                    <div className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">ותק חשבון</div>
+                    <div className="text-sm font-bold leading-[1.2] text-neutral-900 dark:text-white tabular-nums mt-0.5">
                       {accountAgeDays} ימים
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 px-4">
                   <FileText className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                  <div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">היסטוריית פוסטים</div>
-                    <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                  <div className="text-start">
+                    <div className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">היסטוריית פוסטים</div>
+                    <div className="text-sm font-bold leading-[1.2] text-neutral-900 dark:text-white tabular-nums mt-0.5">
                       {profile.postsCount} פוסטים
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <div className="text-start">
+                <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-200 mb-1.5">
                   למה מתאים לך לנהל את הקהילה הזו? (10–600 תווים)
                 </label>
                 <textarea
@@ -183,26 +192,26 @@ export function ApplyModeratorModal({
                     if (error) setError('');
                   }}
                   placeholder="ספר בקצרה על הניסיון שלך בקהילה, הזמינות שלך ואיך תשמור על שיח מכבד ופעיל..."
-                  className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                  className="w-full p-3.5 rounded-2xl bg-neutral-100/80 dark:bg-white/[0.06] border border-transparent focus:border-[#0f5e43] dark:focus:border-emerald-400 focus:bg-white dark:focus:bg-[#1c1c1e] focus:outline-none text-[13px] leading-[1.5] text-neutral-900 dark:text-white transition-colors duration-150"
                 />
-                <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-                  <span>{error && <span className="text-rose-600 dark:text-rose-400">{error}</span>}</span>
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
+                  <span>{error && <span className="text-rose-600 dark:text-rose-400 font-medium">{error}</span>}</span>
                   <span className="tabular-nums">{reason.trim().length}/600</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200/70 dark:border-white/10">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="h-9 px-4 rounded-full text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10 transition-all duration-150 active:scale-[0.98]"
                 >
                   ביטול
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+                  className="h-9 px-5 rounded-full bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-60 text-white text-xs font-medium transition-all duration-150 active:scale-[0.98]"
                 >
                   {submitting ? 'שולח מועמדות...' : 'שלח בקשת ניהול'}
                 </button>
@@ -211,6 +220,7 @@ export function ApplyModeratorModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   Cake,
@@ -238,24 +239,31 @@ export function ProfileStudioModal({
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
+      dir="rtl"
+      onClick={onClose}
+      className="fixed inset-0 z-[120] bg-black/50 flex items-end sm:items-center justify-center pt-16 sm:pt-8 pb-0 sm:pb-4 px-0 sm:px-4"
       role="dialog"
       aria-modal="true"
       aria-label="פרופיל אישי והגדרות chatfxp.com"
     >
-      <div className="bg-white/95 dark:bg-[#0b1f19]/96 border border-[#d5e2d2] dark:border-emerald-800/50 rounded-t-3xl sm:rounded-2xl max-w-2xl w-full max-h-[85dvh] sm:max-h-[80dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 rounded-t-[24px] sm:rounded-[20px] max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(15,23,42,0.22)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
+      >
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-[#e4ece2] dark:border-emerald-900/45 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 overflow-x-auto no-scrollbar">
+        <div className="px-5 py-3.5 border-b border-neutral-200/70 dark:border-white/10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-white/[0.08] overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setTab('profile')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
                 tab === 'profile'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'bg-white dark:bg-[#2c2c2e] text-neutral-900 dark:text-white shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
               }`}
             >
               <User className="w-3.5 h-3.5" />
@@ -264,10 +272,10 @@ export function ProfileStudioModal({
             <button
               type="button"
               onClick={() => setTab('banner')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
                 tab === 'banner'
-                  ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'bg-white dark:bg-[#2c2c2e] text-[#0f5e43] dark:text-emerald-400 shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5" />
@@ -276,10 +284,10 @@ export function ProfileStudioModal({
             <button
               type="button"
               onClick={() => setTab('external')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
                 tab === 'external'
-                  ? 'bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'bg-white dark:bg-[#2c2c2e] text-amber-700 dark:text-amber-300 shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
@@ -289,10 +297,10 @@ export function ProfileStudioModal({
               <button
                 type="button"
                 onClick={() => setTab('privacy')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
                   tab === 'privacy'
-                    ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-white dark:bg-[#2c2c2e] text-blue-600 dark:text-blue-400 shadow-xs'
+                    : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
                 }`}
               >
                 <Shield className="w-3.5 h-3.5" />
@@ -302,10 +310,10 @@ export function ProfileStudioModal({
             <button
               type="button"
               onClick={() => setTab('youtube')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
                 tab === 'youtube'
-                  ? 'bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'bg-white dark:bg-[#2c2c2e] text-rose-600 dark:text-rose-400 shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
               }`}
             >
               <Youtube className="w-3.5 h-3.5" />
@@ -314,10 +322,10 @@ export function ProfileStudioModal({
             <button
               type="button"
               onClick={() => setTab('cloudflare')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] whitespace-nowrap ${
                 tab === 'cloudflare'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'bg-white dark:bg-[#2c2c2e] text-neutral-900 dark:text-white shadow-xs'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
               }`}
             >
               <Cloud className="w-3.5 h-3.5" />
@@ -332,7 +340,7 @@ export function ProfileStudioModal({
                   onClose();
                   onOpenGovernance();
                 }}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                className="h-8 px-3 rounded-full bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-all duration-150 active:scale-[0.98]"
               >
                 <Crown className="w-3.5 h-3.5" />
                 לוח ממשל
@@ -342,14 +350,14 @@ export function ProfileStudioModal({
               type="button"
               onClick={onClose}
               aria-label="סגור"
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/80 dark:hover:bg-white/15 flex items-center justify-center transition-all duration-150 active:scale-[0.98]"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
           {tab === 'profile' ? (
             <form onSubmit={handleSave} className="space-y-5">
               {/* 1-Click Quick Setup Starter Bundles */}
@@ -799,11 +807,11 @@ export function ProfileStudioModal({
                 )}
               </div>
 
-              <div className="pt-3 flex items-center justify-between gap-3">
+              <div className="pt-4 border-t border-neutral-200/70 dark:border-white/10 flex items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => void onSignOut()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-all duration-150 active:scale-[0.98]"
                 >
                   <LogOut className="w-4 h-4" />
                   התנתק מהחשבון
@@ -818,7 +826,7 @@ export function ProfileStudioModal({
                   <button
                     type="button"
                     onClick={() => setTab('external')}
-                    className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border border-amber-300/70 dark:border-amber-700/60 hover:bg-amber-100 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                    className="h-9 px-3.5 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/80 dark:hover:bg-white/15 text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98]"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>תצוגה חיצונית</span>
@@ -826,7 +834,7 @@ export function ProfileStudioModal({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2.5 rounded-xl bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-60 text-white text-xs font-medium transition-colors"
+                    className="h-9 px-5 rounded-full bg-[#0f5e43] hover:bg-[#0b4b35] disabled:opacity-60 text-white text-xs font-medium transition-all duration-150 active:scale-[0.98]"
                   >
                     {saving ? 'שומר...' : 'שמור שינויים'}
                   </button>
@@ -902,6 +910,7 @@ export function ProfileStudioModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

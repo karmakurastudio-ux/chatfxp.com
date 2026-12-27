@@ -1,5 +1,9 @@
 import type { Timestamp } from 'firebase/firestore';
-import { formatCurrencyForRegion, type LocaleRegionId } from '../features/locale';
+import {
+  formatCurrencyForRegion,
+  getDeviceTimeZone,
+  type LocaleRegionId,
+} from '../features/locale';
 import { ISRAEL_CITIES, ISRAEL_ONLY_CITIES, type IsraelCity } from '../types/portal';
 
 export interface FormatLocaleOptions {
@@ -37,7 +41,7 @@ export function formatHebrewTimeAgo(
     return date.toLocaleDateString(locale, {
       day: 'numeric',
       month: 'short',
-      timeZone: options?.timeZone || 'Asia/Jerusalem',
+      timeZone: options?.timeZone || getDeviceTimeZone(),
     });
   } catch {
     return date.toLocaleDateString('he-IL', { day: 'numeric', month: 'short' });
@@ -62,7 +66,7 @@ export function formatLocalDateTime(
     return new Intl.DateTimeFormat(options?.locale || 'he-IL', {
       dateStyle: 'medium',
       timeStyle: 'short',
-      timeZone: options?.timeZone || 'Asia/Jerusalem',
+      timeZone: options?.timeZone || getDeviceTimeZone(),
     }).format(date);
   } catch {
     return date.toLocaleString('he-IL');

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AmbientWeatherCue, DayPhase } from '../hooks/useSmartAmbientWindow';
 import {
+  addPetXp,
   COMPANION_PET_BY_ID,
+  subscribePetCuddle,
   subscribePetHappyHop,
   subscribePetPlayToss,
   type CompanionMoodId,
@@ -38,6 +40,7 @@ interface SparkleParticle {
   life: number;
   maxLife: number;
   size: number;
+  emoji?: string;
 }
 
 interface FloatingBadge {
@@ -316,6 +319,128 @@ function SinglePetSvg({
     );
   }
 
+  if (petId === 'capybara') {
+    return (
+      <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        {isMusic && <FloatingNotesSvg phase={phase} />}
+        {isSleeping && <FloatingZzzSvg phase={phase} />}
+        <g
+          transform={
+            isSleeping
+              ? `translate(15, 20) scale(${breath.toFixed(3)}, ${(2 - breath).toFixed(3)}) translate(-15, -20)`
+              : undefined
+          }
+        >
+          <ellipse cx="15.5" cy="23.4" rx="8.8" ry="1.35" fill="#062018" opacity="0.2" />
+          <ellipse cx="14.2" cy="16.8" rx="7.2" ry="4.4" fill="#9a6b47" />
+          <ellipse cx="13.8" cy="18.1" rx="4.9" ry="2.2" fill="#b98a63" opacity="0.65" />
+          <line x1={10 + legA * 0.3} y1="19.6" x2={9.8 + legA} y2="23.2" stroke="#6f482b" strokeWidth="2.1" strokeLinecap="round" />
+          <line x1={13.5 + legB * 0.3} y1="19.8" x2={13.5 + legB} y2="23.2" stroke="#7c5233" strokeWidth="2.1" strokeLinecap="round" />
+          <line x1={18 + legB * 0.3} y1="19.8" x2={18.2 + legB} y2="23.2" stroke="#6f482b" strokeWidth="2.1" strokeLinecap="round" />
+          <g transform={`translate(0, ${-bob.toFixed(2)})`}>
+            {/* Cute blocky capybara snout */}
+            <rect x="18.2" y="10.2" width="8.2" height="5.6" rx="2.4" fill="#9a6b47" />
+            <ellipse cx="25.2" cy="13.4" rx="1.7" ry="1.8" fill="#7c5233" />
+            {/* Small round ear */}
+            <circle cx="19.3" cy="10.2" r="1.25" fill="#6f482b" />
+            {/* Tiny chill yuzu orange balanced on head */}
+            <circle cx="22.1" cy="8.5" r="1.65" fill="#f97316" />
+            <ellipse cx="22.5" cy="6.8" rx="0.9" ry="0.45" fill="#16a34a" />
+            {/* Calm eyes */}
+            {isSleeping || blinking ? (
+              <path d="M21.2 12.1 Q22 12.6 22.8 12.1" stroke="#1c1917" strokeWidth="0.75" strokeLinecap="round" />
+            ) : (
+              <line x1="21.3" y1="12.1" x2="22.7" y2="12.1" stroke="#1c1917" strokeWidth="0.85" strokeLinecap="round" />
+            )}
+            <circle cx="25.8" cy="13.2" r="0.6" fill="#1c1917" />
+            <MoodAccessory mood={mood} eyeX={22.2} eyeY={12.1} />
+          </g>
+        </g>
+      </svg>
+    );
+  }
+
+  if (petId === 'fox') {
+    return (
+      <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        {isMusic && <FloatingNotesSvg phase={phase} />}
+        {isSleeping && <FloatingZzzSvg phase={phase} />}
+        <ellipse cx="15.2" cy="23.5" rx="8.4" ry="1.3" fill="#062018" opacity="0.2" />
+        {/* Fluffy white-tipped tail */}
+        <path
+          d={`M8.4 17 C4.2 16 3.5 ${11.8 + tailWag * 0.4} ${6.2 + tailWag * 0.5} 9.8 C8.5 11.4 9.5 14.5 8.4 17 Z`}
+          fill="#ea580c"
+        />
+        <circle cx={6 + tailWag * 0.45} cy="10.4" r="1.5" fill="#fff7ed" />
+        <ellipse cx="14.8" cy="16.8" rx="6.1" ry="3.4" fill="#ea580c" />
+        <ellipse cx="15.8" cy="17.8" rx="3.4" ry="1.6" fill="#fff7ed" />
+        <line x1={11 + legA * 0.35} y1="19.2" x2={10.8 + legA} y2="23.2" stroke="#1c1917" strokeWidth="1.7" strokeLinecap="round" />
+        <line x1={14 + legB * 0.35} y1="19.3" x2={14 + legB} y2="23.2" stroke="#1c1917" strokeWidth="1.7" strokeLinecap="round" />
+        <line x1={17.8 + legB * 0.35} y1="19.2" x2={18.2 + legB} y2="23.2" stroke="#1c1917" strokeWidth="1.7" strokeLinecap="round" />
+        <g transform={`translate(0, ${-bob.toFixed(2)})`}>
+          {/* Pointy fox ears */}
+          <path d="M18.6 10.6 L18 6.4 L21.2 9.4 Z" fill="#ea580c" />
+          <path d="M22.2 9.4 L24.8 6.4 L24.5 10.6 Z" fill="#c2410c" />
+          <path d="M18.6 7.4 L18.2 6.4 L19.6 7.4 Z" fill="#1c1917" />
+          <circle cx="21.5" cy="12" r="3.4" fill="#ea580c" />
+          <path d="M23.5 11.5 L27.6 12.8 L23.5 14.1 Z" fill="#fff7ed" />
+          <circle cx="27.4" cy="12.8" r="0.65" fill="#1c1917" />
+          {isSleeping || blinking ? (
+            <path d="M21.4 11.5 Q22.2 12.1 23 11.5" stroke="#1c1917" strokeWidth="0.75" strokeLinecap="round" />
+          ) : (
+            <circle cx="22.3" cy="11.4" r="0.7" fill="#1c1917" />
+          )}
+          <MoodAccessory mood={mood} eyeX={22.2} eyeY={11.4} />
+        </g>
+      </svg>
+    );
+  }
+
+  if (petId === 'red_panda') {
+    return (
+      <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        {isMusic && <FloatingNotesSvg phase={phase} />}
+        {isSleeping && <FloatingZzzSvg phase={phase} />}
+        <ellipse cx="15.2" cy="23.5" rx="8.6" ry="1.3" fill="#062018" opacity="0.2" />
+        {/* Striped bushy tail */}
+        <path
+          d={`M8.2 17.4 C3.6 17.2 2.8 ${12.8 + tailWag * 0.35} ${5.8 + tailWag * 0.45} 11.4`}
+          stroke="#c2410c"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+        <path
+          d={`M6.6 15.8 L5.1 14.5 M5.5 13.6 L4.6 12.4`}
+          stroke="#fed7aa"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+        <ellipse cx="15" cy="16.8" rx="6.2" ry="3.7" fill="#b91c1c" />
+        <ellipse cx="15" cy="18.6" rx="4.6" ry="1.8" fill="#1c1917" opacity="0.88" />
+        <line x1={11.2 + legA * 0.35} y1="19.5" x2={11 + legA} y2="23.2" stroke="#1c1917" strokeWidth="1.9" strokeLinecap="round" />
+        <line x1={18 + legB * 0.35} y1="19.5" x2={18.2 + legB} y2="23.2" stroke="#1c1917" strokeWidth="1.9" strokeLinecap="round" />
+        <g transform={`translate(0, ${-bob.toFixed(2)})`}>
+          {/* Rounded white-rimmed ears */}
+          <circle cx="19.2" cy="9.4" r="1.65" fill="#fff7ed" />
+          <circle cx="19.2" cy="9.4" r="1" fill="#b91c1c" />
+          <circle cx="24" cy="9.4" r="1.65" fill="#fff7ed" />
+          <circle cx="24" cy="9.4" r="1" fill="#b91c1c" />
+          <circle cx="21.6" cy="12.2" r="3.6" fill="#c2410c" />
+          {/* Cream cheeks & snout */}
+          <ellipse cx="20.4" cy="13.2" rx="1.2" ry="0.9" fill="#fff7ed" />
+          <ellipse cx="23.6" cy="13.2" rx="1.4" ry="1" fill="#fff7ed" />
+          <circle cx="24.6" cy="13" r="0.65" fill="#1c1917" />
+          {isSleeping || blinking ? (
+            <path d="M21 11.7 Q21.8 12.2 22.6 11.7" stroke="#1c1917" strokeWidth="0.75" strokeLinecap="round" />
+          ) : (
+            <circle cx="22.1" cy="11.6" r="0.7" fill="#1c1917" />
+          )}
+          <MoodAccessory mood={mood} eyeX={22} eyeY={11.6} />
+        </g>
+      </svg>
+    );
+  }
+
   // Tropical emerald-gold jungle bird (`צוף`)
   const wingFlap = moving ? Math.sin(phase * 3.4) * 5.2 : isMusic ? Math.sin(phase * 2) * 2 : -2.8;
   return (
@@ -567,10 +692,46 @@ export function JungleCrittersBar({
     p.dir = targetX >= p.xPct ? 1 : -1;
   };
 
+  const triggerCuddleHearts = () => {
+    const p = petRef.current;
+    p.happyEndsAt = performance.now() + 2200;
+    p.mode = 'happy';
+    p.modeEndsAt = p.happyEndsAt;
+    p.vy = Math.max(p.vy, 78);
+    const heartEmojis = ['❤️', '💖', '💕', '❤️', '💗'];
+    for (let i = 0; i < 6; i += 1) {
+      sparklesRef.current.push({
+        id: idCounterRef.current++,
+        x: p.xPct + (Math.random() - 0.5) * 4,
+        y: Math.max(18, p.hopY + 20) + Math.random() * 8,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 34 + Math.random() * 24,
+        color: '#f43f5e',
+        life: 0,
+        maxLife: 1.05 + Math.random() * 0.35,
+        size: 13 + Math.random() * 4,
+        emoji: heartEmojis[i % heartEmojis.length],
+      });
+    }
+    badgesRef.current.push({
+      id: idCounterRef.current++,
+      x: p.xPct,
+      y: Math.max(24, p.hopY + 34),
+      text: 'ליטוף ❤️',
+      life: 0,
+    });
+  };
+
   // Subscribe to likes / daily tasks / friend-treat happy hops
   useEffect(() => {
     if (!visible) return;
     return subscribePetHappyHop(triggerHappyHop);
+  }, [visible]);
+
+  // Subscribe to petting / cuddle heart reactions
+  useEffect(() => {
+    if (!visible) return;
+    return subscribePetCuddle(triggerCuddleHearts);
   }, [visible]);
 
   // Subscribe to active play tosses from PetCompanionPopover
@@ -656,6 +817,7 @@ export function JungleCrittersBar({
           p.combo = nextCombo;
           p.lastCatchAt = now;
           const xp = nextCombo >= 3 ? 12 : 8;
+          addPetXp(xp);
           const label = nextCombo > 1 ? `קומבו x${nextCombo}! +${xp} XP` : `+${xp} XP 🎉`;
           spawnBurst(p.xPct, Math.max(12, p.hopY + 12), label);
           const treatLabel = t.treat === 'mango' ? 'מנגו' : 'כדור';
@@ -812,21 +974,37 @@ export function JungleCrittersBar({
             </div>
           )}
 
-          {/* Cheerful Catch Sparkles */}
-          {sparkles.map((s) => (
-            <span
-              key={s.id}
-              style={{
-                left: `${s.x.toFixed(2)}%`,
-                bottom: `${s.y.toFixed(1)}px`,
-                width: `${s.size}px`,
-                height: `${s.size}px`,
-                backgroundColor: s.color,
-                opacity: Math.max(0, 1 - s.life / s.maxLife),
-              }}
-              className="absolute rounded-full"
-            />
-          ))}
+          {/* Cheerful Catch Sparkles & Petting Hearts */}
+          {sparkles.map((s) =>
+            s.emoji ? (
+              <span
+                key={s.id}
+                style={{
+                  left: `${s.x.toFixed(2)}%`,
+                  bottom: `${s.y.toFixed(1)}px`,
+                  fontSize: `${s.size}px`,
+                  opacity: Math.max(0, 1 - s.life / s.maxLife),
+                  transform: 'translateX(-50%)',
+                }}
+                className="absolute leading-none select-none"
+              >
+                {s.emoji}
+              </span>
+            ) : (
+              <span
+                key={s.id}
+                style={{
+                  left: `${s.x.toFixed(2)}%`,
+                  bottom: `${s.y.toFixed(1)}px`,
+                  width: `${s.size}px`,
+                  height: `${s.size}px`,
+                  backgroundColor: s.color,
+                  opacity: Math.max(0, 1 - s.life / s.maxLife),
+                }}
+                className="absolute rounded-full"
+              />
+            ),
+          )}
 
           {/* Floating Combo / XP Reward Pill */}
           {badges.map((b) => (

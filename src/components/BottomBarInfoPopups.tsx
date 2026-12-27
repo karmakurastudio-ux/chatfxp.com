@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
   CloudSun,
@@ -10,7 +9,6 @@ import {
   MessageSquarePlus,
   Moon,
   RefreshCw,
-  Sparkles,
   Sun,
   TrendingDown,
   TrendingUp,
@@ -21,8 +19,22 @@ import { AnchoredBottomPopover } from './AnchoredBottomPopover';
 import { GlobalLocationPicker } from './GlobalLocationPicker';
 import { useDataFeedContext } from '../contexts/DataFeedContext';
 import { useLocationContext } from '../contexts/LocationContext';
+import {
+  formatDatePartsDDMMYY,
+  formatLocalClock,
+  formatTimeZoneLabel,
+  getDeviceTimeZone,
+  getLocalDateParts,
+  resolveUserTimeZone,
+  type LocalDateParts,
+} from '../features/locale';
+import {
+  getHolidayLabel,
+  getHolidaysForGregorianDate,
+  type CalendarHoliday,
+} from '../features/popups';
 import { formatMarketPrice } from '../services/marketsService';
-import { fetchShabbatAndZmanim, getDualDateInfo } from '../services/portalUtilitiesService';
+import { fetchShabbatAndZmanim } from '../services/portalUtilitiesService';
 import { wmoCodeToHebrew } from '../services/weatherService';
 import { cleanDisplayText } from '../utils/cleanDisplayText';
 import type { LocationPreset } from '../services/locationService';
@@ -41,26 +53,23 @@ interface BottomBarInfoPopupsProps {
 
 const WEEKDAYS_HE = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'] as const;
 
-function formatHebrewDayNumber(date: Date, timeZone: string): string {
+type CalendarDayKey = LocalDateParts;
+
+function formatSelectedDateLabel(
+  key: CalendarDayKey,
+  bcp47: string,
+  timeZone: string,
+): string {
   try {
-    return new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+    const d = new Date(Date.UTC(key.year, key.month, key.day, 12, 0, 0));
+    return new Intl.DateTimeFormat(bcp47, {
+      weekday: 'long',
+      month: 'long',
       day: 'numeric',
       timeZone,
-    }).format(date);
+    }).format(d);
   } catch {
-    return '';
-  }
-}
-
-function formatHebrewMonthYear(date: Date, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
-      month: 'long',
-      year: 'numeric',
-      timeZone,
-    }).format(date);
-  } catch {
-    return '';
+    return `${key.year}-${String(key.month + 1).padStart(2, '0')}-${String(key.day).padStart(2, '0')}`;
   }
 }
 
@@ -132,7 +141,10 @@ function PopupHeader({
 }
 
 const POPUP_SHELL_CLASS =
-  'rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.20)] overflow-hidden';
+  'rounded-[20px] bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_18px_48px_rgba(15,23,42,0.16)] dark:shadow-[0_20px_54px_rgba(0,0,0,0.52)] overflow-hidden';
+
+const IOS_CALENDAR_SHELL_CLASS =
+  'rounded-[20px] bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_18px_48px_rgba(15,23,42,0.16)] dark:shadow-[0_20px_54px_rgba(0,0,0,0.52)] overflow-hidden';
 
 export function BottomBarInfoPopups({
   activeKind,
@@ -147,7 +159,6 @@ export function BottomBarInfoPopups({
     cultureArticles,
     stockQuotes,
     cryptoQuotes,
-    calendarEvents,
     openArticleReader,
     refreshAll,
   } = useDataFeedContext();
@@ -166,23 +177,76 @@ export function BottomBarInfoPopups({
   const [newsTab, setNewsTab] = useState<'news' | 'culture'>('news');
   const [refreshing, setRefreshing] = useState(false);
   const [calMonthOffset, setCalMonthOffset] = useState(0);
+  const [selectedDay, setSelectedDay] = useState<CalendarDayKey | null>(null);
   const [shabbatInfo, setShabbatInfo] = useState<ShabbatZmanimInfo | null>(null);
 
   const effectiveCity = location.city || location.country || 'תל אביב';
   const effectiveDisplayLabel =
     location.displayLabel || location.city || location.country || 'ישראל';
-  const effectiveTz = location.timeZone || 'Asia/Jerusalem';
+
+  // Always use the browser's live device timezone (`Intl.DateTimeFormat().resolvedOptions().timeZone`)
+  const deviceTimeZone = useMemo(() => getDeviceTimeZone(), []);
+
+  // Shabbat times follow explicit manual/GPS location if chosen, otherwise live device timezone
+  const shabbatTarget = useMemo(() => {
+    const hasExplicitLocation =
+      location.source === 'manual' ||
+      location.source === 'gps' ||
+      (location.source === 'ip' && location.timeZone === deviceTimeZone);
+    if (hasExplicitLocation) {
+      const tz = resolveUserTimeZone(location);
+      return {
+        city: effectiveCity,
+        lat: location.coords.lat,
+        lng: location.coords.lng,
+        timeZone: tz,
+      };
+    }
+    // Map common global Israeli hub timezones or derive longitude from device UTC offset
+    const tzCoordMap: Record<string, { city: string; lat: number; lng: number }> = {
+      'Asia/Jerusalem': { city: 'תל אביב', lat: 32.0853, lng: 34.7818 },
+      'America/Los_Angeles': { city: 'לוס אנג׳לס', lat: 34.0522, lng: -118.2437 },
+      'America/New_York': { city: 'ניו יורק', lat: 40.7128, lng: -74.006 },
+      'America/Chicago': { city: 'שיקגו', lat: 41.8781, lng: -87.6298 },
+      'America/Denver': { city: 'דנוור', lat: 39.7392, lng: -104.9903 },
+      'Europe/London': { city: 'לונדון', lat: 51.5072, lng: -0.1276 },
+      'Europe/Berlin': { city: 'ברלין', lat: 52.52, lng: 13.405 },
+      'Europe/Paris': { city: 'פריז', lat: 48.8566, lng: 2.3522 },
+      'Asia/Bangkok': { city: 'בנגקוק', lat: 13.7563, lng: 100.5018 },
+      'Asia/Tokyo': { city: 'טוקיו', lat: 35.6762, lng: 139.6503 },
+      'Australia/Sydney': { city: 'סידני', lat: -33.8688, lng: 151.2093 },
+    };
+    const known = tzCoordMap[deviceTimeZone];
+    if (known) {
+      return { ...known, timeZone: deviceTimeZone };
+    }
+    const offsetHours = -new Date().getTimezoneOffset() / 60;
+    const estLng = Math.max(-180, Math.min(180, offsetHours * 15));
+    const fallbackCityName = deviceTimeZone.split('/').pop()?.replace(/_/g, ' ') || effectiveCity;
+    return {
+      city: fallbackCityName,
+      lat: 32,
+      lng: estLng,
+      timeZone: deviceTimeZone,
+    };
+  }, [location, deviceTimeZone, effectiveCity]);
+
+  const shabbatCity = shabbatTarget.city;
 
   useEffect(() => {
     if (activeKind !== 'calendar') return;
     let active = true;
-    void fetchShabbatAndZmanim(effectiveCity).then((info) => {
+    void fetchShabbatAndZmanim(shabbatTarget.city, {
+      lat: shabbatTarget.lat,
+      lng: shabbatTarget.lng,
+      timeZone: shabbatTarget.timeZone,
+    }).then((info) => {
       if (active) setShabbatInfo(info);
     });
     return () => {
       active = false;
     };
-  }, [activeKind, effectiveCity]);
+  }, [activeKind, shabbatTarget]);
 
   const handleRefreshAll = useCallback(async () => {
     setRefreshing(true);
@@ -212,70 +276,122 @@ export function BottomBarInfoPopups({
     void upgradeToBrowserGps();
   };
 
-  const dualDateInfo = useMemo(
-    () => getDualDateInfo(new Date(clock.nowMs)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clock.shortDate],
+  const nowMinute = Math.floor(clock.nowMs / 60_000);
+
+  const todayKey = useMemo(
+    () => getLocalDateParts(nowMinute * 60_000, deviceTimeZone),
+    [nowMinute, deviceTimeZone],
   );
 
+  const todayDateDDMMYY = useMemo(() => formatDatePartsDDMMYY(todayKey), [todayKey]);
+
+  const localClockText = useMemo(
+    () =>
+      formatLocalClock(clock.nowMs, deviceTimeZone, {
+        bcp47: 'he-IL',
+        hour12: false,
+      }),
+    [clock.nowMs, deviceTimeZone],
+  );
+
+  const timeZoneLabel = useMemo(
+    () => formatTimeZoneLabel(nowMinute * 60_000, deviceTimeZone),
+    [nowMinute, deviceTimeZone],
+  );
+
+  const effectiveSelectedDay = selectedDay ?? todayKey;
+
   const calendarModel = useMemo(() => {
-    const base = new Date(clock.nowMs);
-    let todayY = base.getFullYear();
-    let todayM = base.getMonth();
-    let todayD = base.getDate();
+    const target = new Date(Date.UTC(todayKey.year, todayKey.month + calMonthOffset, 1, 12, 0, 0));
+    const year = target.getUTCFullYear();
+    const month = target.getUTCMonth();
+    const firstWeekday = target.getUTCDay();
+    const daysInMonth = new Date(Date.UTC(year, month + 1, 0, 12, 0, 0)).getUTCDate();
+    let monthTitle = '';
     try {
-      const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: effectiveTz,
+      monthTitle = new Intl.DateTimeFormat('he-IL', {
+        month: 'long',
         year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).formatToParts(base);
-      const y = Number(parts.find((p) => p.type === 'year')?.value);
-      const m = Number(parts.find((p) => p.type === 'month')?.value);
-      const d = Number(parts.find((p) => p.type === 'day')?.value);
-      if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)) {
-        todayY = y;
-        todayM = m - 1;
-        todayD = d;
-      }
+        timeZone: 'UTC',
+      }).format(target);
     } catch {
-      // keep fallback
+      monthTitle = `${month + 1}/${year}`;
     }
-    const target = new Date(todayY, todayM + calMonthOffset, 1, 12, 0, 0);
-    const year = target.getFullYear();
-    const month = target.getMonth();
-    const firstWeekday = target.getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const monthTitle = new Intl.DateTimeFormat('he-IL', {
-      month: 'long',
-      year: 'numeric',
-      timeZone: effectiveTz,
-    }).format(target);
-    const hebrewRange = formatHebrewMonthYear(target, effectiveTz);
 
     const cells: Array<{
       key: string;
+      year: number;
+      month: number;
       day: number | null;
-      hebrewDay: string;
       isToday: boolean;
       isWeekend: boolean;
+      holidays: CalendarHoliday[];
     }> = [];
     for (let i = 0; i < firstWeekday; i += 1) {
-      cells.push({ key: `e-${i}`, day: null, hebrewDay: '', isToday: false, isWeekend: false });
-    }
-    for (let d = 1; d <= daysInMonth; d += 1) {
-      const cellDate = new Date(year, month, d, 12, 0, 0);
-      const wd = cellDate.getDay();
       cells.push({
-        key: `d-${year}-${month}-${d}`,
-        day: d,
-        hebrewDay: formatHebrewDayNumber(cellDate, effectiveTz),
-        isToday: year === todayY && month === todayM && d === todayD,
-        isWeekend: wd === 5 || wd === 6,
+        key: `e-${i}`,
+        year,
+        month,
+        day: null,
+        isToday: false,
+        isWeekend: false,
+        holidays: [],
       });
     }
-    return { monthTitle, hebrewRange, cells };
-  }, [clock.nowMs, calMonthOffset, effectiveTz]);
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const wd = new Date(Date.UTC(year, month, d, 12, 0, 0)).getUTCDay();
+      cells.push({
+        key: `d-${year}-${month}-${d}`,
+        year,
+        month,
+        day: d,
+        isToday: year === todayKey.year && month === todayKey.month && d === todayKey.day,
+        isWeekend: wd === 5 || wd === 6,
+        holidays: getHolidaysForGregorianDate(year, month, d, true),
+      });
+    }
+    const monthHolidays: Array<{
+      year: number;
+      month: number;
+      day: number;
+      holiday: CalendarHoliday;
+    }> = [];
+    for (const cell of cells) {
+      if (cell.day === null || cell.holidays.length === 0) continue;
+      for (const holiday of cell.holidays) {
+        monthHolidays.push({
+          year: cell.year,
+          month: cell.month,
+          day: cell.day,
+          holiday,
+        });
+      }
+    }
+    return { monthTitle, cells, monthHolidays };
+  }, [todayKey, calMonthOffset]);
+
+  const selectedDayHolidays = useMemo(
+    () =>
+      getHolidaysForGregorianDate(
+        effectiveSelectedDay.year,
+        effectiveSelectedDay.month,
+        effectiveSelectedDay.day,
+        true,
+      ),
+    [effectiveSelectedDay],
+  );
+
+  const selectedDateLabel = useMemo(
+    () => formatSelectedDateLabel(effectiveSelectedDay, 'he-IL', 'UTC'),
+    [effectiveSelectedDay],
+  );
+
+  const weekdayHeaders = WEEKDAYS_HE;
+  const isViewingTodayMonth = calMonthOffset === 0;
+  const isTodaySelected =
+    effectiveSelectedDay.year === todayKey.year &&
+    effectiveSelectedDay.month === todayKey.month &&
+    effectiveSelectedDay.day === todayKey.day;
 
   const activeQuotes = marketTab === 'crypto' ? cryptoQuotes : stockQuotes;
   const activeHeadlines = (newsTab === 'culture' ? cultureArticles : newsArticles).slice(0, 8);
@@ -568,136 +684,285 @@ export function BottomBarInfoPopups({
         </div>
       </AnchoredBottomPopover>
 
-      {/* 4. Compact Date & Holiday Calendar Widget Popup */}
+      {/* 4. Native iOS-Style Calendar Popup (Hebrew-only UI, real device timezone) */}
       <AnchoredBottomPopover
         open={activeKind === 'calendar'}
         onClose={onClose}
         anchorEl={anchorEl}
-        preferredWidth={320}
-        ariaLabel="לוח שנה וחגים"
-        className={POPUP_SHELL_CLASS}
+        preferredWidth={336}
+        ariaLabel="לוח שנה"
+        className={IOS_CALENDAR_SHELL_CLASS}
       >
-        <PopupHeader
-          icon={<CalendarIcon className="w-4 h-4" />}
-          title="לוח שנה וחגים"
-          onClose={onClose}
-        />
-        <div className="p-3.5 space-y-3 overflow-y-auto max-h-[420px]">
-          <div className="rounded-xl bg-slate-50 dark:bg-white/[0.05] px-3 py-2 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                {dualDateInfo.hebrewDateHe}
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                יום {dualDateInfo.dayOfWeekHe} · {dualDateInfo.gregorianShort}
-              </div>
-            </div>
-            <span className="font-mono text-sm font-extrabold tabular-nums text-[var(--theme-accent-text)] shrink-0">
-              {clock.time}
-            </span>
-          </div>
-
-          {/* Month Navigation */}
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setCalMonthOffset((o) => o - 1)}
-              aria-label="חודש קודם"
-              className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 inline-flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            <div className="text-center min-w-0">
-              <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                {calendarModel.monthTitle}
-              </div>
-              <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
-                {calendarModel.hebrewRange}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCalMonthOffset((o) => o + 1)}
-              aria-label="חודש הבא"
-              className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 inline-flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Weekday Headers + Grid */}
-          <div className="grid grid-cols-7 gap-1 text-center">
-            {WEEKDAYS_HE.map((wd) => (
-              <div
-                key={wd}
-                className="text-[10px] font-bold text-slate-500 dark:text-slate-400 pb-0.5"
+        <div dir="rtl" className="flex flex-col text-start select-none">
+          {/* iOS Top Bar */}
+          <div className="px-4 pt-3.5 pb-2 flex items-center justify-between gap-2">
+            <h3 className="text-[17px] leading-tight font-bold tracking-[-0.02em] text-neutral-900 dark:text-white truncate">
+              {calendarModel.monthTitle}
+            </h3>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setCalMonthOffset(0);
+                  setSelectedDay(todayKey);
+                }}
+                aria-label="מעבר להיום"
+                className={`h-6.5 px-2.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  isViewingTodayMonth && isTodaySelected
+                    ? 'bg-neutral-100 dark:bg-white/10 text-neutral-500 dark:text-neutral-400'
+                    : 'bg-[#ff3b30]/10 dark:bg-[#ff453a]/18 text-[#ff3b30] dark:text-[#ff453a] hover:bg-[#ff3b30]/18 dark:hover:bg-[#ff453a]/28'
+                }`}
               >
-                {wd}
-              </div>
-            ))}
-            {calendarModel.cells.map((cell) =>
-              cell.day === null ? (
-                <div key={cell.key} />
-              ) : (
-                <div
-                  key={cell.key}
-                  style={
-                    cell.isToday
-                      ? { backgroundColor: 'var(--theme-accent)', color: '#ffffff' }
-                      : undefined
-                  }
-                  className={`rounded-lg py-1 leading-tight ${
-                    cell.isToday
-                      ? 'font-extrabold shadow-xs'
-                      : cell.isWeekend
-                        ? 'bg-slate-100/80 dark:bg-white/[0.05] text-slate-800 dark:text-slate-200'
-                        : 'text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <div className="text-[11px] font-mono tabular-nums">{cell.day}</div>
-                  <div
-                    className={`text-[8px] ${
-                      cell.isToday ? 'text-white/90' : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {cell.hebrewDay}
-                  </div>
-                </div>
-              ),
-            )}
+                היום
+              </button>
+              <button
+                type="button"
+                onClick={() => setCalMonthOffset((o) => o - 1)}
+                aria-label="חודש קודם"
+                className="w-7 h-7 rounded-full hover:bg-neutral-100 dark:hover:bg-white/10 inline-flex items-center justify-center text-[#ff3b30] dark:text-[#ff453a] transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4 stroke-[2.25]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCalMonthOffset((o) => o + 1)}
+                aria-label="חודש הבא"
+                className="w-7 h-7 rounded-full hover:bg-neutral-100 dark:hover:bg-white/10 inline-flex items-center justify-center text-[#ff3b30] dark:text-[#ff453a] transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4 stroke-[2.25]" />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="סגור"
+                className="w-6.5 h-6.5 ms-0.5 rounded-full hover:bg-neutral-100 dark:hover:bg-white/10 inline-flex items-center justify-center text-neutral-400 hover:text-neutral-700 dark:hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
-          {/* Compact Shabbat / Parasha / Events */}
-          {(shabbatInfo || calendarEvents.length > 0) && (
-            <div className="pt-2 border-t border-slate-100 dark:border-white/[0.08] space-y-1.5 text-[11px]">
-              {shabbatInfo && (
-                <div className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200">
-                  <span className="inline-flex items-center gap-1 font-bold truncate">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                    <span className="truncate">{cleanDisplayText(shabbatInfo.parashaHe)}</span>
-                  </span>
-                  <span className="font-mono tabular-nums text-[10.5px] text-slate-500 dark:text-slate-400 shrink-0">
-                    נרות {shabbatInfo.candleLighting}
-                  </span>
-                </div>
-              )}
-              {calendarEvents.slice(0, 2).map((ev) => (
-                <div key={ev.id} className="text-slate-600 dark:text-slate-300 truncate">
-                  • {cleanDisplayText(ev.title)} ({cleanDisplayText(ev.city)})
+          {/* Slim Live Local Date + Clock + Timezone Strip */}
+          <div className="px-4 pb-2.5 flex items-center justify-between gap-2 border-b border-neutral-200/70 dark:border-white/10 text-[11.5px]">
+            <span className="font-mono tabular-nums font-semibold text-neutral-600 dark:text-neutral-300 shrink-0">
+              {todayDateDDMMYY}
+            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                title={deviceTimeZone}
+                className="text-[10.5px] font-medium text-neutral-400 dark:text-neutral-500 truncate"
+              >
+                {timeZoneLabel}
+              </span>
+              <span className="font-mono tabular-nums font-bold text-neutral-900 dark:text-white shrink-0">
+                {localClockText}
+              </span>
+            </div>
+          </div>
+
+          {/* Weekday Headers + Gregorian Grid */}
+          <div className="px-3 pt-2.5 pb-3">
+            <div className="grid grid-cols-7 text-center mb-1">
+              {weekdayHeaders.map((wd) => (
+                <div
+                  key={wd}
+                  className="text-[10px] font-medium uppercase tracking-[0.04em] text-neutral-400 dark:text-neutral-500 py-1"
+                >
+                  {wd}
                 </div>
               ))}
             </div>
-          )}
 
-          {calMonthOffset !== 0 && (
-            <button
-              type="button"
-              onClick={() => setCalMonthOffset(0)}
-              className="w-full h-7.5 rounded-lg bg-slate-100 dark:bg-white/[0.07] hover:bg-slate-200/80 dark:hover:bg-white/[0.12] text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-            >
-              חזרה להיום
-            </button>
-          )}
+            <div className="grid grid-cols-7 gap-y-0.5 text-center">
+              {calendarModel.cells.map((cell) => {
+                if (cell.day === null) {
+                  return <div key={cell.key} className="h-10" />;
+                }
+
+                const isSelected =
+                  effectiveSelectedDay.year === cell.year &&
+                  effectiveSelectedDay.month === cell.month &&
+                  effectiveSelectedDay.day === cell.day;
+                const dotItems = cell.holidays.slice(0, 2);
+
+                return (
+                  <button
+                    key={cell.key}
+                    type="button"
+                    onClick={() =>
+                      setSelectedDay({
+                        year: cell.year,
+                        month: cell.month,
+                        day: cell.day as number,
+                      })
+                    }
+                    aria-pressed={isSelected}
+                    aria-label={
+                      cell.holidays.length > 0
+                        ? `${cell.day} — ${cell.holidays
+                            .map((h) => getHolidayLabel(h, true))
+                            .join(', ')}`
+                        : String(cell.day)
+                    }
+                    className="h-10 flex flex-col items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b30]/50 cursor-pointer group"
+                  >
+                    <span
+                      className={`w-7.5 h-7.5 rounded-full inline-flex items-center justify-center text-[13.5px] tabular-nums transition-colors ${
+                        cell.isToday
+                          ? 'bg-[#ff3b30] dark:bg-[#ff453a] text-white font-semibold'
+                          : isSelected
+                            ? 'bg-[#ff3b30]/12 dark:bg-[#ff453a]/18 text-[#ff3b30] dark:text-[#ff453a] ring-1 ring-[#ff3b30]/45 dark:ring-[#ff453a]/50 font-semibold'
+                            : cell.isWeekend
+                              ? 'text-neutral-500 dark:text-neutral-400 group-hover:bg-neutral-100 dark:group-hover:bg-white/10 font-normal'
+                              : 'text-neutral-900 dark:text-neutral-100 group-hover:bg-neutral-100 dark:group-hover:bg-white/10 font-normal'
+                      }`}
+                    >
+                      {cell.day}
+                    </span>
+                    <span className="h-1.5 flex items-center justify-center gap-0.5 mt-0.5">
+                      {dotItems.map((h) => (
+                        <span
+                          key={h.id}
+                          style={{ backgroundColor: h.dotColor }}
+                          className="w-1 h-1 rounded-full shrink-0"
+                        />
+                      ))}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Tiny 1-line Holiday Color Legend */}
+            <div className="mt-2 pt-1.5 border-t border-neutral-200/60 dark:border-white/10 flex items-center justify-center gap-3 text-[10.5px] font-medium text-neutral-500 dark:text-neutral-400">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#007aff] shrink-0" aria-hidden="true" />
+                <span>חג יהודי</span>
+              </span>
+              <span aria-hidden="true" className="text-neutral-300 dark:text-neutral-600">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#ff9500] shrink-0" aria-hidden="true" />
+                <span>חג בינלאומי</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Selected-Day Row + Monthly Holiday Planner ("חגי החודש") + Expanded Shabbat Strip */}
+          <div className="px-4 py-2.5 border-t border-neutral-200/70 dark:border-white/10 bg-neutral-50 dark:bg-white/[0.03] space-y-2.5 overflow-y-auto">
+            {/* Selected Day Details */}
+            <div className="space-y-1">
+              <div className="text-[12px] font-semibold text-neutral-900 dark:text-white truncate">
+                {selectedDateLabel}
+              </div>
+
+              {selectedDayHolidays.length > 0 ? (
+                <div className="flex flex-col gap-1">
+                  {selectedDayHolidays.map((holiday) => (
+                    <div
+                      key={holiday.id}
+                      className="flex items-center gap-2 text-[11.5px] font-medium text-neutral-700 dark:text-neutral-200 min-w-0"
+                    >
+                      <span
+                        style={{ backgroundColor: holiday.dotColor }}
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                      />
+                      <span className="truncate">{getHolidayLabel(holiday, true)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                  אין חגים ביום זה
+                </p>
+              )}
+            </div>
+
+            {/* Monthly Holiday Planner ("חגי החודש") — Tap any item to jump selection on the grid */}
+            <div className="pt-2 border-t border-neutral-200/70 dark:border-white/10 space-y-1">
+              <div className="flex items-center justify-between text-[10.5px] font-semibold text-neutral-500 dark:text-neutral-400">
+                <span>חגי החודש</span>
+                <span className="tabular-nums">{calendarModel.monthHolidays.length}</span>
+              </div>
+              {calendarModel.monthHolidays.length > 0 ? (
+                <div className="max-h-[92px] overflow-y-auto space-y-0.5 pe-0.5">
+                  {calendarModel.monthHolidays.map((entry) => {
+                    const isEntrySelected =
+                      effectiveSelectedDay.year === entry.year &&
+                      effectiveSelectedDay.month === entry.month &&
+                      effectiveSelectedDay.day === entry.day;
+                    const dayNumLabel = `${String(entry.day).padStart(2, '0')}.${String(entry.month + 1).padStart(2, '0')}`;
+                    return (
+                      <button
+                        key={`${entry.year}-${entry.month}-${entry.day}-${entry.holiday.id}`}
+                        type="button"
+                        onClick={() =>
+                          setSelectedDay({
+                            year: entry.year,
+                            month: entry.month,
+                            day: entry.day,
+                          })
+                        }
+                        className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-start text-[11px] transition-colors duration-150 active:scale-[0.98] cursor-pointer ${
+                          isEntrySelected
+                            ? 'bg-[#ff3b30]/12 dark:bg-[#ff453a]/18 text-[#ff3b30] dark:text-[#ff453a] font-semibold'
+                            : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/60 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <span
+                            style={{ backgroundColor: entry.holiday.dotColor }}
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                          />
+                          <span className="truncate">{getHolidayLabel(entry.holiday, true)}</span>
+                        </span>
+                        <span className="font-mono tabular-nums text-[10.5px] text-neutral-400 dark:text-neutral-500 shrink-0">
+                          {dayNumLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                  אין חגים רשומים בחודש זה
+                </p>
+              )}
+            </div>
+
+            {/* Expanded Shabbat Entry + Exit (Havdalah) + Parasha Strip */}
+            {shabbatInfo && (
+              <div className="pt-2 border-t border-neutral-200/70 dark:border-white/10 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-neutral-800 dark:text-neutral-100 truncate">
+                    {cleanDisplayText(shabbatInfo.parashaHe || 'פרשת השבוע')}
+                  </span>
+                  <span className="text-[10.5px] font-medium text-neutral-400 dark:text-neutral-500 truncate shrink-0">
+                    {cleanDisplayText(shabbatInfo.city || shabbatCity)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="rounded-xl bg-white dark:bg-white/[0.05] border border-neutral-200/70 dark:border-white/10 px-2.5 py-1.5 flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-neutral-500 dark:text-neutral-400 truncate">
+                      <Flame className="w-3 h-3 text-amber-500 shrink-0" />
+                      <span>כניסת שבת</span>
+                    </span>
+                    <span className="font-mono tabular-nums text-[11.5px] font-bold text-neutral-900 dark:text-white shrink-0">
+                      {cleanDisplayText(shabbatInfo.candleLighting)}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-white dark:bg-white/[0.05] border border-neutral-200/70 dark:border-white/10 px-2.5 py-1.5 flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-neutral-500 dark:text-neutral-400 truncate">
+                      <Moon className="w-3 h-3 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                      <span className="truncate">יציאת שבת / הבדלה</span>
+                    </span>
+                    <span className="font-mono tabular-nums text-[11.5px] font-bold text-neutral-900 dark:text-white shrink-0">
+                      {cleanDisplayText(shabbatInfo.havdalah)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </AnchoredBottomPopover>
     </>

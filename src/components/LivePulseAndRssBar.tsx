@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useDataFeedContext } from '../contexts/DataFeedContext';
 import { useLocationContext } from '../contexts/LocationContext';
+import { getDeviceTimeZone, resolveUserTimeZone } from '../features/locale';
 import { type LocationPreset } from '../services/locationService';
 import { GlobalLocationPicker } from './GlobalLocationPicker';
 import { formatMarketPrice } from '../services/marketsService';
@@ -150,7 +151,10 @@ export function HeaderCompactPulseChip({
   const effectiveDisplayLabel =
     location.displayLabel || location.city || city || location.country || 'ישראל';
   const effectiveCountry = location.country || countryLabel || 'ישראל';
-  const effectiveTz = location.timeZone || userTimeZone || 'Asia/Jerusalem';
+  const effectiveTz =
+    location.source === 'gps' || location.source === 'ip' || location.source === 'manual'
+      ? resolveUserTimeZone(location)
+      : userTimeZone || getDeviceTimeZone();
   const effectiveLocale = location.locale || userLocale || 'he-IL';
   const effectiveGpsBusy = propGpsBusy || ctxGpsBusy;
 

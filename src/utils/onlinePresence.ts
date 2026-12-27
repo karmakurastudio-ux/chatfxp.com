@@ -1,4 +1,5 @@
 import { SYSTEM_SIMULATED_PROFILES_50 } from '../data/systemProfiles50';
+import { getDeviceTimeZone } from '../features/locale';
 import type { PublicProfile } from '../types/portal';
 
 export interface OnlinePresenceEntry {
@@ -23,7 +24,7 @@ function getIsraelHourAndDay(nowMs: number): { hour: number; dayOfWeek: number }
   const date = new Date(nowMs);
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Jerusalem',
+      timeZone: getDeviceTimeZone(),
       weekday: 'short',
       hour: '2-digit',
       hour12: false,

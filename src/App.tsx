@@ -47,6 +47,7 @@ import {
   ChevronLeft,
   CloudSun,
   Crown,
+  Download,
   Feather,
   Film,
   Flame,
@@ -260,6 +261,11 @@ import {
   type AdaptiveComposerPayload,
   type AdaptiveComposerPrefill,
 } from './components/AdaptiveHubComposerModal';
+import {
+  RoomHubSheetModal,
+  type RoomHubInitialPrefill,
+} from './components/RoomHubSheetModal';
+import type { FeaturedHotRoom } from './data/trendingSeed';
 import { subscribeTopicFromMedia } from './utils/zeroApiMedia';
 import { PortalHomeHub } from './components/PortalHomeHub';
 import { useUserLocation } from './hooks/useUserLocation';
@@ -299,6 +305,7 @@ import { getDynamicOnlinePresence } from './utils/onlinePresence';
 import { PetCompanionPopover } from './components/PetCompanionPopover';
 import {
   COMPANION_PET_BY_ID,
+  emitPetCuddle,
   emitPetHappyHop,
   emitPetPlayToss,
   loadSavedPetChoice,
@@ -337,6 +344,7 @@ import { InteractiveScrollEnhancer, JungleCrittersBar } from './components/Jungl
 import { IsraelPrideFlagEasterEgg } from './components/IsraelPrideFlagEasterEgg';
 import { jungleAudioEngine } from './utils/jungleAudioEngine';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { useSimDmLoop } from './hooks/useSimDmLoop';
 import { useSimPostReactions } from './hooks/useSimPostReactions';
@@ -663,6 +671,7 @@ export function App() {
   const [milkGlassEnabled, setMilkGlassEnabled] = useState<boolean>(loadSavedMilkGlass);
   const popupStoreApi = usePopupStore();
   const localeEngine = useLocale();
+  const pwaInstall = usePWAInstall();
   const activeDockPopover =
     popupStoreApi.activePopup === 'music' ||
     popupStoreApi.activePopup === 'sounds' ||
@@ -987,6 +996,16 @@ export function App() {
     [popupStoreApi],
   );
   const [composerPrefill, setComposerPrefill] = useState<AdaptiveComposerPrefill | null>(null);
+  const [activeRoomHub, setActiveRoomHub] = useState<FeaturedHotRoom | null>(null);
+  const [roomHubPrefill, setRoomHubPrefill] = useState<RoomHubInitialPrefill | null>(null);
+  const handleOpenRoomHub = useCallback(
+    (room: FeaturedHotRoom, prefill?: RoomHubInitialPrefill) => {
+      popupStoreApi.closeAll();
+      setActiveRoomHub(room);
+      setRoomHubPrefill(prefill ?? null);
+    },
+    [popupStoreApi],
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [headerSearchFocused, setHeaderSearchFocused] = useState(false);
@@ -5084,6 +5103,7 @@ export function App() {
             });
             setComposerOpen(true);
           }}
+          onOpenRoomHub={handleOpenRoomHub}
           onOpenMyPosts={() => setMyPostsOpen(true)}
           onOpenQuickSetup={() => {
             setProfileModalTab('profile');
@@ -5259,6 +5279,7 @@ export function App() {
             onRecordView={recordPostView}
             authorStatsSummary={authorStatsSummary}
             onNavigateSubsite={handleSelectHub}
+            onOpenRoomHub={handleOpenRoomHub}
             nativeSlotCards={feedNativeCards}
             showNativeSlots={feedNativeCards.length > 0}
             canTrackNativeMetrics={privacyConsent.analyticsPersonalization}
@@ -6743,6 +6764,24 @@ export function App() {
                         </span>
                       </button>
 
+                      {pwaInstall.isInstallable && !pwaInstall.isInstalled && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const result = await pwaInstall.promptInstall();
+                            if (result === 'accepted') {
+                              setAccountMenuOpen(false);
+                            }
+                          }}
+                          className="w-full min-h-[40px] px-3 rounded-xl flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-[#f1f6f2] hover:bg-[#e5efe2] dark:hover:bg-[#133328] transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-3 min-w-0">
+                            <Download className="w-4 h-4 text-[#0f5e43] dark:text-emerald-300/90 shrink-0" />
+                            <span className="truncate">התקנת אפליקציה</span>
+                          </span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={handleToggleJungleAudio}
@@ -7427,23 +7466,26 @@ export function App() {
           aria-modal="true"
           aria-label="כלים נוספים והגדרות"
           onClick={() => setMobileMoreOpen(false)}
-          className="md:hidden fixed inset-0 z-50 bg-slate-950/45 flex items-end"
+          className="md:hidden fixed inset-0 z-[115] bg-neutral-950/50 flex items-end pt-16"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-h-[85dvh] rounded-t-3xl bg-white dark:bg-[var(--portal-surface)] border-t border-[var(--portal-border)] shadow-2xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
+            className="w-full max-h-[85dvh] rounded-t-[24px] bg-white dark:bg-[#1c1c1e] border-t border-neutral-200/70 dark:border-white/10 shadow-[0_-16px_48px_rgba(15,23,42,0.22)] flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
           >
-            <div className="px-4 py-3 border-b border-[var(--portal-border)] flex items-center justify-between gap-2 shrink-0">
-              <span className="font-display text-sm font-extrabold text-slate-950 dark:text-white">
+            <div className="pt-2.5 pb-0.5 flex justify-center shrink-0">
+              <div className="w-9 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700" />
+            </div>
+            <div className="px-4 py-3 border-b border-neutral-200/70 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+              <span className="font-display text-[15px] leading-[1.15] font-bold text-neutral-950 dark:text-white">
                 כלים חיים, עיצוב וחשבון
               </span>
               <button
                 type="button"
                 onClick={() => setMobileMoreOpen(false)}
                 aria-label="סגור תפריט עוד"
-                className="min-w-[44px] min-h-[44px] rounded-xl bg-[var(--theme-accent-soft)] text-slate-800 dark:text-slate-100 flex items-center justify-center"
+                className="min-w-[44px] min-h-[44px] -me-1.5 rounded-full text-neutral-500 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10 flex items-center justify-center transition-all duration-150 active:scale-[0.98]"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-3 overflow-y-auto space-y-2.5">
@@ -7596,9 +7638,11 @@ export function App() {
                 </button>
               </div>
 
-              <div className="pt-0.5 flex items-center justify-center">
-                <PWAInstallButton className="w-full min-h-[44px] rounded-xl text-xs font-bold justify-center" />
-              </div>
+              {pwaInstall.isInstallable && !pwaInstall.isInstalled && (
+                <div className="pt-0.5 flex items-center justify-center">
+                  <PWAInstallButton className="w-full min-h-[44px] rounded-xl text-xs font-bold justify-center" />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -7914,17 +7958,6 @@ export function App() {
               <Palette className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
               <span className="hidden 2xl:inline">ערכות עיצוב</span>
             </button>
-
-            {/* Compact Icon-Only Install App Button */}
-            <PWAInstallButton
-              iconOnly
-              dockTriggerId="install"
-              guideOpen={activeDockPopover === 'install'}
-              onGuideOpenChange={(open) =>
-                open ? openDockPopover('install') : closeAllDockPopovers()
-              }
-              onBeforeTrigger={closeAllDockPopovers}
-            />
           </div>
         </div>
       </nav>
@@ -7934,12 +7967,12 @@ export function App() {
         open={dockMoreOpen}
         onClose={closeAllDockPopovers}
         anchorEl={dockMoreBtnRef.current}
-        preferredWidth={340}
+        preferredWidth={356}
         ariaLabel="קולות וציפורים"
-        className="rounded-2xl bg-white/[0.98] dark:bg-[var(--portal-surface)]/[0.98] border border-[var(--portal-border)] shadow-[0_20px_50px_rgba(15,23,42,0.20)] p-3.5 space-y-2.5"
+        className="rounded-[20px] bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.22)] p-3.5 space-y-2.5"
       >
-        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-white/10">
-          <span className="inline-flex items-center gap-2 text-xs sm:text-[13px] font-extrabold text-slate-900 dark:text-white">
+        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-neutral-200/70 dark:border-white/10 shrink-0">
+          <span className="inline-flex items-center gap-2 text-[13px] font-bold text-neutral-900 dark:text-white">
             <Waves className="w-4 h-4 text-[var(--theme-accent)]" />
             <span>קולות וציפורים</span>
           </span>
@@ -7947,7 +7980,7 @@ export function App() {
             type="button"
             onClick={closeAllDockPopovers}
             aria-label="סגור קולות וציפורים"
-            className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+            className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-neutral-500 hover:bg-neutral-100 dark:hover:bg-white/10 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -7959,6 +7992,9 @@ export function App() {
             toggleMaster={ambientNature.toggleMaster}
             applyPreset={ambientNature.applyPreset}
             triggerSfx={ambientNature.triggerSfx}
+            sleepTimerMinutes={ambientNature.sleepTimerMinutes}
+            sleepRemainingSec={ambientNature.sleepRemainingSec}
+            onSelectSleepTimer={ambientNature.setSleepTimerMinutes}
           />
         </div>
       </AnchoredBottomPopover>
@@ -8058,7 +8094,7 @@ export function App() {
       {/* ── MOBILE / TABLET SLIDE-OVER LIVE CHAT DRAWER ────────────── */}
       {chatDrawerOpen && (
         <div
-          className="fixed inset-0 z-40 md:hidden bg-slate-950/55 flex justify-end"
+          className="fixed inset-0 z-[115] md:hidden bg-neutral-950/55 flex justify-end"
           onClick={() => setChatDrawerOpen(false)}
           role="dialog"
           aria-modal="true"
@@ -8066,12 +8102,28 @@ export function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="milk-glass-drawer w-full sm:w-[400px] h-dvh border-r flex flex-col overflow-hidden"
+            className="w-full sm:w-[400px] h-dvh bg-white dark:bg-[#1c1c1e] border-s border-neutral-200/70 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
           >
             {chatPanelElement(true)}
           </div>
         </div>
       )}
+
+      {/* ── NATIVE iOS ROOM HUB SHEET (Latest Episode/Reel · Live Chat · Minimalist Post) ── */}
+      <RoomHubSheetModal
+        open={Boolean(activeRoomHub)}
+        room={activeRoomHub}
+        initialPrefill={roomHubPrefill}
+        currentUid={effectiveUid}
+        currentProfile={effectiveProfile}
+        detectedCity={detectedCity}
+        onClose={() => {
+          setActiveRoomHub(null);
+          setRoomHubPrefill(null);
+        }}
+        onRequireLogin={() => void handleGoogleSignIn()}
+        onPublishPost={handleAdaptiveComposerSubmit}
+      />
 
       {/* ── ADAPTIVE CREATE POST MODAL (Matches Active Community / Vertical) ──── */}
       <AdaptiveHubComposerModal
@@ -8109,6 +8161,7 @@ export function App() {
         petVisible={crittersVisible}
         onTogglePetVisible={handleToggleCritters}
         onThrowTreat={(treat) => emitPetPlayToss(treat)}
+        onPetCuddle={() => emitPetCuddle()}
         comboCount={petCombo}
       />
       <JungleCrittersBar

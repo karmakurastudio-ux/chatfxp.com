@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  Bookmark,
   BarChart2,
+  Bookmark,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
   EyeOff,
   FileText,
@@ -88,12 +91,10 @@ interface AdaptiveHubComposerModalProps {
 }
 
 /**
- * Shared Create Post sheet/modal whose fields adapt automatically to the active subdomain:
- * - Ask / Q&A: Question + Poll builder (2-4 options) + Anonymous toggle
- * - Nightlife: Event/Party + Venue/Club + Entry price + City + DJ set embed + 18+ Alias
- * - Dating / Shlish / Babylee: Quick Match Profile & Icebreaker publisher
- * - Poems / Stage: Literary verse/manuscript editor + soundtrack embed + Anonymous
- * - Boards / Marketplace / Jobs / Partners / Hardware: Price/Budget + City + Category
+ * Clean native iOS + shadcn/ui Create Post sheet rendered via Portal at z-[120]
+ * so it never clips under the sticky top navbar.
+ * Secondary options (drafts, category, city, identity, writing polish) stay neatly tucked
+ * behind compact pills/expandable rows instead of a tall wall of nested grey boxes.
  */
 export function AdaptiveHubComposerModal({
   open,
@@ -120,6 +121,7 @@ export function AdaptiveHubComposerModal({
   const [priceStr, setPriceStr] = useState('');
   const [venueName, setVenueName] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
+  const [linkOpen, setLinkOpen] = useState(false);
   const [photoToken, setPhotoToken] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(false);
@@ -140,10 +142,10 @@ export function AdaptiveHubComposerModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [savedDrafts, setSavedDrafts] = useState<SavedPostDraft[]>(() => loadSavedDrafts());
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
-  const [draftsBarOpen, setDraftsBarOpen] = useState(false);
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   const [draftFeedback, setDraftFeedback] = useState('');
-  const [aiAssistBusy, setAiAssistBusy] = useState(false);
-  const [aiAssistNote, setAiAssistNote] = useState('');
+  const [assistBusy, setAssistBusy] = useState(false);
+  const [assistNote, setAssistNote] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
@@ -154,6 +156,8 @@ export function AdaptiveHubComposerModal({
     setDraftFeedback('');
     setCategory(hub.composer.categories[0] || 'כללי');
     setPollEnabled(hub.id === 'ask');
+    setMoreOptionsOpen(Boolean(cfg.showPriceField || cfg.showVenueField));
+    setLinkOpen(Boolean(initialPrefill?.mediaUrl) || initialPrefill?.focusMode === 'video' || initialPrefill?.focusMode === 'music');
     setErrorMsg('');
     if (hub.composer.writeSubsite === 'dating_profile' && currentProfile) {
       setTitle(currentProfile.datingLookingFor || '');
@@ -177,9 +181,18 @@ export function AdaptiveHubComposerModal({
         window.setTimeout(() => fileInputRef.current?.click(), 180);
       }
     }
-  }, [hub, currentProfile, detectedCity, open, initialPrefill]);
+  }, [hub, currentProfile, detectedCity, open, initialPrefill, cfg.showPriceField, cfg.showVenueField]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open || typeof document === 'undefined') return null;
 
   const HubIcon = hub.icon;
   const parsedMedia = mediaUrl.trim() ? parseZeroApiMediaUrl(mediaUrl.trim()) : null;
@@ -208,6 +221,7 @@ export function AdaptiveHubComposerModal({
   };
 
   const handlePasteMediaFromClipboard = async () => {
+    setLinkOpen(true);
     try {
       if (navigator.clipboard?.readText) {
         const clip = (await navigator.clipboard.readText()).trim();
@@ -227,7 +241,29 @@ export function AdaptiveHubComposerModal({
     } catch {
       // Clipboard permission may be restricted — focus input directly
     }
-    mediaInputRef.current?.focus();
+    window.setTimeout(() => mediaInputRef.current?.focus(), 40);
+  };
+
+  const handleSaveDraft = () => {
+    if (!title.trim() && !body.trim()) {
+      setDraftFeedback('כתוב כותרת או טקסט לשמירה');
+      return;
+    }
+    const next = upsertSavedDraft({
+      id: activeDraftId || undefined,
+      subsite: hub.id,
+      category,
+      title: title.trim(),
+      body: body.trim(),
+      city,
+      priceStr,
+      mediaUrl,
+      isAnonymous,
+    });
+    setSavedDrafts(next);
+    if (next[0]) setActiveDraftId(next[0].id);
+    setDraftFeedback('נשמר בטיוטות');
+    window.setTimeout(() => setDraftFeedback(''), 2000);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -343,36 +379,36 @@ export function AdaptiveHubComposerModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       dir="rtl"
       role="dialog"
       aria-modal="true"
       aria-label={cfg.actionTitleHe}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[120] bg-neutral-950/55 flex items-end sm:items-center justify-center pt-16 sm:pt-8 pb-0 sm:pb-6 px-0 sm:px-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-xl max-h-[90dvh] rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-950 border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full sm:max-w-[540px] max-h-[85vh] rounded-t-[24px] sm:rounded-2xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_24px_60px_rgba(15,23,42,0.28)] flex flex-col overflow-hidden"
       >
-        <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
-          <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+        <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center shrink-0">
+          <div className="w-9 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700" />
         </div>
 
-        {/* Header */}
-        <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+        {/* Clean iOS + shadcn/ui Header */}
+        <div className="px-5 py-3.5 border-b border-neutral-200/70 dark:border-white/10 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
-              <HubIcon className="w-4 h-4 text-slate-800 dark:text-slate-200" />
+            <div className="w-8 h-8 rounded-xl bg-neutral-100 dark:bg-white/[0.08] flex items-center justify-center shrink-0">
+              <HubIcon className="w-4 h-4 text-neutral-800 dark:text-neutral-200" />
             </div>
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-950 dark:text-white truncate">
+            <div className="min-w-0 text-start">
+              <h2 className="text-[16px] leading-[1.15] font-display font-bold text-neutral-950 dark:text-white truncate">
                 {cfg.actionTitleHe}
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {hub.labelHe} · {hub.subtitleHe}
-              </div>
+              </h2>
+              <p className="text-[12px] leading-[1.35] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                {hub.labelHe} · {category}
+              </p>
             </div>
           </div>
 
@@ -380,195 +416,18 @@ export function AdaptiveHubComposerModal({
             type="button"
             onClick={onClose}
             aria-label="סגור"
-            className="min-w-[44px] min-h-[44px] -ml-1 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
+            className="min-w-[44px] min-h-[44px] -me-1.5 rounded-full text-neutral-500 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10 flex items-center justify-center shrink-0 transition-all duration-150 active:scale-[0.98] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Compact Personal Drafts Switcher */}
-        {!isDatingMode && (
-          <div className="px-4 py-2 bg-[#f6f4ee] dark:bg-[#0d1f19] border-b border-slate-200/70 dark:border-slate-800 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setDraftsBarOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:text-[#0f5e43] dark:hover:text-emerald-300 cursor-pointer"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>טיוטות שמורות ({savedDrafts.length})</span>
-                {activeDraftId && (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-[#0f5e43] dark:text-emerald-200 text-[10px]">
-                    פתוחה
-                  </span>
-                )}
-              </button>
-
-              <div className="flex items-center gap-2">
-                {draftFeedback && (
-                  <span className="text-[11px] font-semibold text-[#0f5e43] dark:text-emerald-300">
-                    {draftFeedback}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!title.trim() && !body.trim()) {
-                      setDraftFeedback('כתוב כותרת או טקסט לשמירה');
-                      return;
-                    }
-                    const next = upsertSavedDraft({
-                      id: activeDraftId || undefined,
-                      subsite: hub.id,
-                      category,
-                      title: title.trim(),
-                      body: body.trim(),
-                      city,
-                      priceStr,
-                      mediaUrl,
-                      isAnonymous,
-                    });
-                    setSavedDrafts(next);
-                    if (next[0]) setActiveDraftId(next[0].id);
-                    setDraftFeedback('נשמר בטיוטות!');
-                    window.setTimeout(() => setDraftFeedback(''), 2000);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-semibold text-slate-800 dark:text-slate-100 hover:border-emerald-400 cursor-pointer"
-                >
-                  <Bookmark className="w-3 h-3" />
-                  <span>שמור טיוטה</span>
-                </button>
-              </div>
-            </div>
-
-            {draftsBarOpen && (
-              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pt-0.5">
-                {savedDrafts.length === 0 ? (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    אין עדיין טיוטות שמורות — שמור רעיון כדי לחזור אליו בכל רגע.
-                  </p>
-                ) : (
-                  savedDrafts.map((d) => (
-                    <div
-                      key={d.id}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] border ${
-                        activeDraftId === d.id
-                          ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400 text-[#0f5e43] dark:text-emerald-200 font-bold'
-                          : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTitle(d.title);
-                          setBody(d.body);
-                          setCategory(d.category || hub.composer.categories[0] || 'כללי');
-                          setCity(d.city || detectedCity || 'תל אביב-יפו');
-                          setPriceStr(d.priceStr || '');
-                          setMediaUrl(d.mediaUrl || '');
-                          setIsAnonymous(Boolean(d.isAnonymous));
-                          setActiveDraftId(d.id);
-                          setDraftFeedback('טיוטה נטענה');
-                          window.setTimeout(() => setDraftFeedback(''), 1600);
-                        }}
-                        className="max-w-[140px] truncate cursor-pointer"
-                      >
-                        {d.title || d.body.slice(0, 20) || 'טיוטה ללא כותרת'}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="מחק טיוטה"
-                        onClick={() => {
-                          setSavedDrafts(deleteSavedDraft(d.id));
-                          if (activeDraftId === d.id) setActiveDraftId(null);
-                        }}
-                        className="text-slate-400 hover:text-rose-500 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Adaptive Form */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-3">
-          {/* Universal Identity Switcher: Main Username vs Anonymous Alt-Nickname */}
-          {!isDatingMode && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#f4f8f5] dark:bg-[#0e241d] border border-[#dce7df] dark:border-[#1d3b30]">
-              <div className="flex items-center gap-2 min-w-0 text-xs">
-                <VenetianMask className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
-                <span className="text-slate-700 dark:text-slate-200 truncate">
-                  {personaAlias.enabled
-                    ? `מפרסם בכינוי האנונימי: ${personaAlias.aliasName || 'צל_לילי_42'}`
-                    : `מפרסם בשם המשתמש: ${currentProfile?.displayName || 'הפרופיל הראשי'}`}
-                </span>
-              </div>
-              <div className="inline-flex items-center gap-1 bg-white dark:bg-[#081712] p-0.5 rounded-lg border border-[#d6e4db] dark:border-[#1e3d32]">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChangePersonaAlias({
-                      enabled: false,
-                      aliasName: personaAlias.aliasName || 'צל_לילי_42',
-                    })
-                  }
-                  className={`h-7 px-2.5 rounded-md text-[11px] font-bold transition-colors ${
-                    !personaAlias.enabled
-                      ? 'bg-[#0f5e43] text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  שם ראשי
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChangePersonaAlias({
-                      enabled: true,
-                      aliasName: personaAlias.aliasName || 'צל_לילי_42',
-                    })
-                  }
-                  className={`h-7 px-2.5 rounded-md text-[11px] font-bold transition-colors ${
-                    personaAlias.enabled
-                      ? 'bg-[#0f5e43] text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  כינוי אנונימי
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Editorial System Persona Selector */}
-          {!isDatingMode && canUseEditorialPersonas && activePersonas.length > 0 && (
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-slate-500 shrink-0" />
-              <select
-                value={selectedEditorialId}
-                onChange={(e) => setSelectedEditorialId(e.target.value)}
-                aria-label="פרסם בתור דמות מערכת"
-                className="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200"
-              >
-                <option value="">הפרופיל האישי שלי</option>
-                {activePersonas.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.displayName} ({p.badgeLabel})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Dating Profile Specific Fields */}
+        {/* Minimalist Flat Composer Body */}
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
           {isDatingMode ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                <label className="block text-[12px] font-medium text-neutral-600 dark:text-neutral-300 mb-1">
                   מה מחפש/ת?
                 </label>
                 <input
@@ -577,12 +436,12 @@ export function AdaptiveHubComposerModal({
                   value={datingLookingFor}
                   onChange={(e) => setDatingLookingFor(e.target.value)}
                   placeholder="קשר רציני, חברים לטיולים, דייטים..."
-                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-950 dark:text-white"
+                  className="w-full h-11 px-3.5 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-[14px] text-neutral-950 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  <label className="block text-[12px] font-medium text-neutral-600 dark:text-neutral-300 mb-1">
                     גיל (18+)
                   </label>
                   <input
@@ -592,17 +451,17 @@ export function AdaptiveHubComposerModal({
                     value={datingAge}
                     onChange={(e) => setDatingAge(e.target.value)}
                     placeholder="18+"
-                    className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-mono tabular-nums text-slate-950 dark:text-white"
+                    className="w-full h-11 px-3 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-[14px] font-mono tabular-nums text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  <label className="block text-[12px] font-medium text-neutral-600 dark:text-neutral-300 mb-1">
                     עיר
                   </label>
                   <select
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full h-11 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-950 dark:text-white"
+                    className="w-full h-11 px-2.5 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-[13px] text-neutral-950 dark:text-white focus:outline-none"
                   >
                     {ISRAEL_CITIES.map((c) => (
                       <option key={c.name} value={c.name}>
@@ -614,91 +473,31 @@ export function AdaptiveHubComposerModal({
               </div>
             </div>
           ) : (
-            <>
-              {/* Title Input */}
-              <input
-                type="text"
-                maxLength={VALIDATION_LIMITS.titleMax}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={cfg.titlePlaceholderHe}
-                className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-400/40"
-              />
-
-              {/* Nightlife Venue / Club Field */}
-              {cfg.showVenueField && (
-                <div className="relative flex items-center">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute right-3 pointer-events-none" />
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={venueName}
-                    onChange={(e) => setVenueName(e.target.value)}
-                    placeholder={cfg.venuePlaceholderHe}
-                    className="w-full h-10 pr-9 pl-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              )}
-
-              {/* Category + Optional Price + Optional City */}
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  aria-label={cfg.categoryLabelHe}
-                  className="flex-1 min-w-[140px] h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                >
-                  {cfg.categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-
-                {cfg.showPriceField && (
-                  <input
-                    type="number"
-                    min={0}
-                    value={priceStr}
-                    onChange={(e) => setPriceStr(e.target.value)}
-                    placeholder={cfg.priceLabelHe || 'מחיר (₪)'}
-                    className="w-32 h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-                  />
-                )}
-
-                {cfg.showCityField && (
-                  <select
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    aria-label="עיר"
-                    className="w-36 h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                  >
-                    {ISRAEL_CITIES.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            </>
+            <input
+              type="text"
+              maxLength={VALIDATION_LIMITS.titleMax}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={cfg.titlePlaceholderHe}
+              className="w-full h-11 px-3.5 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-[14.5px] font-medium text-neutral-950 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
+            />
           )}
 
-          {/* Body / Verse / Bio Textarea with Voice Mic */}
+          {/* Body Textarea with Opt-In Inline Voice Dictation */}
           <div className="relative">
             <textarea
-              rows={cfg.isVerseEditor ? 7 : 5}
+              rows={cfg.isVerseEditor ? 6 : 4}
               maxLength={isDatingMode ? VALIDATION_LIMITS.bioMax : VALIDATION_LIMITS.bodyMax}
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder={cfg.bodyPlaceholderHe}
-              className={`w-full p-3.5 pb-12 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm leading-relaxed text-slate-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-400/40 resize-none ${
+              className={`w-full p-3.5 pb-12 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-[14px] leading-[1.5] text-neutral-950 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40 resize-none ${
                 cfg.isVerseEditor ? 'font-serif text-[15px] leading-loose' : ''
               }`}
             />
-            <div className="absolute bottom-2.5 left-2.5 right-3 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {interimText ? `מאזין: ${interimText}...` : 'לחץ על המיקרופון להכתבה קולית'}
+            <div className="absolute bottom-2.5 inset-x-3 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                {interimText ? `מאזין: ${interimText}...` : 'מיקרופון זמין להכתבה קולית'}
               </span>
               <VoiceMicButton
                 lang={speechLang}
@@ -714,174 +513,157 @@ export function AdaptiveHubComposerModal({
             </div>
           </div>
 
-          {/* Non-blocking writing assistant hooks (Worker-ready with safe local fallback) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { mode: 'starter' as const, label: 'פתיחה חכמה' },
-                  { mode: 'polish' as const, label: 'לטש ניסוח' },
-                  { mode: 'shorter' as const, label: 'קצר טקסט' },
-                ] as const
-              ).map((action) => (
-                <button
-                  key={action.mode}
-                  type="button"
-                  disabled={aiAssistBusy}
-                  onClick={async () => {
-                    setAiAssistBusy(true);
-                    setAiAssistNote('');
-                    try {
-                      const res = await requestAiComposeSuggestion({
-                        mode: action.mode,
-                        subsite: hub.id,
-                        title,
-                        body,
-                        category,
-                      });
-                      if (!title.trim() && res.suggestionTitle && !isDatingMode) {
-                        setTitle(res.suggestionTitle);
-                      }
-                      setBody(res.suggestionBody);
-                      setAiAssistNote(
-                        res.source === 'worker'
-                          ? 'עודכן בעזרת עוזר הכתיבה'
-                          : 'הוחלה הצעת ניסוח מקומית',
-                      );
-                    } finally {
-                      setAiAssistBusy(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f3f7f4] dark:bg-[#0f241d] hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60 border border-[#dce7df] dark:border-[#1d3b30] text-[#0f5e43] dark:text-emerald-300 font-semibold transition-colors disabled:opacity-60"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  <span>{action.label}</span>
-                </button>
-              ))}
-            </div>
-            {aiAssistNote && (
-              <span className="text-slate-500 dark:text-slate-400">{aiAssistNote}</span>
-            )}
-          </div>
+          {/* Compact Pill Toggles Row: אנונימי · סקר · קישור · תמונה · אפשרויות */}
+          {!isDatingMode && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handlePhotoPicked(e)}
+                className="hidden"
+              />
 
-          {/* Ask / Forum Community Poll Builder */}
-          {!isDatingMode && cfg.showPollFields && (
-            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  <BarChart2 className="w-4 h-4 text-slate-500" />
-                  <span>הוסף סקר הצבעה קהילתי</span>
-                </div>
+              {(cfg.showAnonymousToggle || true) && (
+                <button
+                  type="button"
+                  onClick={() => setIsAnonymous((v) => !v)}
+                  aria-pressed={isAnonymous || personaAlias.enabled}
+                  className={`h-9 px-3 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                    isAnonymous || personaAlias.enabled
+                      ? 'theme-accent-btn font-semibold'
+                      : 'bg-neutral-100 dark:bg-white/[0.08] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/80 dark:hover:bg-white/14'
+                  }`}
+                >
+                  <EyeOff className="w-3.5 h-3.5" />
+                  <span>אנונימי</span>
+                </button>
+              )}
+
+              {cfg.showPollFields && (
                 <button
                   type="button"
                   onClick={() => setPollEnabled((v) => !v)}
-                  className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold ${
+                  aria-pressed={pollEnabled}
+                  className={`h-9 px-3 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] cursor-pointer ${
                     pollEnabled
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      ? 'theme-accent-btn font-semibold'
+                      : 'bg-neutral-100 dark:bg-white/[0.08] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/80 dark:hover:bg-white/14'
                   }`}
                 >
-                  {pollEnabled ? 'פעיל' : 'הוסף סקר'}
+                  <BarChart2 className="w-3.5 h-3.5" />
+                  <span>סקר</span>
                 </button>
-              </div>
-
-              {pollEnabled && (
-                <div className="space-y-1.5 pt-1">
-                  {pollOptions.map((opt, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        maxLength={80}
-                        value={opt}
-                        onChange={(e) => {
-                          const next = [...pollOptions];
-                          next[idx] = e.target.value;
-                          setPollOptions(next);
-                        }}
-                        placeholder={`אפשרות ${idx + 1}`}
-                        className="flex-1 h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                      />
-                      {pollOptions.length > 2 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPollOptions((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          aria-label="הסר אפשרות"
-                          className="h-9 w-9 rounded-lg text-slate-400 hover:text-rose-500 flex items-center justify-center"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {pollOptions.length < VALIDATION_LIMITS.maxPollOptions && (
-                    <button
-                      type="button"
-                      onClick={() => setPollOptions((prev) => [...prev, ''])}
-                      className="text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 pt-0.5"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>הוסף אפשרות נוספת</span>
-                    </button>
-                  )}
-                </div>
               )}
+
+              <button
+                type="button"
+                onClick={() => setLinkOpen((v) => !v)}
+                aria-pressed={linkOpen || Boolean(mediaUrl)}
+                className={`h-9 px-3 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                  linkOpen || Boolean(mediaUrl)
+                    ? 'theme-accent-btn font-semibold'
+                    : 'bg-neutral-100 dark:bg-white/[0.08] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/80 dark:hover:bg-white/14'
+                }`}
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>קישור</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={uploadingPhoto}
+                onClick={() => fileInputRef.current?.click()}
+                className="h-9 px-3 rounded-full bg-neutral-100 dark:bg-white/[0.08] hover:bg-neutral-200/80 dark:hover:bg-white/14 text-[12px] font-medium text-neutral-700 dark:text-neutral-200 inline-flex items-center gap-1.5 transition-all duration-150 active:scale-[0.98] cursor-pointer"
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>{uploadingPhoto ? 'מעלה...' : 'תמונה'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMoreOptionsOpen((v) => !v)}
+                aria-expanded={moreOptionsOpen}
+                className="h-9 px-3 ms-auto rounded-full text-[12px] font-medium text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white inline-flex items-center gap-1 transition-all duration-150 active:scale-[0.98] cursor-pointer"
+              >
+                <span>אפשרויות</span>
+                {moreOptionsOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
             </div>
           )}
 
-          {/* Frictionless 1-Tap Photo Upload & Video/Song Paste (Youth Creator Friendly) */}
-          {!isDatingMode && (
-            <div className="space-y-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => void handlePhotoPicked(e)}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  disabled={uploadingPhoto}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <ImagePlus className="w-4 h-4" />
-                  <span>{uploadingPhoto ? 'מעלה תמונה...' : 'העלה תמונה'}</span>
-                </button>
+          {/* Uploaded Photo Preview */}
+          {previewPhotoSrc && (
+            <div className="relative inline-block rounded-xl overflow-hidden border border-neutral-200/70 dark:border-white/10 max-h-40">
+              <img
+                src={previewPhotoSrc}
+                alt="תמונה מצורפת"
+                referrerPolicy="no-referrer"
+                className="h-28 w-auto object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => setPhotoToken('')}
+                aria-label="הסר תמונה"
+                className="absolute top-1.5 left-1.5 w-7 h-7 rounded-full bg-neutral-950/80 text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Expandable Link / Video Panel */}
+          {!isDatingMode && linkOpen && (
+            <div className="pt-3 border-t border-neutral-200/70 dark:border-white/10 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 flex items-center">
+                  <Video className="w-4 h-4 text-neutral-400 absolute start-3 pointer-events-none" />
+                  <input
+                    ref={mediaInputRef}
+                    type="url"
+                    dir="ltr"
+                    value={mediaUrl}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setMediaUrl(nextVal);
+                      const detected = parseZeroApiMediaUrl(nextVal);
+                      if (detected && !title.trim()) {
+                        setTitle(
+                          detected.provider === 'youtube'
+                            ? 'מה דעתכם על הסרטון הזה?'
+                            : 'תשמעו את הפלייליסט / השיר הזה',
+                        );
+                      }
+                    }}
+                    placeholder={cfg.mediaPlaceholderHe || 'https://youtube.com/... או Spotify'}
+                    className="w-full h-10 ps-9 pe-9 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-xs font-mono text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
+                  />
+                  {mediaUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setMediaUrl('')}
+                      aria-label="נקה קישור"
+                      className="absolute end-2 w-7 h-7 rounded-full text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
 
                 <button
                   type="button"
                   onClick={() => void handlePasteMediaFromClipboard()}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 transition-colors"
+                  className="h-10 px-3 rounded-xl bg-neutral-100 dark:bg-white/[0.08] hover:bg-neutral-200/80 dark:hover:bg-white/14 text-xs font-medium text-neutral-700 dark:text-neutral-200 inline-flex items-center gap-1.5 shrink-0 transition-all duration-150 active:scale-[0.98] cursor-pointer"
                 >
-                  <ClipboardPaste className="w-4 h-4" />
-                  <span>הדבק וידאו / שיר</span>
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  <span>הדבק</span>
                 </button>
               </div>
 
-              {/* Uploaded Photo Live Preview */}
-              {previewPhotoSrc && (
-                <div className="relative inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 max-h-40">
-                  <img
-                    src={previewPhotoSrc}
-                    alt="תמונה מצורפת"
-                    referrerPolicy="no-referrer"
-                    className="h-32 w-auto object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setPhotoToken('')}
-                    aria-label="הסר תמונה"
-                    className="absolute top-1.5 left-1.5 w-7 h-7 rounded-full bg-slate-950/80 text-white flex items-center justify-center"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {/* Quick 1-Tap Music & Megamix Starters when sharing music */}
               {initialPrefill?.focusMode === 'music' && !mediaUrl && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[
@@ -908,7 +690,7 @@ export function AdaptiveHubComposerModal({
                         setMediaUrl(preset.url);
                         if (!title.trim()) setTitle(preset.titleHe);
                       }}
-                      className="h-7 px-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-[#0f5e43] dark:text-emerald-300 text-[11px] font-bold hover:opacity-90 transition-opacity"
+                      className="h-7 px-2.5 rounded-full bg-neutral-100 dark:bg-white/[0.08] text-neutral-700 dark:text-neutral-200 text-[11px] font-medium hover:bg-neutral-200/80 dark:hover:bg-white/15 transition-colors cursor-pointer"
                     >
                       + {preset.labelHe}
                     </button>
@@ -916,43 +698,8 @@ export function AdaptiveHubComposerModal({
                 </div>
               )}
 
-              {/* Paste YouTube / Spotify Link Input */}
-              <div className="relative flex items-center">
-                <Video className="w-4 h-4 text-slate-400 absolute right-3 pointer-events-none" />
-                <input
-                  ref={mediaInputRef}
-                  type="url"
-                  dir="ltr"
-                  value={mediaUrl}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    setMediaUrl(nextVal);
-                    const detected = parseZeroApiMediaUrl(nextVal);
-                    if (detected && !title.trim()) {
-                      setTitle(
-                        detected.provider === 'youtube'
-                          ? 'מה דעתכם על הסרטון הזה?'
-                          : 'תשמעו את הפלייליסט / השיר הזה',
-                      );
-                    }
-                  }}
-                  placeholder={cfg.mediaPlaceholderHe || 'הדבק קישור YouTube / Shorts או Spotify...'}
-                  className="w-full h-10 pr-9 pl-9 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-900 dark:text-slate-100"
-                />
-                {mediaUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setMediaUrl('')}
-                    aria-label="נקה קישור"
-                    className="absolute left-2 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-center"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
               {parsedMedia ? (
-                <div className="flex items-center gap-3 p-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                <div className="flex items-center gap-3 p-2.5 rounded-xl bg-neutral-100/80 dark:bg-[#2c2c2e]">
                   {parsedMedia.thumbnailUrl ? (
                     <img
                       src={parsedMedia.thumbnailUrl}
@@ -965,11 +712,11 @@ export function AdaptiveHubComposerModal({
                       <Link2 className="w-4 h-4" />
                     </div>
                   )}
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                  <div className="min-w-0 flex-1 text-start">
+                    <div className="text-xs font-semibold text-neutral-900 dark:text-white truncate">
                       {parsedMedia.kindLabelHe} · מוכן לניגון בפוסט
                     </div>
-                    <div dir="ltr" className="text-[11px] font-mono text-slate-500 truncate text-right">
+                    <div dir="ltr" className="text-[11px] font-mono text-neutral-500 truncate text-end">
                       {parsedMedia.sourceUrl}
                     </div>
                   </div>
@@ -984,20 +731,277 @@ export function AdaptiveHubComposerModal({
             </div>
           )}
 
-          {/* Anonymous Toggle */}
-          {!isDatingMode && cfg.showAnonymousToggle && (
-            <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 cursor-pointer">
-              <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
-                <EyeOff className="w-4 h-4 text-slate-500" />
-                <span>פרסם באנונימיות</span>
+          {/* Expandable Poll Builder */}
+          {!isDatingMode && cfg.showPollFields && pollEnabled && (
+            <div className="pt-3 border-t border-neutral-200/70 dark:border-white/10 space-y-2">
+              <div className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                אפשרויות הצבעה בסקר
               </div>
-              <input
-                type="checkbox"
-                checked={isAnonymous}
-                onChange={(e) => setIsAnonymous(e.target.checked)}
-                className="w-4 h-4 accent-slate-900 dark:accent-white"
-              />
-            </label>
+              {pollOptions.map((opt, idx) => (
+                <div key={idx} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={opt}
+                    onChange={(e) => {
+                      const next = [...pollOptions];
+                      next[idx] = e.target.value;
+                      setPollOptions(next);
+                    }}
+                    placeholder={`אפשרות ${idx + 1}`}
+                    className="flex-1 h-9 px-3 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]/40"
+                  />
+                  {pollOptions.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setPollOptions((prev) => prev.filter((_, i) => i !== idx))}
+                      aria-label="הסר אפשרות"
+                      className="h-9 w-9 rounded-xl text-neutral-400 hover:text-rose-500 flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {pollOptions.length < VALIDATION_LIMITS.maxPollOptions && (
+                <button
+                  type="button"
+                  onClick={() => setPollOptions((prev) => [...prev, ''])}
+                  className="text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white inline-flex items-center gap-1 pt-0.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>הוסף אפשרות נוספת</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Tucked Secondary Options (Category, City, Price/Venue, Identity, Drafts, Polish) */}
+          {!isDatingMode && moreOptionsOpen && (
+            <div className="pt-3 border-t border-neutral-200/70 dark:border-white/10 space-y-3">
+              {/* Category + City + Optional Price */}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  aria-label={cfg.categoryLabelHe}
+                  className="flex-1 min-w-[130px] h-9 px-3 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
+                >
+                  {cfg.categories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+
+                {cfg.showPriceField && (
+                  <input
+                    type="number"
+                    min={0}
+                    value={priceStr}
+                    onChange={(e) => setPriceStr(e.target.value)}
+                    placeholder={cfg.priceLabelHe || 'מחיר (₪)'}
+                    className="w-28 h-9 px-3 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-xs font-mono tabular-nums text-neutral-900 dark:text-neutral-100 focus:outline-none"
+                  />
+                )}
+
+                {cfg.showCityField && (
+                  <select
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    aria-label="עיר"
+                    className="w-36 h-9 px-3 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
+                  >
+                    {ISRAEL_CITIES.map((c) => (
+                      <option key={c.name} value={c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {cfg.showVenueField && (
+                <div className="relative flex items-center">
+                  <MapPin className="w-4 h-4 text-neutral-400 absolute start-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={venueName}
+                    onChange={(e) => setVenueName(e.target.value)}
+                    placeholder={cfg.venuePlaceholderHe}
+                    className="w-full h-9 ps-9 pe-3 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {/* Compact Inline Identity Segmented Switch */}
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300 min-w-0">
+                  <VenetianMask className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {personaAlias.enabled
+                      ? `כינוי: ${personaAlias.aliasName || 'צל_לילי_42'}`
+                      : currentProfile?.displayName || 'הפרופיל הראשי'}
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-neutral-100 dark:bg-white/[0.08] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangePersonaAlias({
+                        enabled: false,
+                        aliasName: personaAlias.aliasName || 'צל_לילי_42',
+                      })
+                    }
+                    className={`h-7 px-2.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      !personaAlias.enabled
+                        ? 'bg-white dark:bg-[#2c2c2e] text-neutral-950 dark:text-white shadow-xs font-semibold'
+                        : 'text-neutral-500 dark:text-neutral-400'
+                    }`}
+                  >
+                    שם ראשי
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangePersonaAlias({
+                        enabled: true,
+                        aliasName: personaAlias.aliasName || 'צל_לילי_42',
+                      })
+                    }
+                    className={`h-7 px-2.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      personaAlias.enabled
+                        ? 'bg-white dark:bg-[#2c2c2e] text-neutral-950 dark:text-white shadow-xs font-semibold'
+                        : 'text-neutral-500 dark:text-neutral-400'
+                    }`}
+                  >
+                    כינוי חלופי
+                  </button>
+                </div>
+              </div>
+
+              {canUseEditorialPersonas && activePersonas.length > 0 && (
+                <select
+                  value={selectedEditorialId}
+                  onChange={(e) => setSelectedEditorialId(e.target.value)}
+                  aria-label="פרסם בתור פרופיל מערכת"
+                  className="w-full h-9 px-3 rounded-xl bg-neutral-100/90 dark:bg-[#2c2c2e] text-xs text-neutral-900 dark:text-neutral-100"
+                >
+                  <option value="">הפרופיל האישי שלי</option>
+                  {activePersonas.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.displayName} ({p.badgeLabel})
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {/* Subtle Writing Helpers + Drafts Row */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { mode: 'starter' as const, label: 'פתיחה מהירה' },
+                      { mode: 'polish' as const, label: 'לטש ניסוח' },
+                      { mode: 'shorter' as const, label: 'קצר טקסט' },
+                    ] as const
+                  ).map((action) => (
+                    <button
+                      key={action.mode}
+                      type="button"
+                      disabled={assistBusy}
+                      onClick={async () => {
+                        setAssistBusy(true);
+                        setAssistNote('');
+                        try {
+                          const res = await requestAiComposeSuggestion({
+                            mode: action.mode,
+                            subsite: hub.id,
+                            title,
+                            body,
+                            category,
+                          });
+                          if (!title.trim() && res.suggestionTitle && !isDatingMode) {
+                            setTitle(res.suggestionTitle);
+                          }
+                          setBody(res.suggestionBody);
+                          setAssistNote('הטקסט עודכן');
+                        } finally {
+                          setAssistBusy(false);
+                        }
+                      }}
+                      className="h-7 px-2.5 rounded-full bg-neutral-100 dark:bg-white/[0.08] hover:bg-neutral-200/80 dark:hover:bg-white/15 text-neutral-700 dark:text-neutral-200 font-medium inline-flex items-center gap-1 transition-all duration-150 active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>{action.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  className="inline-flex items-center gap-1 font-medium text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white cursor-pointer"
+                >
+                  <Bookmark className="w-3.5 h-3.5" />
+                  <span>שמור טיוטה ({savedDrafts.length})</span>
+                </button>
+              </div>
+
+              {(assistNote || draftFeedback) && (
+                <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  {draftFeedback || assistNote}
+                </p>
+              )}
+
+              {savedDrafts.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {savedDrafts.map((d) => (
+                    <div
+                      key={d.id}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${
+                        activeDraftId === d.id
+                          ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 font-semibold'
+                          : 'bg-neutral-100 dark:bg-white/[0.08] text-neutral-700 dark:text-neutral-200'
+                      }`}
+                    >
+                      <FileText className="w-3 h-3 shrink-0 opacity-70" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTitle(d.title);
+                          setBody(d.body);
+                          setCategory(d.category || hub.composer.categories[0] || 'כללי');
+                          setCity(d.city || detectedCity || 'תל אביב-יפו');
+                          setPriceStr(d.priceStr || '');
+                          setMediaUrl(d.mediaUrl || '');
+                          if (d.mediaUrl) setLinkOpen(true);
+                          setIsAnonymous(Boolean(d.isAnonymous));
+                          setActiveDraftId(d.id);
+                          setDraftFeedback('טיוטה נטענה');
+                          window.setTimeout(() => setDraftFeedback(''), 1600);
+                        }}
+                        className="max-w-[140px] truncate cursor-pointer"
+                      >
+                        {d.title || d.body.slice(0, 20) || 'טיוטה ללא כותרת'}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="מחק טיוטה"
+                        onClick={() => {
+                          setSavedDrafts(deleteSavedDraft(d.id));
+                          if (activeDraftId === d.id) setActiveDraftId(null);
+                        }}
+                        className="text-neutral-400 hover:text-rose-500 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           {errorMsg && (
@@ -1010,33 +1014,17 @@ export function AdaptiveHubComposerModal({
                 {!isDatingMode && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const next = upsertSavedDraft({
-                        id: activeDraftId || undefined,
-                        subsite: hub.id,
-                        category,
-                        title: title.trim(),
-                        body: body.trim(),
-                        city,
-                        priceStr,
-                        mediaUrl,
-                        isAnonymous,
-                      });
-                      setSavedDrafts(next);
-                      if (next[0]) setActiveDraftId(next[0].id);
-                      setDraftFeedback('נשמר! התחבר לפרסום');
-                      setDraftsBarOpen(true);
-                    }}
-                    className="sm:w-40 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={handleSaveDraft}
+                    className="sm:w-40 h-11 rounded-xl bg-neutral-100 dark:bg-white/[0.08] hover:bg-neutral-200/80 dark:hover:bg-white/15 text-neutral-900 dark:text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-[0.98] cursor-pointer"
                   >
                     <Bookmark className="w-4 h-4" />
-                    <span>שמור טיוטה מקומית</span>
+                    <span>שמור טיוטה</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onRequireLogin}
-                  className="flex-1 h-12 rounded-xl theme-accent-btn text-sm font-bold cursor-pointer"
+                  className="flex-1 h-11 rounded-xl theme-accent-btn text-sm font-bold transition-all duration-150 active:scale-[0.98] cursor-pointer"
                 >
                   התחבר כדי לפרסם בקהילה
                 </button>
@@ -1045,15 +1033,16 @@ export function AdaptiveHubComposerModal({
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full h-12 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 disabled:opacity-45 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-opacity cursor-pointer"
+                className="w-full h-11 rounded-xl theme-accent-btn disabled:opacity-45 text-sm font-bold inline-flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.98] cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>{submitting ? 'שומר...' : cfg.submitLabelHe}</span>
+                <span>{submitting ? 'מפרסם...' : cfg.submitLabelHe}</span>
               </button>
             )}
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

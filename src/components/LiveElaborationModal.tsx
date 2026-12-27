@@ -29,6 +29,7 @@ import type {
 } from '../server/googleDataBroker';
 import { ResilientYouTubeEmbed } from './ResilientYouTubeEmbed';
 import { ErrorBoundary } from './ErrorBoundary';
+import { getDeviceTimeZone, resolveUserTimeZone } from '../features/locale';
 import {
   ISRAEL_AIRPORTS,
   type AirportBoardResponse,
@@ -101,7 +102,7 @@ function getDatePartsInTimeZone(date: Date, timeZone: string): {
 } {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timeZone || 'Asia/Jerusalem',
+      timeZone: timeZone || getDeviceTimeZone(),
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -228,7 +229,7 @@ export function LiveElaborationModal({
   const effectiveDisplayLabel =
     (displayLabel || ctxLocation.displayLabel || cityHe || ctxLocation.country || 'ישראל').trim();
   const effectiveCountryCode = (countryCode || ctxLocation.countryCode || 'IL').toUpperCase();
-  const effectiveTimeZone = timeZone || ctxLocation.timeZone || 'Asia/Jerusalem';
+  const effectiveTimeZone = timeZone || resolveUserTimeZone(ctxLocation);
   const effectiveHolidays: LocationHolidays = holidays || ctxLocation.holidays || {};
   const effectiveCoords = coords || ctxLocation.coords;
 

@@ -1,5 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useLocale, type ClockFormat } from '../features/locale';
+import {
+  getDeviceTimeZone,
+  resolveUserTimeZone,
+  type ClockFormat,
+} from '../features/locale';
 import {
   DEFAULT_RESOLVED_LOCATION,
   detectIpLocation,
@@ -42,13 +46,22 @@ interface LocationContextValue {
 
 const LocationContext = createContext<LocationContextValue | null>(null);
 
+export { getDeviceTimeZone };
+
+export function resolveEffectiveTimeZone(location?: {
+  source?: string;
+  timeZone?: string;
+} | null): string {
+  return resolveUserTimeZone(location);
+}
+
 function buildClock(
   date: Date,
   timeZone: string,
   locale: string,
   clockFormat: ClockFormat = '24h',
 ): LiveClockSnapshot {
-  const safeTz = timeZone || 'Asia/Jerusalem';
+  const safeTz = timeZone || getDeviceTimeZone();
   const hour12 = clockFormat === '12h';
   try {
     const time = new Intl.DateTimeFormat(locale || 'he-IL', {
@@ -118,7 +131,6 @@ function buildClock(
 }
 
 export function LocationProvider({ children }: { children: ReactNode }) {
-  const localeEngine = useLocale();
   const [location, setLocation] = useState<ResolvedLocation>(
     () => getCachedLocation() || DEFAULT_RESOLVED_LOCATION,
   );
@@ -132,9 +144,11 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   });
   const [loadingWeather, setLoadingWeather] = useState(false);
 
+  const effectiveTimeZone = useMemo(() => resolveEffectiveTimeZone(location), [location]);
+
   const [clock, setClock] = useState<LiveClockSnapshot>(() => {
     const loc = getCachedLocation() || DEFAULT_RESOLVED_LOCATION;
-    return buildClock(new Date(), loc.timeZone, localeEngine.profile.bcp47, localeEngine.profile.clockFormat);
+    return buildClock(new Date(), resolveEffectiveTimeZone(loc), 'he-IL', '24h');
   });
 
   // Resilient IP geolocation on mount
@@ -153,22 +167,15 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // 1-second live clock driven by IANA timezone + active IL/US clock format
+  // 1-second live clock driven by effective IANA timezone (GPS/IP/manual or real device timezone)
   useEffect(() => {
     const sync = () => {
-      setClock(
-        buildClock(
-          new Date(),
-          location.timeZone,
-          localeEngine.profile.bcp47,
-          localeEngine.profile.clockFormat,
-        ),
-      );
+      setClock(buildClock(new Date(), effectiveTimeZone, 'he-IL', '24h'));
     };
     sync();
     const id = window.setInterval(sync, 1000);
     return () => window.clearInterval(id);
-  }, [location.timeZone, localeEngine.profile.bcp47, localeEngine.profile.clockFormat]);
+  }, [effectiveTimeZone]);
 
   const refreshWeather = useCallback(
     async (force = false) => {

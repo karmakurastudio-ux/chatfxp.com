@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getDeviceTimeZone, getLocalHour } from '../features/locale';
 import { fetchLocalizedWeather } from '../services/portalUtilitiesService';
 import type { LocalizedWeatherInfo } from '../types/portalSuite';
 
@@ -42,19 +43,8 @@ const LAST_WEATHER_KEY = 'chatfxp-smart-ambient-last-v1';
 const GLIMPSE_DURATION_MS = 14_000;
 const WEATHER_POLL_INTERVAL_MS = 10 * 60 * 1000; // 10 min
 
-export function getDayPhaseForDate(date: Date = new Date()): DayPhase {
-  let hour = date.getHours();
-  try {
-    const formatted = new Intl.DateTimeFormat('en-GB', {
-      hour: 'numeric',
-      hour12: false,
-      timeZone: 'Asia/Jerusalem',
-    }).format(date);
-    const parsed = Number(formatted);
-    if (Number.isFinite(parsed)) hour = parsed % 24;
-  } catch {
-    // fallback to device local hour
-  }
+export function getDayPhaseForDate(date: Date = new Date(), timeZone?: string): DayPhase {
+  const hour = getLocalHour(date, timeZone || getDeviceTimeZone());
   if (hour >= 5 && hour < 8) return 'dawn';
   if (hour >= 8 && hour < 17) return 'day';
   if (hour >= 17 && hour < 20) return 'sunset';

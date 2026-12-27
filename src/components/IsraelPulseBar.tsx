@@ -38,6 +38,7 @@ import {
   Wind,
   X,
 } from 'lucide-react';
+import { getDeviceTimeZone, useLocale } from '../features/locale';
 import {
   ISRAEL_CITIES,
   type EventCategory,
@@ -121,47 +122,51 @@ function formatMarketUsd(price: number): string {
   return `$${price.toFixed(6)}`;
 }
 
-function formatIsraelClock(date: Date): string {
+function formatIsraelClock(date: Date, timeZone: string, hour12 = false): string {
   try {
-    return new Intl.DateTimeFormat('he-IL', {
+    return new Intl.DateTimeFormat(hour12 ? 'en-US' : 'he-IL', {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
-      hour12: false,
-      timeZone: 'Asia/Jerusalem',
+      hour12,
+      timeZone: timeZone || getDeviceTimeZone(),
     }).format(date);
   } catch {
     return date.toTimeString().slice(0, 8);
   }
 }
 
-function formatClientHebrewDate(date: Date): string {
+function formatClientHebrewDate(date: Date, timeZone: string): string {
   try {
     return new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
-      timeZone: 'Asia/Jerusalem',
+      timeZone: timeZone || getDeviceTimeZone(),
     }).format(date);
   } catch {
     return 'לוח עברי';
   }
 }
 
-function formatClientGregorianDayAndDate(date: Date): {
+function formatClientGregorianDayAndDate(
+  date: Date,
+  timeZone: string,
+): {
   dayOfWeekHe: string;
   gregorianDateHe: string;
 } {
+  const safeTz = timeZone || getDeviceTimeZone();
   try {
     const dayOfWeekHe = new Intl.DateTimeFormat('he-IL', {
       weekday: 'long',
-      timeZone: 'Asia/Jerusalem',
+      timeZone: safeTz,
     }).format(date);
     const gregorianDateHe = new Intl.DateTimeFormat('he-IL', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
-      timeZone: 'Asia/Jerusalem',
+      timeZone: safeTz,
     }).format(date);
     return { dayOfWeekHe, gregorianDateHe };
   } catch {
@@ -173,6 +178,7 @@ function formatClientGregorianDayAndDate(date: Date): {
 }
 
 export function TopDateTimeStrip() {
+  const { userTimezone, profile } = useLocale();
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -180,14 +186,15 @@ export function TopDateTimeStrip() {
     return () => window.clearInterval(id);
   }, []);
 
-  const { dayOfWeekHe, gregorianDateHe } = formatClientGregorianDayAndDate(now);
+  const { dayOfWeekHe, gregorianDateHe } = formatClientGregorianDayAndDate(now, userTimezone);
   const shortGregorian = gregorianDateHe.replace(/\.\d{4}$|\/\d{4}$/, '');
-  const hebrewDate = formatClientHebrewDate(now);
-  const israelTime = formatIsraelClock(now);
+  const hebrewDate = formatClientHebrewDate(now, userTimezone);
+  const localTime = formatIsraelClock(now, userTimezone, profile.clockFormat === '12h');
 
   return (
     <div
-      aria-label="תאריך ושעה בישראל"
+      aria-label="תאריך ושעה מקומיים"
+      title={userTimezone}
       className="hidden sm:inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0"
     >
       <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -202,7 +209,7 @@ export function TopDateTimeStrip() {
         ·
       </span>
       <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
-        {israelTime}
+        {localTime}
       </span>
     </div>
   );
@@ -240,6 +247,7 @@ export function IsraelPulseBar({
   variant = 'bottom',
 }: IsraelPulseBarProps) {
   const isBottom = variant === 'bottom';
+  const { userTimezone, profile: localeProfile } = useLocale();
   const locationDisplay =
     locationMeta?.isRoaming && locationMeta.countryName
       ? `${detectedCity}, ${locationMeta.countryName}`
@@ -366,12 +374,12 @@ export function IsraelPulseBar({
     });
   }, [pulse?.flights]);
 
-  const clientGregorian = formatClientGregorianDayAndDate(now);
-  const dayOfWeekHe = pulse?.dayOfWeekHe || clientGregorian.dayOfWeekHe;
-  const gregorianDateHe = pulse?.gregorianDateHe || clientGregorian.gregorianDateHe;
+  const clientGregorian = formatClientGregorianDayAndDate(now, userTimezone);
+  const dayOfWeekHe = clientGregorian.dayOfWeekHe || pulse?.dayOfWeekHe;
+  const gregorianDateHe = clientGregorian.gregorianDateHe || pulse?.gregorianDateHe || '';
   const shortGregorianDate = gregorianDateHe.replace(/\.\d{4}$|\/\d{4}$/, '');
-  const hebrewDate = pulse?.hebrewDateHe || formatClientHebrewDate(now);
-  const israelTime = formatIsraelClock(now);
+  const hebrewDate = formatClientHebrewDate(now, userTimezone) || pulse?.hebrewDateHe;
+  const israelTime = formatIsraelClock(now, userTimezone, localeProfile.clockFormat === '12h');
   const shortIsraelTime = israelTime.slice(0, 5);
   const vatNumeric = Number(vatInput) || 0;
   const vatRate = pulse?.economy.vatRatePct ?? 18;

@@ -68,6 +68,9 @@ import { UserAvatar } from './PortalLogo';
 import { HUB_CASCADE_GROUPS, type HubSubItemAction } from './PortalHubsDrawer';
 import { PostReactionBar } from './PostReactionBar';
 import { MultiSourceLiveFeed } from './MultiSourceLiveFeed';
+import { FeaturedHotRoomsStrip } from './FeaturedHotRoomsStrip';
+import { findHotRoomByIdOrTitle, type FeaturedHotRoom } from '../data/trendingSeed';
+import type { RoomHubInitialPrefill } from './RoomHubSheetModal';
 import { DailyNuggetCard } from './DailyNuggetCard';
 import { useDailyFeedNuggets } from '../hooks/useDailyFeedNuggets';
 import type { LiveFeedSourceCategory } from '../services/multiSourceFeedService';
@@ -129,6 +132,7 @@ interface PortalHomeHubProps {
     mode: 'default' | 'photo' | 'video' | 'meme' | 'music' | 'question',
     prefill?: { subsite?: SubsiteId; title?: string; body?: string },
   ) => void;
+  onOpenRoomHub?: (room: FeaturedHotRoom, prefill?: RoomHubInitialPrefill) => void;
   onOpenMyPosts: () => void;
   onOpenQuickSetup: () => void;
   onOpenNotification: (notif: PortalNotification) => void;
@@ -568,6 +572,7 @@ export function PortalHomeHub({
   onSelectSubItem,
   onOpenNewPost,
   onOpenQuickPost,
+  onOpenRoomHub,
   onOpenPost,
   onLikePost,
   onSharePost,
@@ -2100,6 +2105,25 @@ export function PortalHomeHub({
                 />
               )}
 
+              {/* Featured Hebrew Hot Rooms Strip */}
+              {feedView === 'open_feed' && (
+                <FeaturedHotRoomsStrip
+                  onSelectRoom={(room: FeaturedHotRoom) => {
+                    if (onOpenRoomHub) {
+                      onOpenRoomHub(room, { tab: 'video' });
+                    } else if (onOpenQuickPost) {
+                      onOpenQuickPost('default', {
+                        subsite: room.targetSubsite,
+                        title: room.promptTitleHe,
+                        body: room.promptBodyHe,
+                      });
+                    } else {
+                      onSelectSubsite(room.targetSubsite);
+                    }
+                  }}
+                />
+              )}
+
               {/* Real Multi-Source Fetched Live Stream (Israeli RSS, Hebrew Wikipedia, Space & Science, Hacker News, World & Markets) */}
               {feedView === 'open_feed' && locationScope === 'all' && (
                 <MultiSourceLiveFeed
@@ -2109,11 +2133,30 @@ export function PortalHomeHub({
                   activeCategory={liveFeedCategory}
                   onChangeCategory={setLiveFeedCategory}
                   onStartDiscussion={(item) => {
-                    if (onOpenQuickPost) {
+                    if (onOpenRoomHub) {
+                      const matchedRoom = findHotRoomByIdOrTitle(item.sourceLabelHe);
+                      const ytMatch = item.url?.match(
+                        /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/,
+                      );
+                      onOpenRoomHub(matchedRoom, {
+                        tab: ytMatch ? 'video' : 'chat',
+                        title: item.title,
+                        body: item.summary,
+                        mediaUrl: item.url || undefined,
+                        videoOverride: ytMatch
+                          ? {
+                              youtubeId: ytMatch[1],
+                              titleHe: item.title,
+                              channelHe: item.sourceLabelHe,
+                              watchUrl: item.url,
+                            }
+                          : undefined,
+                      });
+                    } else if (onOpenQuickPost) {
                       onOpenQuickPost('default', {
                         subsite: 'forum',
                         title: item.title,
-                        body: `${item.summary}\n\nמקור: ${item.url}`,
+                        body: item.url ? `${item.summary}\n\nמקור: ${item.url}` : item.summary,
                       });
                     } else {
                       onOpenNewPost();

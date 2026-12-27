@@ -34,6 +34,11 @@ import { resolveLocalImageSrc } from '../utils/richContent';
 import { InstagramDatingBuilderModal, type InstagramDatingResult } from './InstagramDatingBuilderModal';
 import { buildQuickOpenersForMatch } from '../utils/simSocialEngine';
 import { UserAvatar } from './PortalLogo';
+import {
+  GLOBAL_ISRAELI_HUBS,
+  matchesHubOrCityFilter,
+  mergeDatingDeckWithSeeds,
+} from '../data/datingSeedProfiles';
 
 // Local high-res portrait & lifestyle photography (guaranteed crisp photos — zero blank/broken cards)
 import portraitMaya from '../assets/images/avatar_maya_1796946818259.webp';
@@ -309,6 +314,7 @@ export function DatingSubsite({
 
   // Swipe deck state
   const [dismissedUids, setDismissedUids] = useState<string[]>([]);
+  const [shuffleNonce, setShuffleNonce] = useState<number>(0);
   const [historyStack, setHistoryStack] = useState<Array<{ uid: string; outcome: SwipeOutcome }>>([]);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -359,28 +365,50 @@ export function DatingSubsite({
     window.setTimeout(() => setActionToast((cur) => (cur === msg ? null : cur)), 2400);
   }, []);
 
+  const effectiveDeckProfiles = useMemo(
+    () => mergeDatingDeckWithSeeds(profiles, shuffleNonce),
+    [profiles, shuffleNonce],
+  );
+
   const candidateProfiles = useMemo(() => {
-    return profiles.filter((p) => {
+    return effectiveDeckProfiles.filter((p) => {
       if (currentUid && p.uid === currentUid) return false;
       if (blockedUids.includes(p.uid)) return false;
       if (dismissedUids.includes(p.uid)) return false;
       if (!matchesQuickIntent(p, quickIntent)) return false;
       if (genderFilter !== 'all' && inferProfileGender(p) !== genderFilter) return false;
-      if (cityFilter !== 'הכל' && (p.city || '') !== cityFilter) return false;
+      if (cityFilter !== 'הכל' && !matchesHubOrCityFilter(p.city || '', cityFilter)) return false;
       if (typeof p.datingAge !== 'number' || !Number.isInteger(p.datingAge) || p.datingAge < 18) return false;
       if (p.datingAge < minAge || p.datingAge > maxAge) return false;
       return true;
     });
-  }, [profiles, currentUid, blockedUids, dismissedUids, quickIntent, genderFilter, cityFilter, minAge, maxAge]);
+  }, [
+    effectiveDeckProfiles,
+    currentUid,
+    blockedUids,
+    dismissedUids,
+    quickIntent,
+    genderFilter,
+    cityFilter,
+    minAge,
+    maxAge,
+  ]);
 
   const activeProfile = candidateProfiles[0] || null;
   const nextProfile = candidateProfiles[1] || null;
 
   const matchedProfiles = useMemo(() => {
-    return profiles.filter(
+    return effectiveDeckProfiles.filter(
       (p) => !blockedUids.includes(p.uid) && (matchedUids.has(p.uid) || likedUids.has(p.uid)),
     );
-  }, [profiles, blockedUids, matchedUids, likedUids]);
+  }, [effectiveDeckProfiles, blockedUids, matchedUids, likedUids]);
+
+  const handleReshuffleDeck = useCallback(() => {
+    setDismissedUids([]);
+    setHistoryStack([]);
+    setShuffleNonce((n) => n + 1 + (Date.now() % 97));
+    showToast('החפיסה עורבבה מחדש ✨');
+  }, [showToast]);
 
   const handleBlockProfile = useCallback(
     (target: PublicProfile) => {
@@ -803,18 +831,27 @@ export function DatingSubsite({
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">עיר</span>
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">מוקד ישראלי / עיר</span>
               <select
                 value={cityFilter}
                 onChange={(e) => setCityFilter(e.target.value)}
                 className="w-full h-8 px-2.5 rounded-lg bg-[#f4f6f1] dark:bg-[#122820] border border-[#e2e5dc] dark:border-[#1c352c] text-xs font-semibold text-slate-900 dark:text-white"
               >
-                <option value="הכל">ישראל והעולם</option>
-                {ISRAEL_CITIES.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.isAbroad && c.country ? `${c.name} (${c.country})` : c.name}
-                  </option>
-                ))}
+                <option value="הכל">ישראל והעולם (כל המוקדים)</option>
+                <optgroup label="מוקדים ישראליים בעולם">
+                  {GLOBAL_ISRAELI_HUBS.map((hub) => (
+                    <option key={hub.id} value={hub.id}>
+                      {hub.labelHe}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="ערים נוספות">
+                  {ISRAEL_CITIES.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.isAbroad && c.country ? `${c.name} (${c.country})` : c.name}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
 
@@ -913,12 +950,11 @@ export function DatingSubsite({
             <button
               type="button"
               onClick={() => {
-                setDismissedUids([]);
-                setQuickIntent('all');
                 setGenderFilter('all');
                 setCityFilter('הכל');
+                handleReshuffleDeck();
               }}
-              className="h-10 px-5 rounded-xl bg-gradient-to-l from-rose-500 to-pink-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm"
+              className="h-10 px-5 rounded-xl bg-gradient-to-l from-rose-500 to-pink-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>רענן את חפיסת הכרטיסים</span>

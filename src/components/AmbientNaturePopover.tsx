@@ -5,12 +5,17 @@ import {
   ChevronDown,
   ChevronUp,
   CloudRain,
+  Coffee,
   Droplets,
   Flame,
+  Moon,
   Pause,
   Play,
+  Radio,
   SlidersHorizontal,
   Sparkles,
+  Timer,
+  TrainFront,
   Trees,
   Volume2,
   VolumeX,
@@ -18,23 +23,39 @@ import {
   X,
 } from 'lucide-react';
 
-const STORAGE_KEY = 'chatfxp-ambient-soundboard-v2';
+const STORAGE_KEY = 'chatfxp-ambient-soundboard-v3';
 
 export type SoundboardChannelId =
-  | 'waterfall'
-  | 'birds'
-  | 'rainforest'
   | 'ocean'
+  | 'birds'
   | 'fireplace'
+  | 'rainforest'
+  | 'cafe'
+  | 'whiteNoise'
+  | 'night'
+  | 'train'
+  | 'waterfall'
   | 'frogs';
 
 export type SoundboardPresetId =
+  | 'focus'
+  | 'calm'
+  | 'night'
   | 'jungle_default'
   | 'full_jungle'
   | 'rain_fire'
   | 'tropical_beach'
   | 'birds_only'
   | 'silence';
+
+export type SleepTimerOption = 0 | 15 | 30 | 60;
+
+export const SLEEP_TIMER_OPTIONS: ReadonlyArray<{ minutes: SleepTimerOption; labelHe: string }> = [
+  { minutes: 0, labelHe: 'כבוי' },
+  { minutes: 15, labelHe: "15 דק'" },
+  { minutes: 30, labelHe: "30 דק'" },
+  { minutes: 60, labelHe: "60 דק'" },
+];
 
 export interface AmbientPrefs {
   masterEnabled: boolean;
@@ -51,23 +72,52 @@ export interface AmbientPrefs {
   fireplaceVol: number;
   frogsOn: boolean;
   frogsVol: number;
+  cafeOn: boolean;
+  cafeVol: number;
+  whiteNoiseOn: boolean;
+  whiteNoiseVol: number;
+  nightOn: boolean;
+  nightVol: number;
+  trainOn: boolean;
+  trainVol: number;
 }
 
 const DEFAULT_PREFS: AmbientPrefs = {
   masterEnabled: true,
   masterVol: 0.72,
   waterfallOn: true,
-  waterfallVol: 0.42,
+  waterfallVol: 0.36,
   birdsOn: true,
-  birdsVol: 0.48,
+  birdsVol: 0.46,
   rainforestOn: false,
-  rainforestVol: 0.36,
+  rainforestVol: 0.38,
   oceanOn: false,
-  oceanVol: 0.4,
+  oceanVol: 0.44,
   fireplaceOn: false,
   fireplaceVol: 0.45,
   frogsOn: false,
-  frogsVol: 0.34,
+  frogsVol: 0.32,
+  cafeOn: false,
+  cafeVol: 0.42,
+  whiteNoiseOn: false,
+  whiteNoiseVol: 0.38,
+  nightOn: false,
+  nightVol: 0.44,
+  trainOn: false,
+  trainVol: 0.44,
+};
+
+const ALL_CHANNELS_OFF: Partial<AmbientPrefs> = {
+  waterfallOn: false,
+  birdsOn: false,
+  rainforestOn: false,
+  oceanOn: false,
+  fireplaceOn: false,
+  frogsOn: false,
+  cafeOn: false,
+  whiteNoiseOn: false,
+  nightOn: false,
+  trainOn: false,
 };
 
 function clamp01(val: unknown, fallback: number): number {
@@ -79,17 +129,21 @@ function clamp01(val: unknown, fallback: number): number {
 function loadPrefs(): AmbientPrefs {
   if (typeof window === 'undefined') return DEFAULT_PREFS;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEY) ||
+      window.localStorage.getItem('chatfxp-ambient-soundboard-v2');
     if (!raw) return DEFAULT_PREFS;
     const p = JSON.parse(raw) as Partial<AmbientPrefs>;
     return {
-      masterEnabled: typeof p.masterEnabled === 'boolean' ? p.masterEnabled : DEFAULT_PREFS.masterEnabled,
+      masterEnabled:
+        typeof p.masterEnabled === 'boolean' ? p.masterEnabled : DEFAULT_PREFS.masterEnabled,
       masterVol: clamp01(p.masterVol, DEFAULT_PREFS.masterVol),
       waterfallOn: typeof p.waterfallOn === 'boolean' ? p.waterfallOn : DEFAULT_PREFS.waterfallOn,
       waterfallVol: clamp01(p.waterfallVol, DEFAULT_PREFS.waterfallVol),
       birdsOn: typeof p.birdsOn === 'boolean' ? p.birdsOn : DEFAULT_PREFS.birdsOn,
       birdsVol: clamp01(p.birdsVol, DEFAULT_PREFS.birdsVol),
-      rainforestOn: typeof p.rainforestOn === 'boolean' ? p.rainforestOn : DEFAULT_PREFS.rainforestOn,
+      rainforestOn:
+        typeof p.rainforestOn === 'boolean' ? p.rainforestOn : DEFAULT_PREFS.rainforestOn,
       rainforestVol: clamp01(p.rainforestVol, DEFAULT_PREFS.rainforestVol),
       oceanOn: typeof p.oceanOn === 'boolean' ? p.oceanOn : DEFAULT_PREFS.oceanOn,
       oceanVol: clamp01(p.oceanVol, DEFAULT_PREFS.oceanVol),
@@ -97,6 +151,15 @@ function loadPrefs(): AmbientPrefs {
       fireplaceVol: clamp01(p.fireplaceVol, DEFAULT_PREFS.fireplaceVol),
       frogsOn: typeof p.frogsOn === 'boolean' ? p.frogsOn : DEFAULT_PREFS.frogsOn,
       frogsVol: clamp01(p.frogsVol, DEFAULT_PREFS.frogsVol),
+      cafeOn: typeof p.cafeOn === 'boolean' ? p.cafeOn : DEFAULT_PREFS.cafeOn,
+      cafeVol: clamp01(p.cafeVol, DEFAULT_PREFS.cafeVol),
+      whiteNoiseOn:
+        typeof p.whiteNoiseOn === 'boolean' ? p.whiteNoiseOn : DEFAULT_PREFS.whiteNoiseOn,
+      whiteNoiseVol: clamp01(p.whiteNoiseVol, DEFAULT_PREFS.whiteNoiseVol),
+      nightOn: typeof p.nightOn === 'boolean' ? p.nightOn : DEFAULT_PREFS.nightOn,
+      nightVol: clamp01(p.nightVol, DEFAULT_PREFS.nightVol),
+      trainOn: typeof p.trainOn === 'boolean' ? p.trainOn : DEFAULT_PREFS.trainOn,
+      trainVol: clamp01(p.trainVol, DEFAULT_PREFS.trainVol),
     };
   } catch {
     return DEFAULT_PREFS;
@@ -112,12 +175,20 @@ function savePrefs(prefs: AmbientPrefs): void {
   }
 }
 
-function createLoopNoiseBuffer(ctx: AudioContext, kind: 'brown' | 'pink', seconds = 5): AudioBuffer {
+function createLoopNoiseBuffer(
+  ctx: AudioContext,
+  kind: 'brown' | 'pink' | 'white',
+  seconds = 5,
+): AudioBuffer {
   const length = ctx.sampleRate * seconds;
   const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch += 1) {
     const data = buffer.getChannelData(ch);
-    if (kind === 'brown') {
+    if (kind === 'white') {
+      for (let i = 0; i < length; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * 0.24;
+      }
+    } else if (kind === 'brown') {
       let lastOut = 0;
       for (let i = 0; i < length; i += 1) {
         const white = Math.random() * 2 - 1;
@@ -159,7 +230,6 @@ function playRichBirdPhrase(ctx: AudioContext, dest: AudioNode, intensity = 1): 
   const species = Math.floor(Math.random() * 3);
 
   if (species === 0) {
-    // Tropical emerald songbird trill (2-3 bright chirps)
     const notes = 2 + Math.floor(Math.random() * 2);
     const baseFreq = 2150 + Math.random() * 1150;
     for (let i = 0; i < notes; i += 1) {
@@ -168,7 +238,10 @@ function playRichBirdPhrase(ctx: AudioContext, dest: AudioNode, intensity = 1): 
       const env = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(baseFreq, start);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * (1.2 + Math.random() * 0.16), start + 0.065);
+      osc.frequency.exponentialRampToValueAtTime(
+        baseFreq * (1.2 + Math.random() * 0.16),
+        start + 0.065,
+      );
       osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, start + 0.12);
       env.gain.setValueAtTime(0.0001, start);
       env.gain.exponentialRampToValueAtTime(0.45 * intensity, start + 0.02);
@@ -179,7 +252,6 @@ function playRichBirdPhrase(ctx: AudioContext, dest: AudioNode, intensity = 1): 
       osc.stop(start + 0.135);
     }
   } else if (species === 1) {
-    // Melodic canopy flute call (rising whistle + soft echo)
     const baseFreq = 1650 + Math.random() * 550;
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
@@ -195,7 +267,6 @@ function playRichBirdPhrase(ctx: AudioContext, dest: AudioNode, intensity = 1): 
     osc.start(now);
     osc.stop(now + 0.32);
   } else {
-    // Quick double-peep sunbird chirp
     const baseFreq = 2900 + Math.random() * 900;
     for (let i = 0; i < 2; i += 1) {
       const start = now + i * 0.1;
@@ -219,7 +290,6 @@ function playBambooOrFrogPhrase(ctx: AudioContext, dest: AudioNode): void {
   if (ctx.state !== 'running') return;
   const now = ctx.currentTime;
   if (Math.random() < 0.58) {
-    // Soft tropical tree frog double call
     for (let i = 0; i < 2; i += 1) {
       const t = now + i * 0.24;
       const osc = ctx.createOscillator();
@@ -236,7 +306,6 @@ function playBambooOrFrogPhrase(ctx: AudioContext, dest: AudioNode): void {
       osc.stop(t + 0.15);
     }
   } else {
-    // Warm pentatonic bamboo chime
     const pentatonic = [523.25, 587.33, 659.25, 783.99, 880];
     const freq = pentatonic[Math.floor(Math.random() * pentatonic.length)];
     const osc = ctx.createOscillator();
@@ -280,9 +349,81 @@ function playFireplacePop(ctx: AudioContext, dest: AudioNode): void {
   src.stop(now + dur + 0.01);
 }
 
+/** Soft Tel Aviv cafe clink (delicate espresso cup / spoon chime) */
+function playCafeClink(ctx: AudioContext, dest: AudioNode): void {
+  if (ctx.state !== 'running') return;
+  const now = ctx.currentTime;
+  const baseFreq = 2450 + Math.random() * 900;
+  [1, 1.48].forEach((mult, idx) => {
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(baseFreq * mult, now + idx * 0.018);
+    env.gain.setValueAtTime(0.0001, now + idx * 0.018);
+    env.gain.linearRampToValueAtTime(idx === 0 ? 0.08 : 0.045, now + idx * 0.018 + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.018 + 0.17);
+    osc.connect(env);
+    env.connect(dest);
+    osc.start(now + idx * 0.018);
+    osc.stop(now + idx * 0.018 + 0.19);
+  });
+}
+
+/** Gentle night cricket pulse (rhythmic 3-pulse chirp) */
+function playNightCricketPhrase(ctx: AudioContext, dest: AudioNode): void {
+  if (ctx.state !== 'running') return;
+  const now = ctx.currentTime;
+  const carrierFreq = 3950 + Math.random() * 450;
+  const pulses = 3 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < pulses; i += 1) {
+    const start = now + i * 0.068;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(carrierFreq, start);
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(0.11, start + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + 0.048);
+    osc.connect(env);
+    env.connect(dest);
+    osc.start(start);
+    osc.stop(start + 0.055);
+  }
+}
+
+/** Soft rhythmic rail clack-clack double thud for train ride */
+function playTrainRailClack(ctx: AudioContext, dest: AudioNode): void {
+  if (ctx.state !== 'running') return;
+  const now = ctx.currentTime;
+  [0, 0.16].forEach((offset, idx) => {
+    const t = now + offset;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(idx === 0 ? 96 : 82, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.085);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(idx === 0 ? 0.19 : 0.14, t + 0.01);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    osc.connect(env);
+    env.connect(dest);
+    osc.start(t);
+    osc.stop(t + 0.12);
+  });
+}
+
+function formatCountdown(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
 export function useAmbientNatureAudio() {
   const [prefs, setPrefs] = useState<AmbientPrefs>(loadPrefs);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [sleepTimerMinutes, setSleepTimerMinutesState] = useState<SleepTimerOption>(0);
+  const [sleepRemainingSec, setSleepRemainingSec] = useState<number>(0);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -306,6 +447,22 @@ export function useAmbientNatureAudio() {
 
   const frogsGainRef = useRef<GainNode | null>(null);
   const frogTimerRef = useRef<number | null>(null);
+
+  const cafeGainRef = useRef<GainNode | null>(null);
+  const cafeSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const cafeLfoRef = useRef<OscillatorNode | null>(null);
+  const cafeTimerRef = useRef<number | null>(null);
+
+  const whiteNoiseGainRef = useRef<GainNode | null>(null);
+  const whiteNoiseSourceRef = useRef<AudioBufferSourceNode | null>(null);
+
+  const nightGainRef = useRef<GainNode | null>(null);
+  const nightSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const nightTimerRef = useRef<number | null>(null);
+
+  const trainGainRef = useRef<GainNode | null>(null);
+  const trainSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const trainTimerRef = useRef<number | null>(null);
 
   const ensureAudioGraph = useCallback((): { ctx: AudioContext; master: GainNode } | null => {
     if (typeof window === 'undefined') return null;
@@ -342,7 +499,11 @@ export function useAmbientNatureAudio() {
     prefs.rainforestOn ||
     prefs.oceanOn ||
     prefs.fireplaceOn ||
-    prefs.frogsOn;
+    prefs.frogsOn ||
+    prefs.cafeOn ||
+    prefs.whiteNoiseOn ||
+    prefs.nightOn ||
+    prefs.trainOn;
 
   const activeChannelCount = [
     prefs.waterfallOn,
@@ -351,11 +512,40 @@ export function useAmbientNatureAudio() {
     prefs.oceanOn,
     prefs.fireplaceOn,
     prefs.frogsOn,
+    prefs.cafeOn,
+    prefs.whiteNoiseOn,
+    prefs.nightOn,
+    prefs.trainOn,
   ].filter(Boolean).length;
 
   const anyActive = prefs.masterEnabled && anyChannelEnabled;
 
-  // Seamless one-time browser gesture unlock so always-on sounds start effortlessly on first interaction
+  // Sleep timer countdown — cleanly pauses ambient playback when elapsed
+  const setSleepTimerMinutes = useCallback((minutes: SleepTimerOption) => {
+    setSleepTimerMinutesState(minutes);
+    setSleepRemainingSec(minutes > 0 ? minutes * 60 : 0);
+  }, []);
+
+  useEffect(() => {
+    if (sleepTimerMinutes === 0 || sleepRemainingSec <= 0) return;
+    const id = window.setInterval(() => {
+      setSleepRemainingSec((prev) => {
+        if (prev <= 1) {
+          setSleepTimerMinutesState(0);
+          setPrefs((curr) => {
+            const next = { ...curr, masterEnabled: false };
+            savePrefs(next);
+            return next;
+          });
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [sleepTimerMinutes, sleepRemainingSec > 0]);
+
+  // Seamless one-time browser gesture unlock
   useEffect(() => {
     if (!anyActive || audioUnlocked) return;
     const unlock = () => {
@@ -371,7 +561,6 @@ export function useAmbientNatureAudio() {
         setAudioUnlocked(true);
       }
     };
-    // Attempt immediate unlock first (works if user already interacted or browser allows)
     unlock();
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
@@ -510,7 +699,7 @@ export function useAmbientNatureAudio() {
     }
   }, [prefs.birdsVol]);
 
-  // 3. Rainforest Rain Channel
+  // 3. Calm Rain Channel
   useEffect(() => {
     if (!prefs.masterEnabled || !prefs.rainforestOn) {
       if (rainforestSourceRef.current) {
@@ -574,7 +763,7 @@ export function useAmbientNatureAudio() {
     }
   }, [prefs.rainforestVol]);
 
-  // 4. Ocean Waves Channel (with slow rhythmic surf LFO)
+  // 4. Ocean Waves Channel
   useEffect(() => {
     if (!prefs.masterEnabled || !prefs.oceanOn) {
       if (oceanSourceRef.current) {
@@ -614,7 +803,7 @@ export function useAmbientNatureAudio() {
 
     const lfo = ctx.createOscillator();
     lfo.type = 'sine';
-    lfo.frequency.value = 0.12; // ~8s calm ocean wave cycle
+    lfo.frequency.value = 0.12;
     const lfoDepth = ctx.createGain();
     lfoDepth.gain.value = 0.35;
     lfo.connect(lfoDepth);
@@ -664,7 +853,7 @@ export function useAmbientNatureAudio() {
     }
   }, [prefs.oceanVol]);
 
-  // 5. Warm Fireplace Channel (hearth rumble + wood crackles)
+  // 5. Warm Fireplace Channel
   useEffect(() => {
     if (!prefs.masterEnabled || !prefs.fireplaceOn) {
       if (fireplaceTimerRef.current) {
@@ -791,24 +980,369 @@ export function useAmbientNatureAudio() {
     }
   }, [prefs.frogsVol]);
 
+  // 7. Tel Aviv Cafe Murmur (`בית קפה בתל אביב`)
+  useEffect(() => {
+    if (!prefs.masterEnabled || !prefs.cafeOn) {
+      if (cafeTimerRef.current) {
+        window.clearTimeout(cafeTimerRef.current);
+        cafeTimerRef.current = null;
+      }
+      if (cafeSourceRef.current) {
+        try {
+          cafeSourceRef.current.stop();
+          cafeSourceRef.current.disconnect();
+        } catch {
+          // ignore
+        }
+        cafeSourceRef.current = null;
+      }
+      if (cafeLfoRef.current) {
+        try {
+          cafeLfoRef.current.stop();
+          cafeLfoRef.current.disconnect();
+        } catch {
+          // ignore
+        }
+        cafeLfoRef.current = null;
+      }
+      return;
+    }
+    const graph = ensureAudioGraph();
+    if (!graph) return;
+    const { ctx, master } = graph;
+
+    const source = ctx.createBufferSource();
+    source.buffer = createLoopNoiseBuffer(ctx, 'pink', 6);
+    source.loop = true;
+
+    // Warm voice-band murmur shaping (320Hz–1100Hz)
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 540;
+    bp.Q.value = 0.85;
+
+    const warmth = ctx.createBiquadFilter();
+    warmth.type = 'lowpass';
+    warmth.frequency.value = 1280;
+
+    const swellGain = ctx.createGain();
+    swellGain.gain.value = 0.72;
+
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 0.24;
+    const lfoDepth = ctx.createGain();
+    lfoDepth.gain.value = 0.22;
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(swellGain.gain);
+
+    const volGain = ctx.createGain();
+    volGain.gain.value = prefs.cafeVol * 0.56;
+
+    source.connect(bp);
+    bp.connect(warmth);
+    warmth.connect(swellGain);
+    swellGain.connect(volGain);
+    volGain.connect(master);
+
+    source.start();
+    lfo.start();
+
+    cafeSourceRef.current = source;
+    cafeLfoRef.current = lfo;
+    cafeGainRef.current = volGain;
+
+    let cancelled = false;
+    const scheduleClink = () => {
+      if (cancelled) return;
+      playCafeClink(ctx, volGain);
+      cafeTimerRef.current = window.setTimeout(scheduleClink, 3400 + Math.random() * 5200);
+    };
+    cafeTimerRef.current = window.setTimeout(scheduleClink, 1900);
+
+    return () => {
+      cancelled = true;
+      if (cafeTimerRef.current) {
+        window.clearTimeout(cafeTimerRef.current);
+        cafeTimerRef.current = null;
+      }
+      try {
+        source.stop();
+        source.disconnect();
+      } catch {
+        // ignore
+      }
+      try {
+        lfo.stop();
+        lfo.disconnect();
+      } catch {
+        // ignore
+      }
+      cafeSourceRef.current = null;
+      cafeLfoRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.masterEnabled, prefs.cafeOn]);
+
+  useEffect(() => {
+    if (cafeGainRef.current && audioCtxRef.current) {
+      cafeGainRef.current.gain.setTargetAtTime(
+        prefs.cafeVol * 0.56,
+        audioCtxRef.current.currentTime,
+        0.08,
+      );
+    }
+  }, [prefs.cafeVol]);
+
+  // 8. White / Brown Focus Noise (`רעש לבן`)
+  useEffect(() => {
+    if (!prefs.masterEnabled || !prefs.whiteNoiseOn) {
+      if (whiteNoiseSourceRef.current) {
+        try {
+          whiteNoiseSourceRef.current.stop();
+          whiteNoiseSourceRef.current.disconnect();
+        } catch {
+          // ignore
+        }
+        whiteNoiseSourceRef.current = null;
+      }
+      return;
+    }
+    const graph = ensureAudioGraph();
+    if (!graph) return;
+    const { ctx, master } = graph;
+
+    const source = ctx.createBufferSource();
+    source.buffer = createLoopNoiseBuffer(ctx, 'white', 5);
+    source.loop = true;
+
+    // Gentle velvety shelf so focus noise is smooth on headphones
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1850;
+    lp.Q.value = 0.5;
+
+    const gain = ctx.createGain();
+    gain.gain.value = prefs.whiteNoiseVol * 0.36;
+
+    source.connect(lp);
+    lp.connect(gain);
+    gain.connect(master);
+    source.start();
+
+    whiteNoiseSourceRef.current = source;
+    whiteNoiseGainRef.current = gain;
+
+    return () => {
+      try {
+        source.stop();
+        source.disconnect();
+      } catch {
+        // ignore
+      }
+      whiteNoiseSourceRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.masterEnabled, prefs.whiteNoiseOn]);
+
+  useEffect(() => {
+    if (whiteNoiseGainRef.current && audioCtxRef.current) {
+      whiteNoiseGainRef.current.gain.setTargetAtTime(
+        prefs.whiteNoiseVol * 0.36,
+        audioCtxRef.current.currentTime,
+        0.08,
+      );
+    }
+  }, [prefs.whiteNoiseVol]);
+
+  // 9. Quiet Night — Crickets & Soft Breeze (`לילה שקט`)
+  useEffect(() => {
+    if (!prefs.masterEnabled || !prefs.nightOn) {
+      if (nightTimerRef.current) {
+        window.clearTimeout(nightTimerRef.current);
+        nightTimerRef.current = null;
+      }
+      if (nightSourceRef.current) {
+        try {
+          nightSourceRef.current.stop();
+          nightSourceRef.current.disconnect();
+        } catch {
+          // ignore
+        }
+        nightSourceRef.current = null;
+      }
+      return;
+    }
+    const graph = ensureAudioGraph();
+    if (!graph) return;
+    const { ctx, master } = graph;
+
+    const source = ctx.createBufferSource();
+    source.buffer = createLoopNoiseBuffer(ctx, 'brown', 6);
+    source.loop = true;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 340;
+
+    const breezeGain = ctx.createGain();
+    breezeGain.gain.value = 0.42;
+
+    const volGain = ctx.createGain();
+    volGain.gain.value = prefs.nightVol * 0.42;
+
+    source.connect(lp);
+    lp.connect(breezeGain);
+    breezeGain.connect(volGain);
+    volGain.connect(master);
+    source.start();
+
+    nightSourceRef.current = source;
+    nightGainRef.current = volGain;
+
+    let cancelled = false;
+    const scheduleCricket = () => {
+      if (cancelled) return;
+      playNightCricketPhrase(ctx, volGain);
+      nightTimerRef.current = window.setTimeout(scheduleCricket, 900 + Math.random() * 1900);
+    };
+    nightTimerRef.current = window.setTimeout(scheduleCricket, 600);
+
+    return () => {
+      cancelled = true;
+      if (nightTimerRef.current) {
+        window.clearTimeout(nightTimerRef.current);
+        nightTimerRef.current = null;
+      }
+      try {
+        source.stop();
+        source.disconnect();
+      } catch {
+        // ignore
+      }
+      nightSourceRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.masterEnabled, prefs.nightOn]);
+
+  useEffect(() => {
+    if (nightGainRef.current && audioCtxRef.current) {
+      nightGainRef.current.gain.setTargetAtTime(
+        prefs.nightVol * 0.42,
+        audioCtxRef.current.currentTime,
+        0.08,
+      );
+    }
+  }, [prefs.nightVol]);
+
+  // 10. Train Ride — Soft Rhythmic Cabin Hum & Gentle Clacks (`נסיעה ברכבת`)
+  useEffect(() => {
+    if (!prefs.masterEnabled || !prefs.trainOn) {
+      if (trainTimerRef.current) {
+        window.clearTimeout(trainTimerRef.current);
+        trainTimerRef.current = null;
+      }
+      if (trainSourceRef.current) {
+        try {
+          trainSourceRef.current.stop();
+          trainSourceRef.current.disconnect();
+        } catch {
+          // ignore
+        }
+        trainSourceRef.current = null;
+      }
+      return;
+    }
+    const graph = ensureAudioGraph();
+    if (!graph) return;
+    const { ctx, master } = graph;
+
+    const source = ctx.createBufferSource();
+    source.buffer = createLoopNoiseBuffer(ctx, 'brown', 5);
+    source.loop = true;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 260;
+
+    const volGain = ctx.createGain();
+    volGain.gain.value = prefs.trainVol * 0.48;
+
+    source.connect(lp);
+    lp.connect(volGain);
+    volGain.connect(master);
+    source.start();
+
+    trainSourceRef.current = source;
+    trainGainRef.current = volGain;
+
+    let cancelled = false;
+    const scheduleClack = () => {
+      if (cancelled) return;
+      playTrainRailClack(ctx, volGain);
+      trainTimerRef.current = window.setTimeout(scheduleClack, 1380 + Math.random() * 240);
+    };
+    trainTimerRef.current = window.setTimeout(scheduleClack, 700);
+
+    return () => {
+      cancelled = true;
+      if (trainTimerRef.current) {
+        window.clearTimeout(trainTimerRef.current);
+        trainTimerRef.current = null;
+      }
+      try {
+        source.stop();
+        source.disconnect();
+      } catch {
+        // ignore
+      }
+      trainSourceRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.masterEnabled, prefs.trainOn]);
+
+  useEffect(() => {
+    if (trainGainRef.current && audioCtxRef.current) {
+      trainGainRef.current.gain.setTargetAtTime(
+        prefs.trainVol * 0.48,
+        audioCtxRef.current.currentTime,
+        0.08,
+      );
+    }
+  }, [prefs.trainVol]);
+
   // Cleanup AudioContext on unmount
   useEffect(() => {
     return () => {
       if (birdTimerRef.current) window.clearTimeout(birdTimerRef.current);
       if (frogTimerRef.current) window.clearTimeout(frogTimerRef.current);
       if (fireplaceTimerRef.current) window.clearTimeout(fireplaceTimerRef.current);
-      [waterfallSourceRef, rainforestSourceRef, oceanSourceRef, fireplaceSourceRef].forEach((ref) => {
+      if (cafeTimerRef.current) window.clearTimeout(cafeTimerRef.current);
+      if (nightTimerRef.current) window.clearTimeout(nightTimerRef.current);
+      if (trainTimerRef.current) window.clearTimeout(trainTimerRef.current);
+      [
+        waterfallSourceRef,
+        rainforestSourceRef,
+        oceanSourceRef,
+        fireplaceSourceRef,
+        cafeSourceRef,
+        whiteNoiseSourceRef,
+        nightSourceRef,
+        trainSourceRef,
+      ].forEach((ref) => {
         try {
           ref.current?.stop();
         } catch {
           // ignore
         }
       });
-      try {
-        oceanLfoRef.current?.stop();
-      } catch {
-        // ignore
-      }
+      [oceanLfoRef, cafeLfoRef].forEach((ref) => {
+        try {
+          ref.current?.stop();
+        } catch {
+          // ignore
+        }
+      });
       if (audioCtxRef.current) {
         void audioCtxRef.current.close().catch(() => {});
       }
@@ -825,7 +1359,11 @@ export function useAmbientNatureAudio() {
           patch.rainforestOn === true ||
           patch.oceanOn === true ||
           patch.fireplaceOn === true ||
-          patch.frogsOn === true;
+          patch.frogsOn === true ||
+          patch.cafeOn === true ||
+          patch.whiteNoiseOn === true ||
+          patch.nightOn === true ||
+          patch.trainOn === true;
         const next: AmbientPrefs = {
           ...prev,
           ...patch,
@@ -852,7 +1390,11 @@ export function useAmbientNatureAudio() {
         prev.rainforestOn ||
         prev.oceanOn ||
         prev.fireplaceOn ||
-        prev.frogsOn;
+        prev.frogsOn ||
+        prev.cafeOn ||
+        prev.whiteNoiseOn ||
+        prev.nightOn ||
+        prev.trainOn;
       const nextEnabled = !prev.masterEnabled;
       const next: AmbientPrefs = {
         ...prev,
@@ -868,50 +1410,69 @@ export function useAmbientNatureAudio() {
     (preset: SoundboardPresetId) => {
       ensureAudioGraph();
       const map: Record<SoundboardPresetId, Partial<AmbientPrefs>> = {
+        focus: {
+          ...ALL_CHANNELS_OFF,
+          masterEnabled: true,
+          masterVol: 0.72,
+          whiteNoiseOn: true,
+          whiteNoiseVol: 0.45,
+          cafeOn: true,
+          cafeVol: 0.35,
+          rainforestOn: true,
+          rainforestVol: 0.22,
+        },
+        calm: {
+          ...ALL_CHANNELS_OFF,
+          masterEnabled: true,
+          masterVol: 0.74,
+          oceanOn: true,
+          oceanVol: 0.46,
+          birdsOn: true,
+          birdsVol: 0.4,
+          waterfallOn: true,
+          waterfallVol: 0.24,
+        },
+        night: {
+          ...ALL_CHANNELS_OFF,
+          masterEnabled: true,
+          masterVol: 0.68,
+          nightOn: true,
+          nightVol: 0.52,
+          fireplaceOn: true,
+          fireplaceVol: 0.42,
+          rainforestOn: true,
+          rainforestVol: 0.18,
+        },
         jungle_default: {
+          ...ALL_CHANNELS_OFF,
           masterEnabled: true,
           waterfallOn: true,
           birdsOn: true,
-          rainforestOn: false,
-          oceanOn: false,
-          fireplaceOn: false,
-          frogsOn: false,
         },
         full_jungle: {
+          ...ALL_CHANNELS_OFF,
           masterEnabled: true,
           waterfallOn: true,
           birdsOn: true,
           rainforestOn: true,
-          oceanOn: false,
-          fireplaceOn: false,
           frogsOn: true,
         },
         rain_fire: {
+          ...ALL_CHANNELS_OFF,
           masterEnabled: true,
-          waterfallOn: false,
-          birdsOn: false,
           rainforestOn: true,
-          oceanOn: false,
           fireplaceOn: true,
-          frogsOn: false,
         },
         tropical_beach: {
+          ...ALL_CHANNELS_OFF,
           masterEnabled: true,
-          waterfallOn: false,
           birdsOn: true,
-          rainforestOn: false,
           oceanOn: true,
-          fireplaceOn: false,
-          frogsOn: false,
         },
         birds_only: {
+          ...ALL_CHANNELS_OFF,
           masterEnabled: true,
-          waterfallOn: false,
           birdsOn: true,
-          rainforestOn: false,
-          oceanOn: false,
-          fireplaceOn: false,
-          frogsOn: false,
         },
         silence: {
           masterEnabled: false,
@@ -964,16 +1525,22 @@ export function useAmbientNatureAudio() {
     anyActive,
     activeChannelCount,
     audioUnlocked,
+    sleepTimerMinutes,
+    sleepRemainingSec,
+    setSleepTimerMinutes,
   };
 }
 
 /** Animated compact visual equalizer bars */
-export function SoundBarsIndicator({ active, className = '' }: { active: boolean; className?: string }) {
+export function SoundBarsIndicator({
+  active,
+  className = '',
+}: {
+  active: boolean;
+  className?: string;
+}) {
   return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex items-end gap-[2px] h-3.5 ${className}`}
-    >
+    <span aria-hidden="true" className={`inline-flex items-end gap-[2px] h-3.5 ${className}`}>
       <span
         className={`w-[2.5px] rounded-full transition-all ${
           active ? 'bg-emerald-400 h-2.5 animate-pulse' : 'bg-slate-400/50 h-1'
@@ -1001,61 +1568,81 @@ interface ChannelMeta {
   volKey: keyof AmbientPrefs;
   labelHe: string;
   subHe: string;
-  accentClass: string;
-  barColor: string;
   icon: typeof Droplets;
 }
 
 const SOUNDBOARD_CHANNELS: readonly ChannelMeta[] = [
+  {
+    id: 'ocean',
+    onKey: 'oceanOn',
+    volKey: 'oceanVol',
+    labelHe: 'גלי אוקיינוס',
+    subHe: 'חוף שקט וגלים',
+    icon: Waves,
+  },
+  {
+    id: 'birds',
+    onKey: 'birdsOn',
+    volKey: 'birdsVol',
+    labelHe: "ציפורי ג'ונגל",
+    subHe: 'ציוצים חיים מגוונים',
+    icon: Bird,
+  },
+  {
+    id: 'fireplace',
+    onKey: 'fireplaceOn',
+    volKey: 'fireplaceVol',
+    labelHe: 'מדורה חמימה',
+    subHe: 'פיצפוצי עץ מרגיעים',
+    icon: Flame,
+  },
+  {
+    id: 'rainforest',
+    onKey: 'rainforestOn',
+    volKey: 'rainforestVol',
+    labelHe: 'גשם רגוע',
+    subHe: 'טיפות לריכוז ושלווה',
+    icon: CloudRain,
+  },
+  {
+    id: 'cafe',
+    onKey: 'cafeOn',
+    volKey: 'cafeVol',
+    labelHe: 'בית קפה בתל אביב',
+    subHe: 'המולה חמימה וכוסות',
+    icon: Coffee,
+  },
+  {
+    id: 'whiteNoise',
+    onKey: 'whiteNoiseOn',
+    volKey: 'whiteNoiseVol',
+    labelHe: 'רעש לבן',
+    subHe: 'מיסוך רך לפוקוס',
+    icon: Radio,
+  },
+  {
+    id: 'night',
+    onKey: 'nightOn',
+    volKey: 'nightVol',
+    labelHe: 'לילה שקט',
+    subHe: 'צרצרים ורוח לילית',
+    icon: Moon,
+  },
+  {
+    id: 'train',
+    onKey: 'trainOn',
+    volKey: 'trainVol',
+    labelHe: 'נסיעה ברכבת',
+    subHe: 'המהום קצבי ומנחם',
+    icon: TrainFront,
+  },
   {
     id: 'waterfall',
     onKey: 'waterfallOn',
     volKey: 'waterfallVol',
     labelHe: 'מפל טרופי',
     subHe: 'זרימת מים מרגיעה',
-    accentClass: 'accent-sky-400',
-    barColor: 'bg-sky-400',
     icon: Droplets,
-  },
-  {
-    id: 'birds',
-    onKey: 'birdsOn',
-    volKey: 'birdsVol',
-    labelHe: 'ציפורי ג׳ונגל',
-    subHe: 'ציוצים חיים מגוונים',
-    accentClass: 'accent-emerald-400',
-    barColor: 'bg-emerald-400',
-    icon: Bird,
-  },
-  {
-    id: 'rainforest',
-    onKey: 'rainforestOn',
-    volKey: 'rainforestVol',
-    labelHe: 'גשם ביער',
-    subHe: 'טיפות על עלי צמרת',
-    accentClass: 'accent-teal-400',
-    barColor: 'bg-teal-400',
-    icon: CloudRain,
-  },
-  {
-    id: 'ocean',
-    onKey: 'oceanOn',
-    volKey: 'oceanVol',
-    labelHe: 'גלי אוקיינוס',
-    subHe: 'גלים מתנפצים לאט',
-    accentClass: 'accent-cyan-400',
-    barColor: 'bg-cyan-400',
-    icon: Waves,
-  },
-  {
-    id: 'fireplace',
-    onKey: 'fireplaceOn',
-    volKey: 'fireplaceVol',
-    labelHe: 'מדורה ואח',
-    subHe: 'פיצפוצי עץ חמימים',
-    accentClass: 'accent-amber-400',
-    barColor: 'bg-amber-400',
-    icon: Flame,
   },
   {
     id: 'frogs',
@@ -1063,108 +1650,100 @@ const SOUNDBOARD_CHANNELS: readonly ChannelMeta[] = [
     volKey: 'frogsVol',
     labelHe: 'צפרדעים ובמבוק',
     subHe: 'לילה טרופי ופעמונים',
-    accentClass: 'accent-lime-400',
-    barColor: 'bg-lime-400',
     icon: Trees,
   },
 ];
 
-interface MiniPresetTile {
-  id: 'jungle_birds' | 'ocean_waves' | 'soft_rain' | 'campfire';
+interface TopMoodPreset {
+  id: 'focus' | 'calm' | 'night';
+  labelHe: string;
+  isActive: (p: AmbientPrefs) => boolean;
+}
+
+const TOP_MOOD_PRESETS: readonly TopMoodPreset[] = [
+  {
+    id: 'focus',
+    labelHe: 'פוקוס',
+    isActive: (p) => p.masterEnabled && p.whiteNoiseOn && p.cafeOn && !p.oceanOn && !p.nightOn,
+  },
+  {
+    id: 'calm',
+    labelHe: 'רגוע',
+    isActive: (p) => p.masterEnabled && p.oceanOn && p.birdsOn && !p.whiteNoiseOn && !p.nightOn,
+  },
+  {
+    id: 'night',
+    labelHe: 'לילה',
+    isActive: (p) => p.masterEnabled && p.nightOn && p.fireplaceOn && !p.birdsOn && !p.cafeOn,
+  },
+];
+
+interface AmbientTileSpec {
+  id: string;
+  onKey: keyof AmbientPrefs;
   labelHe: string;
   subHe: string;
   icon: typeof Bird;
-  isActive: (p: AmbientPrefs) => boolean;
-  patch: Partial<AmbientPrefs>;
+  extraOnKeys?: ReadonlyArray<keyof AmbientPrefs>;
 }
 
-const MINI_PRESET_TILES: ReadonlyArray<MiniPresetTile> = [
+const EIGHT_AMBIENT_TILES: readonly AmbientTileSpec[] = [
   {
-    id: 'jungle_birds',
-    labelHe: 'ציפורי ג׳ונגל',
+    id: 'ocean',
+    onKey: 'oceanOn',
+    labelHe: 'גלי אוקיינוס',
+    subHe: 'חוף שקט וגלים',
+    icon: Waves,
+  },
+  {
+    id: 'birds',
+    onKey: 'birdsOn',
+    labelHe: "ציפורי ג'ונגל",
     subHe: 'ציוצים ומפל עדין',
     icon: Bird,
-    isActive: (p) =>
-      p.masterEnabled &&
-      (p.birdsOn || p.waterfallOn) &&
-      !p.oceanOn &&
-      !p.rainforestOn &&
-      !p.fireplaceOn,
-    patch: {
-      masterEnabled: true,
-      birdsOn: true,
-      waterfallOn: true,
-      oceanOn: false,
-      rainforestOn: false,
-      fireplaceOn: false,
-      frogsOn: false,
-    },
+    extraOnKeys: ['waterfallOn'],
   },
   {
-    id: 'ocean_waves',
-    labelHe: 'גלי אוקיינוס',
-    subHe: 'חוף שקט ונעים',
-    icon: Waves,
-    isActive: (p) =>
-      p.masterEnabled &&
-      p.oceanOn &&
-      !p.birdsOn &&
-      !p.waterfallOn &&
-      !p.rainforestOn &&
-      !p.fireplaceOn,
-    patch: {
-      masterEnabled: true,
-      oceanOn: true,
-      birdsOn: false,
-      waterfallOn: false,
-      rainforestOn: false,
-      fireplaceOn: false,
-      frogsOn: false,
-    },
-  },
-  {
-    id: 'soft_rain',
-    labelHe: 'גשם רגוע',
-    subHe: 'טיפות לריכוז ושלווה',
-    icon: CloudRain,
-    isActive: (p) =>
-      p.masterEnabled &&
-      p.rainforestOn &&
-      !p.oceanOn &&
-      !p.fireplaceOn &&
-      !p.birdsOn &&
-      !p.waterfallOn,
-    patch: {
-      masterEnabled: true,
-      rainforestOn: true,
-      oceanOn: false,
-      birdsOn: false,
-      waterfallOn: false,
-      fireplaceOn: false,
-      frogsOn: false,
-    },
-  },
-  {
-    id: 'campfire',
+    id: 'fireplace',
+    onKey: 'fireplaceOn',
     labelHe: 'מדורה חמימה',
-    subHe: 'פיצפוצי עץ מרגיעים',
+    subHe: 'פיצפוצי עץ',
     icon: Flame,
-    isActive: (p) =>
-      p.masterEnabled &&
-      p.fireplaceOn &&
-      !p.oceanOn &&
-      !p.rainforestOn &&
-      !p.birdsOn &&
-      !p.waterfallOn,
-    patch: {
-      masterEnabled: true,
-      fireplaceOn: true,
-      oceanOn: false,
-      rainforestOn: false,
-      birdsOn: false,
-      waterfallOn: false,
-      frogsOn: false,
-    },
+  },
+  {
+    id: 'rainforest',
+    onKey: 'rainforestOn',
+    labelHe: 'גשם רגוע',
+    subHe: 'טיפות ושלווה',
+    icon: CloudRain,
+  },
+  {
+    id: 'cafe',
+    onKey: 'cafeOn',
+    labelHe: 'בית קפה בתל אביב',
+    subHe: 'המולה חמימה',
+    icon: Coffee,
+  },
+  {
+    id: 'whiteNoise',
+    onKey: 'whiteNoiseOn',
+    labelHe: 'רעש לבן',
+    subHe: 'מיסוך לפוקוס',
+    icon: Radio,
+  },
+  {
+    id: 'night',
+    onKey: 'nightOn',
+    labelHe: 'לילה שקט',
+    subHe: 'צרצרים ורוח',
+    icon: Moon,
+  },
+  {
+    id: 'train',
+    onKey: 'trainOn',
+    labelHe: 'נסיעה ברכבת',
+    subHe: 'המהום קצבי',
+    icon: TrainFront,
   },
 ];
 
@@ -1172,13 +1751,20 @@ export function AmbientNatureInlineControls({
   prefs,
   updatePrefs,
   toggleMaster,
+  applyPreset,
   triggerSfx,
+  sleepTimerMinutes = 0,
+  sleepRemainingSec = 0,
+  onSelectSleepTimer,
 }: {
   prefs: AmbientPrefs;
   updatePrefs: (patch: Partial<AmbientPrefs>) => void;
   toggleMaster?: () => void;
   applyPreset?: (preset: SoundboardPresetId) => void;
   triggerSfx?: (kind: 'bird' | 'chime' | 'pop') => void;
+  sleepTimerMinutes?: SleepTimerOption;
+  sleepRemainingSec?: number;
+  onSelectSleepTimer?: (minutes: SleepTimerOption) => void;
 }) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
@@ -1189,7 +1775,11 @@ export function AmbientNatureInlineControls({
       prefs.rainforestOn ||
       prefs.oceanOn ||
       prefs.fireplaceOn ||
-      prefs.frogsOn);
+      prefs.frogsOn ||
+      prefs.cafeOn ||
+      prefs.whiteNoiseOn ||
+      prefs.nightOn ||
+      prefs.trainOn);
 
   const handleMasterToggle = () => {
     if (toggleMaster) {
@@ -1203,7 +1793,11 @@ export function AmbientNatureInlineControls({
         prefs.rainforestOn ||
         prefs.oceanOn ||
         prefs.fireplaceOn ||
-        prefs.frogsOn;
+        prefs.frogsOn ||
+        prefs.cafeOn ||
+        prefs.whiteNoiseOn ||
+        prefs.nightOn ||
+        prefs.trainOn;
       updatePrefs({
         masterEnabled: true,
         ...(anyChannel ? {} : { birdsOn: true, waterfallOn: true }),
@@ -1213,39 +1807,111 @@ export function AmbientNatureInlineControls({
     }
   };
 
+  const handleMoodPreset = (presetId: 'focus' | 'calm' | 'night') => {
+    if (applyPreset) {
+      applyPreset(presetId);
+      return;
+    }
+    if (presetId === 'focus') {
+      updatePrefs({
+        ...ALL_CHANNELS_OFF,
+        masterEnabled: true,
+        whiteNoiseOn: true,
+        whiteNoiseVol: 0.45,
+        cafeOn: true,
+        cafeVol: 0.35,
+        rainforestOn: true,
+        rainforestVol: 0.22,
+      });
+    } else if (presetId === 'calm') {
+      updatePrefs({
+        ...ALL_CHANNELS_OFF,
+        masterEnabled: true,
+        oceanOn: true,
+        oceanVol: 0.46,
+        birdsOn: true,
+        birdsVol: 0.4,
+        waterfallOn: true,
+        waterfallVol: 0.24,
+      });
+    } else {
+      updatePrefs({
+        ...ALL_CHANNELS_OFF,
+        masterEnabled: true,
+        nightOn: true,
+        nightVol: 0.52,
+        fireplaceOn: true,
+        fireplaceVol: 0.42,
+        rainforestOn: true,
+        rainforestVol: 0.18,
+      });
+    }
+  };
+
   return (
-    <div className="space-y-3">
+    <div dir="rtl" className="space-y-2.5">
+      {/* Top 3 One-Tap Mood Preset Chips (פוקוס / רגוע / לילה) */}
+      <div className="flex items-center gap-1.5" role="group" aria-label="מצבי אווירה מהירים">
+        {TOP_MOOD_PRESETS.map((preset) => {
+          const active = preset.isActive(prefs);
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => handleMoodPreset(preset.id)}
+              aria-pressed={active}
+              style={
+                active
+                  ? {
+                      backgroundColor: 'var(--theme-accent)',
+                      borderColor: 'var(--theme-accent)',
+                      color: '#ffffff',
+                    }
+                  : undefined
+              }
+              className={`flex-1 h-8 rounded-full border text-xs font-bold transition-colors duration-150 active:scale-[0.98] cursor-pointer ${
+                active
+                  ? 'shadow-xs'
+                  : 'bg-neutral-100 dark:bg-white/[0.06] border-neutral-200/80 dark:border-white/10 text-neutral-800 dark:text-neutral-200 hover:bg-neutral-200/70 dark:hover:bg-white/10'
+              }`}
+            >
+              {preset.labelHe}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Single Master Play/Pause + Volume Control */}
-      <div className="flex items-center gap-2.5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.06] border border-black/[0.07] dark:border-white/10 p-2.5">
+      <div className="flex items-center gap-2.5 rounded-2xl bg-neutral-100/90 dark:bg-white/[0.06] border border-neutral-200/70 dark:border-white/10 p-2.5">
         <button
           type="button"
           onClick={handleMasterToggle}
           aria-pressed={anyActive}
-          aria-label={anyActive ? 'השהה צלילי טבע' : 'הפעל צלילי טבע'}
-          className={`w-10 h-10 rounded-xl inline-flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+          aria-label={anyActive ? 'השהה צלילי אווירה' : 'הפעל צלילי אווירה'}
+          className={`w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0 transition-colors duration-150 active:scale-[0.98] cursor-pointer ${
             anyActive
-              ? 'theme-accent-btn shadow-sm'
-              : 'bg-white dark:bg-white/10 text-slate-700 dark:text-slate-200 border border-black/10 dark:border-white/15 hover:bg-slate-50'
+              ? 'theme-accent-btn shadow-xs'
+              : 'bg-white dark:bg-white/10 text-neutral-700 dark:text-neutral-200 border border-neutral-200/80 dark:border-white/15 hover:bg-neutral-50'
           }`}
         >
           {anyActive ? (
-            <Pause className="w-4.5 h-4.5 fill-current" />
+            <Pause className="w-4 h-4 fill-current" />
           ) : (
-            <Play className="w-4.5 h-4.5 fill-current" />
+            <Play className="w-4 h-4 fill-current" />
           )}
         </button>
 
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="font-extrabold text-slate-900 dark:text-white truncate inline-flex items-center gap-1.5">
+            <span className="font-bold text-neutral-900 dark:text-white truncate inline-flex items-center gap-1.5">
               {anyActive ? (
                 <Volume2 className="w-3.5 h-3.5 text-[var(--theme-accent)] shrink-0" />
               ) : (
-                <VolumeX className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <VolumeX className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
               )}
               <span>{anyActive ? 'פסקול רקע פעיל' : 'הסאונד מושהה'}</span>
             </span>
-            <span className="font-mono tabular-nums font-bold text-slate-600 dark:text-slate-300 shrink-0">
+            <span className="font-mono tabular-nums font-semibold text-neutral-600 dark:text-neutral-300 shrink-0">
               {Math.round(prefs.masterVol * 100)}%
             </span>
           </div>
@@ -1255,29 +1921,37 @@ export function AmbientNatureInlineControls({
             max={1}
             step={0.05}
             value={prefs.masterVol}
-            onChange={(e) => updatePrefs({ masterVol: Number(e.target.value), masterEnabled: true })}
-            aria-label="עוצמה כללית של צלילי טבע"
+            onChange={(e) =>
+              updatePrefs({ masterVol: Number(e.target.value), masterEnabled: true })
+            }
+            aria-label="עוצמה כללית של צלילי אווירה"
             style={{ accentColor: 'var(--theme-accent)' }}
             className="w-full h-1.5 cursor-pointer"
           />
         </div>
       </div>
 
-      {/* 4 Clean Preset Tiles */}
-      <div className="grid grid-cols-2 gap-2">
-        {MINI_PRESET_TILES.map((tile) => {
+      {/* 8 Compact Synthesized Ambient Sound Tiles (multi-layer toggleable) */}
+      <div className="grid grid-cols-2 gap-1.5">
+        {EIGHT_AMBIENT_TILES.map((tile) => {
           const Icon = tile.icon;
-          const active = tile.isActive(prefs);
+          const active = Boolean(prefs[tile.onKey]) && prefs.masterEnabled;
           return (
             <button
               key={tile.id}
               type="button"
               onClick={() => {
-                if (active) {
-                  updatePrefs({ masterEnabled: false });
-                } else {
-                  updatePrefs(tile.patch);
+                const currentlyOn = Boolean(prefs[tile.onKey]) && prefs.masterEnabled;
+                const patch: Partial<AmbientPrefs> = {
+                  [tile.onKey]: !currentlyOn,
+                  masterEnabled: true,
+                };
+                if (tile.extraOnKeys) {
+                  tile.extraOnKeys.forEach((extraKey) => {
+                    (patch as Record<string, boolean>)[extraKey] = !currentlyOn;
+                  });
                 }
+                updatePrefs(patch);
               }}
               aria-pressed={active}
               style={
@@ -1285,49 +1959,35 @@ export function AmbientNatureInlineControls({
                   ? {
                       borderColor: 'var(--theme-accent)',
                       backgroundColor: 'var(--theme-accent-soft)',
-                      boxShadow: '0 0 0 1px color-mix(in srgb, var(--theme-accent) 30%, transparent), 0 8px 20px -8px color-mix(in srgb, var(--theme-accent) 45%, transparent)',
                     }
                   : undefined
               }
-              className={`rounded-2xl p-3 text-right border transition-all cursor-pointer flex flex-col gap-1.5 ${
+              className={`rounded-xl px-2.5 py-2 text-start border transition-colors duration-150 active:scale-[0.98] cursor-pointer flex items-center gap-2 min-w-0 ${
                 active
                   ? ''
-                  : 'bg-white/95 dark:bg-white/[0.04] border-slate-200/90 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50/90 dark:hover:bg-white/[0.07]'
+                  : 'bg-neutral-50 dark:bg-white/[0.04] border-neutral-200/70 dark:border-white/10 hover:bg-neutral-100/80 dark:hover:bg-white/[0.08]'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  style={
-                    active
-                      ? {
-                          backgroundColor: 'var(--theme-accent)',
-                          color: '#ffffff',
-                        }
-                      : undefined
-                  }
-                  className={`w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0 transition-colors ${
-                    active
-                      ? 'shadow-xs'
-                      : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                </span>
-                {active && (
-                  <span
-                    style={{ color: 'var(--theme-accent-text)' }}
-                    className="text-[10px] font-extrabold whitespace-nowrap"
-                  >
-                    פועל
-                  </span>
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+              <span
+                style={
+                  active
+                    ? { backgroundColor: 'var(--theme-accent)', color: '#ffffff' }
+                    : undefined
+                }
+                className={`w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 transition-colors ${
+                  active
+                    ? ''
+                    : 'bg-white dark:bg-white/10 text-neutral-600 dark:text-neutral-300 border border-neutral-200/60 dark:border-white/10'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11.5px] font-bold leading-tight text-neutral-900 dark:text-white truncate">
                   {tile.labelHe}
                 </div>
-                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
-                  {tile.subHe}
+                <div className="text-[10px] leading-tight text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                  {active ? 'פועל' : tile.subHe}
                 </div>
               </div>
             </button>
@@ -1335,23 +1995,69 @@ export function AmbientNatureInlineControls({
         })}
       </div>
 
+      {/* Compact Sleep Timer Segmented Pill */}
+      {onSelectSleepTimer && (
+        <div className="rounded-xl bg-neutral-100/90 dark:bg-white/[0.05] border border-neutral-200/70 dark:border-white/10 px-2.5 py-2 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-bold text-neutral-700 dark:text-neutral-200">
+              <Timer className="w-3.5 h-3.5 text-[var(--theme-accent)] shrink-0" />
+              <span>טיימר שינה</span>
+            </span>
+            {sleepTimerMinutes > 0 && sleepRemainingSec > 0 ? (
+              <span className="font-mono tabular-nums text-[10.5px] font-bold text-[var(--theme-accent-text)]">
+                נותרו {formatCountdown(sleepRemainingSec)}
+              </span>
+            ) : (
+              <span className="text-[10.5px] text-neutral-500 dark:text-neutral-400">
+                כיבוי אוטומטי
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-4 gap-1 rounded-lg bg-white/80 dark:bg-black/25 p-0.5 border border-neutral-200/60 dark:border-white/10">
+            {SLEEP_TIMER_OPTIONS.map((opt) => {
+              const selected = sleepTimerMinutes === opt.minutes;
+              return (
+                <button
+                  key={opt.minutes}
+                  type="button"
+                  onClick={() => onSelectSleepTimer(opt.minutes)}
+                  aria-pressed={selected}
+                  style={
+                    selected
+                      ? { backgroundColor: 'var(--theme-accent)', color: '#ffffff' }
+                      : undefined
+                  }
+                  className={`h-6 rounded-md text-[10.5px] font-bold transition-colors duration-150 active:scale-[0.98] cursor-pointer ${
+                    selected
+                      ? 'shadow-xs'
+                      : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10'
+                  }`}
+                >
+                  {opt.labelHe}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Subtle Collapsible Advanced Mixer Toggle */}
-      <div className="pt-1 border-t border-black/[0.07] dark:border-white/10">
+      <div className="pt-1 border-t border-neutral-200/70 dark:border-white/10">
         <button
           type="button"
           onClick={() => setAdvancedOpen((v) => !v)}
           aria-expanded={advancedOpen}
-          className="w-full h-8 px-2 rounded-xl text-[11.5px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] flex items-center justify-between transition-colors cursor-pointer"
+          className="w-full h-8 px-2 rounded-xl text-[11.5px] font-bold text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/[0.06] flex items-center justify-between transition-colors cursor-pointer"
         >
           <span className="inline-flex items-center gap-1.5">
             <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--theme-accent)]" />
-            <span>מיקסר מתקדם</span>
+            <span>מיקסר עוצמות מתקדם</span>
           </span>
           {advancedOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
 
         {advancedOpen && (
-          <div className="mt-2 space-y-2 max-h-[240px] overflow-y-auto pr-0.5">
+          <div className="mt-2 space-y-1.5 max-h-[200px] overflow-y-auto pe-0.5">
             {SOUNDBOARD_CHANNELS.map((ch) => {
               const Icon = ch.icon;
               const isOn = Boolean(prefs[ch.onKey]) && prefs.masterEnabled;
@@ -1359,7 +2065,7 @@ export function AmbientNatureInlineControls({
               return (
                 <div
                   key={ch.id}
-                  className="rounded-xl px-2.5 py-2 bg-slate-50/90 dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/10 space-y-1.5"
+                  className="rounded-xl px-2.5 py-2 bg-neutral-50 dark:bg-white/[0.04] border border-neutral-200/70 dark:border-white/10 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <button
@@ -1370,14 +2076,14 @@ export function AmbientNatureInlineControls({
                           masterEnabled: true,
                         } as Partial<AmbientPrefs>)
                       }
-                      className="flex items-center gap-2 min-w-0 text-right cursor-pointer"
+                      className="flex items-center gap-2 min-w-0 text-start cursor-pointer"
                     >
                       <Icon
                         className={`w-3.5 h-3.5 shrink-0 ${
-                          isOn ? 'text-[var(--theme-accent)]' : 'text-slate-400'
+                          isOn ? 'text-[var(--theme-accent)]' : 'text-neutral-400'
                         }`}
                       />
-                      <span className="text-[11.5px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                      <span className="text-[11.5px] font-bold text-neutral-800 dark:text-neutral-100 truncate">
                         {ch.labelHe}
                       </span>
                     </button>
@@ -1395,10 +2101,10 @@ export function AmbientNatureInlineControls({
                           ? { backgroundColor: 'var(--theme-accent)', color: '#ffffff' }
                           : undefined
                       }
-                      className={`h-6 px-2 rounded-lg text-[10px] font-extrabold transition-colors cursor-pointer shrink-0 ${
+                      className={`h-6 px-2 rounded-lg text-[10px] font-bold transition-colors cursor-pointer shrink-0 ${
                         isOn
                           ? ''
-                          : 'bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                          : 'bg-neutral-200/80 dark:bg-white/10 text-neutral-600 dark:text-neutral-300'
                       }`}
                     >
                       {isOn ? 'פעיל' : 'כבוי'}
@@ -1422,7 +2128,7 @@ export function AmbientNatureInlineControls({
                       style={{ accentColor: 'var(--theme-accent)' }}
                       className="flex-1 h-1.5 cursor-pointer"
                     />
-                    <span className="font-mono tabular-nums text-[10px] font-bold text-slate-500 dark:text-slate-400 w-7 text-left">
+                    <span className="font-mono tabular-nums text-[10px] font-semibold text-neutral-500 dark:text-neutral-400 w-7 text-end">
                       {Math.round(vol * 100)}%
                     </span>
                   </div>
@@ -1435,7 +2141,7 @@ export function AmbientNatureInlineControls({
                 <button
                   type="button"
                   onClick={() => triggerSfx('bird')}
-                  className="flex-1 h-7.5 px-2 rounded-lg bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200/80 dark:hover:bg-white/15 text-slate-800 dark:text-slate-100 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                  className="flex-1 h-7.5 px-2 rounded-lg bg-neutral-100 dark:bg-white/[0.08] hover:bg-neutral-200/80 dark:hover:bg-white/15 text-neutral-800 dark:text-neutral-100 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors active:scale-[0.98] cursor-pointer"
                 >
                   <Sparkles className="w-3 h-3 text-[var(--theme-accent)]" />
                   <span>ציוץ 🦜</span>
@@ -1443,7 +2149,7 @@ export function AmbientNatureInlineControls({
                 <button
                   type="button"
                   onClick={() => triggerSfx('chime')}
-                  className="flex-1 h-7.5 px-2 rounded-lg bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200/80 dark:hover:bg-white/15 text-slate-800 dark:text-slate-100 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                  className="flex-1 h-7.5 px-2 rounded-lg bg-neutral-100 dark:bg-white/[0.08] hover:bg-neutral-200/80 dark:hover:bg-white/15 text-neutral-800 dark:text-neutral-100 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors active:scale-[0.98] cursor-pointer"
                 >
                   <span>פעמון במבוק 🎋</span>
                 </button>
@@ -1461,8 +2167,17 @@ export function AmbientNatureInlineControls({
  */
 export function AmbientNaturePopover() {
   const [open, setOpen] = useState(false);
-  const { prefs, updatePrefs, toggleMaster, applyPreset, triggerSfx, anyActive } =
-    useAmbientNatureAudio();
+  const {
+    prefs,
+    updatePrefs,
+    toggleMaster,
+    applyPreset,
+    triggerSfx,
+    anyActive,
+    sleepTimerMinutes,
+    sleepRemainingSec,
+    setSleepTimerMinutes,
+  } = useAmbientNatureAudio();
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -1474,7 +2189,7 @@ export function AmbientNaturePopover() {
     const updatePosition = () => {
       const rect = buttonRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const clampedLeft = Math.max(12, Math.min(window.innerWidth - 360, rect.left));
+      const clampedLeft = Math.max(12, Math.min(window.innerWidth - 368, rect.left));
       const bottom = Math.max(66, window.innerHeight - rect.top + 10);
       setPopoverPos({ bottom, left: clampedLeft });
     };
@@ -1505,7 +2220,7 @@ export function AmbientNaturePopover() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="קולות וציפורים"
-        title="קולות טבע וציפורים"
+        title="קולות טבע ואווירה"
         className={`portal-nav-tab h-8 px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
           anyActive
             ? 'portal-nav-tab-active font-bold'
@@ -1528,10 +2243,10 @@ export function AmbientNaturePopover() {
             role="dialog"
             aria-label="קולות וציפורים"
             style={{ bottom: `${popoverPos.bottom}px`, left: `${popoverPos.left}px` }}
-            className="fixed z-[140] w-[340px] max-w-[calc(100vw-24px)] rounded-2xl bg-white/[0.98] dark:bg-[#0b1815]/[0.98] border border-slate-200/90 dark:border-white/15 shadow-[0_20px_50px_rgba(15,23,42,0.22)] p-3.5 space-y-2.5"
+            className="fixed z-[140] w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-96px)] flex flex-col rounded-[20px] bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.22)] p-3.5 space-y-2.5"
           >
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-white/10">
-              <div className="text-xs font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-neutral-200/70 dark:border-white/10 shrink-0">
+              <div className="text-[13px] font-bold text-neutral-900 dark:text-white inline-flex items-center gap-1.5">
                 <Waves className="w-4 h-4 text-[var(--theme-accent)]" />
                 <span>קולות וציפורים</span>
               </div>
@@ -1539,18 +2254,23 @@ export function AmbientNaturePopover() {
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="סגור קולות וציפורים"
-                className="w-7 h-7 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"
+                className="w-7 h-7 rounded-lg text-neutral-500 hover:bg-neutral-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <AmbientNatureInlineControls
-              prefs={prefs}
-              updatePrefs={updatePrefs}
-              toggleMaster={toggleMaster}
-              applyPreset={applyPreset}
-              triggerSfx={triggerSfx}
-            />
+            <div className="overflow-y-auto">
+              <AmbientNatureInlineControls
+                prefs={prefs}
+                updatePrefs={updatePrefs}
+                toggleMaster={toggleMaster}
+                applyPreset={applyPreset}
+                triggerSfx={triggerSfx}
+                sleepTimerMinutes={sleepTimerMinutes}
+                sleepRemainingSec={sleepRemainingSec}
+                onSelectSleepTimer={setSleepTimerMinutes}
+              />
+            </div>
           </div>,
           document.body,
         )}

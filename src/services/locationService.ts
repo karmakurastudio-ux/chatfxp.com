@@ -1,3 +1,4 @@
+import { getDeviceTimeZone } from '../features/locale';
 import { ISRAEL_ONLY_CITIES, WORLD_CITIES, type IsraelCity } from '../types/portal';
 import { findNearestGlobalCity, findNearestIsraelCity } from '../utils/formatters';
 import { readTtlCache, writeTtlCache } from './ttlCache';
@@ -79,7 +80,7 @@ export const DEFAULT_RESOLVED_LOCATION: ResolvedLocation = {
   region: 'תל אביב והמרכז',
   country: 'ישראל',
   countryCode: 'IL',
-  timeZone: 'Asia/Jerusalem',
+  timeZone: getDeviceTimeZone(),
   locale: 'he-IL',
   coords: { lat: 32.0853, lng: 34.7818 },
   source: 'default',
@@ -329,9 +330,7 @@ function normalizeApiLocationContext(raw: unknown): ResolvedLocation | null {
     (typeof locObj.timeZone === 'string' && locObj.timeZone.trim()) ||
     (typeof root.timezone === 'string' && root.timezone.trim()) ||
     matchedPreset?.timeZone ||
-    (countryCode === 'IL'
-      ? 'Asia/Jerusalem'
-      : (typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem'));
+    (countryCode === 'IL' ? 'Asia/Jerusalem' : getDeviceTimeZone());
 
   const locale = 'he-IL';
 
@@ -472,10 +471,8 @@ function normalizeCoordsToLocation(
     timeZone:
       timeZone ||
       matchedPreset?.timeZone ||
-      (inIsrael
-        ? 'Asia/Jerusalem'
-        : (typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem')) ||
-      'Asia/Jerusalem',
+      (inIsrael ? 'Asia/Jerusalem' : getDeviceTimeZone()) ||
+      getDeviceTimeZone(),
     locale: 'he-IL',
     coords: { lat, lng },
     source,
@@ -488,8 +485,7 @@ function normalizeCoordsToLocation(
  * and falls back gracefully to our global Hebrew city catalog.
  */
 async function reverseGeocodeCoordsHe(lat: number, lng: number): Promise<ResolvedLocation> {
-  const browserTz =
-    typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem';
+  const browserTz = getDeviceTimeZone();
   try {
     const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
       lat.toFixed(4),
@@ -746,14 +742,13 @@ export function presetToLocation(preset: LocationPreset | string): ResolvedLocat
   if (!found) {
     const customCity = typeof preset === 'string' ? preset.trim() : '';
     const existing = getCachedLocation();
-    const browserTz =
-      typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Jerusalem';
+    const browserTz = getDeviceTimeZone();
     const custom: ResolvedLocation = {
       ...(existing || DEFAULT_RESOLVED_LOCATION),
       city: customCity || DEFAULT_RESOLVED_LOCATION.city,
       displayLabel: customCity || DEFAULT_RESOLVED_LOCATION.city,
       cityAccurate: Boolean(customCity),
-      timeZone: existing?.timeZone || browserTz || 'Asia/Jerusalem',
+      timeZone: existing?.timeZone || browserTz,
       locale: 'he-IL',
       source: 'manual',
     };

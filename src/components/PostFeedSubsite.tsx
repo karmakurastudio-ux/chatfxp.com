@@ -58,6 +58,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { buildWhatsAppShareUrl, createFriendInviteLink } from '../utils/growthClient';
+import { FeaturedHotRoomsStrip } from './FeaturedHotRoomsStrip';
+import type { FeaturedHotRoom } from '../data/trendingSeed';
+import type { RoomHubInitialPrefill } from './RoomHubSheetModal';
 import { SEED_POST_COMMENTS } from '../data/portalSeed';
 import { DailyNuggetCard } from './DailyNuggetCard';
 import { useDailyFeedNuggets } from '../hooks/useDailyFeedNuggets';
@@ -188,6 +191,7 @@ interface PostFeedSubsiteProps {
   hasMoreRemotePosts?: boolean;
   loadingMoreRemotePosts?: boolean;
   onLoadMoreRemotePosts?: () => Promise<void>;
+  onOpenRoomHub?: (room: FeaturedHotRoom, prefill?: RoomHubInitialPrefill) => void;
 }
 
 const IMAGE_PRESETS = [
@@ -400,6 +404,7 @@ export function PostFeedSubsite({
   hasMoreRemotePosts = false,
   loadingMoreRemotePosts = false,
   onLoadMoreRemotePosts,
+  onOpenRoomHub,
 }: PostFeedSubsiteProps) {
   const handlePeekAuthor = (uid?: string, name?: string, avatar?: string, city?: string) => {
     if (!onOpenProfilePeek) return;
@@ -1214,6 +1219,36 @@ export function PostFeedSubsite({
 
   return (
     <div className="space-y-2">
+      {/* Featured Hebrew Hot Rooms Strip at the top of Forums */}
+      {subsite === 'forum' && (
+        <FeaturedHotRoomsStrip
+          compact
+          onSelectRoom={(room: FeaturedHotRoom) => {
+            if (onOpenRoomHub) {
+              onOpenRoomHub(room, { tab: 'video' });
+              return;
+            }
+            if (room.targetSubsite !== 'forum' && onNavigateSubsite) {
+              onNavigateSubsite(room.targetSubsite);
+              return;
+            }
+            if (config.categoriesHe.includes(room.categoryHe)) {
+              setSelectedCategory(room.categoryHe);
+            }
+            if (!currentUid) {
+              onRequireLogin();
+              return;
+            }
+            setDraftCategory(
+              config.categoriesHe.includes(room.categoryHe) ? room.categoryHe : draftCategory,
+            );
+            setDraftTitle(room.promptTitleHe);
+            setDraftBody(room.promptBodyHe);
+            setComposerOpen(true);
+          }}
+        />
+      )}
+
       {/* Compact 2-Row Header Card (scrolls naturally with feed to maximize viewport height) */}
       <div className="bg-white/88 dark:bg-[var(--portal-surface)]/88 border border-white/55 dark:border-[var(--portal-border)] rounded-2xl p-3 space-y-2 shadow-xs">
         {/* ROW 1: Title on Right · Split-Button CTA + Compact Hub Pill on Left */}
@@ -1263,11 +1298,11 @@ export function PostFeedSubsite({
               {createMenuOpen && (
                 <div
                   dir="rtl"
-                  className="milk-glass-drawer absolute left-0 top-9 z-40 w-52 rounded-xl border border-white/65 dark:border-emerald-200/15 shadow-2xl p-1.5 space-y-0.5 text-xs"
+                  className="absolute left-0 top-10 z-[110] w-56 rounded-2xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_18px_44px_rgba(15,23,42,0.16)] p-1.5 space-y-0.5 text-xs"
                 >
                   {subsite !== 'marketplace' && subsite !== 'meme' && (
                     <>
-                      <div className="px-2 py-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      <div className="px-2.5 py-1.5 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
                         מצב תצוגה
                       </div>
                       <button
@@ -1276,10 +1311,10 @@ export function PostFeedSubsite({
                           setViewMode('notebook');
                           setCreateMenuOpen(false);
                         }}
-                        className={`w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold ${
+                        className={`w-full min-h-[36px] px-2.5 py-1.5 rounded-xl text-start flex items-center gap-2 font-medium transition-all duration-150 active:scale-[0.98] cursor-pointer ${
                           viewMode === 'notebook'
-                            ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
-                            : 'text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
+                            ? 'bg-neutral-100 dark:bg-white/12 text-neutral-950 dark:text-white font-semibold'
+                            : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100/80 dark:hover:bg-white/[0.08]'
                         }`}
                       >
                         <BookOpen className="w-3.5 h-3.5" />
@@ -1291,15 +1326,16 @@ export function PostFeedSubsite({
                           setViewMode('cards');
                           setCreateMenuOpen(false);
                         }}
-                        className={`w-full px-2.5 py-1.5 rounded-lg text-right flex items-center gap-2 font-semibold ${
+                        className={`w-full min-h-[36px] px-2.5 py-1.5 rounded-xl text-start flex items-center gap-2 font-medium transition-all duration-150 active:scale-[0.98] cursor-pointer ${
                           viewMode === 'cards'
-                            ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
-                            : 'text-slate-800 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10'
+                            ? 'bg-neutral-100 dark:bg-white/12 text-neutral-950 dark:text-white font-semibold'
+                            : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100/80 dark:hover:bg-white/[0.08]'
                         }`}
                       >
                         <LayoutList className="w-3.5 h-3.5" />
                         <span>תצוגת כרטיסים מלאה</span>
                       </button>
+                      <div className="my-1 border-t border-neutral-200/70 dark:border-white/10" />
                     </>
                   )}
                   {subsite === 'forum' && (
