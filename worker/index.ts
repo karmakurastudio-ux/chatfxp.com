@@ -450,8 +450,19 @@ interface CfExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
 }
 
-export default {
-  async fetch(request: CfRequest, env: WorkerEnv, ctx?: CfExecutionContext): Promise<Response> {
+function withApiNoIndex(path: string, res: Response): Response {
+  if (!path.startsWith('/api/')) return res;
+  if (res.headers.get('X-Robots-Tag') === 'noindex, nofollow') return res;
+  const headers = new Headers(res.headers);
+  headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
+}
+
+async function handleWorkerRequest(request: CfRequest, env: WorkerEnv, ctx?: CfExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const rootDomain = env.ROOT_DOMAIN || 'chatfxp.com';
@@ -467,6 +478,9 @@ export default {
       if (hit) {
         const hitHeaders = new Headers(hit.headers);
         hitHeaders.set('X-Edge-Cache', 'HIT');
+        if (path.startsWith('/api/')) {
+          hitHeaders.set('X-Robots-Tag', 'noindex, nofollow');
+        }
         return new Response(hit.body, { status: hit.status, headers: hitHeaders });
       }
     }
@@ -476,6 +490,9 @@ export default {
       const headers = new Headers(res.headers);
       if (!headers.has('Cache-Control') || headers.get('Cache-Control')?.includes('no-store')) {
         headers.set('Cache-Control', `public, max-age=${cachePolicy.maxAge}, stale-while-revalidate=${cachePolicy.swr}`);
+      }
+      if (path.startsWith('/api/')) {
+        headers.set('X-Robots-Tag', 'noindex, nofollow');
       }
       headers.set('X-Edge-Cache', 'MISS');
       const wrapped = new Response(res.body, { status: res.status, headers });
@@ -775,5 +792,12 @@ export default {
       headers: spaHeaders,
     });
     return applyHtmlRewriter(htmlRes, url, rootDomain, meta);
+}
+
+export default {
+  async fetch(request: CfRequest, env: WorkerEnv, ctx?: CfExecutionContext): Promise<Response> {
+    const pathname = new URL(request.url).pathname;
+    const response = await handleWorkerRequest(request, env, ctx);
+    return withApiNoIndex(pathname, response);
   },
 };

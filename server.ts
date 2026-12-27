@@ -2736,6 +2736,9 @@ export async function createApp(options: CreateAppOptions = {}) {
     }
 
     const reqPath = (req.path || '/').toLowerCase();
+    if (reqPath.startsWith('/api/')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
     // Explicitly block hidden dotfiles (.env, .git) and diagnostic/secret probes before any static or Vite middleware
     if (
       reqPath.startsWith('/.env') ||
