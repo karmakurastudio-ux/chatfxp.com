@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { cleanDisplayText } from '../utils/cleanDisplayText';
+import { SubtleAdCard } from './SubtleAdCard';
 import {
   ArrowUpLeft,
   Check,
@@ -1243,6 +1244,10 @@ export function PortalHomeHub({
                     </span>
                   </button>
                 ))}
+              </div>
+
+              <div className="hidden xl:block pt-2">
+                <SubtleAdCard slot="YOUR_SLOT_ID" format="vertical" />
               </div>
             </>
           )}
