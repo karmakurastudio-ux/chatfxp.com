@@ -277,6 +277,12 @@ export const SUBSITES: readonly SubsiteConfig[] = [
     inspiredBy: 'קהילות דיון ישראליות',
     categoriesHe: [
       'הכל',
+      'בגג של יצחקי',
+      'הכבש לייב',
+      'לשחרר את הדוב',
+      'דיבורים',
+      'סטנדאפ וצחוקים',
+      'השקעות וכסף',
       'תיכון ובגרויות',
       'צבא ומלש"בים',
       'חיילים ומשוחררים',
@@ -287,7 +293,6 @@ export const SUBSITES: readonly SubsiteConfig[] = [
       'טכנולוגיה וגיימינג',
       'כסף וקריירה',
       'תכנות ורשת',
-      'דיבורים',
     ],
     accentText: 'text-blue-600 dark:text-blue-400',
   },
@@ -819,6 +824,8 @@ export interface PublicProfile {
   useAltNicknameDefault?: boolean;
   authProvider?: 'google' | 'email_otp';
   isActive?: boolean;
+  isSeed?: boolean;
+  hubId?: 'all' | 'tlv' | 'la' | 'nyc' | 'london' | 'berlin' | 'thailand';
 }
 
 export interface AgeStatusRecord {
@@ -916,6 +923,8 @@ export interface PortalPost {
   createdAt?: Timestamp | string;
   updatedAt?: Timestamp | string;
   isDemo?: boolean;
+  isSeed?: boolean;
+  hubId?: 'all' | 'tlv' | 'la' | 'nyc' | 'london' | 'berlin' | 'thailand';
 }
 
 export type ViewerOriginKey =

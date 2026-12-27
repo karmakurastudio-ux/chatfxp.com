@@ -70,6 +70,12 @@
   "ai": {
     "binding": "AI"
   },
+  "kv_namespaces": [
+    {
+      "binding": "FEED_CACHE",
+      "id": "ee3bfb99e95a429eb1e3678e10873a20"
+    }
+  ],
   "services": [
     { "binding": "API_SERVICE", "service": "chatfxp-api" },
     { "binding": "SEO_SERVICE", "service": "chatfxp-seo" },

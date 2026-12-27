@@ -24,6 +24,101 @@ const VALID_FRIEND_STATUSES = new Set([
   'blocked',
 ]);
 
+const PUBLIC_READ_CACHE_HEADERS = {
+  'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300',
+};
+const PRIVATE_NO_STORE_HEADERS = {
+  'Cache-Control': 'private, no-store',
+};
+
+const STATIC_HEBREW_FALLBACK_POSTS = [
+  {
+    id: 'seed-d1-fallback-tlv',
+    vertical: 'forum',
+    subsite: 'forum',
+    category: 'ישראלים בעולם',
+    city: 'תל אביב-יפו',
+    title: 'עבודה מרחוק מחו״ל מול משרד בתל אביב — מה הסטנדרט אצלכם היום?',
+    body: 'שתפו איך אתם משלבים עבודה מרחוק, רילוקיישן או חופשות עבודה בחו״ל עם צוותים בארץ.',
+    author_name: 'עומר כהן',
+    isSeed: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'seed-d1-fallback-la',
+    vertical: 'forum',
+    subsite: 'forum',
+    category: 'דיור ושותפים',
+    city: 'לוס אנג׳לס',
+    title: 'דיור, שותפים ואוכל ישראלי בלוס אנג׳לס — שרשור המלצות',
+    body: 'הוואלי מול ווסטווד, איפה קונים מוצרים מהארץ ואיך מוצאים שותפים ישראלים ב-LA.',
+    author_name: 'אורי גלעד',
+    isSeed: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'seed-d1-fallback-th',
+    vertical: 'partners',
+    subsite: 'partners',
+    category: 'תאילנד · טיול אחרי צבא',
+    city: 'תאילנד',
+    title: 'טיסות לתאילנד ומסלול מומלץ ל-30 יום (בנגקוק → צ׳אנג מאי → קופנגן)',
+    body: 'טיפים לטיסות זולות, איים מומלצים ומציאת שותפים לטיול אחרי צבא.',
+    author_name: 'הילה עמר',
+    isSeed: true,
+    created_at: new Date().toISOString(),
+  },
+] as const;
+
+const STATIC_HEBREW_FALLBACK_EVENTS = [
+  {
+    id: 'seed-d1-event-1',
+    title: 'מפגש ישראלים לסופ״ש (תל אביב · LA · NYC · לונדון · ברלין)',
+    city: 'תל אביב-יפו',
+    event_date: new Date().toISOString().slice(0, 10),
+    category: 'קהילה',
+    isSeed: true,
+  },
+] as const;
+
+const STATIC_HEBREW_FALLBACK_DATING = [
+  {
+    id: 'seed-dating-il-01',
+    display_name: 'נועה לוי',
+    city: 'תל אביב-יפו',
+    bio: 'מעצבת מוצר, קפה הפוך, שקיעות בחוף גורדון והופעות אינדי.',
+    isSeed: true,
+  },
+  {
+    id: 'seed-dating-la-01',
+    display_name: 'דנה רוזן',
+    city: 'לוס אנג׳לס',
+    bio: 'ישראלית ב-LA, הפקות תוכן, וניס ביץ׳ ושקשוקה בשישי.',
+    isSeed: true,
+  },
+  {
+    id: 'seed-dating-nyc-01',
+    display_name: 'ליאור מנדל',
+    city: 'ניו יורק',
+    bio: 'מנהל מוצר במנהטן, גר בברוקלין, ג׳אז וריצות בסנטרל פארק.',
+    isSeed: true,
+  },
+  {
+    id: 'seed-dating-ldn-01',
+    display_name: 'תמר הראל',
+    city: 'לונדון',
+    bio: 'מעצבת פנים בלונדון, שווקי שורדיץ׳, תיאטרון וכוס תה חם.',
+    isSeed: true,
+  },
+  {
+    id: 'seed-dating-th-01',
+    display_name: 'הילה עמר',
+    city: 'קופנגן, תאילנד',
+    bio: 'טיול אחרי צבא בתאילנד — קופנגן, צ׳אנג מאי, צלילות ושייק מנגו.',
+    isSeed: true,
+  },
+] as const;
+
 async function enforceRateLimit(
   request: Request,
   env: Env,
@@ -438,7 +533,9 @@ export async function handleSocialAndAuthRoutes(
     const vertical = (url.searchParams.get('vertical') || url.searchParams.get('subsite') || '').trim();
     const city = url.searchParams.get('city')?.trim();
     const sort = url.searchParams.get('sort')?.trim() || 'new';
-    const limitVal = Math.max(1, Math.min(50, Number(url.searchParams.get('limit')) || 25));
+    const before = url.searchParams.get('before')?.trim();
+    const limitVal = Math.max(1, Math.min(30, Number(url.searchParams.get('limit')) || 25));
+    const offsetVal = Math.max(0, Math.min(300, Number(url.searchParams.get('offset')) || 0));
 
     const clauses: string[] = [];
     const params: unknown[] = [];
@@ -450,27 +547,50 @@ export async function handleSocialAndAuthRoutes(
       clauses.push('p.city = ?');
       params.push(city);
     }
+    if (before && /^\d{4}-\d{2}-\d{2}/.test(before)) {
+      clauses.push('p.created_at < ?');
+      params.push(before);
+    }
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const orderSql =
       sort === 'hot'
         ? 'ORDER BY (p.reactions_count * 2 + p.comments_count * 3) DESC, p.created_at DESC'
         : 'ORDER BY p.created_at DESC';
 
-    const stmt = env.DB.prepare(
-      `SELECT p.*, u.display_name AS author_name, u.avatar_url AS author_avatar, u.city AS author_city
-       FROM posts p
-       JOIN users u ON u.id = p.author_id
-       ${whereSql}
-       ${orderSql}
-       LIMIT ?`,
-    );
-    const { results } = await stmt.bind(...params, limitVal).all<Record<string, unknown>>();
-    const posts = (results || []).map((row) => ({
-      ...row,
-      subsite: row.vertical,
-      imageUrl: row.media_url || '',
-    }));
-    return jsonResponse(request, env, { ok: true, posts });
+    try {
+      const stmt = env.DB.prepare(
+        `SELECT p.*, u.display_name AS author_name, u.avatar_url AS author_avatar, u.city AS author_city
+         FROM posts p
+         JOIN users u ON u.id = p.author_id
+         ${whereSql}
+         ${orderSql}
+         LIMIT ? OFFSET ?`,
+      );
+      const { results } = await stmt.bind(...params, limitVal, offsetVal).all<Record<string, unknown>>();
+      const posts: Array<Record<string, unknown>> = (results || []).map((row) => ({
+        ...row,
+        subsite: row.vertical,
+        imageUrl: row.media_url || '',
+      }));
+      const lastPost = posts[posts.length - 1];
+      const nextCursor =
+        posts.length === limitVal && typeof lastPost?.created_at === 'string'
+          ? lastPost.created_at
+          : null;
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, posts, nextCursor, limit: limitVal, offset: offsetVal },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    } catch {
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, fallback: true, isSeed: true, posts: STATIC_HEBREW_FALLBACK_POSTS },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    }
   }
 
   if (path === '/api/posts' && method === 'POST') {
@@ -584,17 +704,33 @@ export async function handleSocialAndAuthRoutes(
   const commentsMatch = path.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)\/comments$/);
   if (commentsMatch && method === 'GET') {
     const postId = commentsMatch[1];
-    const { results } = await env.DB.prepare(
-      `SELECT c.*, u.display_name AS author_name, u.avatar_url AS author_avatar
-       FROM comments c
-       JOIN users u ON u.id = c.author_id
-       WHERE c.post_id = ?
-       ORDER BY c.created_at ASC
-       LIMIT 100`,
-    )
-      .bind(postId)
-      .all();
-    return jsonResponse(request, env, { ok: true, comments: results || [] });
+    const limitVal = Math.max(1, Math.min(30, Number(url.searchParams.get('limit')) || 30));
+    const offsetVal = Math.max(0, Math.min(300, Number(url.searchParams.get('offset')) || 0));
+    try {
+      const { results } = await env.DB.prepare(
+        `SELECT c.*, u.display_name AS author_name, u.avatar_url AS author_avatar
+         FROM comments c
+         JOIN users u ON u.id = c.author_id
+         WHERE c.post_id = ?
+         ORDER BY c.created_at ASC
+         LIMIT ? OFFSET ?`,
+      )
+        .bind(postId, limitVal, offsetVal)
+        .all();
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, comments: results || [], limit: limitVal, offset: offsetVal },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    } catch {
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, fallback: true, comments: [] },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    }
   }
 
   if (commentsMatch && method === 'POST') {
@@ -633,18 +769,25 @@ export async function handleSocialAndAuthRoutes(
   // ── 6. Friendships ─────────────────────────────────────────────────────────
   if (path === '/api/friendships' && method === 'GET') {
     const user = await getSessionUser(request, env);
-    if (!user) return jsonResponse(request, env, { ok: true, friendships: [] });
+    if (!user) return jsonResponse(request, env, { ok: true, friendships: [] }, { headers: PRIVATE_NO_STORE_HEADERS });
+    const limitVal = Math.max(1, Math.min(30, Number(url.searchParams.get('limit')) || 30));
+    const offsetVal = Math.max(0, Math.min(300, Number(url.searchParams.get('offset')) || 0));
     const { results } = await env.DB.prepare(
       `SELECT f.*, u1.display_name AS requester_name, u2.display_name AS addressee_name
        FROM friendships f
        JOIN users u1 ON u1.id = f.requester_id
        JOIN users u2 ON u2.id = f.addressee_id
        WHERE f.requester_id = ? OR f.addressee_id = ?
-       LIMIT 100`,
+       LIMIT ? OFFSET ?`,
     )
-      .bind(user.id, user.id)
+      .bind(user.id, user.id, limitVal, offsetVal)
       .all();
-    return jsonResponse(request, env, { ok: true, friendships: results || [] });
+    return jsonResponse(
+      request,
+      env,
+      { ok: true, friendships: results || [] },
+      { headers: PRIVATE_NO_STORE_HEADERS },
+    );
   }
 
   if (path === '/api/friendships' && (method === 'POST' || method === 'PATCH')) {
@@ -665,7 +808,7 @@ export async function handleSocialAndAuthRoutes(
     )
       .bind(id, user.id, targetId, status)
       .run();
-    return jsonResponse(request, env, { ok: true, id, targetUserId: targetId, status });
+    return jsonResponse(request, env, { ok: true, id, targetUserId: targetId, status }, { headers: PRIVATE_NO_STORE_HEADERS });
   }
 
   // ── 7. Messages (DM Threads & Vertical Chat Rooms with cursor polling) ─────
@@ -680,16 +823,16 @@ export async function handleSocialAndAuthRoutes(
             `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
              FROM messages m JOIN users u ON u.id = m.sender_id
              WHERE m.thread_id = ? AND m.created_at > ?
-             ORDER BY m.created_at ASC LIMIT 50`,
+             ORDER BY m.created_at ASC LIMIT 30`,
           ).bind(threadId, since)
         : env.DB.prepare(
             `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
              FROM messages m JOIN users u ON u.id = m.sender_id
              WHERE m.thread_id = ?
-             ORDER BY m.created_at ASC LIMIT 50`,
+             ORDER BY m.created_at ASC LIMIT 30`,
           ).bind(threadId);
       const { results } = await stmt.all();
-      return jsonResponse(request, env, { ok: true, messages: results || [] });
+      return jsonResponse(request, env, { ok: true, messages: results || [] }, { headers: PRIVATE_NO_STORE_HEADERS });
     }
 
     if (vertical) {
@@ -698,17 +841,17 @@ export async function handleSocialAndAuthRoutes(
             `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
              FROM messages m JOIN users u ON u.id = m.sender_id
              WHERE m.vertical = ? AND m.room_type = 'vertical' AND m.created_at > ?
-             ORDER BY m.created_at ASC LIMIT 50`,
+             ORDER BY m.created_at ASC LIMIT 30`,
           ).bind(vertical, since)
         : env.DB.prepare(
             `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
              FROM messages m JOIN users u ON u.id = m.sender_id
              WHERE m.vertical = ? AND m.room_type = 'vertical'
-             ORDER BY m.created_at DESC LIMIT 40`,
+             ORDER BY m.created_at DESC LIMIT 30`,
           ).bind(vertical);
       const { results } = await stmt.all();
       const ordered = since ? results || [] : (results || []).reverse();
-      return jsonResponse(request, env, { ok: true, messages: ordered });
+      return jsonResponse(request, env, { ok: true, messages: ordered }, { headers: PRIVATE_NO_STORE_HEADERS });
     }
 
     return errorResponse(request, env, 'נדרש thread_id או vertical.', 400);
@@ -797,55 +940,136 @@ export async function handleSocialAndAuthRoutes(
   if (path === '/api/search' && method === 'GET') {
     const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
     if (q.length < 2) {
-      return jsonResponse(request, env, { ok: true, posts: [], users: [], events: [] });
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, posts: [], users: [], events: [] },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
     }
     const like = `%${q}%`;
-    const [postsRes, usersRes, eventsRes] = await Promise.all([
-      env.DB.prepare(
-        `SELECT p.id, p.title, p.body, p.vertical, p.city, p.created_at, u.display_name AS author_name
-         FROM posts p JOIN users u ON u.id = p.author_id
-         WHERE p.title LIKE ? OR p.body LIKE ? OR p.category LIKE ?
-         ORDER BY p.created_at DESC LIMIT 12`,
-      )
-        .bind(like, like, like)
-        .all(),
-      env.DB.prepare(
-        `SELECT id, display_name, city, avatar_url, bio, role
-         FROM users
-         WHERE display_name LIKE ? OR city LIKE ?
-         ORDER BY created_at DESC LIMIT 8`,
-      )
-        .bind(like, like)
-        .all(),
-      env.DB.prepare(
-        `SELECT id, title, city, event_date, hebrew_date, category
-         FROM calendar_events
-         WHERE title LIKE ? OR city LIKE ?
-         ORDER BY event_date ASC LIMIT 6`,
-      )
-        .bind(like, like)
-        .all(),
-    ]);
+    try {
+      const [postsRes, usersRes, eventsRes] = await Promise.all([
+        env.DB.prepare(
+          `SELECT p.id, p.title, p.body, p.vertical, p.city, p.created_at, u.display_name AS author_name
+           FROM posts p JOIN users u ON u.id = p.author_id
+           WHERE p.title LIKE ? OR p.body LIKE ? OR p.category LIKE ?
+           ORDER BY p.created_at DESC LIMIT 12`,
+        )
+          .bind(like, like, like)
+          .all(),
+        env.DB.prepare(
+          `SELECT id, display_name, city, avatar_url, bio, role
+           FROM users
+           WHERE display_name LIKE ? OR city LIKE ?
+           ORDER BY created_at DESC LIMIT 8`,
+        )
+          .bind(like, like)
+          .all(),
+        env.DB.prepare(
+          `SELECT id, title, city, event_date, hebrew_date, category
+           FROM calendar_events
+           WHERE title LIKE ? OR city LIKE ?
+           ORDER BY event_date ASC LIMIT 6`,
+        )
+          .bind(like, like)
+          .all(),
+      ]);
 
-    return jsonResponse(request, env, {
-      ok: true,
-      query: q,
-      posts: postsRes.results || [],
-      users: usersRes.results || [],
-      events: eventsRes.results || [],
-    });
+      return jsonResponse(
+        request,
+        env,
+        {
+          ok: true,
+          query: q,
+          posts: postsRes.results || [],
+          users: usersRes.results || [],
+          events: eventsRes.results || [],
+        },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    } catch {
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, fallback: true, query: q, posts: [], users: [], events: [] },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    }
+  }
+
+  // ── 9b. Public Dating Starter Listings (Real-First + Hebrew Seed Fallback) ─
+  if (path === '/api/dating/public' && method === 'GET') {
+    const city = url.searchParams.get('city')?.trim();
+    const limitVal = Math.max(1, Math.min(30, Number(url.searchParams.get('limit')) || 24));
+    const offsetVal = Math.max(0, Math.min(300, Number(url.searchParams.get('offset')) || 0));
+    try {
+      const stmt = city
+        ? env.DB.prepare(
+            `SELECT id, display_name, city, country, avatar_url, bio, interests_json, created_at
+             FROM users
+             WHERE is_active != 0 AND city = ?
+             ORDER BY created_at DESC
+             LIMIT ? OFFSET ?`,
+          ).bind(city, limitVal, offsetVal)
+        : env.DB.prepare(
+            `SELECT id, display_name, city, country, avatar_url, bio, interests_json, created_at
+             FROM users
+             WHERE is_active != 0
+             ORDER BY created_at DESC
+             LIMIT ? OFFSET ?`,
+          ).bind(limitVal, offsetVal);
+      const { results } = await stmt.all<Record<string, unknown>>();
+      const realProfiles = results || [];
+      const profiles =
+        realProfiles.length >= 5
+          ? realProfiles
+          : [...realProfiles, ...STATIC_HEBREW_FALLBACK_DATING];
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, profiles, limit: limitVal, offset: offsetVal },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    } catch {
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, fallback: true, isSeed: true, profiles: STATIC_HEBREW_FALLBACK_DATING },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    }
   }
 
   // ── 10. Calendar Events ────────────────────────────────────────────────────
   if (path === '/api/events' && method === 'GET') {
     const city = url.searchParams.get('city')?.trim();
-    const stmt = city
-      ? env.DB.prepare(
-          `SELECT * FROM calendar_events WHERE city = ? ORDER BY event_date ASC LIMIT 30`,
-        ).bind(city)
-      : env.DB.prepare(`SELECT * FROM calendar_events ORDER BY event_date ASC LIMIT 30`);
-    const { results } = await stmt.all();
-    return jsonResponse(request, env, { ok: true, events: results || [] });
+    const limitVal = Math.max(1, Math.min(30, Number(url.searchParams.get('limit')) || 30));
+    const offsetVal = Math.max(0, Math.min(300, Number(url.searchParams.get('offset')) || 0));
+    try {
+      const stmt = city
+        ? env.DB.prepare(
+            `SELECT * FROM calendar_events WHERE city = ? ORDER BY event_date ASC LIMIT ? OFFSET ?`,
+          ).bind(city, limitVal, offsetVal)
+        : env.DB.prepare(`SELECT * FROM calendar_events ORDER BY event_date ASC LIMIT ? OFFSET ?`).bind(
+            limitVal,
+            offsetVal,
+          );
+      const { results } = await stmt.all();
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, events: results || [], limit: limitVal, offset: offsetVal },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    } catch {
+      return jsonResponse(
+        request,
+        env,
+        { ok: true, fallback: true, isSeed: true, events: STATIC_HEBREW_FALLBACK_EVENTS },
+        { headers: PUBLIC_READ_CACHE_HEADERS },
+      );
+    }
   }
 
   if (path === '/api/events' && method === 'POST') {

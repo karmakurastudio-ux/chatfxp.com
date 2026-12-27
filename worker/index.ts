@@ -55,8 +55,15 @@ interface CfProperties {
 
 type CfRequest = Request & { cf?: CfProperties };
 
+interface KvNamespaceLike {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+}
+
 export interface WorkerEnv {
   AI: CloudflareAiBinding;
+  FEED_CACHE?: KvNamespaceLike;
+  YOUTUBE_API_KEY?: string;
   ASSETS?: StaticAssetsBinding;
   API_SERVICE?: ServiceBinding;
   SEO_SERVICE?: ServiceBinding;
@@ -144,12 +151,333 @@ function escapeXml(value: string): string {
 }
 
 function stripXml(input: string): string {
-  return input.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+  return input
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function extractXmlTag(block: string, tagName: string): string {
   const match = block.match(new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'i'));
   return match ? stripXml(match[1]) : '';
+}
+
+export type TrendingMediaCategory = 'comedy' | 'podcast' | 'finance';
+
+export interface TrendingMediaItem {
+  id: string;
+  title: string;
+  channelTitle: string;
+  thumbnail: string;
+  publishedAt: string;
+  category: TrendingMediaCategory;
+  url: string;
+}
+
+interface TrendingMediaSnapshot {
+  ok: true;
+  updatedAt: string;
+  source: 'youtube_api_v3' | 'youtube_rss' | 'kv_cache' | 'static_fallback';
+  items: TrendingMediaItem[];
+}
+
+const TRENDING_MEDIA_KV_KEY = 'snapshot:trending_media:v1';
+const TRENDING_MEDIA_TTL_SEC = 21_600; // 6 hours
+
+const TRENDING_YOUTUBE_CHANNELS: ReadonlyArray<{
+  channelId: string;
+  handle: string;
+  channelTitleHe: string;
+  category: TrendingMediaCategory;
+  hebrewOnly?: boolean;
+}> = [
+  // Comedy & Standup
+  { channelId: 'UCVbCUgpl_9DA0iUsS_rkIbQ', handle: '@Comedy_Bar', channelTitleHe: 'קומדי בר T.V', category: 'comedy' },
+  { channelId: 'UCkUoCQS3XwTAXy-9s7InvdQ', handle: '@StandupFactoryIL', channelTitleHe: 'סטנדאפ פקטורי', category: 'comedy' },
+  { channelId: 'UC30s-r--GBhiHGokot0tG0Q', handle: '@KevesLive', channelTitleHe: 'הכבש לייב', category: 'comedy' },
+  { channelId: 'UCk7dj7zWjej9rb1ys_lar2g', handle: '@AssafItzhaki', channelTitleHe: 'בגג של יצחקי · אסף יצחקי', category: 'comedy' },
+  { channelId: 'UC1ZFNoIIiaRob5DowjgLqjA', handle: '@RoastBattleIL', channelTitleHe: 'מלחמת אחים · סטנדאפ', category: 'comedy' },
+  { channelId: 'UCehJyui5EEB-CEgpWMx9YGQ', handle: '@IsraelStandUp', channelTitleHe: 'סטנדאפ ישראלי · Israel Stand Up', category: 'comedy' },
+  { channelId: 'UC-9wDB8k1WRfMKnHk3XW4Qw', handle: '@YohaySponder', channelTitleHe: 'יוחאי ספונדר', category: 'comedy', hebrewOnly: false },
+  // Non-political Hebrew Podcasts
+  { channelId: 'UCZnbi_mQMKwH6YpWTPu7rCQ', handle: '@Geekonomy', channelTitleHe: 'גיקונומי · פודקאסט', category: 'podcast' },
+  { channelId: 'UCOcY4XChwkRarNb8sXCFmIA', handle: '@OsimHistoria', channelTitleHe: 'עושים היסטוריה · פודקאסט', category: 'podcast' },
+  // Finance & Money (Non-political)
+  { channelId: 'UCcR7W8VR-l4xZdX3dco1SDg', handle: '@YedaShaveKessef', channelTitleHe: 'ידע שווה כסף · השקעות', category: 'finance' },
+  { channelId: 'UCcP1ZcMoqfFevuNZvxEURpg', handle: '@HatovHaraVehatshua', channelTitleHe: 'הטוב, הרע והתשואה', category: 'finance' },
+  { channelId: 'UCSxjNbPriyBh9RNl_QNSAtw', handle: '@MichaStocks', channelTitleHe: 'מיכה סטוקס · שוק ההון', category: 'finance' },
+];
+
+const POLITICAL_FILTER_RE =
+  /(נתניהו|ביבי|לפיד|גנץ|בן גביר|סמוטריץ|כנסת|קואליצי|אופוזיצי|בחירות|קפלן|מפלגת|בג"ץ|בג״ץ)/i;
+
+const STATIC_TRENDING_MEDIA_FALLBACK: readonly TrendingMediaItem[] = [
+  {
+    id: '311E6lnMNKA',
+    title: 'שחר חסון וליאור דובדבני — קטעי סטנדאפ ואלתורים מהבמה בקומדי בר',
+    channelTitle: 'קומדי בר T.V',
+    thumbnail: 'https://i.ytimg.com/vi/311E6lnMNKA/hqdefault.jpg',
+    publishedAt: '2026-12-26T18:00:00Z',
+    category: 'comedy',
+    url: 'https://www.youtube.com/watch?v=311E6lnMNKA',
+  },
+  {
+    id: 'H4cJjM_Wq_U',
+    title: 'כשאתה מנסה להסביר להורים מה אתה עושה בהייטק — סטנדאפ ישראלי קורע',
+    channelTitle: 'קומדי בר T.V',
+    thumbnail: 'https://i.ytimg.com/vi/H4cJjM_Wq_U/hqdefault.jpg',
+    publishedAt: '2026-12-25T20:00:00Z',
+    category: 'comedy',
+    url: 'https://www.youtube.com/watch?v=H4cJjM_Wq_U',
+  },
+  {
+    id: 'CZZpzX1Cw6U',
+    title: 'שחר חסון — אלתורים עם הקהל בשורה הראשונה ורגעים שאי אפשר לעצור מצחוק',
+    channelTitle: 'סטנדאפ פקטורי',
+    thumbnail: 'https://i.ytimg.com/vi/CZZpzX1Cw6U/hqdefault.jpg',
+    publishedAt: '2026-12-24T19:30:00Z',
+    category: 'comedy',
+    url: 'https://www.youtube.com/watch?v=CZZpzX1Cw6U',
+  },
+  {
+    id: '1eEQTw3f81U',
+    title: 'זוגיות, וואטסאפ משפחתי ומה שקורה בטיסות של ישראלים — ספיישל סטנדאפ',
+    channelTitle: 'הכבש לייב',
+    thumbnail: 'https://i.ytimg.com/vi/1eEQTw3f81U/hqdefault.jpg',
+    publishedAt: '2026-12-23T21:00:00Z',
+    category: 'comedy',
+    url: 'https://www.youtube.com/watch?v=1eEQTw3f81U',
+  },
+  {
+    id: 'AvCASVlbHzs',
+    title: 'שיחות עומק, תרבות, טכנולוגיה והסיפורים הכי מפתיעים של השבוע בפודקאסט',
+    channelTitle: 'גיקונומי · פודקאסט',
+    thumbnail: 'https://i.ytimg.com/vi/AvCASVlbHzs/hqdefault.jpg',
+    publishedAt: '2026-12-26T10:00:00Z',
+    category: 'podcast',
+    url: 'https://www.youtube.com/watch?v=AvCASVlbHzs',
+  },
+  {
+    id: 'cNAwpVva6gU',
+    title: 'איך לבנות תיק השקעות חכם לטווח ארוך ולהימנע מטעויות מס שקטות',
+    channelTitle: 'ידע שווה כסף · השקעות',
+    thumbnail: 'https://i.ytimg.com/vi/cNAwpVva6gU/hqdefault.jpg',
+    publishedAt: '2026-12-25T14:00:00Z',
+    category: 'finance',
+    url: 'https://www.youtube.com/watch?v=cNAwpVva6gU',
+  },
+];
+
+async function fetchChannelViaYouTubeApiV3(
+  ch: (typeof TRENDING_YOUTUBE_CHANNELS)[number],
+  apiKey: string,
+): Promise<TrendingMediaItem[]> {
+  try {
+    const uploadsPlaylistId = `UU${ch.channelId.slice(2)}`;
+    const apiUrl =
+      `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet` +
+      `&playlistId=${encodeURIComponent(uploadsPlaylistId)}&maxResults=3&key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(apiUrl, { signal: AbortSignal.timeout(3500) });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      items?: Array<{
+        snippet?: {
+          title?: string;
+          channelTitle?: string;
+          publishedAt?: string;
+          resourceId?: { videoId?: string };
+          thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
+        };
+      }>;
+    };
+    const out: TrendingMediaItem[] = [];
+    for (const entry of data.items || []) {
+      const sn = entry.snippet;
+      const vid = (sn?.resourceId?.videoId || '').trim();
+      if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) continue;
+      const cleanTitle = stripXml(sn?.title || '').slice(0, 160);
+      if (cleanTitle.length < 4 || cleanTitle === 'Private video' || cleanTitle === 'Deleted video') continue;
+      if (POLITICAL_FILTER_RE.test(cleanTitle)) continue;
+      if (ch.hebrewOnly !== false && !/[\u0590-\u05FF]/.test(cleanTitle)) continue;
+      out.push({
+        id: vid,
+        title: cleanTitle,
+        channelTitle: stripXml(sn?.channelTitle || ch.channelTitleHe).slice(0, 80) || ch.channelTitleHe,
+        thumbnail:
+          sn?.thumbnails?.high?.url ||
+          sn?.thumbnails?.medium?.url ||
+          `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+        publishedAt: sn?.publishedAt || new Date().toISOString(),
+        category: ch.category,
+        url: `https://www.youtube.com/watch?v=${vid}`,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchChannelViaYouTubeRss(
+  ch: (typeof TRENDING_YOUTUBE_CHANNELS)[number],
+): Promise<TrendingMediaItem[]> {
+  try {
+    const feedUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(ch.channelId)}`;
+    const res = await fetch(feedUrl, {
+      headers: {
+        'User-Agent': 'chatfxp-trending-media/1.0 (+https://chatfxp.com)',
+        Accept: 'application/atom+xml, application/xml, text/xml',
+      },
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return [];
+    const xml = (await res.text()).slice(0, 180_000);
+    const entries = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
+    const out: TrendingMediaItem[] = [];
+    for (const block of entries.slice(0, 3)) {
+      const vid = extractXmlTag(block, 'yt:videoId');
+      if (!/^[a-zA-Z0-9_-]{11}$/.test(vid)) continue;
+      const cleanTitle = extractXmlTag(block, 'title').slice(0, 160);
+      if (cleanTitle.length < 4 || POLITICAL_FILTER_RE.test(cleanTitle)) continue;
+      if (ch.hebrewOnly !== false && !/[\u0590-\u05FF]/.test(cleanTitle)) continue;
+      const author = extractXmlTag(block, 'name').slice(0, 80) || ch.channelTitleHe;
+      const publishedAt = extractXmlTag(block, 'published') || new Date().toISOString();
+      const mediaThumb = block.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i)?.[1];
+      out.push({
+        id: vid,
+        title: cleanTitle,
+        channelTitle: ch.channelTitleHe || author,
+        thumbnail: mediaThumb || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+        publishedAt,
+        category: ch.category,
+        url: `https://www.youtube.com/watch?v=${vid}`,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function handleTrendingMediaRequest(
+  url: URL,
+  env: WorkerEnv,
+  ctx?: { waitUntil(promise: Promise<unknown>): void },
+): Promise<Response> {
+  const categoryFilter = (url.searchParams.get('category') || 'all').trim().toLowerCase();
+  const responseHeaders = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=21600',
+  };
+
+  const filterByCategory = (items: readonly TrendingMediaItem[]) =>
+    categoryFilter === 'comedy' || categoryFilter === 'podcast' || categoryFilter === 'finance'
+      ? items.filter((item) => item.category === categoryFilter)
+      : [...items];
+
+  // 1. Check KV 6-hour snapshot first (zero external API / RSS fan-out on warm KV)
+  if (env.FEED_CACHE) {
+    try {
+      const cachedRaw = await env.FEED_CACHE.get(TRENDING_MEDIA_KV_KEY);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw) as Partial<TrendingMediaSnapshot>;
+        if (Array.isArray(parsed.items) && parsed.items.length > 0) {
+          const ageMs = parsed.updatedAt ? Date.now() - new Date(parsed.updatedAt).getTime() : 0;
+          if (!Number.isFinite(ageMs) || ageMs < TRENDING_MEDIA_TTL_SEC * 1000) {
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                updatedAt: parsed.updatedAt || new Date().toISOString(),
+                source: 'kv_cache',
+                items: filterByCategory(parsed.items),
+              }),
+              { status: 200, headers: responseHeaders },
+            );
+          }
+        }
+      }
+    } catch {
+      // Proceed to live fetch
+    }
+  }
+
+  // 2. Fetch fresh videos via YouTube Data API v3 (playlistItems = 1 unit/channel) if YOUTUBE_API_KEY is set,
+  //    falling back per-channel to zero-quota public YouTube Atom RSS feeds
+  const apiKey = (env.YOUTUBE_API_KEY || '').trim();
+  let usedApiV3 = false;
+  const perChannelLists = await Promise.all(
+    TRENDING_YOUTUBE_CHANNELS.map(async (ch) => {
+      if (apiKey) {
+        const apiItems = await fetchChannelViaYouTubeApiV3(ch, apiKey);
+        if (apiItems.length > 0) {
+          usedApiV3 = true;
+          return apiItems;
+        }
+      }
+      return fetchChannelViaYouTubeRss(ch);
+    }),
+  );
+
+  const seenIds = new Set<string>();
+  const merged: TrendingMediaItem[] = [];
+  for (const list of perChannelLists) {
+    for (const item of list) {
+      if (!seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        merged.push(item);
+      }
+    }
+  }
+
+  // Sort newest first while ensuring balanced representation if fallback needed
+  merged.sort((a, b) => (new Date(b.publishedAt).getTime() || 0) - (new Date(a.publishedAt).getTime() || 0));
+
+  if (merged.length < 4) {
+    for (const fb of STATIC_TRENDING_MEDIA_FALLBACK) {
+      if (!seenIds.has(fb.id)) {
+        seenIds.add(fb.id);
+        merged.push(fb);
+      }
+    }
+  }
+
+  const finalItems = merged.slice(0, 24);
+  const snapshot: TrendingMediaSnapshot = {
+    ok: true,
+    updatedAt: new Date().toISOString(),
+    source: usedApiV3 ? 'youtube_api_v3' : merged.length > STATIC_TRENDING_MEDIA_FALLBACK.length ? 'youtube_rss' : 'static_fallback',
+    items: finalItems,
+  };
+
+  if (env.FEED_CACHE && finalItems.length > 0) {
+    const kvPut = env.FEED_CACHE.put(TRENDING_MEDIA_KV_KEY, JSON.stringify(snapshot), {
+      expirationTtl: TRENDING_MEDIA_TTL_SEC,
+    }).catch(() => undefined);
+    if (ctx) ctx.waitUntil(kvPut);
+    else await kvPut;
+  }
+
+  return new Response(
+    JSON.stringify({
+      ...snapshot,
+      items: filterByCategory(finalItems),
+    }),
+    { status: 200, headers: responseHeaders },
+  );
 }
 
 function resolveDomainMeta(hostname: string): DomainMeta {
@@ -174,6 +502,7 @@ function isApiServiceRoute(path: string): boolean {
     path === '/api/friendships' ||
     path === '/api/messages' ||
     path === '/api/events' ||
+    path === '/api/dating/public' ||
     path === '/api/nightlife/tonight' ||
     path === '/api/digest/weekly' ||
     path === '/api/digest/unsubscribe' ||
@@ -397,14 +726,51 @@ interface EdgeCachePolicy {
   swr: number;
 }
 
-function getPublicEdgeCachePolicy(path: string, method: string): EdgeCachePolicy | null {
+function isPrivateOrAuthRoute(path: string, request: Request): boolean {
+  if (
+    path.startsWith('/__/auth/') ||
+    path.startsWith('/__/firebase/') ||
+    path === '/api/users/me' ||
+    path.startsWith('/api/auth/') ||
+    path.startsWith('/api/admin/') ||
+    path === '/api/friendships' ||
+    path === '/api/messages' ||
+    path === '/api/profile' ||
+    path === '/api/bootstrap' ||
+    path === '/api/growth/stats' ||
+    path.startsWith('/api/seo/gsc/') ||
+    path.startsWith('/api/seo/auto/') ||
+    path === '/api/living-profile' ||
+    path === '/api/social-state' ||
+    path.startsWith('/api/social-state/')
+  ) {
+    return true;
+  }
+  return Boolean(request.headers.get('Authorization'));
+}
+
+function getPublicEdgeCachePolicy(path: string, method: string, request: Request): EdgeCachePolicy | null {
   if (method !== 'GET') return null;
+  if (isPrivateOrAuthRoute(path, request)) return null;
   if (isSeoPublicRoute(path)) return { maxAge: 300, swr: 900 };
+  if (
+    path === '/api/posts' ||
+    /^\/api\/posts\/[^/]+\/comments$/.test(path) ||
+    path === '/api/events' ||
+    path === '/api/dating/public' ||
+    path === '/api/digest/latest' ||
+    path === '/api/digest/weekly' ||
+    path === '/api/search' ||
+    path === '/api/posts/stats' ||
+    /^\/api\/posts\/[^/]+\/stats$/.test(path)
+  ) {
+    return { maxAge: 60, swr: 300 };
+  }
+  if (path === '/api/trending-media') return { maxAge: 3600, swr: 21600 };
   if (path === '/api/media/megamixes') return { maxAge: 1800, swr: 7200 };
-  if (path === '/api/media/reels' || path === '/api/digest/weekly') return { maxAge: 300, swr: 1800 };
+  if (path === '/api/media/reels') return { maxAge: 300, swr: 1800 };
   if (path === '/api/nightlife/tonight') return { maxAge: 300, swr: 1800 };
   if (path === '/api/location/context') return { maxAge: 300, swr: 900 };
-  if (path === '/api/posts/stats' || /^\/api\/posts\/[^/]+\/stats$/.test(path)) return { maxAge: 60, swr: 300 };
   if (path === '/api/daily-pulse' || path === '/api/micro-drops') return { maxAge: 300, swr: 3600 };
   if (path === '/api/link-preview') return { maxAge: 1800, swr: 3600 };
   if (path === '/api/feed/ai-workers') return { maxAge: 180, swr: 600 };
@@ -422,6 +788,125 @@ function getPublicEdgeCachePolicy(path: string, method: string): EdgeCachePolicy
     return { maxAge: 300, swr: 600 };
   }
   return null;
+}
+
+function buildStaticHebrewApiFallback(path: string): Response | null {
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300',
+    'X-Fallback': 'static-hebrew-seed',
+  };
+  if (path === '/api/posts') {
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        fallback: true,
+        isSeed: true,
+        posts: [
+          {
+            id: 'seed-edge-tlv-1',
+            vertical: 'forum',
+            subsite: 'forum',
+            category: 'ישראלים בעולם',
+            city: 'תל אביב-יפו',
+            title: 'ישראלים בעולם: תל אביב, לוס אנג׳לס, ניו יורק, לונדון, ברלין ותאילנד',
+            body: 'קהילת chatfxp פתוחה לישראלים בכל העולם — דיור, אוכל ישראלי, הייטק, טיול אחרי צבא וחמשוש.',
+            author_name: 'קהילת chatfxp',
+            isSeed: true,
+            created_at: new Date().toISOString(),
+          },
+          {
+            id: 'seed-edge-la-2',
+            vertical: 'forum',
+            subsite: 'forum',
+            category: 'דיור ושותפים',
+            city: 'לוס אנג׳לס',
+            title: 'דיור, שותפים ואוכל ישראלי בלוס אנג׳לס — שרשור המלצות',
+            body: 'מתלבטים בין הוואלי לווסטווד? שתפו טיפים על שכונות, חומוס טוב וחברים חדשים ב-LA.',
+            author_name: 'אורי גלעד',
+            isSeed: true,
+            created_at: new Date().toISOString(),
+          },
+        ],
+      }),
+      { status: 200, headers },
+    );
+  }
+  if (/^\/api\/posts\/[^/]+\/comments$/.test(path)) {
+    return new Response(JSON.stringify({ ok: true, fallback: true, isSeed: true, comments: [] }), {
+      status: 200,
+      headers,
+    });
+  }
+  if (path === '/api/events') {
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        fallback: true,
+        isSeed: true,
+        events: [
+          {
+            id: 'seed-event-global-1',
+            title: 'מפגש ישראלים גלובלי לסופ״ש (תל אביב / LA / NYC / לונדון / ברלין)',
+            city: 'תל אביב-יפו',
+            event_date: new Date().toISOString().slice(0, 10),
+            category: 'קהילה',
+            isSeed: true,
+          },
+        ],
+      }),
+      { status: 200, headers },
+    );
+  }
+  if (path === '/api/dating/public') {
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        fallback: true,
+        isSeed: true,
+        profiles: [
+          {
+            id: 'seed-dating-il-01',
+            display_name: 'נועה לוי',
+            city: 'תל אביב-יפו',
+            bio: 'מעצבת מוצר, קפה הפוך, שקיעות בחוף גורדון והופעות אינדי.',
+            isSeed: true,
+          },
+          {
+            id: 'seed-dating-la-01',
+            display_name: 'דנה רוזן',
+            city: 'לוס אנג׳לס',
+            bio: 'ישראלית ב-LA, הפקות תוכן, וניס ביץ׳ ושקשוקה בשישי.',
+            isSeed: true,
+          },
+        ],
+      }),
+      { status: 200, headers },
+    );
+  }
+  if (path === '/api/digest/latest' || path === '/api/digest/weekly') {
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        fallback: true,
+        isSeed: true,
+        titleHe: 'תקציר הקהילה היומי של ישראלים בעולם',
+        items: [],
+      }),
+      { status: 200, headers },
+    );
+  }
+  return null;
+}
+
+function withPrivateNoStore(res: Response): Response {
+  const headers = new Headers(res.headers);
+  headers.set('Cache-Control', 'private, no-store');
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
 }
 
 function buildNormalizedCacheRequest(url: URL, cf?: CfProperties): Request {
@@ -457,9 +942,10 @@ export default {
     const rootDomain = env.ROOT_DOMAIN || 'chatfxp.com';
     const meta = resolveDomainMeta(url.hostname);
     const cf = request.cf || {};
+    const isPrivate = isPrivateOrAuthRoute(path, request);
 
     // 0. Edge Cache (caches.default) in front of all public read endpoints to protect Worker/KV/D1 budgets
-    const cachePolicy = getPublicEdgeCachePolicy(path, request.method);
+    const cachePolicy = getPublicEdgeCachePolicy(path, request.method, request);
     const edgeCache = (caches as EdgeCacheStorage).default;
     const cacheKey = cachePolicy ? buildNormalizedCacheRequest(url, cf) : null;
     if (cachePolicy && cacheKey) {
@@ -472,10 +958,14 @@ export default {
     }
 
     const finalizePublicResponse = (res: Response): Response => {
+      if (isPrivate) return withPrivateNoStore(res);
       if (!cachePolicy || !cacheKey || res.status !== 200) return res;
       const headers = new Headers(res.headers);
       if (!headers.has('Cache-Control') || headers.get('Cache-Control')?.includes('no-store')) {
-        headers.set('Cache-Control', `public, max-age=${cachePolicy.maxAge}, stale-while-revalidate=${cachePolicy.swr}`);
+        headers.set(
+          'Cache-Control',
+          `public, max-age=${cachePolicy.maxAge}, s-maxage=${cachePolicy.maxAge}, stale-while-revalidate=${cachePolicy.swr}`,
+        );
       }
       headers.set('X-Edge-Cache', 'MISS');
       const wrapped = new Response(res.body, { status: res.status, headers });
@@ -485,7 +975,7 @@ export default {
     };
 
     // 0. Firebase Auth reverse-proxy (/__/auth/* and /__/firebase/* -> rosy-bonbon-bvc14.firebaseapp.com)
-    // Prepared so Google Sign-In can use www.chatfxp.com once authorized in Firebase Console & Google Cloud OAuth.
+    // Strictly private, no-store so OAuth handlers/tokens are never cached across users at the edge.
     if (path.startsWith('/__/auth/') || path.startsWith('/__/firebase/')) {
       const upstreamUrl = new URL(
         `${url.pathname}${url.search}`,
@@ -507,9 +997,7 @@ export default {
 
       const upstreamRes = await fetch(upstreamUrl.toString(), init);
       const resHeaders = new Headers(upstreamRes.headers);
-      if (!resHeaders.has('Cache-Control')) {
-        resHeaders.set('Cache-Control', 'private, no-store');
-      }
+      resHeaders.set('Cache-Control', 'private, no-store');
       return new Response(upstreamRes.body, {
         status: upstreamRes.status,
         statusText: upstreamRes.statusText,
@@ -519,7 +1007,7 @@ export default {
 
     // 1. Authenticated GSC & Autonomous SEO Loop admin routes -> direct chatfxp-seo Service Binding (never edge-cached)
     if ((path.startsWith('/api/seo/gsc/') || path.startsWith('/api/seo/auto/')) && env.SEO_SERVICE) {
-      return env.SEO_SERVICE.fetch(request);
+      return withPrivateNoStore(await env.SEO_SERVICE.fetch(request));
     }
 
     // 1a. SEO, Public HTML Previews (/topics, /topic/*, /category/*) & AI Directory files -> dedicated chatfxp-seo Service Binding
@@ -533,21 +1021,45 @@ export default {
 
     // 1b. Service-Binding dispatch to chatfxp-core-os (Durable Object UserWorldActor, Workflows, Tools, Data, /go/*)
     if (isCoreOsRoute(path) && env.CORE_OS_SERVICE) {
-      return env.CORE_OS_SERVICE.fetch(request);
+      try {
+        const res = await env.CORE_OS_SERVICE.fetch(request);
+        if (res.status >= 500 && request.method === 'GET') {
+          const fallback = buildStaticHebrewApiFallback(path);
+          if (fallback) return finalizePublicResponse(fallback);
+        }
+        return isPrivate ? withPrivateNoStore(res) : finalizePublicResponse(res);
+      } catch {
+        const fallback = request.method === 'GET' ? buildStaticHebrewApiFallback(path) : null;
+        if (fallback) return finalizePublicResponse(fallback);
+        return Response.json({ ok: false, error: 'שירות זמנית לא זמין.' }, { status: 503 });
+      }
     }
 
     // 2. Service-Binding dispatch to chatfxp-api (Auth, D1 CRUD, Admin Zero Trust AI, Geo Nightlife & Location Context)
     if (isApiServiceRoute(path) && env.API_SERVICE) {
-      if (path === '/api/nightlife/tonight' || path === '/api/location/context') {
-        const h = new Headers(request.headers);
-        if (cf.city) h.set('X-CF-City', String(cf.city));
-        if (cf.country) h.set('X-CF-Country', String(cf.country));
-        if (cf.latitude) h.set('X-CF-Lat', String(cf.latitude));
-        if (cf.longitude) h.set('X-CF-Lng', String(cf.longitude));
-        if (cf.timezone) h.set('X-CF-Timezone', String(cf.timezone));
-        return finalizePublicResponse(await env.API_SERVICE.fetch(new Request(request, { headers: h })));
+      try {
+        let upstreamRes: Response;
+        if (path === '/api/nightlife/tonight' || path === '/api/location/context') {
+          const h = new Headers(request.headers);
+          if (cf.city) h.set('X-CF-City', String(cf.city));
+          if (cf.country) h.set('X-CF-Country', String(cf.country));
+          if (cf.latitude) h.set('X-CF-Lat', String(cf.latitude));
+          if (cf.longitude) h.set('X-CF-Lng', String(cf.longitude));
+          if (cf.timezone) h.set('X-CF-Timezone', String(cf.timezone));
+          upstreamRes = await env.API_SERVICE.fetch(new Request(request, { headers: h }));
+        } else {
+          upstreamRes = await env.API_SERVICE.fetch(request);
+        }
+        if (upstreamRes.status >= 500 && request.method === 'GET') {
+          const fallback = buildStaticHebrewApiFallback(path);
+          if (fallback) return finalizePublicResponse(fallback);
+        }
+        return isPrivate ? withPrivateNoStore(upstreamRes) : finalizePublicResponse(upstreamRes);
+      } catch {
+        const fallback = request.method === 'GET' ? buildStaticHebrewApiFallback(path) : null;
+        if (fallback) return finalizePublicResponse(fallback);
+        return Response.json({ ok: false, error: 'השרת עמוס זמנית, נסה שוב בעוד רגע.' }, { status: 503 });
       }
-      return finalizePublicResponse(await env.API_SERVICE.fetch(request));
     }
 
     // 3. Service-Binding dispatch to chatfxp-ingest (RSS, Markets, Broker, Horoscope, Catalogs)
@@ -638,6 +1150,10 @@ export default {
         isRoaming: !inIsrael,
         source: 'gps',
       });
+    }
+
+    if (path === '/api/trending-media' && request.method === 'GET') {
+      return finalizePublicResponse(await handleTrendingMediaRequest(url, env, ctx));
     }
 
     if (path === '/api/youtube/feed') {

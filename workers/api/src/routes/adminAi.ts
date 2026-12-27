@@ -437,30 +437,47 @@ export async function handleAdminAiRoutes(
     );
 
     const savedTasks: ContentTaskRow[] = [];
-    if (body?.autoSave !== false) {
-      for (const task of plan.tasks) {
-        const id = `task-${crypto.randomUUID().slice(0, 10)}`;
-        await env.DB.prepare(
-          `INSERT INTO content_tasks
-            (id, campaign_title, title, vertical, format, due_date, brief, assignee_id, status, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'todo', ?)`,
-        )
-          .bind(
-            id,
-            plan.campaignTitle,
-            task.title,
-            task.vertical,
-            task.format,
-            task.dueDate,
-            task.brief,
-            adminUser.id,
-            adminUser.id,
-          )
-          .run();
-        const row = await env.DB.prepare('SELECT * FROM content_tasks WHERE id = ? LIMIT 1')
-          .bind(id)
-          .first<ContentTaskRow>();
-        if (row) savedTasks.push(row);
+    if (body?.autoSave !== false && plan.tasks.length > 0) {
+      const nowIso = new Date().toISOString();
+      const pendingRows: ContentTaskRow[] = plan.tasks.map((task) => ({
+        id: `task-${crypto.randomUUID().slice(0, 10)}`,
+        campaign_title: plan.campaignTitle,
+        title: task.title,
+        vertical: task.vertical,
+        format: task.format,
+        due_date: task.dueDate,
+        brief: task.brief,
+        assignee_id: adminUser.id,
+        status: 'todo',
+        draft_content: '',
+        created_by: adminUser.id,
+        created_at: nowIso,
+        updated_at: nowIso,
+      }));
+
+      // 9 bound params per statement -> max 10 statements (90 params) per db.batch() chunk (D1 limit: 100 params)
+      const CHUNK_SIZE = 10;
+      for (let i = 0; i < pendingRows.length; i += CHUNK_SIZE) {
+        const chunk = pendingRows.slice(i, i + CHUNK_SIZE);
+        const stmts = chunk.map((row) =>
+          env.DB.prepare(
+            `INSERT INTO content_tasks
+              (id, campaign_title, title, vertical, format, due_date, brief, assignee_id, status, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'todo', ?)`,
+          ).bind(
+            row.id,
+            row.campaign_title,
+            row.title,
+            row.vertical,
+            row.format,
+            row.due_date,
+            row.brief,
+            row.assignee_id,
+            row.created_by,
+          ),
+        );
+        await env.DB.batch(stmts);
+        savedTasks.push(...chunk);
       }
     }
 

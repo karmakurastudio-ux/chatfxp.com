@@ -260,7 +260,13 @@ export function TopBar({
   onSignOut,
   onDismissHolidayNotice,
 }: TopBarProps) {
-  const { region, dir, toggleRegion } = useLocale();
+  const {
+    region,
+    dir,
+    activeHub: activeGlobalHub,
+    setActiveHub: setActiveGlobalHub,
+    globalHubs,
+  } = useLocale();
   const isEn = region.language === 'en';
   const {
     activePopup,
@@ -467,21 +473,25 @@ export function TopBar({
 
           {/* Zone 3 (End): Region Pill + Pulse Chip + Friends + Create + Chat + Notifications + Account */}
           <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-            {/* Instant Region / Locale Flip Pill (IL he/RTL <-> US en/LTR) */}
-            <button
-              type="button"
-              onClick={toggleRegion}
-              title={
-                isEn
-                  ? 'Switch to Israel (Hebrew / RTL)'
-                  : 'Switch to United States (English / LTR)'
-              }
-              aria-label={isEn ? 'Switch region to IL' : 'Switch region to US'}
-              className="hidden sm:inline-flex h-8 px-2 rounded-full bg-[var(--surface-muted)] hover:opacity-85 border border-[var(--border)] text-[11px] font-bold text-[var(--text-primary)] items-center gap-1 shrink-0 cursor-pointer"
+            {/* Global Israeli Hub Selector (Hebrew-only UI) */}
+            <label
+              className="hidden sm:inline-flex h-8 ps-2 pe-1.5 rounded-full bg-[var(--surface-muted)] hover:opacity-90 border border-[var(--border)] text-[11px] font-bold text-[var(--text-primary)] items-center gap-1 shrink-0 cursor-pointer"
+              title="בחר מוקד ישראלים בעולם"
             >
               <Globe className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-              <span>{region.code}</span>
-            </button>
+              <select
+                aria-label="בחר מוקד ישראלי בעולם"
+                value={activeGlobalHub}
+                onChange={(e) => setActiveGlobalHub(e.target.value as typeof activeGlobalHub)}
+                className="bg-transparent text-[11px] font-bold text-[var(--text-primary)] focus:outline-none cursor-pointer pe-1"
+              >
+                {globalHubs.map((hub) => (
+                  <option key={hub.id} value={hub.id} className="bg-white dark:bg-[#0d1e19] text-slate-900 dark:text-white">
+                    {hub.shortHe}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <div className="hidden xl:flex items-center shrink-0">
               <HeaderCompactPulseChip

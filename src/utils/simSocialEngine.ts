@@ -1,5 +1,6 @@
 import type { ChatMessage, ChatRoom, PublicProfile } from '../types/portal';
 import { SYSTEM_SIMULATED_PROFILES_50 } from '../data/systemProfiles50';
+import { findDatingSeedProfile, isDatingSeedProfileUid } from '../data/datingSeedProfiles';
 
 /**
  * In-House Simulated Social Loop Engine (Zero Firestore Quota Burn).
@@ -15,7 +16,7 @@ const SIM_REPLY_CURSOR_KEY = 'chatfxp_sim_reply_cursor_v1';
 export const SIM_DM_PREFIX = 'sim_dm_';
 
 export function isSimulatedProfileUid(uid?: string | null): boolean {
-  return typeof uid === 'string' && uid.startsWith('sim-user-');
+  return (typeof uid === 'string' && uid.startsWith('sim-user-')) || isDatingSeedProfileUid(uid);
 }
 
 export function isSimulatedDmRoomId(roomId?: string | null): boolean {
@@ -32,7 +33,7 @@ export function getSimTargetUidFromRoomId(roomId: string): string | null {
 }
 
 export function findSimulatedProfile(uid: string): PublicProfile | undefined {
-  return SYSTEM_SIMULATED_PROFILES_50.find((p) => p.uid === uid);
+  return SYSTEM_SIMULATED_PROFILES_50.find((p) => p.uid === uid) || findDatingSeedProfile(uid);
 }
 
 export interface LocalSimMessage {

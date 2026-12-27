@@ -239,7 +239,8 @@ import {
 } from '../../data/systemProfiles50';
 import type { RolePreviewState } from '../../components/GovernanceConsoleModal';
 import type { YouTubeEpisode } from '../../components/YouTubePodcastTab';
-import { useLocale } from '../../core/locale/LocaleContext';
+import { matchesGlobalIsraeliHub, useLocale } from '../../core/locale/LocaleContext';
+import { GLOBAL_ISRAELI_FEED_SEED_POSTS } from '../../data/feedSeedPosts';
 import {
   resolveDeterministicInitialRoute,
   type ShellTabId,
@@ -2103,8 +2104,15 @@ export function usePortalWorkspace() {
             source: 'sim_planner' as const,
           }))
         : []),
+      ...GLOBAL_ISRAELI_FEED_SEED_POSTS.map((p) => ({
+        ...p,
+        isSeed: true,
+        author_type: 'ai_worker' as const,
+        source: p.source || ('sim_planner' as const),
+      })),
       ...INSTANT_DISCOVERY_FEED_POSTS.map((p) => ({
         ...p,
+        isSeed: true,
         author_type: 'ai_worker' as const,
         source: p.source || ('rss_localized' as const),
       })),
@@ -2115,6 +2123,7 @@ export function usePortalWorkspace() {
         ...NEW_THREE_SUBSITES_POSTS,
       ].map((p) => ({
         ...p,
+        isSeed: true,
         author_type: 'ai_worker' as const,
         source: 'rss_localized' as const,
       })),
@@ -2125,8 +2134,28 @@ export function usePortalWorkspace() {
         merged.push(seed);
       }
     }
-    return merged;
-  }, [livePosts, aiWorkerCronPosts, simState.enabled, simGeneratedPosts]);
+    if (locale.activeHub === 'all') {
+      return merged;
+    }
+    // Keep real posts strictly before seed posts, prioritizing posts matching the active Global Israeli Hub
+    const realHub: PortalPost[] = [];
+    const realOther: PortalPost[] = [];
+    const seedHub: PortalPost[] = [];
+    const seedOther: PortalPost[] = [];
+    for (const post of merged) {
+      const isSeedPost = Boolean(post.isSeed || post.isDemo || post.source !== 'firestore');
+      const inHub = matchesGlobalIsraeliHub(locale.activeHub, post.city, post.hubId);
+      if (!isSeedPost) {
+        if (inHub) realHub.push(post);
+        else realOther.push(post);
+      } else if (inHub) {
+        seedHub.push(post);
+      } else {
+        seedOther.push(post);
+      }
+    }
+    return [...realHub, ...realOther, ...seedHub, ...seedOther];
+  }, [livePosts, olderLivePosts, aiWorkerCronPosts, simState.enabled, simGeneratedPosts, locale.activeHub]);
 
   // ── Extracted In-House Social Loop Hooks (Zero Firestore Quota Burn) ──
   const currentActorName =

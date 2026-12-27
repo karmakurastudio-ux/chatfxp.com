@@ -64,6 +64,7 @@ export default {
     env: {
       ASSETS: { type: 'assets' },
       AI: { type: 'ai' },
+      FEED_CACHE: { type: 'kv', id: 'ee3bfb99e95a429eb1e3678e10873a20' },
       API_SERVICE: { type: 'service', service: 'chatfxp-api' },
       SEO_SERVICE: { type: 'service', service: 'chatfxp-seo' },
       INGEST_SERVICE: { type: 'service', service: 'chatfxp-ingest' },

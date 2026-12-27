@@ -83,6 +83,8 @@ import {
   recordSideFeedClick,
   SOLDIER_QUICK_POST_PROMPTS,
 } from '../lib/portalPulseAndDrops';
+import { ViralTrendingHomeSection } from '../features/feed/ViralTrendingHomeSection';
+import { TRENDING_MEDIA_CATEGORY_META } from '../services/trendingMediaService';
 
 import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.webp';
 import datingBannerImg from '../assets/images/banner_dating_connections_1797438179230.webp';
@@ -153,6 +155,7 @@ interface PortalHomeHubProps {
   onRequireLogin: () => void;
   onDismissToFeed: () => void;
   onOpenChat?: () => void;
+  onEnterTopicRoom?: (roomId: string, roomTitleHe?: string) => void;
   onJoinHeadsetLounge?: () => void;
   onJoinVideoCall?: () => void;
   realFriendsCount?: number;
@@ -582,6 +585,7 @@ export function PortalHomeHub({
   onOpenProfile: _onOpenProfile,
   onRequireLogin,
   onOpenChat,
+  onEnterTopicRoom,
   onJoinVideoCall,
   realFriendsCount = 0,
   onOpenInviteFriends,
@@ -2053,6 +2057,40 @@ export function PortalHomeHub({
                   onOpenReelsVideo={onOpenReelsVideo}
                   onOpenInviteFriends={onOpenInviteFriends}
                   onNotify={onNotify}
+                />
+              )}
+
+              {/* Viral Interleaved Hebrew Home Stream: Hot Rooms + YouTube Comedy/Podcast/Finance + Global Israeli Posts */}
+              {feedView === 'open_feed' && locationScope === 'all' && liveFeedCategory !== 'community' && (
+                <ViralTrendingHomeSection
+                  posts={feedPosts}
+                  userLocale={userLocale}
+                  userTimeZone={userTimeZone}
+                  onEnterTopicRoom={(roomId, roomTitleHe) => {
+                    if (onEnterTopicRoom) {
+                      onEnterTopicRoom(roomId, roomTitleHe);
+                    } else if (onOpenChat) {
+                      onOpenChat();
+                    }
+                  }}
+                  onOpenForumCategory={(categoryHe) => {
+                    onSelectSubsite('forum');
+                    if (onNotify) onNotify(`נפתח פורום ${categoryHe}`);
+                  }}
+                  onStartVideoDiscussion={(video) => {
+                    const catMeta = TRENDING_MEDIA_CATEGORY_META[video.category];
+                    if (onOpenQuickPost) {
+                      onOpenQuickPost('video', {
+                        subsite: 'forum',
+                        title: video.title,
+                        body: `${video.channelTitle} · ${catMeta.labelHe}\n\nמה דעתכם על הקטע הזה? 👇\n${video.url}`,
+                      });
+                    } else {
+                      onOpenNewPost();
+                    }
+                  }}
+                  onOpenPost={onOpenPost}
+                  onSelectSubsite={onSelectSubsite}
                 />
               )}
 

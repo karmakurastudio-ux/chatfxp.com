@@ -248,6 +248,11 @@ export function FeedWorkspace({ ws }: { ws: PortalWorkspace }) {
         onOpenProfile={() => ws.openProfileSection('overview')}
         onPlayMusic={(url, title) => ws.handlePlayMediaUrl(url, title)}
         onRequireLogin={() => ws.setLoginV3ModalOpen(true)}
+        onEnterTopicRoom={(roomId, roomTitleHe) => {
+          ws.setActiveRoomId(roomId);
+          ws.handleOpenLiveChat();
+          if (roomTitleHe) ws.notify(`נכנסת לחדר החי: ${roomTitleHe}`);
+        }}
         onDismissToFeed={() => ws.setShowHomeHubOverview(false)}
         onOpenChat={ws.handleOpenLiveChat}
         onJoinHeadsetLounge={ws.handleJoinHeadsetAudio}

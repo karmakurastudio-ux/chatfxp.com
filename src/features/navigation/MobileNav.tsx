@@ -69,7 +69,13 @@ export function MobileNav({
   onToggleTheme,
   onOpenHubsDrawer,
 }: MobileNavProps) {
-  const { region, dir, toggleRegion } = useLocale();
+  const {
+    region,
+    dir,
+    activeHub: activeGlobalHub,
+    setActiveHub: setActiveGlobalHub,
+    globalHubs,
+  } = useLocale();
   const isEn = region.language === 'en';
   const { activePopup, togglePopup, openPopup, closePopup } = useUIStore();
   const mobileMoreOpen = activePopup === 'mobile_more';
@@ -310,18 +316,31 @@ export function MobileNav({
                 <span>{isEn ? 'All Hubs' : 'כל המתחמים'}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={toggleRegion}
-                className="col-span-2 min-h-[44px] px-3 py-2 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-primary)] text-xs font-bold flex items-center justify-center gap-2"
-              >
-                <Globe className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                <span>
-                  {isEn
-                    ? 'Region: US (English / LTR) — Switch to IL (עברית / RTL)'
-                    : 'אזור: ישראל (עברית / RTL) — עבור ל-US (English / LTR)'}
-                </span>
-              </button>
+              <div className="col-span-2 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)] p-2.5 space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[var(--text-primary)]">
+                  <Globe className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                  <span>מוקד ישראלים בעולם</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {globalHubs.map((hub) => {
+                    const active = activeGlobalHub === hub.id;
+                    return (
+                      <button
+                        key={hub.id}
+                        type="button"
+                        onClick={() => setActiveGlobalHub(hub.id)}
+                        className={`h-7 px-2.5 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border)]'
+                        }`}
+                      >
+                        {hub.labelHe}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div className="col-span-2 pt-1 flex items-center justify-center">
                 <PWAInstallButton className="w-full min-h-[44px] rounded-xl text-xs font-bold justify-center" />

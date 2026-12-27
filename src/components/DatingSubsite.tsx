@@ -34,6 +34,12 @@ import { resolveLocalImageSrc } from '../utils/richContent';
 import { InstagramDatingBuilderModal, type InstagramDatingResult } from './InstagramDatingBuilderModal';
 import { buildQuickOpenersForMatch } from '../utils/simSocialEngine';
 import { UserAvatar } from './PortalLogo';
+import { matchesGlobalIsraeliHub, useLocale } from '../core/locale/LocaleContext';
+import {
+  getRotatedDatingSeedProfiles,
+  type DatingSeedCategory,
+  type DatingSeedProfile,
+} from '../data/datingSeedProfiles';
 
 // Local high-res portrait & lifestyle photography (guaranteed crisp photos — zero blank/broken cards)
 import portraitMaya from '../assets/images/avatar_maya_1796946818259.webp';
@@ -206,8 +212,20 @@ function resolveVibePills(profile: PublicProfile): string[] {
   return Array.from(new Set(picks)).slice(0, 3);
 }
 
+function mapQuickIntentToSeedCategory(filter: QuickIntentFilter): DatingSeedCategory | 'all' {
+  if (filter === 'dates') return 'dating';
+  if (filter === 'friends') return 'friends';
+  if (filter === 'post_army') return 'postArmy';
+  if (filter === 'hamshush') return 'weekend';
+  return 'all';
+}
+
 function matchesQuickIntent(profile: PublicProfile, filter: QuickIntentFilter): boolean {
   if (filter === 'all') return true;
+  const seedCategory = (profile as Partial<DatingSeedProfile>).category;
+  if (seedCategory) {
+    return seedCategory === mapQuickIntentToSeedCategory(filter);
+  }
   const combined = `${profile.datingLookingFor || ''} ${profile.bio || ''} ${(profile.topics || []).join(' ')}`.toLowerCase();
   if (filter === 'dates') {
     return (
@@ -273,9 +291,12 @@ export function DatingSubsite({
   profilesError = null,
   onRetryProfiles,
 }: DatingSubsiteProps) {
+  const { activeHub, setActiveHub } = useLocale();
+
   const [quickIntent, setQuickIntent] = useState<QuickIntentFilter>(() =>
     mapRequestedIntent(requestedIntentFilter),
   );
+  const [deckShuffleSeed, setDeckShuffleSeed] = useState(0);
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
   const [genderFilter, setGenderFilter] = useState<GenderFilterId>('all');
   const [cityFilter, setCityFilter] = useState<string>('הכל');
@@ -359,28 +380,81 @@ export function DatingSubsite({
     window.setTimeout(() => setActionToast((cur) => (cur === msg ? null : cur)), 2400);
   }, []);
 
+  const rotatedSeedProfiles = useMemo(
+    () =>
+      getRotatedDatingSeedProfiles({
+        hubId: 'all',
+        category: 'all',
+        shuffleSalt: deckShuffleSeed,
+      }),
+    [deckShuffleSeed],
+  );
+
   const candidateProfiles = useMemo(() => {
-    return profiles.filter((p) => {
+    const matchesActiveFilters = (p: PublicProfile, applyHubFilter: boolean) => {
       if (currentUid && p.uid === currentUid) return false;
       if (blockedUids.includes(p.uid)) return false;
       if (dismissedUids.includes(p.uid)) return false;
       if (!matchesQuickIntent(p, quickIntent)) return false;
+      if (applyHubFilter && activeHub !== 'all' && !matchesGlobalIsraeliHub(activeHub, p.city, p.hubId)) {
+        return false;
+      }
       if (genderFilter !== 'all' && inferProfileGender(p) !== genderFilter) return false;
       if (cityFilter !== 'הכל' && (p.city || '') !== cityFilter) return false;
       if (typeof p.datingAge !== 'number' || !Number.isInteger(p.datingAge) || p.datingAge < 18) return false;
       if (p.datingAge < minAge || p.datingAge > maxAge) return false;
       return true;
-    });
-  }, [profiles, currentUid, blockedUids, dismissedUids, quickIntent, genderFilter, cityFilter, minAge, maxAge]);
+    };
+
+    // Always prioritize real backend profiles first; backfill with seeded profiles when < 5 real cards
+    const realCandidates = profiles.filter((p) => matchesActiveFilters(p, true));
+    if (realCandidates.length >= 5) {
+      return realCandidates;
+    }
+
+    const seenUids = new Set(realCandidates.map((p) => p.uid));
+    const hubMatchedSeeds = rotatedSeedProfiles.filter(
+      (p) => !seenUids.has(p.uid) && matchesActiveFilters(p, true),
+    );
+    if (realCandidates.length + hubMatchedSeeds.length > 0 || activeHub === 'all') {
+      return [...realCandidates, ...hubMatchedSeeds];
+    }
+
+    // If a specific diaspora hub + strict sub-filter has 0 cards, fall back to global Hebrew seeds for that category
+    const globalSeeds = rotatedSeedProfiles.filter(
+      (p) => !seenUids.has(p.uid) && matchesActiveFilters(p, false),
+    );
+    return [...realCandidates, ...globalSeeds];
+  }, [
+    profiles,
+    rotatedSeedProfiles,
+    currentUid,
+    blockedUids,
+    dismissedUids,
+    quickIntent,
+    activeHub,
+    genderFilter,
+    cityFilter,
+    minAge,
+    maxAge,
+  ]);
 
   const activeProfile = candidateProfiles[0] || null;
   const nextProfile = candidateProfiles[1] || null;
 
   const matchedProfiles = useMemo(() => {
-    return profiles.filter(
-      (p) => !blockedUids.includes(p.uid) && (matchedUids.has(p.uid) || likedUids.has(p.uid)),
-    );
-  }, [profiles, blockedUids, matchedUids, likedUids]);
+    const byUid = new Map<string, PublicProfile>();
+    for (const p of [...profiles, ...rotatedSeedProfiles]) {
+      if (
+        !byUid.has(p.uid) &&
+        !blockedUids.includes(p.uid) &&
+        (matchedUids.has(p.uid) || likedUids.has(p.uid))
+      ) {
+        byUid.set(p.uid, p);
+      }
+    }
+    return Array.from(byUid.values());
+  }, [profiles, rotatedSeedProfiles, blockedUids, matchedUids, likedUids]);
 
   const handleBlockProfile = useCallback(
     (target: PublicProfile) => {
@@ -914,11 +988,16 @@ export function DatingSubsite({
               type="button"
               onClick={() => {
                 setDismissedUids([]);
-                setQuickIntent('all');
+                setHistoryStack([]);
+                setDeckShuffleSeed((s) => s + 1);
                 setGenderFilter('all');
                 setCityFilter('הכל');
+                setMinAge(18);
+                setMaxAge(48);
+                if (activeHub !== 'all') setActiveHub('all');
+                showToast('החפיסה רועננה ועורבבה מחדש 🔀');
               }}
-              className="h-10 px-5 rounded-xl bg-gradient-to-l from-rose-500 to-pink-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm"
+              className="h-10 px-5 rounded-xl bg-gradient-to-l from-rose-500 to-pink-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>רענן את חפיסת הכרטיסים</span>
@@ -961,7 +1040,14 @@ export function DatingSubsite({
                 <img
                   src={
                     brokenPhotos[`${activeProfile.uid}:${photoIndex}`]
-                      ? FEMALE_PORTRAITS[hashString(activeProfile.uid) % FEMALE_PORTRAITS.length]
+                      ? (inferProfileGender(activeProfile) === 'male'
+                          ? MALE_PORTRAITS
+                          : FEMALE_PORTRAITS)[
+                          hashString(activeProfile.uid) %
+                            (inferProfileGender(activeProfile) === 'male'
+                              ? MALE_PORTRAITS.length
+                              : FEMALE_PORTRAITS.length)
+                        ]
                       : activeGallery[photoIndex] || activeGallery[0]
                   }
                   alt={activeProfile.displayName}
@@ -1009,10 +1095,14 @@ export function DatingSubsite({
                   </div>
                 )}
 
-                {/* Top Corner Online Status Dot */}
+                {/* Top Corner Online / Daily Active Status Dot */}
   <div className="absolute top-6 right-3.5 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 border border-white/15 text-[11px] font-bold text-white pointer-events-none">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>מחובר/ת</span>
+                  <span>
+                    {(activeProfile as Partial<DatingSeedProfile>).lastActiveLabel ||
+                      activeProfile.activityStatusHe ||
+                      'פעיל/ה היום'}
+                  </span>
                 </div>
 
                 {/* Small Info / More Details Toggle Button in Card Corner */}

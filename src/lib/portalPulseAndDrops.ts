@@ -392,7 +392,12 @@ function roomHash(roomId: string): number {
  */
 export function getRoomLiveUserCount(roomId: string, liveParticipantCount = 0): number {
   const baseByRoom: Record<string, number> = {
-    'topic-general': 24,
+    'topic-itzhaki-roof': 38,
+    'topic-keves-live': 34,
+    'topic-release-bear': 31,
+    'topic-general': 29,
+    'topic-standup-laughs': 27,
+    'topic-finance-money': 24,
     'topic-hamshush': 19,
     'topic-after-army': 16,
     'topic-hevre': 15,
@@ -411,17 +416,99 @@ const ROOM_STARTER_CONVERSATIONS: Record<
   string,
   ReadonlyArray<{ senderId: string; senderName: string; text: string; offsetMin: number }>
 > = {
+  'topic-itzhaki-roof': [
+    {
+      senderId: 'circle-daniel',
+      senderName: 'דניאל',
+      text: 'מי עולה לגג היום? תזרקו את הסיפור הכי הזוי שקרה לכם השבוע בעבודה או בדייט 😂',
+      offsetMin: 12,
+    },
+    {
+      senderId: 'circle-maya',
+      senderName: 'מאיה',
+      text: 'הפרק האחרון ב״בגג של יצחקי״ גמר אותי מצחוק — יש שם קטעים שאפשר לשלוח ישר לקבוצת חברים.',
+      offsetMin: 6,
+    },
+    {
+      senderId: 'circle-omer',
+      senderName: 'עומר',
+      text: 'פותח בירה קרה ונכנס לקרוא! מה הייתם שואלים את יצחקי אם הייתם מתארחים אצלו?',
+      offsetMin: 2,
+    },
+  ],
+  'topic-keves-live': [
+    {
+      senderId: 'circle-maya',
+      senderName: 'מאיה',
+      text: 'איזה קטע מהכבש לייב הכי שווה לשלוח לחבר שצריך מצב רוח טוב היום?',
+      offsetMin: 10,
+    },
+    {
+      senderId: 'circle-noa',
+      senderName: 'נועה',
+      text: 'האלתורים עם הקהל זהב טהור. כל פעם שהמנחה קולט את השורה הראשונה אני כבר יודעת שזה הולך להיות ויראלי.',
+      offsetMin: 4,
+    },
+  ],
+  'topic-release-bear': [
+    {
+      senderId: 'circle-omer',
+      senderName: 'עומר',
+      text: 'יאללה לשחרר את הדוב 🐻 — מה הדבר הכי מעצבן או מצחיק שיושב לכם על הראש היום?',
+      offsetMin: 14,
+    },
+    {
+      senderId: 'circle-noa',
+      senderName: 'נועה',
+      text: 'שלי: כשמישהו אומר ״נדבר בערב״ ואז נעלם לשלושה ימים 😅 תורכם לפרוק!',
+      offsetMin: 7,
+    },
+    {
+      senderId: 'circle-daniel',
+      senderName: 'דניאל',
+      text: 'יש כאן חוק אחד: בלי דרמה מיותרת ובלי פוליטיקה — רק לפרוק, לצחוק ולהמשיך הלאה.',
+      offsetMin: 3,
+    },
+  ],
+  'topic-standup-laughs': [
+    {
+      senderId: 'circle-daniel',
+      senderName: 'דניאל',
+      text: 'מי הסטנדאפיסט/ית הכי חזק/ה בישראל היום? קומדי בר, סטנדאפ פקטורי או משהו חדש?',
+      offsetMin: 11,
+    },
+    {
+      senderId: 'circle-maya',
+      senderName: 'מאיה',
+      text: 'מישהו היה בהופעה של יוחאי ספונדר בחו״ל? אומרים שהאווירה עם הישראלים שם מטורפת!',
+      offsetMin: 5,
+    },
+  ],
+  'topic-finance-money': [
+    {
+      senderId: 'circle-omer',
+      senderName: 'עומר',
+      text: 'חדר כסף נטו בלי פוליטיקה: S&P 500, קרן כספית או פיקדון — איפה הכסף הפנוי שלכם עובד ב-2026?',
+      offsetMin: 13,
+    },
+    {
+      senderId: 'circle-noa',
+      senderName: 'נועה',
+      text: 'הטיפ הכי טוב שקיבלתי השנה: לבדוק דמי ניהול בפנסיה ובקרן ההשתלמות פעם בחצי שנה. חוסך אלפים!',
+      offsetMin: 6,
+    },
+  ],
   'topic-general': [
     {
       senderId: 'circle-noa',
       senderName: 'נועה',
-      text: 'אהלן כולם! איך עובר עליכם היום? מי פה לקפה קצר ושיחה טובה?',
+      text: 'אהלן כולם! איך עובר עליכם היום? מי פה לקפה קצר ושיחה טובה מכל מקום בעולם?',
       offsetMin: 11,
     },
     {
       senderId: 'circle-daniel',
       senderName: 'דניאל',
-      text: 'פה לגמרי 😄 תזרקו איזה שיר או נושא שמעסיק אתכם היום.',
+      text: 'פה לגמרי 😄 תזרקו איזה שיר, קטע סטנדאפ או נושא שמעסיק אתכם היום.',
       offsetMin: 6,
     },
   ],
