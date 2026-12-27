@@ -3922,23 +3922,43 @@ export function App() {
         return;
       }
 
-      const officialPersona = draft.postedAsPersonaId
-        ? systemPersonas.find((p) => p.id === draft.postedAsPersonaId)
-        : undefined;
+      const officialPersona =
+        draft.postedAsPersonaId && VALIDATION_LIMITS.idPattern.test(draft.postedAsPersonaId)
+          ? systemPersonas.find((p) => p.id === draft.postedAsPersonaId)
+          : undefined;
+
+      const cleanTitle = draft.title.trim().slice(0, VALIDATION_LIMITS.titleMax);
+      if (cleanTitle.length < 2) {
+        notify('נא להזין כותרת באורך 2 תווים לפחות.');
+        return;
+      }
+      const cleanCategory =
+        (draft.category || 'כללי').trim().slice(0, VALIDATION_LIMITS.categoryMax) || 'כללי';
+      const cleanAuthorName = officialPersona
+        ? officialPersona.displayName.trim().slice(0, VALIDATION_LIMITS.displayNameMax) || 'מערכת chatfxp'
+        : draft.isAnonymous
+          ? 'אנונימי'
+          : (currentUserProfile.displayName || 'חבר קהילה')
+              .trim()
+              .slice(0, VALIDATION_LIMITS.displayNameMax) || 'חבר קהילה';
+      const cleanPollOptions = (draft.pollOptions || [])
+        .map((opt) => String(opt).trim().slice(0, 80))
+        .filter(Boolean)
+        .slice(0, VALIDATION_LIMITS.maxPollOptions);
+      const numericPrice = Number(draft.price);
+      const safePrice = Number.isFinite(numericPrice)
+        ? Math.min(50000000, Math.max(0, numericPrice))
+        : 0;
 
       const postData: Record<string, unknown> = {
         subsite: draft.subsite,
-        category: (draft.category || 'כללי').slice(0, VALIDATION_LIMITS.categoryMax),
-        title: draft.title.trim().slice(0, VALIDATION_LIMITS.titleMax),
+        category: cleanCategory,
+        title: cleanTitle,
         body: draft.body.trim().slice(0, VALIDATION_LIMITS.bodyMax),
         authorId: officialPersona ? `persona_${officialPersona.id}` : authUser.uid,
-        authorName: officialPersona
-          ? officialPersona.displayName.slice(0, VALIDATION_LIMITS.displayNameMax)
-          : draft.isAnonymous
-            ? 'אנונימי'
-            : currentUserProfile.displayName.slice(0, VALIDATION_LIMITS.displayNameMax),
+        authorName: cleanAuthorName,
         authorAvatar: officialPersona
-          ? officialPersona.avatarUrl.slice(0, VALIDATION_LIMITS.avatarUrlMax)
+          ? (officialPersona.avatarUrl || '').slice(0, VALIDATION_LIMITS.avatarUrlMax)
           : draft.isAnonymous
             ? ''
             : (currentUserProfile.avatarUrl || '').slice(0, VALIDATION_LIMITS.avatarUrlMax),
@@ -3946,12 +3966,12 @@ export function App() {
           0,
           VALIDATION_LIMITS.cityMax,
         ),
-        price: Math.max(0, Number(draft.price) || 0),
+        price: safePrice,
         imageUrl: (draft.imageUrl || '').slice(0, VALIDATION_LIMITS.avatarUrlMax),
         isAnonymous: Boolean(draft.isAnonymous),
         isPinned: false,
         isOfficialEditorial: Boolean(officialPersona),
-        pollOptions: (draft.pollOptions || []).slice(0, VALIDATION_LIMITS.maxPollOptions),
+        pollOptions: cleanPollOptions,
         likesCount: 0,
         commentsCount: 0,
         isPublic: true,
@@ -3965,15 +3985,15 @@ export function App() {
 
       try {
         const postRef = doc(collection(db, 'posts'));
-        const batch = writeBatch(db);
-        batch.set(postRef, postData);
+        await setDoc(postRef, postData);
         if (!officialPersona) {
-          batch.update(doc(db, 'publicProfiles', authUser.uid), {
+          void updateDoc(doc(db, 'publicProfiles', authUser.uid), {
             postsCount: increment(1),
             updatedAt: serverTimestamp(),
+          }).catch((countErr) => {
+            console.warn('postsCount increment skipped:', countErr);
           });
         }
-        await batch.commit();
         followPostSilently(postRef.id, 0);
         scheduleAutoReactionsForNewPost({
           id: postRef.id,

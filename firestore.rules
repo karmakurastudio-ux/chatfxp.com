@@ -978,7 +978,7 @@ service cloud.firestore {
           (incoming().authorId == request.auth.uid &&
             (!('isOfficialEditorial' in incoming()) || incoming().isOfficialEditorial == false) &&
             (!('isPinned' in incoming()) || incoming().isPinned == false) &&
-            exists(/databases/$(database)/documents/publicProfiles/$(request.auth.uid))) ||
+            (isGlobalAdmin() || exists(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)))) ||
           (isSystemUser() &&
             incoming().isOfficialEditorial == true &&
             'postedAsPersonaId' in incoming() &&

@@ -15,11 +15,13 @@ import {
   Play,
   RefreshCw,
   Rocket,
+  SendHorizontal,
   Share2,
   Sparkles,
   TrendingUp,
   Users,
 } from 'lucide-react';
+import { UserAvatar } from './PortalLogo';
 import {
   fetchMultiSourceLiveFeed,
   getCachedMultiSourceFeed,
@@ -43,9 +45,40 @@ interface MultiSourceLiveFeedProps {
   communityPostsCount?: number;
   userLocale?: string;
   userTimeZone?: string;
+  currentUserName?: string;
+  currentUserAvatar?: string;
   activeCategory: LiveFeedSourceCategory;
   onChangeCategory: (cat: LiveFeedSourceCategory) => void;
   onStartDiscussion: (item: LiveFetchedItem) => void;
+}
+
+interface InlineReplyItem {
+  id: string;
+  authorName: string;
+  authorAvatar: string;
+  text: string;
+  createdAtMs: number;
+}
+
+const INLINE_REPLIES_STORAGE_KEY = 'chatfxp-feed-inline-replies-v1';
+
+function loadInlineReplies(): Record<string, InlineReplyItem[]> {
+  try {
+    const raw = window.localStorage.getItem(INLINE_REPLIES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, InlineReplyItem[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveInlineReplies(map: Record<string, InlineReplyItem[]>): void {
+  try {
+    window.localStorage.setItem(INLINE_REPLIES_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 const SOURCE_FILTER_TABS: ReadonlyArray<{
@@ -390,22 +423,57 @@ function StarterCommunitySeedCard({
   );
 }
 
+function getChannelMonogram(name: string): string {
+  const clean = name.replace(/·.*$/, '').trim();
+  return clean.slice(0, 1) || '▶';
+}
+
+function getPreferredVideoThumbnails(card: CuratedComedyPodcastCard): string[] {
+  const candidates: string[] = [];
+  if (card.youtubeId) {
+    candidates.push(`https://i.ytimg.com/vi/${card.youtubeId}/maxresdefault.jpg`);
+    candidates.push(`https://i.ytimg.com/vi/${card.youtubeId}/mqdefault.jpg`);
+  }
+  if (card.thumbnailUrl && !candidates.includes(card.thumbnailUrl)) {
+    candidates.push(card.thumbnailUrl);
+  }
+  if (card.fallbackImageUrl && !candidates.includes(card.fallbackImageUrl)) {
+    candidates.push(card.fallbackImageUrl);
+  }
+  return candidates;
+}
+
 function CuratedComedyPodcastFeedCard({
   card,
   reaction,
   saved,
+  replies,
+  currentUserName,
+  currentUserAvatar,
   onToggleReaction,
   onToggleSave,
+  onAddReply,
   onStartDiscussion,
 }: {
   card: CuratedComedyPodcastCard;
   reaction?: 'up' | 'wow';
   saved: boolean;
+  replies: InlineReplyItem[];
+  currentUserName: string;
+  currentUserAvatar: string;
   onToggleReaction: (id: string, kind: 'up' | 'wow') => void;
   onToggleSave: (id: string) => void;
+  onAddReply: (id: string, text: string) => void;
   onStartDiscussion: (item: LiveFetchedItem) => void;
 }) {
-  const [imgSrc, setImgSrc] = useState(card.thumbnailUrl);
+  const thumbCandidates = useMemo(() => getPreferredVideoThumbnails(card), [card]);
+  const [thumbIdx, setThumbIdx] = useState(0);
+  const [replyDraft, setReplyDraft] = useState('');
+  const activeThumb = thumbCandidates[Math.min(thumbIdx, thumbCandidates.length - 1)] || card.fallbackImageUrl;
+
+  const advanceThumbFallback = () => {
+    setThumbIdx((idx) => (idx + 1 < thumbCandidates.length ? idx + 1 : idx));
+  };
 
   const handleDiscuss = () => {
     onStartDiscussion({
@@ -424,162 +492,247 @@ function CuratedComedyPodcastFeedCard({
     });
   };
 
+  const handleSubmitReply = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = replyDraft.trim();
+    if (!clean) return;
+    onAddReply(card.id, clean.slice(0, 400));
+    setReplyDraft('');
+  };
+
   return (
     <article
       dir="rtl"
-      className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-slate-200/90 dark:border-white/10 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.10)] overflow-hidden transition-all hover:border-[var(--theme-accent)]/45"
+      className="rounded-3xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_2px_16px_-4px_rgba(15,23,42,0.08)] overflow-hidden transition-colors duration-150"
     >
-      <div className="px-4 sm:px-5 pt-4 pb-2 flex items-center justify-between gap-2 text-[11.5px]">
-        <div className="flex items-center gap-1.5 min-w-0 truncate">
-          <span
-            className="w-2 h-2 rounded-full shrink-0"
+      {/* 1. CLEAN META / FACEBOOK-STYLE CARD HEADER */}
+      <div className="px-4 pt-4 pb-2.5 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div
+            className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center text-white text-[14px] font-bold shadow-xs"
             style={{ backgroundColor: card.accentHex }}
             aria-hidden="true"
-          />
-          <span className="font-extrabold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-            {card.channelNameHe}
-          </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-          <span className="text-slate-500 dark:text-slate-400 truncate">
-            {card.brandTagHe}
-          </span>
+          >
+            {card.kind === 'podcast' ? (
+              <Headphones className="w-4 h-4" />
+            ) : (
+              <span>{getChannelMonogram(card.channelNameHe)}</span>
+            )}
+          </div>
+          <div className="min-w-0 text-start">
+            <div className="text-[14px] font-bold leading-tight text-neutral-950 dark:text-white truncate">
+              {card.channelNameHe}
+            </div>
+            <div className="text-[12px] font-medium leading-tight text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+              {card.brandTagHe}
+            </div>
+          </div>
         </div>
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+
+        <span className="h-7 px-2.5 rounded-full bg-neutral-100 dark:bg-white/[0.08] text-neutral-700 dark:text-neutral-200 text-[11px] sm:text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0">
           {card.kind === 'podcast' ? (
-            <Headphones className="w-3 h-3 shrink-0" />
+            <Headphones className="w-3 h-3 shrink-0 opacity-75" />
           ) : (
-            <Play className="w-3 h-3 shrink-0" />
+            <Play className="w-3 h-3 shrink-0 opacity-75" />
           )}
           <span>{card.roomTitleHe}</span>
         </span>
       </div>
 
-      <div className="px-4 sm:px-5 pb-3.5 space-y-2.5 text-right">
-        <a
-          href={card.watchUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block group"
-        >
-          <h3 className="font-display text-[16px] sm:text-[17.5px] font-extrabold text-slate-950 dark:text-white group-hover:text-[var(--theme-accent-text)] leading-snug break-words transition-colors">
-            {card.titleHe}
-          </h3>
-        </a>
-
-        <p className="text-[13px] sm:text-[13.5px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2 break-words">
-          {card.summaryHe}
-        </p>
-
-        <a
-          href={card.watchUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="relative block rounded-xl overflow-hidden bg-slate-900 border border-black/[0.08] dark:border-white/10 group"
-        >
-          <img
-            src={imgSrc}
-            alt={card.titleHe}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => {
-              if (imgSrc !== card.fallbackImageUrl) {
-                setImgSrc(card.fallbackImageUrl);
-              }
-            }}
-            className="w-full h-[200px] sm:h-[225px] object-cover group-hover:scale-[1.02] transition-transform duration-300"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent flex items-end justify-between p-3">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/75 text-white text-[11px] font-bold">
-              <Play className="w-3 h-3 fill-current" />
-              <span>{card.durationLabelHe}</span>
-            </span>
-          </div>
-        </a>
-      </div>
-
-      <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => onToggleReaction(card.id, 'up')}
-            aria-pressed={reaction === 'up'}
-            aria-label="מצחיק"
-            style={
-              reaction === 'up'
-                ? {
-                    backgroundColor: 'var(--theme-accent-soft)',
-                    color: 'var(--theme-accent-text)',
-                    borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
-                  }
-                : undefined
-            }
-            className={`h-8 px-2.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1 transition-colors cursor-pointer ${
-              reaction === 'up'
-                ? ''
-                : 'border-transparent hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <span aria-hidden="true">😂</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleReaction(card.id, 'wow')}
-            aria-pressed={reaction === 'wow'}
-            aria-label="אש"
-            style={
-              reaction === 'wow'
-                ? {
-                    backgroundColor: 'var(--theme-accent-soft)',
-                    color: 'var(--theme-accent-text)',
-                    borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
-                  }
-                : undefined
-            }
-            className={`h-8 px-2.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1 transition-colors cursor-pointer ${
-              reaction === 'wow'
-                ? ''
-                : 'border-transparent hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <span aria-hidden="true">🔥</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleSave(card.id)}
-            aria-pressed={saved}
-            aria-label={saved ? 'נשמר' : 'שמור'}
-            style={saved ? { color: 'var(--theme-accent-text)' } : undefined}
-            className="h-8 px-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] inline-flex items-center gap-1 transition-colors cursor-pointer"
-          >
-            {saved ? (
-              <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <Bookmark className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span className="hidden sm:inline text-[11.5px]">{saved ? 'נשמר' : 'שמור'}</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleDiscuss}
-            className="h-8 px-3 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity cursor-pointer"
-          >
-            <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
-            <span>פתח דיון</span>
-          </button>
+      {/* Title + 1-line description + True 16:9 Video Frame */}
+      <div className="px-4 pb-3 space-y-2.5 text-start">
+        <div className="space-y-1">
           <a
             href={card.watchUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="h-8 px-2.5 rounded-xl bg-black/[0.045] dark:bg-white/[0.07] hover:bg-black/[0.09] dark:hover:bg-white/[0.13] text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            className="block group"
           >
-            <span>יוטיוב</span>
-            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            <h3 className="text-[15.5px] sm:text-[17px] font-bold leading-snug text-neutral-950 dark:text-white group-hover:text-[var(--theme-accent-text)] break-words transition-colors">
+              {card.titleHe}
+            </h3>
           </a>
+          <p className="text-[13px] sm:text-[13.5px] leading-[1.45] text-neutral-600 dark:text-neutral-300 line-clamp-1 break-words">
+            {card.summaryHe}
+          </p>
         </div>
+
+        {/* 2. TRUE 16:9 VIDEO FRAME (Zero black sidebars, zero head cropping) */}
+        <a
+          href={card.watchUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="relative block aspect-video w-full rounded-2xl overflow-hidden bg-neutral-950 group"
+        >
+          <img
+            src={activeThumb}
+            alt={card.titleHe}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={advanceThumbFallback}
+            onLoad={(e) => {
+              // YouTube returns a 120x90 grey placeholder when maxresdefault.jpg is missing
+              if (
+                activeThumb.includes('maxresdefault.jpg') &&
+                e.currentTarget.naturalWidth > 0 &&
+                e.currentTarget.naturalWidth <= 120
+              ) {
+                advanceThumbFallback();
+              }
+            }}
+            className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+          />
+
+          {/* Subtle gradient scrim for corner pill contrast */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent pointer-events-none" />
+
+          {/* Clean subtle center play affordance */}
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <span className="w-12 h-12 rounded-full bg-black/70 text-white border border-white/25 flex items-center justify-center shadow-lg transition-transform duration-200 group-hover:scale-105">
+              <Play className="w-5 h-5 fill-current ms-0.5" />
+            </span>
+          </div>
+
+          {/* Subtle floating corner pill badge */}
+          <span className="absolute bottom-2.5 start-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/78 text-white text-[11px] font-semibold">
+            <Play className="w-3 h-3 fill-current shrink-0" />
+            <span>{card.durationLabelHe}</span>
+          </span>
+        </a>
+      </div>
+
+      {/* 3. EVENLY SPACED ACTION BAR (1px hairline divider, clean ghost/pill buttons) */}
+      <div className="mx-4 py-1.5 border-t border-neutral-200/70 dark:border-white/10 grid grid-cols-4 gap-1 items-center">
+        {/* Discuss / Reply */}
+        <button
+          type="button"
+          onClick={handleDiscuss}
+          className="h-9 px-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-white/[0.08] text-[12px] font-semibold text-neutral-700 dark:text-neutral-200 inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer min-w-0"
+        >
+          <MessageCircle className="w-4 h-4 shrink-0" />
+          <span className="truncate">פתח דיון</span>
+        </button>
+
+        {/* Reaction Emoji Pill */}
+        <div className="flex items-center justify-center min-w-0">
+          <div className="inline-flex items-center rounded-full bg-neutral-100/80 dark:bg-white/[0.07] p-0.5 gap-0.5">
+            <button
+              type="button"
+              onClick={() => onToggleReaction(card.id, 'up')}
+              aria-pressed={reaction === 'up'}
+              aria-label="מצחיק"
+              className={`h-7 w-7 rounded-full text-[13.5px] inline-flex items-center justify-center transition-colors duration-150 active:scale-95 cursor-pointer ${
+                reaction === 'up'
+                  ? 'bg-white dark:bg-[#2c2c2e] shadow-xs'
+                  : 'hover:bg-white/70 dark:hover:bg-white/10'
+              }`}
+            >
+              <span aria-hidden="true">😂</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleReaction(card.id, 'wow')}
+              aria-pressed={reaction === 'wow'}
+              aria-label="אש"
+              className={`h-7 w-7 rounded-full text-[13.5px] inline-flex items-center justify-center transition-colors duration-150 active:scale-95 cursor-pointer ${
+                reaction === 'wow'
+                  ? 'bg-white dark:bg-[#2c2c2e] shadow-xs'
+                  : 'hover:bg-white/70 dark:hover:bg-white/10'
+              }`}
+            >
+              <span aria-hidden="true">🔥</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Save */}
+        <button
+          type="button"
+          onClick={() => onToggleSave(card.id)}
+          aria-pressed={saved}
+          className={`h-9 px-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-white/[0.08] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer min-w-0 ${
+            saved
+              ? 'text-[var(--theme-accent-text)]'
+              : 'text-neutral-700 dark:text-neutral-200'
+          }`}
+        >
+          {saved ? (
+            <BookmarkCheck className="w-4 h-4 shrink-0" />
+          ) : (
+            <Bookmark className="w-4 h-4 shrink-0" />
+          )}
+          <span className="truncate">{saved ? 'נשמר' : 'שמור'}</span>
+        </button>
+
+        {/* YouTube External Link */}
+        <a
+          href={card.watchUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="h-9 px-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-white/[0.08] text-[12px] font-semibold text-neutral-700 dark:text-neutral-200 inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] min-w-0"
+        >
+          <span className="truncate">יוטיוב</span>
+          <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-75" />
+        </a>
+      </div>
+
+      {/* 4. FACEBOOK-STYLE INLINE REPLIES + ROUNDISH PILL REPLY BOX */}
+      <div className="px-4 pt-1 pb-3.5 space-y-2.5">
+        {replies.length > 0 && (
+          <div className="space-y-2 pt-1">
+            {replies.map((reply) => (
+              <div key={reply.id} className="flex items-start gap-2">
+                <UserAvatar
+                  src={reply.authorAvatar}
+                  name={reply.authorName}
+                  size="xs"
+                  className="mt-0.5 shrink-0"
+                />
+                <div className="min-w-0 max-w-[88%] rounded-2xl bg-neutral-100 dark:bg-white/[0.08] px-3 py-2 text-start">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[12px] font-bold text-neutral-900 dark:text-white truncate">
+                      {reply.authorName}
+                    </span>
+                    <span className="text-[10.5px] text-neutral-500 dark:text-neutral-400 shrink-0">
+                      {formatHebrewTimeAgo(new Date(reply.createdAtMs).toISOString())}
+                    </span>
+                  </div>
+                  <p className="text-[13px] leading-[1.45] text-neutral-800 dark:text-neutral-100 break-words mt-0.5">
+                    {reply.text}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmitReply} className="flex items-center gap-2">
+          <UserAvatar
+            src={currentUserAvatar}
+            name={currentUserName}
+            size="xs"
+            className="shrink-0"
+          />
+          <div className="flex-1 min-w-0 h-9 rounded-full bg-neutral-100 dark:bg-white/[0.08] ps-3.5 pe-1 flex items-center gap-1.5">
+            <input
+              type="text"
+              maxLength={400}
+              value={replyDraft}
+              onChange={(e) => setReplyDraft(e.target.value)}
+              placeholder="כתוב תגובה או מחשבה..."
+              className="flex-1 min-w-0 bg-transparent text-[13px] text-neutral-900 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!replyDraft.trim()}
+              aria-label="שלח תגובה"
+              className="w-7 h-7 rounded-full theme-accent-btn disabled:bg-neutral-300 dark:disabled:bg-white/15 disabled:text-neutral-500 dark:disabled:text-neutral-400 disabled:bg-none flex items-center justify-center shrink-0 transition-colors duration-150 active:scale-95 cursor-pointer disabled:cursor-default"
+            >
+              <SendHorizontal className="w-3.5 h-3.5 rotate-180" />
+            </button>
+          </div>
+        </form>
       </div>
     </article>
   );
@@ -589,6 +742,8 @@ export function MultiSourceLiveFeed({
   communityPostsCount = 0,
   userLocale,
   userTimeZone,
+  currentUserName = 'אורח/ת',
+  currentUserAvatar = '',
   activeCategory,
   onChangeCategory,
   onStartDiscussion,
@@ -602,6 +757,9 @@ export function MultiSourceLiveFeed({
   const [storyReactions, setStoryReactions] = useState<Record<string, 'up' | 'wow'>>({});
   const [savedStoryIds, setSavedStoryIds] = useState<Record<string, boolean>>({});
   const [likedSeedIds, setLikedSeedIds] = useState<Record<string, boolean>>({});
+  const [inlineReplies, setInlineReplies] = useState<Record<string, InlineReplyItem[]>>(() =>
+    loadInlineReplies(),
+  );
   const dailyNuggets = useDailyFeedNuggets();
 
   const toggleStoryReaction = useCallback((id: string, kind: 'up' | 'wow') => {
@@ -620,6 +778,27 @@ export function MultiSourceLiveFeed({
   const toggleSeedLike = useCallback((id: string) => {
     setLikedSeedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   }, []);
+
+  const handleAddInlineReply = useCallback(
+    (cardId: string, text: string) => {
+      setInlineReplies((prev) => {
+        const nextList: InlineReplyItem[] = [
+          ...(prev[cardId] || []),
+          {
+            id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            authorName: currentUserName,
+            authorAvatar: currentUserAvatar,
+            text,
+            createdAtMs: Date.now(),
+          },
+        ].slice(-20);
+        const next = { ...prev, [cardId]: nextList };
+        saveInlineReplies(next);
+        return next;
+      });
+    },
+    [currentUserName, currentUserAvatar],
+  );
 
   const loadFeed = useCallback(async (force = false) => {
     if (force) setRefreshing(true);
@@ -835,8 +1014,12 @@ export function MultiSourceLiveFeed({
                         card={entry.card}
                         reaction={storyReactions[entry.card.id]}
                         saved={Boolean(savedStoryIds[entry.card.id])}
+                        replies={inlineReplies[entry.card.id] || []}
+                        currentUserName={currentUserName}
+                        currentUserAvatar={currentUserAvatar}
                         onToggleReaction={toggleStoryReaction}
                         onToggleSave={toggleSaveStory}
+                        onAddReply={handleAddInlineReply}
                         onStartDiscussion={onStartDiscussion}
                       />
                     ) : (

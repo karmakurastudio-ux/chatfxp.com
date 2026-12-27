@@ -2130,6 +2130,8 @@ export function PortalHomeHub({
                   communityPostsCount={feedPosts.length}
                   userLocale={userLocale}
                   userTimeZone={userTimeZone}
+                  currentUserName={profile?.displayName || 'אורח/ת'}
+                  currentUserAvatar={profile?.avatarUrl || ''}
                   activeCategory={liveFeedCategory}
                   onChangeCategory={setLiveFeedCategory}
                   onStartDiscussion={(item) => {

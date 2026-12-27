@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BadgeCheck,
   Ban,
   Briefcase,
   Check,
   ChevronDown,
+  ChevronUp,
   Flag,
-  Handshake,
   Heart,
-  Info,
   Instagram,
   MapPin,
   MessageCircle,
@@ -127,10 +127,17 @@ type SwipeOutcome = 'pass' | 'like' | 'friend' | 'super';
 const QUICK_INTENT_PILLS: Array<{ id: QuickIntentFilter; labelHe: string }> = [
   { id: 'all', labelHe: 'הכל' },
   { id: 'dates', labelHe: 'דייטים' },
-  { id: 'hamshush', labelHe: 'חמשוש ספונטני' },
   { id: 'friends', labelHe: 'חברות' },
   { id: 'post_army', labelHe: 'טיול אחרי צבא' },
+  { id: 'hamshush', labelHe: 'חמשוש ספונטני' },
 ];
+
+function formatHubCityLabel(rawCity?: string | null): string {
+  const clean = (rawCity || '').trim();
+  if (!clean) return 'תל אביב';
+  if (clean === 'תל אביב-יפו') return 'תל אביב';
+  return clean;
+}
 
 const FEMALE_PORTRAITS = [
   portraitMaya,
@@ -325,7 +332,7 @@ export function DatingSubsite({
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [flyOutDir, setFlyOutDir] = useState<'left' | 'right' | 'up' | null>(null);
-  const dragStartRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const dragStartRef = useRef<{ x: number; y: number; time: number; moved: boolean } | null>(null);
 
   // Inline profile edit form (no invented default age)
   const [editName, setEditName] = useState(myProfile?.displayName || '');
@@ -506,9 +513,9 @@ export function DatingSubsite({
     [activeProfile, flyOutDir, currentUid, onRequireLogin, onLikeProfile, showToast],
   );
 
-  const handleRewind = () => {
+  const handleUndoOrRefresh = () => {
     if (historyStack.length === 0) {
-      showToast('אין כרטיס קודם לחזור אליו');
+      handleReshuffleDeck();
       return;
     }
     const [last, ...rest] = historyStack;
@@ -517,11 +524,31 @@ export function DatingSubsite({
     showToast('חזרת לכרטיס הקודם ↺');
   };
 
-  // Pointer drag handlers for smooth Tinder/Bumble swipe gesture
+  // Subtle keyboard support on desktop when no input/modal is open
+  useEffect(() => {
+    if (!ageVerified || matchesModalOpen || profileModalOpen || instagramModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape' && detailsOpen) {
+        setDetailsOpen(false);
+      } else if (!detailsOpen && e.key === 'ArrowRight') {
+        commitSwipe('like');
+      } else if (!detailsOpen && e.key === 'ArrowLeft') {
+        commitSwipe('pass');
+      } else if (!detailsOpen && e.key === 'ArrowUp') {
+        commitSwipe('super');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [ageVerified, matchesModalOpen, profileModalOpen, instagramModalOpen, detailsOpen, commitSwipe]);
+
+  // Pointer & touch drag handlers for smooth Tinder/Bumble swipe gesture
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (detailsOpen || flyOutDir) return;
     if ((e.target as HTMLElement).closest('button')) return;
-    dragStartRef.current = { x: e.clientX, y: e.clientY, moved: false };
+    dragStartRef.current = { x: e.clientX, y: e.clientY, time: performance.now(), moved: false };
     setIsDragging(true);
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -537,32 +564,41 @@ export function DatingSubsite({
     if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
       dragStartRef.current.moved = true;
     }
-    setDragOffset({ x: dx, y: dy * 0.25 });
+    setDragOffset({ x: dx, y: dy * 0.22 });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragStartRef.current) return;
-    const { moved } = dragStartRef.current;
-    const dx = dragOffset.x;
+    const { x: startX, y: startY, time } = dragStartRef.current;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    const moved = dragStartRef.current.moved || Math.abs(dx) > 6 || Math.abs(dy) > 6;
+    const elapsedMs = Math.max(16, performance.now() - time);
+    const velocityX = dx / elapsedMs; // px per ms
     dragStartRef.current = null;
     setIsDragging(false);
 
     if (!moved) {
-      // Photo tap navigation (Right half = previous photo in RTL, Left half = next photo)
       const rect = e.currentTarget.getBoundingClientRect();
       const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-      if (relX < 0.5) {
+      const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
+      // Tapping lower info zone toggles full profile details; tapping left/right photo edges cycles photos
+      if (relY > 0.68) {
+        setDetailsOpen((v) => !v);
+      } else if (relX < 0.42) {
         setPhotoIndex((idx) => (idx + 1) % Math.max(1, activeGallery.length));
-      } else {
+      } else if (relX > 0.58) {
         setPhotoIndex((idx) => (idx - 1 + Math.max(1, activeGallery.length)) % Math.max(1, activeGallery.length));
+      } else {
+        setDetailsOpen((v) => !v);
       }
       setDragOffset({ x: 0, y: 0 });
       return;
     }
 
-    if (dx > 92) {
+    if (dx > 88 || (dx > 48 && velocityX > 0.42)) {
       commitSwipe('like');
-    } else if (dx < -92) {
+    } else if (dx < -88 || (dx < -48 && velocityX < -0.42)) {
       commitSwipe('pass');
     } else {
       setDragOffset({ x: 0, y: 0 });
@@ -648,28 +684,29 @@ export function DatingSubsite({
 
   const cardTransformStyle = useMemo(() => {
     if (flyOutDir === 'right') {
-      return { transform: 'translate3d(440px, -24px, 0) rotate(18deg)', opacity: 0 };
+      return { transform: 'translate3d(460px, -28px, 0) rotate(17deg)', opacity: 0 };
     }
     if (flyOutDir === 'left') {
-      return { transform: 'translate3d(-440px, -24px, 0) rotate(-18deg)', opacity: 0 };
+      return { transform: 'translate3d(-460px, -28px, 0) rotate(-17deg)', opacity: 0 };
     }
     if (flyOutDir === 'up') {
-      return { transform: 'translate3d(0, -460px, 0) scale(1.04)', opacity: 0 };
+      return { transform: 'translate3d(0, -480px, 0) scale(1.03)', opacity: 0 };
     }
-    const rotateDeg = Math.max(-16, Math.min(16, dragOffset.x / 18));
+    const rotateDeg = Math.max(-14, Math.min(14, dragOffset.x / 20));
     return {
       transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0) rotate(${rotateDeg}deg)`,
       opacity: 1,
     };
   }, [flyOutDir, dragOffset]);
 
-  const likeStampOpacity = Math.max(0, Math.min(1, dragOffset.x / 110));
-  const passStampOpacity = Math.max(0, Math.min(1, -dragOffset.x / 110));
+  const dragProgress = Math.min(1, Math.abs(dragOffset.x) / 140);
+  const likeStampOpacity = Math.max(0, Math.min(1, (dragOffset.x - 18) / 86));
+  const passStampOpacity = Math.max(0, Math.min(1, (-dragOffset.x - 18) / 86));
 
   const distanceKm = useMemo(() => {
     if (!activeProfile) return null;
     const km = distanceBetweenCitiesKm(detectedCity || 'תל אביב-יפו', activeProfile.city || 'תל אביב-יפו');
-    return typeof km === 'number' && Number.isFinite(km) ? Math.max(1, Math.round(km)) : 3;
+    return typeof km === 'number' && Number.isFinite(km) ? Math.max(1, Math.round(km)) : null;
   }, [activeProfile, detectedCity]);
 
   if (!ageVerified) {
@@ -721,9 +758,9 @@ export function DatingSubsite({
 
   return (
     <div dir="rtl" className="max-w-[920px] mx-auto space-y-3.5 pb-28 md:pb-16">
-      {/* ── ULTRA-SLIM TOP FILTER STRIP (Single Compact Bar — Zero Sidebar Clutter) ── */}
-      <header className="relative rounded-2xl bg-white/90 dark:bg-[#0d1e19]/92 border border-[#e2e5dc] dark:border-[#1c352c] px-2.5 py-2 shadow-xs flex items-center justify-between gap-2">
-        {/* Quick "This or This" Intent Pills + Filter Popover Trigger */}
+      {/* ── ULTRA-SLIM TOP FILTER STRIP (Clean iOS Solid Surface — Zero Blur) ── */}
+      <header className="relative rounded-2xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 px-2.5 py-2 shadow-xs flex items-center justify-between gap-2">
+        {/* Quick Category Pills + Filter Popover Trigger */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
           {QUICK_INTENT_PILLS.map((pill) => {
             const active = quickIntent === pill.id;
@@ -732,10 +769,10 @@ export function DatingSubsite({
                 key={pill.id}
                 type="button"
                 onClick={() => setQuickIntent(pill.id)}
-                className={`h-8 px-3 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                className={`h-8 px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 active:scale-[0.98] cursor-pointer ${
                   active
                     ? 'bg-gradient-to-l from-rose-500 to-pink-600 text-white shadow-xs'
-                    : 'bg-[#f4f6f1] dark:bg-[#122820] text-slate-700 dark:text-slate-200 hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                    : 'bg-neutral-100 dark:bg-white/[0.07] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/70 dark:hover:bg-white/[0.12]'
                 }`}
               >
                 {pill.labelHe}
@@ -746,16 +783,16 @@ export function DatingSubsite({
           <button
             type="button"
             onClick={() => setFilterPopoverOpen((v) => !v)}
-            className={`h-8 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors ${
+            className={`h-8 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors duration-150 active:scale-[0.98] cursor-pointer ${
               filterPopoverOpen || activeFilterCount > 0
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-[#0f5e43]/40 text-[#0f5e43] dark:text-emerald-300'
-                : 'bg-[#f4f6f1] dark:bg-[#122820] border-transparent text-slate-700 dark:text-slate-200'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-600/35 text-emerald-700 dark:text-emerald-300'
+                : 'bg-neutral-100 dark:bg-white/[0.07] border-transparent text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/70 dark:hover:bg-white/[0.12]'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>סינון</span>
             {activeFilterCount > 0 && (
-              <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#0f5e43] text-white text-[10px] font-extrabold inline-flex items-center justify-center">
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold inline-flex items-center justify-center">
                 {activeFilterCount}
               </span>
             )}
@@ -768,12 +805,12 @@ export function DatingSubsite({
             type="button"
             onClick={() => setMatchesModalOpen(true)}
             aria-label="התאמות וחיבורים"
-            className="relative h-8 px-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 hover:bg-rose-100 dark:hover:bg-rose-950/55 text-rose-700 dark:text-rose-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+            className="relative h-8 px-2.5 rounded-full bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors duration-150 active:scale-[0.98] cursor-pointer"
           >
             <Heart className="w-3.5 h-3.5 fill-current" />
             <span className="hidden sm:inline">התאמות</span>
             {matchedProfiles.length > 0 && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
                 {matchedProfiles.length}
               </span>
             )}
@@ -783,16 +820,16 @@ export function DatingSubsite({
             type="button"
             onClick={() => setProfileModalOpen(true)}
             aria-label="פרופיל שלי"
-            className="h-8 px-2.5 rounded-xl bg-[#f4f6f1] dark:bg-[#122820] hover:bg-[#e8ede5] dark:hover:bg-[#19352b] text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+            className="h-8 px-2.5 rounded-full bg-neutral-100 dark:bg-white/[0.07] hover:bg-neutral-200/70 dark:hover:bg-white/[0.12] text-neutral-800 dark:text-neutral-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors duration-150 active:scale-[0.98] cursor-pointer"
           >
-            <User className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400" />
+            <User className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span className="hidden sm:inline">פרופיל שלי</span>
           </button>
         </div>
 
         {/* Lightweight Filter Popover (Age / City / Gender) */}
         {filterPopoverOpen && (
-          <div className="absolute left-2.5 top-[calc(100%+8px)] z-30 w-72 rounded-2xl bg-white/96 dark:bg-[#0d1e19]/96 border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl p-3.5 space-y-3">
+          <div className="absolute end-2.5 top-[calc(100%+8px)] z-30 w-72 rounded-2xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.22)] p-3.5 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold text-slate-900 dark:text-white">סינון מהיר</span>
               <button
@@ -916,18 +953,18 @@ export function DatingSubsite({
         </div>
       )}
 
-      {/* ── CENTERED SWIPEABLE PORTRAIT CARD STACK ── */}
+      {/* ── CENTERED TALL PHOTO-FIRST SWIPE STACK (Tinder / Bumble iOS Style) ── */}
       <div className="flex flex-col items-center justify-center pt-1">
         {isLoadingProfiles ? (
-          <div className="w-full max-w-[400px] aspect-[3/4] max-h-[62vh] min-h-[410px] rounded-3xl bg-slate-200/80 dark:bg-[#132922] animate-pulse" />
+          <div className="w-full max-w-[392px] h-[min(68dvh,560px)] min-h-[460px] rounded-3xl bg-neutral-200/80 dark:bg-neutral-800 animate-pulse" />
         ) : profilesError ? (
-          <div className="w-full max-w-[400px] rounded-3xl bg-white/90 dark:bg-[#0d1e19]/92 border border-[#e2e5dc] dark:border-[#1c352c] p-8 text-center space-y-3">
-            <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{profilesError}</p>
+          <div className="w-full max-w-[392px] rounded-3xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 p-8 text-center space-y-3 shadow-sm">
+            <p className="text-sm font-bold text-neutral-800 dark:text-neutral-100">{profilesError}</p>
             {onRetryProfiles && (
               <button
                 type="button"
                 onClick={onRetryProfiles}
-                className="h-9 px-4 rounded-xl bg-[#0f5e43] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                className="h-9 px-4 rounded-full bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors active:scale-[0.98] cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>נסה שוב</span>
@@ -935,15 +972,15 @@ export function DatingSubsite({
             )}
           </div>
         ) : !activeProfile ? (
-          <div className="w-full max-w-[400px] rounded-3xl bg-white/92 dark:bg-[#0d1e19]/92 border border-[#e2e5dc] dark:border-[#1c352c] p-8 text-center space-y-3.5 shadow-lg">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+          <div className="w-full max-w-[392px] rounded-3xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 p-8 text-center space-y-3.5 shadow-lg">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
               <Sparkles className="w-6 h-6" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <h2 className="text-base font-bold text-neutral-900 dark:text-white">
                 עברת על כל הפרופילים בסינון הזה
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
                 אפשר להרחיב את הסינון או לרענן את החפיסה כדי לראות שוב פרופילים חדשים.
               </p>
             </div>
@@ -954,7 +991,7 @@ export function DatingSubsite({
                 setCityFilter('הכל');
                 handleReshuffleDeck();
               }}
-              className="h-10 px-5 rounded-xl bg-gradient-to-l from-rose-500 to-pink-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+              className="h-10 px-5 rounded-full bg-gradient-to-l from-rose-500 to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-transform active:scale-[0.98] cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>רענן את חפיסת הכרטיסים</span>
@@ -962,23 +999,27 @@ export function DatingSubsite({
           </div>
         ) : (
           <>
-            <div className="relative w-full max-w-[400px] aspect-[3/4] max-h-[62vh] min-h-[410px] select-none">
-              {/* Next Card Peeking Cleanly Behind */}
+            <div className="relative w-full max-w-[392px] h-[min(68dvh,560px)] min-h-[460px] select-none">
+              {/* Next Card Peeking Cleanly Behind (scales up smoothly as front card drags) */}
               {nextProfile && (
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 rounded-[28px] overflow-hidden bg-slate-900 border border-white/20 shadow-xl scale-[0.95] translate-y-3 opacity-80 pointer-events-none transition-transform duration-300"
+                  style={{
+                    transform: `scale(${(0.94 + dragProgress * 0.04).toFixed(3)}) translateY(${Math.round(12 - dragProgress * 8)}px)`,
+                    opacity: Number((0.75 + dragProgress * 0.22).toFixed(2)),
+                  }}
+                  className="absolute inset-0 rounded-3xl overflow-hidden bg-neutral-900 border border-neutral-200/70 dark:border-white/10 shadow-lg pointer-events-none transition-transform duration-150"
                 >
                   <img
                     src={nextGallery[0]}
                     alt=""
                     className="w-full h-full object-cover object-top"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
                 </div>
               )}
 
-              {/* Active Front Swipeable Portrait Card */}
+              {/* Active Front Swipeable Portrait Card (Photo fills ~90% of the card, zero backdrop blur) */}
               <div
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
@@ -989,15 +1030,20 @@ export function DatingSubsite({
                   setDragOffset({ x: 0, y: 0 });
                 }}
                 style={cardTransformStyle}
-                className={`absolute inset-0 rounded-[28px] overflow-hidden bg-slate-900 border border-white/25 shadow-[0_22px_48px_rgba(7,19,16,0.34)] touch-none cursor-grab active:cursor-grabbing ${
+                className={`absolute inset-0 rounded-3xl overflow-hidden bg-neutral-950 border border-neutral-200/70 dark:border-white/15 shadow-[0_24px_56px_-14px_rgba(0,0,0,0.34)] touch-none cursor-grab active:cursor-grabbing ${
                   isDragging ? '' : 'transition-all duration-300 ease-out'
                 }`}
               >
-                {/* Crisp Full-Bleed Portrait Photo */}
+                {/* Full-Bleed Portrait Photo */}
                 <img
                   src={
                     brokenPhotos[`${activeProfile.uid}:${photoIndex}`]
-                      ? FEMALE_PORTRAITS[hashString(activeProfile.uid) % FEMALE_PORTRAITS.length]
+                      ? (inferProfileGender(activeProfile) === 'female' ? FEMALE_PORTRAITS : MALE_PORTRAITS)[
+                          hashString(activeProfile.uid) %
+                            (inferProfileGender(activeProfile) === 'female'
+                              ? FEMALE_PORTRAITS.length
+                              : MALE_PORTRAITS.length)
+                        ]
                       : activeGallery[photoIndex] || activeGallery[0]
                   }
                   alt={activeProfile.displayName}
@@ -1012,89 +1058,99 @@ export function DatingSubsite({
                   className="w-full h-full object-cover object-top"
                 />
 
-                {/* Smooth Dark Bottom Gradient for Minimalist Overlay Legibility */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/88 via-black/22 to-black/25 pointer-events-none" />
+                {/* Subtle Top Scrim (just for progress bar contrast) + Clean Bottom Gradient */}
+                <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/45 to-transparent pointer-events-none" />
+                <div className="absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-black/92 via-black/55 to-transparent pointer-events-none" />
 
                 {/* Tinder-Style Top Segmented Photo Progress Bars */}
-                <div className="absolute top-2.5 inset-x-3 z-20 flex items-center gap-1.5 pointer-events-none">
+                <div className="absolute top-3 inset-x-3.5 z-20 flex items-center gap-1.5 pointer-events-none">
                   {activeGallery.map((_, i) => (
                     <span
                       key={i}
-                      className={`h-1 flex-1 rounded-full transition-colors ${
+                      className={`h-[3.5px] flex-1 rounded-full transition-colors duration-150 ${
                         i === photoIndex ? 'bg-white shadow-xs' : 'bg-white/35'
                       }`}
                     />
                   ))}
                 </div>
 
-                {/* Swipe Tilt Stamp Overlays (אהבתי / דלג) */}
-                {likeStampOpacity > 0.12 && (
+                {/* Subtle Swipe Stamp Pills (לייק / דלג) Fading In On Drag */}
+                {likeStampOpacity > 0.05 && (
                   <div
                     style={{ opacity: likeStampOpacity }}
-                    className="absolute top-12 right-5 z-20 px-3.5 py-1 rounded-xl border-4 border-emerald-400 text-emerald-300 text-xl font-black tracking-wide rotate-12 pointer-events-none bg-black/25"
+                    className="absolute top-12 end-4 z-20 px-4 py-1.5 rounded-full border-2 border-emerald-400 bg-black/65 text-emerald-300 text-lg font-extrabold tracking-wide -rotate-12 pointer-events-none shadow-lg"
                   >
-                    אהבתי ❤️
+                    לייק ♥
                   </div>
                 )}
-                {passStampOpacity > 0.12 && (
+                {passStampOpacity > 0.05 && (
                   <div
                     style={{ opacity: passStampOpacity }}
-                    className="absolute top-12 left-5 z-20 px-3.5 py-1 rounded-xl border-4 border-rose-400 text-rose-300 text-xl font-black tracking-wide -rotate-12 pointer-events-none bg-black/25"
+                    className="absolute top-12 start-4 z-20 px-4 py-1.5 rounded-full border-2 border-rose-400 bg-black/65 text-rose-300 text-lg font-extrabold tracking-wide rotate-12 pointer-events-none shadow-lg"
                   >
                     דלג ✕
                   </div>
                 )}
 
-                {/* Top Corner Online Status Dot */}
-                <div className="absolute top-6 right-3.5 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 border border-white/15 text-[11px] font-bold text-white pointer-events-none">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>מחובר/ת</span>
-                </div>
-
-                {/* Small Info / More Details Toggle Button in Card Corner */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDetailsOpen((v) => !v);
-                  }}
-                  aria-label="עוד פרטים על הפרופיל"
-                  className="absolute top-6 left-3.5 z-20 h-8 px-2.5 rounded-full bg-black/50 hover:bg-black/70 border border-white/20 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
-                >
-                  <Info className="w-3.5 h-3.5" />
-                  <span>עוד פרטים</span>
-                </button>
-
-                {/* Minimalist Bottom Photo Overlay (Name + Age, City/Distance, 2-3 Short Vibe Pills ONLY) */}
-                <div className="absolute inset-x-0 bottom-0 z-10 p-4 text-white space-y-2 pointer-events-none">
+                {/* Minimalist Bottom Info Overlay (Name, Age, Hub/City, 1-line Bio, 2-3 Tiny Interest Pills) */}
+                <div className="absolute inset-x-0 bottom-0 z-10 px-4 pt-6 pb-4 text-white space-y-2 pointer-events-none">
                   <div className="flex items-end justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h2 className="text-2xl font-black tracking-tight drop-shadow truncate">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <h2 className="text-[25px] leading-[1.12] font-bold tracking-tight drop-shadow-xs truncate">
                           {activeProfile.displayName}
                         </h2>
                         {typeof activeProfile.datingAge === 'number' && activeProfile.datingAge >= 18 && (
-                          <span className="text-xl font-semibold text-white/90 tabular-nums">
+                          <span className="text-[22px] leading-none font-normal text-white/90 tabular-nums shrink-0">
                             {activeProfile.datingAge}
                           </span>
                         )}
                         <BadgeCheck className="w-5 h-5 text-sky-400 shrink-0" />
+                        <span
+                          className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                          title="מחובר/ת"
+                        />
                       </div>
-                      <div className="flex items-center gap-1.5 text-xs font-medium text-white/85 mt-0.5">
+
+                      <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-white/90">
                         <MapPin className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-                        <span>{activeProfile.city || 'תל אביב-יפו'}</span>
-                        <span>•</span>
-                        <span>{distanceKm} ק״מ ממך</span>
+                        <span className="truncate">{formatHubCityLabel(activeProfile.city)}</span>
+                        {distanceKm !== null && distanceKm < 180 && (
+                          <>
+                            <span className="text-white/50">·</span>
+                            <span className="text-white/75 shrink-0">{distanceKm} ק״מ</span>
+                          </>
+                        )}
                       </div>
+
+                      {activeProfile.bio && (
+                        <p className="text-[12.5px] leading-[1.45] text-white/88 line-clamp-1">
+                          {activeProfile.bio}
+                        </p>
+                      )}
                     </div>
+
+                    {/* Clean Tap-to-Expand Details Chevron */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDetailsOpen((v) => !v);
+                      }}
+                      aria-label="פרטים נוספים ותמונות"
+                      title="פרטים נוספים ותמונות"
+                      className="pointer-events-auto w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-white inline-flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer"
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                    </button>
                   </div>
 
-                  {/* 2-3 Short Vibe Pills */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {resolveVibePills(activeProfile).map((vibe) => (
+                  {/* 2-3 Tiny Interest Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {resolveVibePills(activeProfile).slice(0, 3).map((vibe) => (
                       <span
                         key={vibe}
-                        className="px-2.5 py-0.5 rounded-full bg-white/18 border border-white/20 text-[11px] font-bold text-white"
+                        className="px-2.5 py-0.5 rounded-full bg-black/50 border border-white/20 text-[11px] font-medium text-white/95"
                       >
                         {vibe}
                       </span>
@@ -1102,49 +1158,77 @@ export function DatingSubsite({
                   </div>
                 </div>
 
-                {/* Slide-Up Full Details Sheet (Only Visible When Tapped) */}
+                {/* Slide-Up Full Details & Photos Sheet (Solid Elevated Surface — Zero Blur) */}
                 {detailsOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute inset-x-0 bottom-0 z-30 max-h-[78%] rounded-t-3xl bg-white/96 dark:bg-[#0d1e19]/96 text-slate-900 dark:text-white p-4 overflow-y-auto space-y-3 shadow-2xl animate-in slide-in-from-bottom-4 duration-200"
+                    className="absolute inset-x-0 bottom-0 z-30 max-h-[82%] rounded-t-3xl bg-white dark:bg-[#1c1c1e] text-neutral-900 dark:text-white border-t border-neutral-200/70 dark:border-white/10 p-4 overflow-y-auto space-y-3 shadow-2xl"
                   >
-                    <div className="flex items-center justify-between border-b border-[#ecefe8] dark:border-[#1c352c] pb-2">
-                      <div>
-                        <div className="text-sm font-extrabold">
+                    <div className="flex items-center justify-between border-b border-neutral-200/70 dark:border-white/10 pb-2.5">
+                      <div className="min-w-0">
+                        <div className="text-[15px] leading-tight font-bold truncate">
                           {activeProfile.displayName}
                           {typeof activeProfile.datingAge === 'number' && activeProfile.datingAge >= 18
                             ? `, ${activeProfile.datingAge}`
                             : ''}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {activeProfile.city || 'ישראל'} · {distanceKm} ק״מ ממך
+                        <div className="text-[11.5px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          {formatHubCityLabel(activeProfile.city)}
+                          {distanceKm !== null && distanceKm < 180 ? ` · ${distanceKm} ק״מ ממך` : ''}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => setDetailsOpen(false)}
                         aria-label="סגור פרטים"
-                        className="w-8 h-8 rounded-full bg-slate-100 dark:bg-[#132922] flex items-center justify-center"
+                        className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-white/10 hover:bg-neutral-200/70 dark:hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                       >
                         <ChevronDown className="w-4 h-4" />
                       </button>
                     </div>
 
+                    {/* Interactive Photo Strip inside Details */}
+                    {activeGallery.length > 1 && (
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {activeGallery.map((imgSrc, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              setPhotoIndex(idx);
+                              setDetailsOpen(false);
+                            }}
+                            className={`relative aspect-[4/3] rounded-xl overflow-hidden border transition-all active:scale-[0.98] cursor-pointer ${
+                              idx === photoIndex
+                                ? 'border-rose-500 ring-1 ring-rose-500'
+                                : 'border-neutral-200/70 dark:border-white/10 opacity-85 hover:opacity-100'
+                            }`}
+                          >
+                            <img
+                              src={imgSrc}
+                              alt={`${activeProfile.displayName} ${idx + 1}`}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     {activeProfile.bio && (
-                      <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                      <p className="text-[13px] leading-[1.5] text-neutral-700 dark:text-neutral-200">
                         {activeProfile.bio}
                       </p>
                     )}
 
                     {activeProfile.datingLookingFor && (
-                      <div className="rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-800/40 px-3 py-2 text-xs">
-                        <span className="font-bold text-rose-700 dark:text-rose-300 ml-1">מחפש/ת:</span>
-                        <span className="text-slate-700 dark:text-slate-200">{activeProfile.datingLookingFor}</span>
+                      <div className="rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200/70 dark:border-rose-800/40 px-3 py-2 text-xs">
+                        <span className="font-bold text-rose-700 dark:text-rose-300 me-1">מחפש/ת:</span>
+                        <span className="text-neutral-800 dark:text-neutral-100">{activeProfile.datingLookingFor}</span>
                       </div>
                     )}
 
-                    <div className="rounded-xl bg-[#f6f4ee] dark:bg-[#132922] px-3 py-2 text-xs text-slate-700 dark:text-slate-200 flex items-start gap-2">
-                      <Quote className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="rounded-xl bg-neutral-100 dark:bg-white/[0.06] px-3 py-2 text-xs text-neutral-700 dark:text-neutral-200 flex items-start gap-2">
+                      <Quote className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
                       <span>שובר קרח: קפה של בוקר בים או דרינק ספונטני בערב?</span>
                     </div>
 
@@ -1158,10 +1242,10 @@ export function DatingSubsite({
                           }
                           void onStartDirectChat(
                             { uid: activeProfile.uid, displayName: activeProfile.displayName },
-                            `היי ${activeProfile.displayName}! ראיתי את הפרופיל שלך בהיכרויות של ChatFXP 👋`,
+                            `היי ${activeProfile.displayName}! ראיתי את הפרופיל שלך בהיכרויות 👋`,
                           );
                         }}
-                        className="flex-1 h-9 rounded-xl bg-[#0f5e43] hover:bg-[#0a4632] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                        className="flex-1 h-9 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] cursor-pointer"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
                         <span>שלח הודעה מהירה</span>
@@ -1169,7 +1253,7 @@ export function DatingSubsite({
                       <button
                         type="button"
                         onClick={() => handleBlockProfile(activeProfile)}
-                        className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-600 dark:text-slate-300 hover:text-rose-600 text-xs font-bold inline-flex items-center gap-1"
+                        className="h-9 px-3 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 hover:text-rose-600 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         <Ban className="w-3.5 h-3.5" />
                         <span>חסום</span>
@@ -1178,7 +1262,7 @@ export function DatingSubsite({
                         <button
                           type="button"
                           onClick={() => onReportProfile(activeProfile)}
-                          className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-[#132922] text-slate-500 hover:text-rose-600 text-xs font-bold inline-flex items-center gap-1"
+                          className="h-9 px-3 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-500 hover:text-rose-600 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <Flag className="w-3.5 h-3.5" />
                           <span>דווח</span>
@@ -1190,160 +1274,167 @@ export function DatingSubsite({
               </div>
             </div>
 
-            {/* ── CLEAN CIRCULAR ACTION DOCK BELOW THE CARD ── */}
-            <div className="mt-5 flex items-center justify-center gap-3 sm:gap-4">
-              <button
-                type="button"
-                onClick={handleRewind}
-                aria-label="חזור לכרטיס הקודם"
-                title="חזור"
-                className="w-11 h-11 rounded-full bg-white dark:bg-[#0d1e19] border border-amber-300/60 dark:border-amber-600/40 text-amber-600 dark:text-amber-400 shadow-md hover:scale-105 active:scale-95 transition-transform flex items-center justify-center"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-
+            {/* ── CLEAN FLOATING ROUND ACTION BAR (Pass X · Super ★ · Like ♥ · Undo/Refresh) ── */}
+            <div className="mt-4 flex items-center justify-center gap-3.5 sm:gap-4">
+              {/* Pass X */}
               <button
                 type="button"
                 onClick={() => commitSwipe('pass')}
                 aria-label="דלג"
                 title="דלג"
-                className="w-14 h-14 rounded-full bg-white dark:bg-[#0d1e19] border-2 border-rose-400/70 text-rose-500 shadow-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:scale-105 active:scale-95 transition-all flex items-center justify-center"
+                className="w-14 h-14 rounded-full bg-white dark:bg-[#1c1c1e] border border-neutral-200/80 dark:border-white/12 text-rose-500 shadow-[0_8px_24px_rgba(0,0,0,0.12)] hover:bg-rose-50 dark:hover:bg-rose-950/35 hover:scale-105 active:scale-95 transition-all duration-150 flex items-center justify-center cursor-pointer"
               >
-                <X className="w-7 h-7 stroke-[2.5]" />
+                <X className="w-7 h-7 stroke-[2.6]" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => commitSwipe('friend')}
-                aria-label="חברות"
-                title="חברות"
-                className="w-12 h-12 rounded-full bg-white dark:bg-[#0d1e19] border-2 border-teal-400/70 text-teal-600 dark:text-teal-400 shadow-md hover:bg-teal-50 dark:hover:bg-teal-950/40 hover:scale-105 active:scale-95 transition-all flex items-center justify-center"
-              >
-                <Handshake className="w-5 h-5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => commitSwipe('like')}
-                aria-label="אהבתי"
-                title="אהבתי"
-                className="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/30 hover:scale-105 active:scale-95 transition-all flex items-center justify-center"
-              >
-                <Heart className="w-7 h-7 fill-current" />
-              </button>
-
+              {/* Super / Star */}
               <button
                 type="button"
                 onClick={() => commitSwipe('super')}
                 aria-label="סופר לייק"
-                title="סופר"
-                className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-md shadow-amber-400/30 hover:scale-105 active:scale-95 transition-all flex items-center justify-center"
+                title="סופר לייק"
+                className="w-11 h-11 rounded-full bg-white dark:bg-[#1c1c1e] border border-neutral-200/80 dark:border-white/12 text-sky-500 shadow-[0_8px_20px_rgba(0,0,0,0.10)] hover:bg-sky-50 dark:hover:bg-sky-950/35 hover:scale-105 active:scale-95 transition-all duration-150 flex items-center justify-center cursor-pointer"
               >
                 <Star className="w-5 h-5 fill-current" />
+              </button>
+
+              {/* Like ♥ */}
+              <button
+                type="button"
+                onClick={() => commitSwipe('like')}
+                aria-label="לייק"
+                title="לייק"
+                className="w-14 h-14 rounded-full bg-gradient-to-br from-rose-500 to-pink-500 text-white shadow-[0_10px_28px_rgba(244,63,94,0.36)] hover:scale-105 active:scale-95 transition-all duration-150 flex items-center justify-center cursor-pointer"
+              >
+                <Heart className="w-7 h-7 fill-current" />
+              </button>
+
+              {/* Tiny Refresh / Undo Button */}
+              <button
+                type="button"
+                onClick={handleUndoOrRefresh}
+                aria-label={historyStack.length > 0 ? 'חזור לכרטיס הקודם' : 'רענן את חפיסת הכרטיסים'}
+                title={historyStack.length > 0 ? 'חזור לכרטיס הקודם' : 'ערבב חפיסה'}
+                className="w-10 h-10 rounded-full bg-white dark:bg-[#1c1c1e] border border-neutral-200/80 dark:border-white/12 text-amber-500 shadow-[0_6px_18px_rgba(0,0,0,0.10)] hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:scale-105 active:scale-95 transition-all duration-150 flex items-center justify-center cursor-pointer"
+              >
+                {historyStack.length > 0 ? (
+                  <RotateCcw className="w-4 h-4" />
+                ) : (
+                  <RefreshCw className="w-4 h-4" />
+                )}
               </button>
             </div>
           </>
         )}
       </div>
 
-      {/* ── MATCHES SHEET MODAL ── */}
-      {matchesModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
-          onClick={() => setMatchesModalOpen(false)}
-        >
+      {/* ── MATCHES SHEET MODAL (Portal-Rendered, Zero Blur) ── */}
+      {matchesModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[78vh] rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl flex flex-col overflow-hidden"
+            dir="rtl"
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-[120] bg-black/55 flex items-center justify-center p-4 pt-16 sm:pt-8"
+            onClick={() => setMatchesModalOpen(false)}
           >
-            <div className="px-4 py-3 border-b border-[#ecefe8] dark:border-[#1c352c] flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
-                <Heart className="w-4 h-4 text-rose-500 fill-current" />
-                <span>התאמות ולייקים ({matchedProfiles.length})</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMatchesModalOpen(false)}
-                className="p-1.5 rounded-xl bg-slate-100 dark:bg-[#132922]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-3 overflow-y-auto space-y-2">
-              {matchedProfiles.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                  עדיין אין התאמות — החליקו ימינה על פרופילים שאהבתם כדי להתחיל שיחה!
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md max-h-[82vh] rounded-3xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="px-4 py-3 border-b border-neutral-200/70 dark:border-white/10 flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-bold text-neutral-900 dark:text-white">
+                  <Heart className="w-4 h-4 text-rose-500 fill-current" />
+                  <span>התאמות ולייקים ({matchedProfiles.length})</span>
                 </div>
-              ) : (
-                matchedProfiles.map((p) => {
-                  const openers = buildQuickOpenersForMatch(p);
-                  return (
-                    <div
-                      key={p.uid}
-                      className="rounded-2xl p-3 bg-[#f6f4ee] dark:bg-[#132922] border border-[#e2e5dc] dark:border-[#1c352c] flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <UserAvatar src={resolveProfileGallery(p)[0]} name={p.displayName} size="md" />
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                            {p.displayName}
-                            {typeof p.datingAge === 'number' && p.datingAge >= 18 ? `, ${p.datingAge}` : ''}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {p.city || 'ישראל'}
+                <button
+                  type="button"
+                  onClick={() => setMatchesModalOpen(false)}
+                  aria-label="סגור"
+                  className="p-1.5 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-3 overflow-y-auto space-y-2">
+                {matchedProfiles.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                    עדיין אין התאמות — החליקו ימינה על פרופילים שאהבתם כדי להתחיל שיחה!
+                  </div>
+                ) : (
+                  matchedProfiles.map((p) => {
+                    const openers = buildQuickOpenersForMatch(p);
+                    return (
+                      <div
+                        key={p.uid}
+                        className="rounded-2xl p-3 bg-neutral-50 dark:bg-white/[0.04] border border-neutral-200/70 dark:border-white/10 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <UserAvatar src={resolveProfileGallery(p)[0]} name={p.displayName} size="md" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-neutral-900 dark:text-white truncate">
+                              {p.displayName}
+                              {typeof p.datingAge === 'number' && p.datingAge >= 18 ? `, ${p.datingAge}` : ''}
+                            </div>
+                            <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                              {formatHubCityLabel(p.city)}
+                            </div>
                           </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMatchesModalOpen(false);
+                            void onStartDirectChat(
+                              { uid: p.uid, displayName: p.displayName },
+                              openers[0] || `היי ${p.displayName}! איזה כיף שהתאמנו 👋`,
+                            );
+                          }}
+                          className="h-8 px-3 rounded-full bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 shrink-0 active:scale-[0.98] cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>צ׳אט</span>
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMatchesModalOpen(false);
-                          void onStartDirectChat(
-                            { uid: p.uid, displayName: p.displayName },
-                            openers[0] || `היי ${p.displayName}! איזה כיף שהתאמנו 👋`,
-                          );
-                        }}
-                        className="h-8 px-3 rounded-xl bg-[#0f5e43] text-white text-xs font-bold inline-flex items-center gap-1 shrink-0"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>צ׳אט</span>
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── MY DATING PROFILE MODAL ── */}
-      {profileModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
-          onClick={() => setProfileModalOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0d1e19] border border-[#e2e5dc] dark:border-[#1c352c] shadow-2xl overflow-hidden"
-          >
-            <div className="px-4 py-3 border-b border-[#ecefe8] dark:border-[#1c352c] flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
-                <Briefcase className="w-4 h-4 text-[#0f5e43] dark:text-emerald-400" />
-                <span>כרטיס ההיכרויות שלי</span>
+                    );
+                  })
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => setProfileModalOpen(false)}
-                className="p-1.5 rounded-xl bg-slate-100 dark:bg-[#132922]"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* ── MY DATING PROFILE MODAL (Portal-Rendered, Zero Blur) ── */}
+      {profileModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            dir="rtl"
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-[120] bg-black/55 flex items-center justify-center p-4 pt-16 sm:pt-8"
+            onClick={() => setProfileModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-2xl"
+            >
+              <div className="px-4 py-3 border-b border-neutral-200/70 dark:border-white/10 flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-bold text-neutral-900 dark:text-white">
+                  <Briefcase className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>כרטיס ההיכרויות שלי</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setProfileModalOpen(false)}
+                  aria-label="סגור"
+                  className="p-1.5 rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
             <form onSubmit={handleSaveProfileSubmit} className="p-4 space-y-3">
               <button
@@ -1424,9 +1515,10 @@ export function DatingSubsite({
                 <span>{savingProfile ? 'שומר...' : 'שמור כרטיס'}</span>
               </button>
             </form>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {instagramModalOpen && (
         <InstagramDatingBuilderModal
