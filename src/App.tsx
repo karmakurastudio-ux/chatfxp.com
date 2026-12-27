@@ -7814,14 +7814,14 @@ export function App() {
                     }
                   : undefined
               }
-              className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+              aria-label="מניות וקריפטו"
+              className={`h-9 w-9 rounded-xl text-xs font-bold inline-flex items-center justify-center whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                 activeDockPopover === 'stocks'
                   ? ''
                   : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
               }`}
             >
-              <TrendingUp className="w-3.5 h-3.5 shrink-0 text-[var(--theme-accent)]" />
-              <span className="hidden xl:inline">מניות</span>
+              <TrendingUp className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
             </button>
 
             <button
@@ -7830,6 +7830,7 @@ export function App() {
               data-dock-popover-trigger="news"
               onClick={(e) => toggleDockPopover('news', e.currentTarget)}
               aria-expanded={activeDockPopover === 'news'}
+              aria-label="חדשות ומבזקים"
               title="חדשות ומבזקים"
               style={
                 activeDockPopover === 'news'
@@ -7840,14 +7841,13 @@ export function App() {
                     }
                   : undefined
               }
-              className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+              className={`h-9 w-9 rounded-xl text-xs font-bold inline-flex items-center justify-center whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                 activeDockPopover === 'news'
                   ? ''
                   : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
               }`}
             >
-              <Flame className="w-3.5 h-3.5 shrink-0 text-[var(--theme-accent)]" />
-              <span className="hidden xl:inline">חדשות</span>
+              <Flame className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
             </button>
 
             <button

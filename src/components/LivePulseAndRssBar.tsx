@@ -893,6 +893,8 @@ export function ContextRssAutoFlipBar({
 
   const currentArticle = !isMarketTab && activeArticles.length > 0 ? activeArticles[index % activeArticles.length] : null;
   const currentQuote = isMarketTab && activeMarkets.length > 0 ? activeMarkets[index % activeMarkets.length] : null;
+  const currentSourceName = currentArticle ? cleanDisplayText(currentArticle.sourceName) : '';
+  const currentHeadlineText = currentArticle ? cleanDisplayText(currentArticle.title) : '';
 
   return (
     <>
@@ -918,7 +920,7 @@ export function ContextRssAutoFlipBar({
                 type="button"
                 onClick={() => setTab(t.id)}
                 style={active ? { color: 'var(--theme-accent-text)' } : undefined}
-                className={`h-7 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`h-7 px-2 rounded-lg text-[11.5px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   active
                     ? 'bg-white dark:bg-[#132922] shadow-xs'
                     : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -994,7 +996,7 @@ export function ContextRssAutoFlipBar({
                 }}
               >
                 <Flame className="w-3.5 h-3.5 shrink-0" />
-                <span>{cleanDisplayText(currentArticle.sourceName)}</span>
+                <span>{currentSourceName}</span>
               </button>
               <button
                 type="button"
@@ -1008,13 +1010,14 @@ export function ContextRssAutoFlipBar({
                 }}
                 aria-expanded={headlinesPopoverOpen}
                 className="flex-1 min-w-0 text-right py-1 px-1.5 cursor-pointer group/hl"
-                title={`${cleanDisplayText(currentArticle.title)} — לחץ לרשימת הכותרות האחרונות`}
+                title={`${currentHeadlineText} — לחץ לרשימת הכותרות האחרונות`}
               >
                 <span
                   key={`${tab}-${currentArticle.id || index}`}
+                  dir="auto"
                   className="block w-full truncate text-[13.5px] lg:text-[14.5px] font-semibold leading-snug text-slate-900 dark:text-[#eef5ee] group-hover/hl:text-[var(--theme-accent-text)] transition-colors"
                 >
-                  {cleanDisplayText(currentArticle.title)}
+                  {currentHeadlineText}
                 </span>
               </button>
             </>
@@ -1029,7 +1032,7 @@ export function ContextRssAutoFlipBar({
             {currentArticle && !compactOnScroll && (
               <button
                 type="button"
-                onClick={() => onStartTopicFromHeadline(cleanDisplayText(currentArticle.title), currentArticle.link || '')}
+                onClick={() => onStartTopicFromHeadline(currentHeadlineText, currentArticle.link || '')}
                 className="hidden lg:inline-flex items-center gap-1 h-6.5 px-2 rounded-md text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:text-[#0b4f38] dark:hover:text-emerald-300 hover:bg-emerald-500/12 whitespace-nowrap transition-colors"
                 title="פתח דיון בקהילה על מבזק זה"
               >
@@ -1135,11 +1138,11 @@ export function ContextRssAutoFlipBar({
                         {i + 1}
                       </span>
                       <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-[13px] font-semibold text-slate-950 dark:text-[#f2f7f2] leading-snug">
+                        <p dir="auto" className="text-[13px] font-semibold text-slate-950 dark:text-[#f2f7f2] leading-snug">
                           {cleanDisplayText(art.title)}
                         </p>
                         {art.summary && (
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300/85 line-clamp-1">
+                          <p dir="auto" className="text-[11px] text-slate-600 dark:text-slate-300/85 line-clamp-1">
                             {cleanDisplayText(art.summary)}
                           </p>
                         )}

@@ -123,9 +123,12 @@ function decodeNumericCodePoint(codePoint: number): string {
 }
 
 const ENTITY_PATTERN = /&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]+);/g;
+// Handles malformed feeds omitting the trailing semicolon (e.g. "&#034כומתת") or reversing "#" and digits in RTL ("&034#;")
+const MALFORMED_NUMERIC_ENTITY_PATTERN = /&#(x[0-9a-fA-F]{2,6}|\d{2,5})(?=[^0-9a-fA-F;]|$)|&(\d{2,5})#;/g;
+const INVISIBLE_BIDI_PATTERN = /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]+/g;
 
 function decodeEntitiesOnce(text: string): string {
-  return text.replace(ENTITY_PATTERN, (full, body: string) => {
+  const decoded = text.replace(ENTITY_PATTERN, (full, body: string) => {
     if (body.startsWith('#x') || body.startsWith('#X')) {
       const code = Number.parseInt(body.slice(2), 16);
       return decodeNumericCodePoint(code);
@@ -142,6 +145,27 @@ function decodeEntitiesOnce(text: string): string {
       return NAMED_HTML_ENTITIES[lower];
     }
     return full;
+  });
+
+  return decoded.replace(MALFORMED_NUMERIC_ENTITY_PATTERN, (full, normal?: string, reversed?: string) => {
+    if (reversed) {
+      const code = Number.parseInt(reversed, 10);
+      if (code === 34 || code === 39 || code === 38 || code === 60 || code === 62 || code === 160 || (code >= 8210 && code <= 8231)) {
+        return decodeNumericCodePoint(code);
+      }
+      return full;
+    }
+    if (!normal) return full;
+    if (normal.startsWith('x') || normal.startsWith('X')) {
+      const code = Number.parseInt(normal.slice(1), 16);
+      return code === 0x22 || code === 0x27 || code === 0x26 || code === 0xa0 || (code >= 0x2010 && code <= 0x2027)
+        ? decodeNumericCodePoint(code)
+        : full;
+    }
+    const code = Number.parseInt(normal, 10);
+    return code === 34 || code === 39 || code === 38 || code === 60 || code === 62 || code === 160 || (code >= 8210 && code <= 8231)
+      ? decodeNumericCodePoint(code)
+      : full;
   });
 }
 
@@ -177,8 +201,11 @@ export function cleanDisplayText(
   const maxLength = typeof options === 'number' ? options : options?.maxLength;
   const preserveNewlines = typeof options === 'object' ? Boolean(options?.preserveNewlines) : false;
 
-  // Iteratively unwrap CDATA/tags and decode entities (handles double-encoded RSS/API strings)
-  for (let pass = 0; pass < 3; pass += 1) {
+  // Strip invisible BiDi/zero-width marks before decoding so they never split HTML entities
+  text = text.replace(INVISIBLE_BIDI_PATTERN, '');
+
+  // Iteratively unwrap CDATA/tags and decode entities (handles deeply double-encoded RSS/API strings)
+  for (let pass = 0; pass < 6; pass += 1) {
     const prev = text;
     text = stripTagsAndWrappers(text);
     text = decodeEntitiesOnce(text);
