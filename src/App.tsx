@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { createPortal } from 'react-dom';
 import {
   createUserWithEmailAndPassword,
@@ -331,17 +332,25 @@ import type { SpiritualityModuleId } from './components/SpiritualityAndToolsHub'
 import type { LivePrayerAlertKey } from './data/prayers';
 import type { ExploreRoutePath } from './data/exploreData';
 import { ExploreRouter } from './pages/explore/ExploreRouter';
-const SpiritualityAndToolsHub = lazy(() =>
-  import('./components/SpiritualityAndToolsHub').then((m) => ({ default: m.SpiritualityAndToolsHub })),
+const SpiritualityAndToolsHub = lazyWithRetry(
+  () => import('./components/SpiritualityAndToolsHub').then((m) => ({ default: m.SpiritualityAndToolsHub })),
+  'spirituality-hub',
 );
-const TopicEntityHub = lazy(() =>
-  import('./components/TopicAndCreatorHubs').then((m) => ({ default: m.TopicEntityHub })),
+const TopicEntityHub = lazyWithRetry(
+  () => import('./components/TopicAndCreatorHubs').then((m) => ({ default: m.TopicEntityHub })),
+  'topic-entity-hub',
 );
-const CreatorProfileHub = lazy(() =>
-  import('./components/TopicAndCreatorHubs').then((m) => ({ default: m.CreatorProfileHub })),
+const CreatorProfileHub = lazyWithRetry(
+  () => import('./components/TopicAndCreatorHubs').then((m) => ({ default: m.CreatorProfileHub })),
+  'creator-profile-hub',
 );
 import { InteractiveScrollEnhancer, JungleCrittersBar } from './components/JungleCrittersBar';
-import { IsraelPrideFlagEasterEgg } from './components/IsraelPrideFlagEasterEgg';
+import {
+  IsraelPrideFlagEasterEgg,
+  LogoClickHapticOverlay,
+  type LogoClickHapticBurst,
+  type LogoHapticOrigin,
+} from './components/IsraelPrideFlagEasterEgg';
 import { jungleAudioEngine } from './utils/jungleAudioEngine';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -373,95 +382,125 @@ import { LiveCallStage, RemoteAudioBridge } from './components/LiveCallStage';
 import { P2PCallInviteOverlay } from './components/P2PCallInviteOverlay';
 
 // Lazy-loaded heavy hubs, modals, drawers & Three.js 3D animals for much faster initial load
-const PostFeedSubsite = lazy(() =>
-  import('./components/PostFeedSubsite').then((m) => ({ default: m.PostFeedSubsite })),
+const PostFeedSubsite = lazyWithRetry(
+  () => import('./components/PostFeedSubsite').then((m) => ({ default: m.PostFeedSubsite })),
+  'post-feed-subsite',
 );
-const CrossHubInboxView = lazy(() =>
-  import('./components/CrossHubInboxView').then((m) => ({ default: m.CrossHubInboxView })),
+const CrossHubInboxView = lazyWithRetry(
+  () => import('./components/CrossHubInboxView').then((m) => ({ default: m.CrossHubInboxView })),
+  'cross-hub-inbox',
 );
-const FirstLoginOnboardingModal = lazy(() =>
-  import('./components/FirstLoginOnboardingModal').then((m) => ({ default: m.FirstLoginOnboardingModal })),
+const FirstLoginOnboardingModal = lazyWithRetry(
+  () => import('./components/FirstLoginOnboardingModal').then((m) => ({ default: m.FirstLoginOnboardingModal })),
+  'first-login-onboarding',
 );
-const LoginV3Modal = lazy(() =>
-  import('./components/LoginV3Modal').then((m) => ({ default: m.LoginV3Modal })),
+const LoginV3Modal = lazyWithRetry(
+  () => import('./components/LoginV3Modal').then((m) => ({ default: m.LoginV3Modal })),
+  'login-v3-modal',
 );
-const ProfileStudioModal = lazy(() =>
-  import('./components/ProfileStudioModal').then((m) => ({ default: m.ProfileStudioModal })),
+const ProfileStudioModal = lazyWithRetry(
+  () => import('./components/ProfileStudioModal').then((m) => ({ default: m.ProfileStudioModal })),
+  'profile-studio-modal',
 );
-const MyPostsDrawer = lazy(() =>
-  import('./components/MyPostsDrawer').then((m) => ({ default: m.MyPostsDrawer })),
+const MyPostsDrawer = lazyWithRetry(
+  () => import('./components/MyPostsDrawer').then((m) => ({ default: m.MyPostsDrawer })),
+  'my-posts-drawer',
 );
-const MyPersonalSpaceModal = lazy(() =>
-  import('./components/MyPersonalSpaceModal').then((m) => ({ default: m.MyPersonalSpaceModal })),
+const MyPersonalSpaceModal = lazyWithRetry(
+  () => import('./components/MyPersonalSpaceModal').then((m) => ({ default: m.MyPersonalSpaceModal })),
+  'my-personal-space-modal',
 );
-const ApplyModeratorModal = lazy(() =>
-  import('./components/ApplyModeratorModal').then((m) => ({ default: m.ApplyModeratorModal })),
+const ApplyModeratorModal = lazyWithRetry(
+  () => import('./components/ApplyModeratorModal').then((m) => ({ default: m.ApplyModeratorModal })),
+  'apply-moderator-modal',
 );
-const ProfilePeekDrawer = lazy(() =>
-  import('./components/ProfilePeekDrawer').then((m) => ({ default: m.ProfilePeekDrawer })),
+const ProfilePeekDrawer = lazyWithRetry(
+  () => import('./components/ProfilePeekDrawer').then((m) => ({ default: m.ProfilePeekDrawer })),
+  'profile-peek-drawer',
 );
-const ContextMediaQuickModal = lazy(() =>
-  import('./components/ContextMediaManagerPanel').then((m) => ({ default: m.ContextMediaQuickModal })),
+const ContextMediaQuickModal = lazyWithRetry(
+  () => import('./components/ContextMediaManagerPanel').then((m) => ({ default: m.ContextMediaQuickModal })),
+  'context-media-quick-modal',
 );
-const ArticleReaderModal = lazy(() =>
-  import('./components/ArticleReaderModal').then((m) => ({ default: m.ArticleReaderModal })),
+const ArticleReaderModal = lazyWithRetry(
+  () => import('./components/ArticleReaderModal').then((m) => ({ default: m.ArticleReaderModal })),
+  'article-reader-modal',
 );
-const RealTimeChatPanel = lazy(() =>
-  import('./components/RealTimeChatPanel').then((m) => ({ default: m.RealTimeChatPanel })),
+const RealTimeChatPanel = lazyWithRetry(
+  () => import('./components/RealTimeChatPanel').then((m) => ({ default: m.RealTimeChatPanel })),
+  'realtime-chat-panel',
 );
-const ReelsAndVideoHub = lazy(() =>
-  import('./components/ReelsAndVideoHub').then((m) => ({ default: m.ReelsAndVideoHub })),
+const ReelsAndVideoHub = lazyWithRetry(
+  () => import('./components/ReelsAndVideoHub').then((m) => ({ default: m.ReelsAndVideoHub })),
+  'reels-video-hub',
 );
-const GamesHubSubsite = lazy(() =>
-  import('./components/GamesHubSubsite').then((m) => ({ default: m.GamesHubSubsite })),
+const GamesHubSubsite = lazyWithRetry(
+  () => import('./components/GamesHubSubsite').then((m) => ({ default: m.GamesHubSubsite })),
+  'games-hub-subsite',
 );
-const LiveElaborationModal = lazy(() =>
-  import('./components/LiveElaborationModal').then((m) => ({ default: m.LiveElaborationModal })),
+const LiveElaborationModal = lazyWithRetry(
+  () => import('./components/LiveElaborationModal').then((m) => ({ default: m.LiveElaborationModal })),
+  'live-elaboration-modal',
 );
-const JobsSubsite = lazy(() =>
-  import('./components/JobsSubsite').then((m) => ({ default: m.JobsSubsite })),
+const JobsSubsite = lazyWithRetry(
+  () => import('./components/JobsSubsite').then((m) => ({ default: m.JobsSubsite })),
+  'jobs-subsite',
 );
-const PartnersSubsite = lazy(() =>
-  import('./components/PartnersSubsite').then((m) => ({ default: m.PartnersSubsite })),
+const PartnersSubsite = lazyWithRetry(
+  () => import('./components/PartnersSubsite').then((m) => ({ default: m.PartnersSubsite })),
+  'partners-subsite',
 );
-const NightlifeSubsite = lazy(() =>
-  import('./components/NightlifeSubsite').then((m) => ({ default: m.NightlifeSubsite })),
+const NightlifeSubsite = lazyWithRetry(
+  () => import('./components/NightlifeSubsite').then((m) => ({ default: m.NightlifeSubsite })),
+  'nightlife-subsite',
 );
-const ProudSubsite = lazy(() =>
-  import('./components/ProudSubsite').then((m) => ({ default: m.ProudSubsite })),
+const ProudSubsite = lazyWithRetry(
+  () => import('./components/ProudSubsite').then((m) => ({ default: m.ProudSubsite })),
+  'proud-subsite',
 );
-const GirlsSubsite = lazy(() =>
-  import('./components/GirlsSubsite').then((m) => ({ default: m.GirlsSubsite })),
+const GirlsSubsite = lazyWithRetry(
+  () => import('./components/GirlsSubsite').then((m) => ({ default: m.GirlsSubsite })),
+  'girls-subsite',
 );
-const DatingSubsite = lazy(() =>
-  import('./components/DatingSubsite').then((m) => ({ default: m.DatingSubsite })),
+const DatingSubsite = lazyWithRetry(
+  () => import('./components/DatingSubsite').then((m) => ({ default: m.DatingSubsite })),
+  'dating-subsite',
 );
-const ShlishSubsite = lazy(() =>
-  import('./components/ShlishSubsite').then((m) => ({ default: m.ShlishSubsite })),
+const ShlishSubsite = lazyWithRetry(
+  () => import('./components/ShlishSubsite').then((m) => ({ default: m.ShlishSubsite })),
+  'shlish-subsite',
 );
-const BabyleeSubsite = lazy(() =>
-  import('./components/BabyleeSubsite').then((m) => ({ default: m.BabyleeSubsite })),
+const BabyleeSubsite = lazyWithRetry(
+  () => import('./components/BabyleeSubsite').then((m) => ({ default: m.BabyleeSubsite })),
+  'babylee-subsite',
 );
-const NewsSecuritySubsite = lazy(() =>
-  import('./components/NewsSecuritySubsite').then((m) => ({ default: m.NewsSecuritySubsite })),
+const NewsSecuritySubsite = lazyWithRetry(
+  () => import('./components/NewsSecuritySubsite').then((m) => ({ default: m.NewsSecuritySubsite })),
+  'news-security-subsite',
 );
-const StageSubsite = lazy(() =>
-  import('./components/StageSubsite').then((m) => ({ default: m.StageSubsite })),
+const StageSubsite = lazyWithRetry(
+  () => import('./components/StageSubsite').then((m) => ({ default: m.StageSubsite })),
+  'stage-subsite',
 );
-const SchoolSuxSubsite = lazy(() =>
-  import('./components/SchoolSuxSubsite').then((m) => ({ default: m.SchoolSuxSubsite })),
+const SchoolSuxSubsite = lazyWithRetry(
+  () => import('./components/SchoolSuxSubsite').then((m) => ({ default: m.SchoolSuxSubsite })),
+  'school-sux-subsite',
 );
-const HevreSubsite = lazy(() =>
-  import('./components/HevreSubsite').then((m) => ({ default: m.HevreSubsite })),
+const HevreSubsite = lazyWithRetry(
+  () => import('./components/HevreSubsite').then((m) => ({ default: m.HevreSubsite })),
+  'hevre-subsite',
 );
-const MekusharimSubsite = lazy(() =>
-  import('./components/MekusharimSubsite').then((m) => ({ default: m.MekusharimSubsite })),
+const MekusharimSubsite = lazyWithRetry(
+  () => import('./components/MekusharimSubsite').then((m) => ({ default: m.MekusharimSubsite })),
+  'mekusharim-subsite',
 );
-const Sector51Subsite = lazy(() =>
-  import('./components/Sector51Subsite').then((m) => ({ default: m.Sector51Subsite })),
+const Sector51Subsite = lazyWithRetry(
+  () => import('./components/Sector51Subsite').then((m) => ({ default: m.Sector51Subsite })),
+  'sector51-subsite',
 );
-const GovernanceConsoleModal = lazy(() =>
-  import('./components/GovernanceConsoleModal').then((m) => ({ default: m.GovernanceConsoleModal })),
+const GovernanceConsoleModal = lazyWithRetry(
+  () => import('./components/GovernanceConsoleModal').then((m) => ({ default: m.GovernanceConsoleModal })),
+  'governance-console-modal',
 );
 import type { YouTubeEpisode } from './components/YouTubePodcastTab';
 
@@ -866,6 +905,7 @@ export function App() {
   const [drawerPinned, setDrawerPinned] = useState(false);
   const drawerHoverTimerRef = useRef<number | null>(null);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [subsiteRetryNonce, setSubsiteRetryNonce] = useState(0);
   const mobileMoreOpen = popupStoreApi.isOpen('mobileMore');
   const setMobileMoreOpen = useCallback(
     (next: boolean | ((prev: boolean) => boolean)) => {
@@ -1338,7 +1378,12 @@ export function App() {
 
   // ── 3-Click Logo Pride Israel Flag Easter Egg State ───────────────
   const [prideEggKey, setPrideEggKey] = useState(0);
+  const [prideEggOrigin, setPrideEggOrigin] = useState<LogoHapticOrigin | null>(null);
+  const [logoHapticBursts, setLogoHapticBursts] = useState<LogoClickHapticBurst[]>([]);
+  const [logoPopKey, setLogoPopKey] = useState(0);
   const logoClickTimestampsRef = useRef<number[]>([]);
+  const logoBurstSeqRef = useRef(0);
+  const logoAwardedRef = useRef(false);
 
   // ── In-House 50-Profile Simulation & 50x50 Messaging Orchestrator ─
   const [simState, setSimState] = useState<SimulationOrchestratorState>(() =>
@@ -5360,6 +5405,11 @@ export function App() {
             onRequestAuth={() => void handleGoogleSignIn()}
             onStartDirectChat={(uid, name, prompt) => void handleStartDirectChat(uid, name, prompt)}
             onOpenProfilePeek={setPeekProfile}
+            onOpenDating={() => handleSelectHub('dating')}
+            onOpenLiveChat={() => {
+              if (window.innerWidth < 768) setChatDrawerOpen(true);
+              else setDesktopChatDocked(true);
+            }}
             onCreatePost={createPortalPost}
             onDeletePost={handleDeletePost}
             onLikePost={handleLikePostById}
@@ -6051,15 +6101,56 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => {
+              onClick={(e) => {
                 const now = Date.now();
-                const recent = [...logoClickTimestampsRef.current.filter((t) => now - t < 1500), now];
+                const rect = e.currentTarget.getBoundingClientRect();
+                const markCenterX = rect.right - 22;
+                const markCenterY = rect.top + rect.height * 0.5;
+                const recent = [...logoClickTimestampsRef.current.filter((t) => now - t < 1700), now];
+                const step = Math.min(recent.length, 3);
+                const burstId = ++logoBurstSeqRef.current;
+                const hapticPalette = [
+                  { label: '+1', accent: '#38bdf8', glow: 'rgba(56, 189, 248, 0.85)' },
+                  { label: '+2', accent: '#e879f9', glow: 'rgba(232, 121, 249, 0.90)' },
+                  { label: '+3! ✨', accent: '#fde047', glow: 'rgba(250, 204, 21, 0.95)' },
+                ];
+                const styleMeta = hapticPalette[step - 1];
+
+                setLogoPopKey((k) => k + 1);
+                setLogoHapticBursts((prev) => [
+                  ...prev.slice(-4),
+                  {
+                    id: burstId,
+                    label: styleMeta.label,
+                    x: markCenterX,
+                    y: markCenterY,
+                    step,
+                    accent: styleMeta.accent,
+                    glow: styleMeta.glow,
+                  },
+                ]);
+                window.setTimeout(() => {
+                  setLogoHapticBursts((prev) => prev.filter((b) => b.id !== burstId));
+                }, 1150);
+
+                try {
+                  if (step === 1) navigator.vibrate?.(12);
+                  else if (step === 2) navigator.vibrate?.([12, 20, 16]);
+                  else navigator.vibrate?.([20, 26, 36, 18, 42]);
+                } catch {
+                  // Ignore unsupported vibration APIs
+                }
+
                 logoClickTimestampsRef.current = recent;
                 if (recent.length >= 3) {
                   logoClickTimestampsRef.current = [];
+                  setPrideEggOrigin({ x: markCenterX, y: markCenterY });
                   setPrideEggKey((k) => k + 1);
                   jungleAudioEngine.playPrideRainbowChime();
-                  awardCompanionXp(15, 'גילית את דגל ישראל בצבעי הגאווה! 🇮🇱🏳️‍🌈');
+                  if (!logoAwardedRef.current) {
+                    logoAwardedRef.current = true;
+                    awardCompanionXp(15, 'גילית את דגל ישראל בצבעי הגאווה! 🇮🇱🏳️‍🌈');
+                  }
                   return;
                 }
                 setActiveTab('home');
@@ -6070,11 +6161,16 @@ export function App() {
               aria-label={`chatfxp · ${activeAmbiance.labelHe}`}
               title={`chatfxp · ${activeAmbiance.labelHe}`}
             >
-              <ChatFxpMark
-                skin={activeAmbiance}
-                showCostume={skinPrefs.decorationsMode === 'festive' && !activeSubsiteTheme}
-                className="w-9 h-9 lg:w-10 lg:h-10 shrink-0 transition-transform duration-200 group-hover:scale-105"
-              />
+              <span
+                key={logoPopKey}
+                className={logoPopKey > 0 ? 'pride-logo-pop inline-flex shrink-0' : 'inline-flex shrink-0'}
+              >
+                <ChatFxpMark
+                  skin={activeAmbiance}
+                  showCostume={skinPrefs.decorationsMode === 'festive' && !activeSubsiteTheme}
+                  className="w-9 h-9 lg:w-10 lg:h-10 shrink-0 transition-transform duration-200 group-hover:scale-105"
+                />
+              </span>
               <span
                 className="font-display text-[17px] lg:text-[19px] font-extrabold tracking-tight whitespace-nowrap hidden sm:inline transition-colors"
                 style={{
@@ -7325,9 +7421,10 @@ export function App() {
           ) : (
             <div className={showHomeHubOverview ? 'w-full' : 'max-w-[1260px] mx-auto'}>
               <ErrorBoundary
-                key={`subsite-${showHomeHubOverview ? 'home' : activeSubsite}`}
+                key={`subsite-${showHomeHubOverview ? 'home' : activeSubsite}-${subsiteRetryNonce}`}
                 compact
                 fallbackTitle={`שגיאה זמנית בטעינת ${showHomeHubOverview ? 'הפיד הראשי' : activeHub.shortLabelHe}`}
+                onRetry={() => setSubsiteRetryNonce((n) => n + 1)}
               >
                 <Suspense
                   fallback={
@@ -8230,9 +8327,15 @@ export function App() {
           />
         </Suspense>
       )}
+      <LogoClickHapticOverlay bursts={logoHapticBursts} />
       <IsraelPrideFlagEasterEgg
         triggerKey={prideEggKey}
+        origin={prideEggOrigin}
         onClose={() => setPrideEggKey(0)}
+        onCycleVariant={() => {
+          setPrideEggKey((k) => k + 1);
+          jungleAudioEngine.playPrideRainbowChime();
+        }}
       />
       <CompanionAndRetentionEngine
         state={companionState}

@@ -95,14 +95,99 @@ const SOURCE_FILTER_TABS: ReadonlyArray<{
   { id: 'community', labelHe: 'קהילה', icon: Users },
 ];
 
+function InlineReplySection({
+  replies,
+  currentUserName,
+  currentUserAvatar,
+  onSubmitReply,
+}: {
+  replies: InlineReplyItem[];
+  currentUserName: string;
+  currentUserAvatar: string;
+  onSubmitReply: (text: string) => void;
+}) {
+  const [replyDraft, setReplyDraft] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = replyDraft.trim();
+    if (!clean) return;
+    onSubmitReply(clean.slice(0, 400));
+    setReplyDraft('');
+  };
+
+  return (
+    <div className="px-4 pt-1 pb-3.5 space-y-2.5">
+      {replies.length > 0 && (
+        <div className="space-y-2 pt-1">
+          {replies.map((reply) => (
+            <div key={reply.id} className="flex items-start gap-2">
+              <UserAvatar
+                src={reply.authorAvatar}
+                name={reply.authorName}
+                size="xs"
+                className="mt-0.5 shrink-0"
+              />
+              <div className="min-w-0 max-w-[88%] rounded-2xl bg-neutral-100 dark:bg-white/[0.08] px-3 py-2 text-start">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[12px] font-bold text-neutral-900 dark:text-white truncate">
+                    {reply.authorName}
+                  </span>
+                  <span className="text-[10.5px] text-neutral-500 dark:text-neutral-400 shrink-0">
+                    {formatHebrewTimeAgo(new Date(reply.createdAtMs).toISOString())}
+                  </span>
+                </div>
+                <p className="text-[13px] leading-[1.45] text-neutral-800 dark:text-neutral-100 break-words mt-0.5">
+                  {reply.text}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="flex items-center gap-2">
+        <UserAvatar
+          src={currentUserAvatar}
+          name={currentUserName}
+          size="xs"
+          className="shrink-0"
+        />
+        <div className="flex-1 min-w-0 h-9 rounded-full bg-neutral-100 dark:bg-white/[0.08] ps-3.5 pe-1 flex items-center gap-1.5">
+          <input
+            type="text"
+            maxLength={400}
+            value={replyDraft}
+            onChange={(e) => setReplyDraft(e.target.value)}
+            placeholder="כתוב תגובה או מחשבה..."
+            className="flex-1 min-w-0 bg-transparent text-[13px] text-neutral-900 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!replyDraft.trim()}
+            aria-label="שלח תגובה"
+            className="w-7 h-7 rounded-full theme-accent-btn disabled:bg-neutral-300 dark:disabled:bg-white/15 disabled:text-neutral-500 dark:disabled:text-neutral-400 disabled:bg-none flex items-center justify-center shrink-0 transition-colors duration-150 active:scale-95 cursor-pointer disabled:cursor-default"
+          >
+            <SendHorizontal className="w-3.5 h-3.5 rotate-180" />
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function LiveStoryCard({
   item,
   userLocale,
   userTimeZone,
   reaction,
   saved,
+  replies,
+  currentUserName,
+  currentUserAvatar,
   onToggleReaction,
   onToggleSave,
+  onAddReply,
   onStartDiscussion,
 }: {
   item: LiveFetchedItem;
@@ -110,8 +195,12 @@ function LiveStoryCard({
   userTimeZone?: string;
   reaction?: 'up' | 'wow';
   saved: boolean;
+  replies: InlineReplyItem[];
+  currentUserName: string;
+  currentUserAvatar: string;
   onToggleReaction: (id: string, kind: 'up' | 'wow') => void;
   onToggleSave: (id: string) => void;
+  onAddReply: (id: string, text: string) => void;
   onStartDiscussion: (item: LiveFetchedItem) => void;
 }) {
   const [imgBroken, setImgBroken] = useState(false);
@@ -134,36 +223,67 @@ function LiveStoryCard({
     window.setTimeout(() => setCopied(false), 1800);
   };
 
+  const openLinkedDiscussion = (latestReplyText?: string) => {
+    const contextReplies = latestReplyText
+      ? [
+          ...replies,
+          {
+            id: 'pending',
+            authorName: currentUserName,
+            authorAvatar: currentUserAvatar,
+            text: latestReplyText,
+            createdAtMs: Date.now(),
+          },
+        ]
+      : replies;
+    const replySnippet =
+      contextReplies.length > 0
+        ? `\n\nתגובות:\n${contextReplies.map((r) => `• ${r.authorName}: ${r.text}`).join('\n')}`
+        : '';
+    onStartDiscussion({
+      ...item,
+      summary: `${displaySummary}${replySnippet}`.trim(),
+    });
+  };
+
+  const handleSubmitReply = (text: string) => {
+    onAddReply(item.id, text);
+    openLinkedDiscussion(text);
+  };
+
   return (
-    <article className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-slate-200/90 dark:border-white/10 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.10)] overflow-hidden transition-all hover:border-[var(--theme-accent)]/45">
-      {/* Clean Unboxed Metadata Header (Zero Pill Sandwiches) */}
-      <div className="px-4 sm:px-5 pt-4 pb-2 flex items-center justify-between gap-2 text-[11.5px]">
+    <article
+      dir="rtl"
+      className="rounded-3xl bg-white dark:bg-[#1c1c1e] border border-neutral-200/70 dark:border-white/10 shadow-[0_2px_16px_-4px_rgba(15,23,42,0.08)] overflow-hidden transition-colors duration-150"
+    >
+      {/* Source Metadata Header (Preserved) */}
+      <div className="px-4 pt-4 pb-2 flex items-center justify-between gap-2 text-[11.5px]">
         <div className="flex items-center gap-1.5 min-w-0 truncate">
           <span
             className="w-2 h-2 rounded-full shrink-0"
             style={{ backgroundColor: item.accentHex }}
             aria-hidden="true"
           />
-          <span className="font-extrabold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+          <span className="font-extrabold text-neutral-900 dark:text-neutral-100 whitespace-nowrap">
             {displaySource}
           </span>
           {displayMetaBadge && (
             <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-slate-500 dark:text-slate-400 truncate">
+              <span aria-hidden="true" className="text-neutral-300 dark:text-neutral-600">·</span>
+              <span className="text-neutral-500 dark:text-neutral-400 truncate">
                 {displayMetaBadge}
               </span>
             </>
           )}
         </div>
 
-        <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+        <span className="text-neutral-500 dark:text-neutral-400 whitespace-nowrap shrink-0">
           {formatHebrewTimeAgo(item.publishedAt, { locale: userLocale, timeZone: userTimeZone })}
         </span>
       </div>
 
-      {/* Body + Optional Clean Rounded Thumbnail */}
-      <div className="px-4 sm:px-5 pb-3.5 space-y-2.5">
+      {/* Headline, Summary & Optional Clean Rounded Thumbnail */}
+      <div className="px-4 pb-3 space-y-2.5">
         <a
           href={item.url}
           target="_blank"
@@ -171,7 +291,7 @@ function LiveStoryCard({
           dir={item.isRtl ? 'rtl' : 'ltr'}
           className={`block group ${item.isRtl ? 'text-right' : 'text-left'}`}
         >
-          <h3 className="font-display text-[16px] sm:text-[17.5px] font-extrabold text-slate-950 dark:text-white group-hover:text-[var(--theme-accent-text)] leading-snug break-words transition-colors">
+          <h3 className="text-[15.5px] sm:text-[17px] font-bold text-neutral-950 dark:text-white group-hover:text-[var(--theme-accent-text)] leading-snug break-words transition-colors">
             {displayTitle}
           </h3>
         </a>
@@ -179,7 +299,7 @@ function LiveStoryCard({
         {displaySummary && (
           <p
             dir={item.isRtl ? 'rtl' : 'ltr'}
-            className={`text-[13px] sm:text-[13.5px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3 break-words ${
+            className={`text-[13px] sm:text-[13.5px] text-neutral-600 dark:text-neutral-300 leading-relaxed line-clamp-3 break-words ${
               item.isRtl ? 'text-right' : 'text-left'
             }`}
           >
@@ -192,7 +312,7 @@ function LiveStoryCard({
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="block rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-900/70 border border-black/[0.06] dark:border-white/10"
+            className="block rounded-2xl overflow-hidden bg-neutral-100 dark:bg-neutral-900 border border-black/[0.06] dark:border-white/10"
           >
             <img
               src={item.imageUrl}
@@ -207,103 +327,108 @@ function LiveStoryCard({
         )}
       </div>
 
-      {/* Footer: One-Tap Playful Reactions + Read / Discuss */}
-      <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => onToggleReaction(item.id, 'up')}
-            aria-pressed={reaction === 'up'}
-            aria-label="אהבתי"
-            style={
-              reaction === 'up'
-                ? {
-                    backgroundColor: 'var(--theme-accent-soft)',
-                    color: 'var(--theme-accent-text)',
-                    borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
-                  }
-                : undefined
-            }
-            className={`h-8 px-2.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
-              reaction === 'up'
-                ? ''
-                : 'border-transparent hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <span aria-hidden="true">👍</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleReaction(item.id, 'wow')}
-            aria-pressed={reaction === 'wow'}
-            aria-label="מפתיע"
-            style={
-              reaction === 'wow'
-                ? {
-                    backgroundColor: 'var(--theme-accent-soft)',
-                    color: 'var(--theme-accent-text)',
-                    borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
-                  }
-                : undefined
-            }
-            className={`h-8 px-2.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
-              reaction === 'wow'
-                ? ''
-                : 'border-transparent hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <span aria-hidden="true">😲</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleSave(item.id)}
-            aria-pressed={saved}
-            aria-label={saved ? 'נשמר' : 'שמור'}
-            style={saved ? { color: 'var(--theme-accent-text)' } : undefined}
-            className="h-8 px-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-          >
-            {saved ? (
-              <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <Bookmark className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span className="hidden sm:inline text-[11.5px]">{saved ? 'נשמר' : 'שמור'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleShare()}
-            aria-label="שתף כתבה"
-            className="h-8 px-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
-          >
-            {copied ? (
-              <Check className="w-3.5 h-3.5 shrink-0 text-[var(--theme-accent)]" />
-            ) : (
-              <Share2 className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span className="hidden sm:inline text-[11.5px]">{copied ? 'הועתק' : 'שתף'}</span>
-          </button>
+      {/* Unified Action Bar (Matches CuratedComedyPodcastFeedCard) */}
+      <div className="mx-4 py-1.5 border-t border-neutral-200/70 dark:border-white/10 grid grid-cols-5 gap-0.5 sm:gap-1 items-center">
+        {/* Discuss / Open Thread */}
+        <button
+          type="button"
+          onClick={() => openLinkedDiscussion()}
+          className="h-9 px-1 sm:px-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-white/[0.08] text-[11.5px] sm:text-[12px] font-semibold text-neutral-700 dark:text-neutral-200 inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer min-w-0"
+        >
+          <MessageCircle className="w-4 h-4 shrink-0" />
+          <span className="truncate">פתח דיון</span>
+        </button>
+
+        {/* Reaction Emoji Pill */}
+        <div className="flex items-center justify-center min-w-0">
+          <div className="inline-flex items-center rounded-full bg-neutral-100/80 dark:bg-white/[0.07] p-0.5 gap-0.5">
+            <button
+              type="button"
+              onClick={() => onToggleReaction(item.id, 'up')}
+              aria-pressed={reaction === 'up'}
+              aria-label="אהבתי"
+              className={`h-7 w-7 rounded-full text-[13.5px] inline-flex items-center justify-center transition-colors duration-150 active:scale-95 cursor-pointer ${
+                reaction === 'up'
+                  ? 'bg-white dark:bg-[#2c2c2e] shadow-xs'
+                  : 'hover:bg-white/70 dark:hover:bg-white/10'
+              }`}
+            >
+              <span aria-hidden="true">👍</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleReaction(item.id, 'wow')}
+              aria-pressed={reaction === 'wow'}
+              aria-label="מפתיע"
+              className={`h-7 w-7 rounded-full text-[13.5px] inline-flex items-center justify-center transition-colors duration-150 active:scale-95 cursor-pointer ${
+                reaction === 'wow'
+                  ? 'bg-white dark:bg-[#2c2c2e] shadow-xs'
+                  : 'hover:bg-white/70 dark:hover:bg-white/10'
+              }`}
+            >
+              <span aria-hidden="true">😲</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => onStartDiscussion(item)}
-            className="h-8 px-2.5 rounded-xl bg-black/[0.045] dark:bg-white/[0.07] hover:bg-black/[0.09] dark:hover:bg-white/[0.13] text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
-          >
-            <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
-            <span>פתח דיון</span>
-          </button>
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="h-8 px-3 rounded-xl theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity"
-          >
-            <span>קרא</span>
-            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-          </a>
-        </div>
+        {/* Save */}
+        <button
+          type="button"
+          onClick={() => onToggleSave(item.id)}
+          aria-pressed={saved}
+          aria-label={saved ? 'נשמר' : 'שמור'}
+          className={`h-9 px-1 sm:px-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-white/[0.08] text-[11.5px] sm:text-[12px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer min-w-0 ${
+            saved
+              ? 'text-[var(--theme-accent-text)]'
+              : 'text-neutral-700 dark:text-neutral-200'
+          }`}
+        >
+          {saved ? (
+            <BookmarkCheck className="w-4 h-4 shrink-0" />
+          ) : (
+            <Bookmark className="w-4 h-4 shrink-0" />
+          )}
+          <span className="hidden sm:inline truncate">{saved ? 'נשמר' : 'שמור'}</span>
+        </button>
+
+        {/* Share */}
+        <button
+          type="button"
+          onClick={() => void handleShare()}
+          aria-label="שתף כתבה"
+          className={`h-9 px-1 sm:px-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-white/[0.08] text-[11.5px] sm:text-[12px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer min-w-0 ${
+            copied
+              ? 'text-[var(--theme-accent-text)]'
+              : 'text-neutral-700 dark:text-neutral-200'
+          }`}
+        >
+          {copied ? (
+            <Check className="w-4 h-4 shrink-0" />
+          ) : (
+            <Share2 className="w-4 h-4 shrink-0" />
+          )}
+          <span className="hidden sm:inline truncate">{copied ? 'הועתק' : 'שתף'}</span>
+        </button>
+
+        {/* External Read Link */}
+        <a
+          href={item.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="h-9 px-1 sm:px-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-white/[0.08] text-[11.5px] sm:text-[12px] font-semibold text-neutral-700 dark:text-neutral-200 inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] min-w-0"
+        >
+          <span className="truncate">קרא</span>
+          <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-75" />
+        </a>
       </div>
+
+      {/* Unified Inline Comment Box & Replies */}
+      <InlineReplySection
+        replies={replies}
+        currentUserName={currentUserName}
+        currentUserAvatar={currentUserAvatar}
+        onSubmitReply={handleSubmitReply}
+      />
     </article>
   );
 }
@@ -468,7 +593,6 @@ function CuratedComedyPodcastFeedCard({
 }) {
   const thumbCandidates = useMemo(() => getPreferredVideoThumbnails(card), [card]);
   const [thumbIdx, setThumbIdx] = useState(0);
-  const [replyDraft, setReplyDraft] = useState('');
   const activeThumb = thumbCandidates[Math.min(thumbIdx, thumbCandidates.length - 1)] || card.fallbackImageUrl;
 
   const advanceThumbFallback = () => {
@@ -492,12 +616,8 @@ function CuratedComedyPodcastFeedCard({
     });
   };
 
-  const handleSubmitReply = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = replyDraft.trim();
-    if (!clean) return;
-    onAddReply(card.id, clean.slice(0, 400));
-    setReplyDraft('');
+  const handleSubmitReply = (text: string) => {
+    onAddReply(card.id, text);
   };
 
   return (
@@ -678,62 +798,12 @@ function CuratedComedyPodcastFeedCard({
       </div>
 
       {/* 4. FACEBOOK-STYLE INLINE REPLIES + ROUNDISH PILL REPLY BOX */}
-      <div className="px-4 pt-1 pb-3.5 space-y-2.5">
-        {replies.length > 0 && (
-          <div className="space-y-2 pt-1">
-            {replies.map((reply) => (
-              <div key={reply.id} className="flex items-start gap-2">
-                <UserAvatar
-                  src={reply.authorAvatar}
-                  name={reply.authorName}
-                  size="xs"
-                  className="mt-0.5 shrink-0"
-                />
-                <div className="min-w-0 max-w-[88%] rounded-2xl bg-neutral-100 dark:bg-white/[0.08] px-3 py-2 text-start">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[12px] font-bold text-neutral-900 dark:text-white truncate">
-                      {reply.authorName}
-                    </span>
-                    <span className="text-[10.5px] text-neutral-500 dark:text-neutral-400 shrink-0">
-                      {formatHebrewTimeAgo(new Date(reply.createdAtMs).toISOString())}
-                    </span>
-                  </div>
-                  <p className="text-[13px] leading-[1.45] text-neutral-800 dark:text-neutral-100 break-words mt-0.5">
-                    {reply.text}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmitReply} className="flex items-center gap-2">
-          <UserAvatar
-            src={currentUserAvatar}
-            name={currentUserName}
-            size="xs"
-            className="shrink-0"
-          />
-          <div className="flex-1 min-w-0 h-9 rounded-full bg-neutral-100 dark:bg-white/[0.08] ps-3.5 pe-1 flex items-center gap-1.5">
-            <input
-              type="text"
-              maxLength={400}
-              value={replyDraft}
-              onChange={(e) => setReplyDraft(e.target.value)}
-              placeholder="כתוב תגובה או מחשבה..."
-              className="flex-1 min-w-0 bg-transparent text-[13px] text-neutral-900 dark:text-white placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!replyDraft.trim()}
-              aria-label="שלח תגובה"
-              className="w-7 h-7 rounded-full theme-accent-btn disabled:bg-neutral-300 dark:disabled:bg-white/15 disabled:text-neutral-500 dark:disabled:text-neutral-400 disabled:bg-none flex items-center justify-center shrink-0 transition-colors duration-150 active:scale-95 cursor-pointer disabled:cursor-default"
-            >
-              <SendHorizontal className="w-3.5 h-3.5 rotate-180" />
-            </button>
-          </div>
-        </form>
-      </div>
+      <InlineReplySection
+        replies={replies}
+        currentUserName={currentUserName}
+        currentUserAvatar={currentUserAvatar}
+        onSubmitReply={handleSubmitReply}
+      />
     </article>
   );
 }
@@ -1005,8 +1075,12 @@ export function MultiSourceLiveFeed({
                         userTimeZone={userTimeZone}
                         reaction={storyReactions[entry.item.id]}
                         saved={Boolean(savedStoryIds[entry.item.id])}
+                        replies={inlineReplies[entry.item.id] || []}
+                        currentUserName={currentUserName}
+                        currentUserAvatar={currentUserAvatar}
                         onToggleReaction={toggleStoryReaction}
                         onToggleSave={toggleSaveStory}
+                        onAddReply={handleAddInlineReply}
                         onStartDiscussion={onStartDiscussion}
                       />
                     ) : entry.kind === 'comedy_card' ? (
@@ -1101,8 +1175,12 @@ export function MultiSourceLiveFeed({
                       userTimeZone={userTimeZone}
                       reaction={storyReactions[item.id]}
                       saved={Boolean(savedStoryIds[item.id])}
+                      replies={inlineReplies[item.id] || []}
+                      currentUserName={currentUserName}
+                      currentUserAvatar={currentUserAvatar}
                       onToggleReaction={toggleStoryReaction}
                       onToggleSave={toggleSaveStory}
+                      onAddReply={handleAddInlineReply}
                       onStartDiscussion={onStartDiscussion}
                     />
                     {nugget && (

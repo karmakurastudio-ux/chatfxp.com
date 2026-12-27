@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   Building2,
   Check,
@@ -20,8 +21,9 @@ import {
 } from '../../data/globalNightlifeGuides';
 import { useLocationContext } from '../../contexts/LocationContext';
 
-const LailaCitiesDirectory = lazy(() =>
-  import('../LailaCitiesDirectory').then((m) => ({ default: m.LailaCitiesDirectory })),
+const LailaCitiesDirectory = lazyWithRetry(
+  () => import('../LailaCitiesDirectory').then((m) => ({ default: m.LailaCitiesDirectory })),
+  'laila-cities-directory',
 );
 
 const CHECKINS_STORAGE_KEY = 'chatfxp_nightlife_checkins_v1';

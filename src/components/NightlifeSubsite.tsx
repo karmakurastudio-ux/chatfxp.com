@@ -1,5 +1,4 @@
 import {
-  lazy,
   Suspense,
   useEffect,
   useMemo,
@@ -17,10 +16,14 @@ import {
   Calendar,
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Coffee,
   Disc3,
+  Flame,
   Globe,
+  Headphones,
   Heart,
   ImagePlus,
   LocateFixed,
@@ -35,7 +38,8 @@ import {
   Radio,
   RefreshCw,
   RotateCcw,
-  SlidersHorizontal,
+  SendHorizontal,
+  Shirt,
   Sparkles,
   Star,
   Trash2,
@@ -50,8 +54,24 @@ import {
   NIGHTLIFE_CLUBS_CATALOG,
   type NightlifeClubOption,
 } from '../data/newSubsitesSeed';
+import {
+  NIGHTLIFE_CITY_FILTERS,
+  NIGHTLIFE_DAY_FILTERS,
+  getSpotExtraMeta,
+  matchesNightlifeCity,
+  matchesNightlifeDay,
+  type NightlifeDayFilter,
+} from '../data/nightlifeHubData';
+import {
+  FALLBACK_TONIGHT_SPOTS,
+  fetchNightlifeTonight,
+  formatDistanceHe,
+  type NightlifeTonightCategory,
+  type NightlifeTonightSpot,
+} from '../lib/nightlifeTonightClient';
 import { GENERATED_ASSETS, type PortalPost, type PostComment, type PublicProfile } from '../types/portal';
 import { formatHebrewTimeAgo } from '../utils/formatters';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import {
   compressImageFileToDataUrl,
   resolveLocalImageSrc,
@@ -69,19 +89,27 @@ import {
   loadMyNightlifeCardPrefs,
   saveMyNightlifeCardPrefs,
   type MyNightlifeCardPrefs,
-} from './nightlife/NightlifeProfileCardDeck';
+} from './nightlife/nightlifeCardPrefs';
 import {
-  FALLBACK_TONIGHT_SPOTS,
-  fetchNightlifeTonight,
-  formatDistanceHe,
-  type NightlifeTonightCategory,
-  type NightlifeTonightSpot,
-} from '../lib/nightlifeTonightClient';
+  NightlifeCardInteractions,
+  NightlifeDatingSceneTab,
+  NightlifeDrinksTab,
+  NightlifeFashionTab,
+  NightlifeMusicRavesTab,
+  type NightlifeInteractionHandlers,
+  type NightlifeLocalComment,
+} from './nightlife/NightlifeHubTabs';
 
-const NightlifeProfileCardDeck = lazy(() => import('./nightlife/NightlifeProfileCardDeck'));
-const GlobalCityNightlifeGuides = lazy(() => import('./nightlife/GlobalCityNightlifeGuides'));
+const NightlifeProfileCardDeck = lazyWithRetry(
+  () => import('./nightlife/NightlifeProfileCardDeck'),
+  'nightlife-profile-deck',
+);
+const GlobalCityNightlifeGuides = lazyWithRetry(
+  () => import('./nightlife/GlobalCityNightlifeGuides'),
+  'nightlife-city-guides',
+);
 
-type NightlifePrimaryTab = 'tonight' | 'guides' | 'events' | 'community';
+export type NightlifeHubTab = 'hot' | 'music' | 'drinks' | 'dating' | 'fashion' | 'live';
 
 interface NightlifeSubsiteProps {
   posts: PortalPost[];
@@ -92,6 +120,8 @@ interface NightlifeSubsiteProps {
   onRequestAuth: () => void;
   onStartDirectChat?: (targetUid: string, targetName: string, prompt?: string) => void;
   onOpenProfilePeek?: (profile: PublicProfile) => void;
+  onOpenDating?: () => void;
+  onOpenLiveChat?: () => void;
   onCreatePost: (payload: {
     subsite: 'nightlife';
     category: string;
@@ -108,22 +138,14 @@ interface NightlifeSubsiteProps {
   onAddComment: (postId: string, body: string, isAnonymous: boolean) => Promise<void>;
 }
 
-type NightlifeSectionFilter =
+type HotCategoryFilter =
   | 'all'
   | 'parties'
   | 'dancebars'
   | 'cafes'
   | 'thailand'
-  | 'cities'
-  | 'galleries'
   | 'saved'
   | 'reminders';
-
-type CuratedNightlifeSpot = NightlifeTonightSpot;
-
-const NIGHTLIFE_RSVP_KEY = 'chatfxp_nightlife_rsvp_v1';
-const NIGHTLIFE_SAVED_KEY = 'chatfxp_nightlife_saved_v1';
-const NIGHTLIFE_REMINDERS_KEY = 'chatfxp_nightlife_reminders_v1';
 
 interface SavedNightlifeReminder {
   createdAt: string;
@@ -131,19 +153,25 @@ interface SavedNightlifeReminder {
   venueName: string;
 }
 
-function loadJsonMap<T>(key: string): Record<string, T> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, T>) : {};
-  } catch {
-    return {};
-  }
+interface LocalPulseEntry {
+  id: string;
+  authorName: string;
+  authorAvatar: string;
+  cityHe: string;
+  venueHe: string;
+  text: string;
+  createdAtMs: number;
 }
 
-const DYNAMIC_CATEGORIES: ReadonlySet<NightlifeSectionFilter> = new Set([
+const NIGHTLIFE_RSVP_KEY = 'chatfxp_nightlife_rsvp_v1';
+const NIGHTLIFE_SAVED_KEY = 'chatfxp_nightlife_saved_v1';
+const NIGHTLIFE_REMINDERS_KEY = 'chatfxp_nightlife_reminders_v1';
+const NIGHTLIFE_HUB_LIKES_KEY = 'chatfxp_nightlife_hub_likes_v1';
+const NIGHTLIFE_HUB_SAVED_KEY = 'chatfxp_nightlife_hub_saved_v1';
+const NIGHTLIFE_HUB_COMMENTS_KEY = 'chatfxp_nightlife_hub_comments_v1';
+const NIGHTLIFE_LOCAL_PULSES_KEY = 'chatfxp_nightlife_local_pulses_v1';
+
+const DYNAMIC_CATEGORIES: ReadonlySet<HotCategoryFilter> = new Set([
   'all',
   'parties',
   'dancebars',
@@ -151,14 +179,15 @@ const DYNAMIC_CATEGORIES: ReadonlySet<NightlifeSectionFilter> = new Set([
   'thailand',
 ]);
 
-function loadSavedRsvps(): Record<string, boolean> {
+function loadJsonValue<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback;
   try {
-    const raw = window.localStorage.getItem(NIGHTLIFE_RSVP_KEY);
-    if (!raw) return {};
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+    return parsed ?? fallback;
   } catch {
-    return {};
+    return fallback;
   }
 }
 
@@ -180,6 +209,27 @@ function getSpotAttendees(spotId: string): PublicProfile[] {
   return picks;
 }
 
+function formatPulseTime(ms: number): string {
+  const diffMin = Math.max(0, Math.round((Date.now() - ms) / 60_000));
+  if (diffMin < 1) return 'עכשיו';
+  if (diffMin < 60) return `לפני ${diffMin} דק׳`;
+  const h = Math.floor(diffMin / 60);
+  if (h < 24) return `לפני ${h} שע׳`;
+  return `לפני ${Math.floor(h / 24)} ימים`;
+}
+
+function detectInitialCityFilter(rawCity?: string): string {
+  if (!rawCity) return 'all';
+  const normalized = rawCity.toLowerCase();
+  for (const option of NIGHTLIFE_CITY_FILTERS) {
+    if (option.id === 'all') continue;
+    if (option.matchTokens.some((tok) => normalized.includes(tok.toLowerCase()))) {
+      return option.id;
+    }
+  }
+  return 'all';
+}
+
 export function NightlifeSubsite({
   posts,
   commentsByPost,
@@ -189,13 +239,25 @@ export function NightlifeSubsite({
   onRequestAuth,
   onStartDirectChat,
   onOpenProfilePeek,
+  onOpenDating,
+  onOpenLiveChat,
   onCreatePost,
   onDeletePost,
   onLikePost,
   onAddComment,
 }: NightlifeSubsiteProps) {
   const { location: globalLocation } = useLocationContext();
-  const [primaryTab, setPrimaryTab] = useState<NightlifePrimaryTab>('tonight');
+  const [activeTab, setActiveTab] = useState<NightlifeHubTab>('hot');
+  const [cityFilter, setCityFilter] = useState<string>(() =>
+    detectInitialCityFilter(globalLocation.city || globalLocation.displayLabel),
+  );
+  const [dayFilter, setDayFilter] = useState<NightlifeDayFilter>('tonight');
+  const [hotCategory, setHotCategory] = useState<HotCategoryFilter>('all');
+  const [onlyGoing, setOnlyGoing] = useState(false);
+
+  // Lazy secondary tools nested cleanly inside Tab 1 ("חם הלילה")
+  const [showProfileDeck, setShowProfileDeck] = useState(false);
+  const [showCityGuides, setShowCityGuides] = useState(false);
   const [guideFocusCity, setGuideFocusCity] = useState<string | undefined>(undefined);
   const [myCardPrefs, setMyCardPrefs] = useState<MyNightlifeCardPrefs>(() =>
     loadMyNightlifeCardPrefs(
@@ -203,48 +265,51 @@ export function NightlifeSubsite({
       globalLocation.country || 'ישראל',
     ),
   );
-  const [sectionFilter, setSectionFilter] = useState<NightlifeSectionFilter>('all');
-  const [cityFilter, setCityFilter] = useState<string>('הכל');
-  const [onlyGoing, setOnlyGoing] = useState<boolean>(false);
-  const [mobileFilterOpen, setMobileFilterOpen] = useState<boolean>(false);
-  const [rsvpMap, setRsvpMap] = useState<Record<string, boolean>>(() => loadSavedRsvps());
-  const [savedSpots, setSavedSpots] = useState<Record<string, string>>(() =>
-    loadJsonMap<string>(NIGHTLIFE_SAVED_KEY),
-  );
-  const [reminders, setReminders] = useState<Record<string, SavedNightlifeReminder>>(() =>
-    loadJsonMap<SavedNightlifeReminder>(NIGHTLIFE_REMINDERS_KEY),
-  );
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // API & fallback tonight spots state
   const [tonightSpots, setTonightSpots] = useState<NightlifeTonightSpot[]>(() => FALLBACK_TONIGHT_SPOTS);
   const [detectedCityHe, setDetectedCityHe] = useState<string>(
     () => globalLocation.displayLabel || globalLocation.city || 'תל אביב-יפו',
   );
-  const [availableCities, setAvailableCities] = useState<string[]>(() =>
-    Array.from(new Set(['הכל', ...FALLBACK_TONIGHT_SPOTS.map((s) => s.cityHe)])),
-  );
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsLocating, setGpsLocating] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [toastHe, setToastHe] = useState<string | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    const nextCity = globalLocation.displayLabel || globalLocation.city;
-    if (nextCity) setDetectedCityHe(nextCity);
-  }, [globalLocation.displayLabel, globalLocation.city]);
+  // Persisted interactions across all 6 tabs
+  const [rsvpMap, setRsvpMap] = useState<Record<string, boolean>>(() =>
+    loadJsonValue<Record<string, boolean>>(NIGHTLIFE_RSVP_KEY, {}),
+  );
+  const [savedSpots, setSavedSpots] = useState<Record<string, string>>(() =>
+    loadJsonValue<Record<string, string>>(NIGHTLIFE_SAVED_KEY, {}),
+  );
+  const [reminders, setReminders] = useState<Record<string, SavedNightlifeReminder>>(() =>
+    loadJsonValue<Record<string, SavedNightlifeReminder>>(NIGHTLIFE_REMINDERS_KEY, {}),
+  );
+  const [hubLikesMap, setHubLikesMap] = useState<Record<string, boolean>>(() =>
+    loadJsonValue<Record<string, boolean>>(NIGHTLIFE_HUB_LIKES_KEY, {}),
+  );
+  const [hubSavedMap, setHubSavedMap] = useState<Record<string, boolean>>(() =>
+    loadJsonValue<Record<string, boolean>>(NIGHTLIFE_HUB_SAVED_KEY, {}),
+  );
+  const [hubCommentsMap, setHubCommentsMap] = useState<Record<string, NightlifeLocalComment[]>>(() =>
+    loadJsonValue<Record<string, NightlifeLocalComment[]>>(NIGHTLIFE_HUB_COMMENTS_KEY, {}),
+  );
+  const [localPulses, setLocalPulses] = useState<LocalPulseEntry[]>(() =>
+    loadJsonValue<LocalPulseEntry[]>(NIGHTLIFE_LOCAL_PULSES_KEY, []),
+  );
 
-  const handleUpdateMyCard = (next: MyNightlifeCardPrefs) => {
-    setMyCardPrefs(next);
-    saveMyNightlifeCardPrefs(next);
-  };
-
-  // Event / Recommendation / Gallery upload state
+  // Inline Live Pulse composer (Tab 6) + full photo/gallery composer
+  const [quickPulseText, setQuickPulseText] = useState('');
+  const [quickPulseVenue, setQuickPulseVenue] = useState('');
+  const [composerOpen, setComposerOpen] = useState(false);
   const [clubQuery, setClubQuery] = useState('');
   const [selectedClub, setSelectedClub] = useState<NightlifeClubOption | null>(null);
   const [showClubDropdown, setShowClubDropdown] = useState(false);
-  const [venueKind, setVenueKind] = useState<'מסיבה / מועדון' | 'דאנסבר / גג' | 'בר / בית קפה' | 'גלריית לילה'>('מסיבה / מועדון');
+  const [venueKind, setVenueKind] = useState<
+    'מסיבה / מועדון' | 'דאנסבר / גג' | 'בר / בית קפה' | 'גלריית לילה'
+  >('מסיבה / מועדון');
   const [musicLineup, setMusicLineup] = useState('');
   const [shootTitle, setShootTitle] = useState('');
   const [shootNotes, setShootNotes] = useState('');
@@ -253,12 +318,21 @@ export function NightlifeSubsite({
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Lightbox + Comments
-  const [lightboxItem, setLightboxItem] = useState<{ src: string; title: string; club: string } | null>(null);
+  // Community post replies + lightbox
+  const [lightboxItem, setLightboxItem] = useState<{ src: string; title: string; club: string } | null>(
+    null,
+  );
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [failedReplies, setFailedReplies] = useState<Record<string, string>>({});
   const [gifOpenForPost, setGifOpenForPost] = useState<string | null>(null);
+
+  // Inline toast
+  const [toastHe, setToastHe] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const currentUserName = currentUserProfile?.displayName || 'אורח/ת ב-chatfxp';
+  const currentUserAvatar = currentUserProfile?.avatarUrl || '';
 
   const showToast = (msg: string) => {
     setToastHe(msg);
@@ -273,13 +347,9 @@ export function NightlifeSubsite({
   }, []);
 
   useEffect(() => {
-    if (!mobileFilterOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileFilterOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [mobileFilterOpen]);
+    const nextCity = globalLocation.displayLabel || globalLocation.city;
+    if (nextCity) setDetectedCityHe(nextCity);
+  }, [globalLocation.displayLabel, globalLocation.city]);
 
   useEffect(() => {
     try {
@@ -305,6 +375,118 @@ export function NightlifeSubsite({
     }
   }, [reminders]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(NIGHTLIFE_HUB_LIKES_KEY, JSON.stringify(hubLikesMap));
+    } catch {
+      // ignore storage quota
+    }
+  }, [hubLikesMap]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(NIGHTLIFE_HUB_SAVED_KEY, JSON.stringify(hubSavedMap));
+    } catch {
+      // ignore storage quota
+    }
+  }, [hubSavedMap]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(NIGHTLIFE_HUB_COMMENTS_KEY, JSON.stringify(hubCommentsMap));
+    } catch {
+      // ignore storage quota
+    }
+  }, [hubCommentsMap]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(NIGHTLIFE_LOCAL_PULSES_KEY, JSON.stringify(localPulses.slice(0, 30)));
+    } catch {
+      // ignore storage quota
+    }
+  }, [localPulses]);
+
+  // Fetch trending venues when Tab 1 ("חם הלילה") is active
+  useEffect(() => {
+    if (activeTab !== 'hot') return;
+    if (!DYNAMIC_CATEGORIES.has(hotCategory)) return;
+
+    const category = hotCategory as NightlifeTonightCategory;
+    const apiCity = cityFilter === 'all' || cityFilter === 'חו״ל' ? 'הכל' : cityFilter;
+    const controller = new AbortController();
+    let active = true;
+
+    setLoadError(null);
+    setIsRefreshing(true);
+
+    void fetchNightlifeTonight({
+      category,
+      city: apiCity,
+      lat: gpsCoords?.lat,
+      lng: gpsCoords?.lng,
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!active) return;
+        setTonightSpots(result.spots.length > 0 ? result.spots : FALLBACK_TONIGHT_SPOTS);
+        if (result.detectedCityHe) setDetectedCityHe(result.detectedCityHe);
+      })
+      .catch((err) => {
+        if (!active || (err instanceof DOMException && err.name === 'AbortError')) return;
+        // Keep fallback spots visible and surface a compact retry banner
+        setLoadError('מוצגים המקומות השמורים — לא הצלחנו לעדכן כרגע מהשרת.');
+      })
+      .finally(() => {
+        if (active) setIsRefreshing(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [activeTab, hotCategory, cityFilter, gpsCoords, refreshNonce]);
+
+  const handleUpdateMyCard = (next: MyNightlifeCardPrefs) => {
+    setMyCardPrefs(next);
+    saveMyNightlifeCardPrefs(next);
+  };
+
+  const interactions: NightlifeInteractionHandlers = useMemo(
+    () => ({
+      likesMap: hubLikesMap,
+      savedMap: hubSavedMap,
+      commentsMap: hubCommentsMap,
+      currentUserName,
+      currentUserAvatar,
+      onToggleLike: (id: string) => {
+        setHubLikesMap((prev) => ({ ...prev, [id]: !prev[id] }));
+      },
+      onToggleSave: (id: string) => {
+        setHubSavedMap((prev) => {
+          const nextVal = !prev[id];
+          showToast(nextVal ? 'נשמר במועדפים שלך' : 'הוסר מהשמורים');
+          return { ...prev, [id]: nextVal };
+        });
+      },
+      onAddComment: (id: string, text: string) => {
+        const entry: NightlifeLocalComment = {
+          id: `nlc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          authorName: currentUserName,
+          authorAvatar: currentUserAvatar,
+          text,
+          createdAtMs: Date.now(),
+        };
+        setHubCommentsMap((prev) => ({
+          ...prev,
+          [id]: [...(prev[id] || []), entry],
+        }));
+        showToast('התגובה נוספה');
+      },
+    }),
+    [hubLikesMap, hubSavedMap, hubCommentsMap, currentUserName, currentUserAvatar],
+  );
+
   const toggleRsvp = (spotId: string) => {
     setRsvpMap((prev) => {
       const nextGoing = !prev[spotId];
@@ -313,7 +495,7 @@ export function NightlifeSubsite({
     });
   };
 
-  const toggleSaveSpot = (spot: CuratedNightlifeSpot) => {
+  const toggleSaveSpot = (spot: NightlifeTonightSpot) => {
     setSavedSpots((prev) => {
       const next = { ...prev };
       if (next[spot.id]) {
@@ -327,7 +509,7 @@ export function NightlifeSubsite({
     });
   };
 
-  const toggleReminder = (spot: CuratedNightlifeSpot) => {
+  const toggleReminder = (spot: NightlifeTonightSpot) => {
     setReminders((prev) => {
       const next = { ...prev };
       if (next[spot.id]) {
@@ -345,48 +527,6 @@ export function NightlifeSubsite({
     });
   };
 
-  // Dynamic Tonight Fetch only when Events tab is active (keeps initial hub instant)
-  useEffect(() => {
-    if (primaryTab !== 'events') return;
-    if (!DYNAMIC_CATEGORIES.has(sectionFilter)) return;
-    const category = sectionFilter as NightlifeTonightCategory;
-    const controller = new AbortController();
-    let active = true;
-
-    setLoadError(null);
-    setIsRefreshing(true);
-
-    void fetchNightlifeTonight({
-      category,
-      city: cityFilter,
-      lat: gpsCoords?.lat,
-      lng: gpsCoords?.lng,
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (!active) return;
-        setTonightSpots(result.spots);
-        if (result.detectedCityHe) {
-          setDetectedCityHe(result.detectedCityHe);
-        }
-        if (result.availableCities.length > 0) {
-          setAvailableCities(result.availableCities);
-        }
-      })
-      .catch((err) => {
-        if (!active || (err instanceof DOMException && err.name === 'AbortError')) return;
-        setLoadError('לא הצלחנו לטעון את מקומות הבילוי כרגע. נסה לרענן.');
-      })
-      .finally(() => {
-        if (active) setIsRefreshing(false);
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [primaryTab, sectionFilter, cityFilter, gpsCoords, refreshNonce]);
-
   const handleRequestGpsNearby = () => {
     if (gpsCoords) {
       setGpsCoords(null);
@@ -402,12 +542,12 @@ export function NightlifeSubsite({
       (pos) => {
         setGpsLocating(false);
         setGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setCityFilter('הכל');
-        showToast('מציג מקומות קרובים אליך ממוינים לפי מרחק');
+        setCityFilter('all');
+        showToast('מציג מקומות קרובים אליך לפי מרחק');
       },
       () => {
         setGpsLocating(false);
-        showToast('לא ניתן לאתר מיקום — אפשר לבחור עיר ידנית מהרשימה');
+        showToast('לא ניתן לאתר מיקום — אפשר לבחור עיר ידנית');
       },
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 },
     );
@@ -416,16 +556,17 @@ export function NightlifeSubsite({
   const handleRefreshEvents = () => {
     setLoadError(null);
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setLoadError('אין חיבור לרשת כרגע — לא ניתן לרענן את לוח האירועים.');
+      setLoadError('אין חיבור לרשת כרגע — מוצגים הנתונים השמורים.');
       return;
     }
     setRefreshNonce((n) => n + 1);
     showToast('לוח הבילויים והליינים עודכן');
   };
 
-  const resetAllFilters = () => {
-    setSectionFilter('all');
-    setCityFilter('הכל');
+  const resetHotFilters = () => {
+    setHotCategory('all');
+    setCityFilter('all');
+    setDayFilter('tonight');
     setGpsCoords(null);
     setOnlyGoing(false);
   };
@@ -443,6 +584,53 @@ export function NightlifeSubsite({
     showToast('מגה-מיקס 107.5 FM נפתח בנגן המאוחד');
   };
 
+  const combinedSpotsCatalog = useMemo(() => {
+    const byId = new Map<string, NightlifeTonightSpot>();
+    for (const s of tonightSpots) byId.set(s.id, s);
+    for (const s of FALLBACK_TONIGHT_SPOTS) {
+      if (!byId.has(s.id)) byId.set(s.id, s);
+    }
+    return Array.from(byId.values());
+  }, [tonightSpots]);
+
+  const filteredHotSpots = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const isSpecialList = hotCategory === 'saved' || hotCategory === 'reminders';
+    const pool = isSpecialList ? combinedSpotsCatalog : tonightSpots;
+
+    const strictMatches = pool.filter((spot) => {
+      if (hotCategory === 'saved' && !savedSpots[spot.id]) return false;
+      if (hotCategory === 'reminders' && !reminders[spot.id]) return false;
+      if (onlyGoing && !rsvpMap[spot.id]) return false;
+      if (!isSpecialList && !matchesNightlifeCity(cityFilter, spot.cityHe, spot.countryHe)) {
+        return false;
+      }
+      const meta = getSpotExtraMeta(spot.id, spot.baseGoing);
+      if (!isSpecialList && !matchesNightlifeDay(dayFilter, meta.days)) return false;
+      if (q) {
+        const hay = `${spot.titleHe} ${spot.venueName} ${spot.cityHe} ${spot.countryHe} ${spot.musicVibeHe} ${spot.descriptionHe}`.toLowerCase();
+        return hay.includes(q);
+      }
+      return true;
+    });
+
+    if (strictMatches.length > 0 || isSpecialList || onlyGoing) {
+      return { list: strictMatches, fallbackUsed: false };
+    }
+    return { list: FALLBACK_TONIGHT_SPOTS.slice(0, 6), fallbackUsed: true };
+  }, [
+    tonightSpots,
+    combinedSpotsCatalog,
+    hotCategory,
+    onlyGoing,
+    cityFilter,
+    dayFilter,
+    searchQuery,
+    savedSpots,
+    reminders,
+    rsvpMap,
+  ]);
+
   const clubSuggestions = useMemo(() => {
     const q = clubQuery.trim().toLowerCase();
     if (!q) return NIGHTLIFE_CLUBS_CATALOG.slice(0, 10);
@@ -455,61 +643,35 @@ export function NightlifeSubsite({
     ).slice(0, 10);
   }, [clubQuery]);
 
-  const savedCount = Object.keys(savedSpots).length;
-  const remindersCount = Object.keys(reminders).length;
-  const activeFilterCount =
-    (sectionFilter !== 'all' ? 1 : 0) +
-    (cityFilter !== 'הכל' ? 1 : 0) +
-    (gpsCoords ? 1 : 0) +
-    (onlyGoing ? 1 : 0);
-
-  const combinedSpotsCatalog = useMemo(() => {
-    const byId = new Map<string, NightlifeTonightSpot>();
-    for (const s of tonightSpots) byId.set(s.id, s);
-    for (const s of FALLBACK_TONIGHT_SPOTS) {
-      if (!byId.has(s.id)) byId.set(s.id, s);
-    }
-    return Array.from(byId.values());
-  }, [tonightSpots]);
-
-  const filteredCuratedSpots = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const sourcePool =
-      sectionFilter === 'saved' || sectionFilter === 'reminders'
-        ? combinedSpotsCatalog
-        : tonightSpots;
-
-    return sourcePool.filter((spot) => {
-      if (sectionFilter === 'saved' && !savedSpots[spot.id]) return false;
-      if (sectionFilter === 'reminders' && !reminders[spot.id]) return false;
-      if (sectionFilter === 'cities' || sectionFilter === 'galleries') return false;
-      if (onlyGoing && !rsvpMap[spot.id]) return false;
-      if (q) {
-        const hay = `${spot.titleHe} ${spot.venueName} ${spot.cityHe} ${spot.countryHe} ${spot.musicVibeHe} ${spot.descriptionHe}`.toLowerCase();
-        return hay.includes(q);
-      }
-      return true;
-    });
-  }, [tonightSpots, combinedSpotsCatalog, sectionFilter, searchQuery, onlyGoing, rsvpMap, savedSpots, reminders]);
-
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (sectionFilter === 'saved' || sectionFilter === 'reminders') return [];
     return posts.filter((post) => {
-      if (sectionFilter === 'thailand' && !post.category.includes('תאילנד') && !post.body.includes('תאילנד')) {
-        return false;
-      }
-      if (sectionFilter === 'cafes' && !`${post.title} ${post.body} ${post.category}`.includes('קפה') && !`${post.title} ${post.body} ${post.category}`.includes('בר')) {
-        return false;
-      }
-      if (cityFilter !== 'הכל' && !post.city.includes(cityFilter)) return false;
+      if (!matchesNightlifeCity(cityFilter, post.city || '', '')) return false;
       if (q) {
         const hay = `${post.title} ${post.body} ${post.city} ${post.category} ${post.authorName}`.toLowerCase();
         return hay.includes(q);
       }
       return true;
     });
-  }, [posts, sectionFilter, searchQuery, cityFilter]);
+  }, [posts, searchQuery, cityFilter]);
+
+  const totalGoingTonight = useMemo(
+    () =>
+      tonightSpots.reduce(
+        (sum, spot) => sum + spot.baseGoing + (rsvpMap[spot.id] ? 1 : 0),
+        0,
+      ),
+    [tonightSpots, rsvpMap],
+  );
+
+  const savedCount = Object.keys(savedSpots).length;
+  const remindersCount = Object.keys(reminders).length;
+
+  const activeCityLabel = useMemo(() => {
+    if (gpsCoords) return `${detectedCityHe} · קרוב אליי`;
+    if (cityFilter === 'all') return detectedCityHe;
+    return NIGHTLIFE_CITY_FILTERS.find((c) => c.id === cityFilter)?.labelHe || cityFilter;
+  }, [gpsCoords, cityFilter, detectedCityHe]);
 
   const handleFilesSelected = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []).slice(0, 4);
@@ -539,6 +701,50 @@ export function NightlifeSubsite({
     }
   };
 
+  const handleSubmitQuickPulse = async (e: FormEvent) => {
+    e.preventDefault();
+    const clean = quickPulseText.trim();
+    if (!clean) return;
+    const cityLabel =
+      cityFilter === 'all'
+        ? detectedCityHe
+        : NIGHTLIFE_CITY_FILTERS.find((c) => c.id === cityFilter)?.labelHe || cityFilter;
+    const venueLabel = quickPulseVenue.trim() || 'עדכון לייב מהרחבה';
+
+    // Always render optimistically inside the Live Pulse list
+    const optimistic: LocalPulseEntry = {
+      id: `pulse-${Date.now()}`,
+      authorName: currentUserName,
+      authorAvatar: currentUserAvatar,
+      cityHe: cityLabel,
+      venueHe: venueLabel,
+      text: clean.slice(0, 320),
+      createdAtMs: Date.now(),
+    };
+    setLocalPulses((prev) => [optimistic, ...prev].slice(0, 30));
+    setQuickPulseText('');
+    setQuickPulseVenue('');
+    showToast('העדכון שלך עלה לדופק הלילה!');
+
+    if (currentUserUid) {
+      try {
+        await onCreatePost({
+          subsite: 'nightlife',
+          category: 'דופק לילה חי',
+          title: quickPulseVenue.trim() ? `${quickPulseVenue.trim()} · ${cityLabel}` : `איפה אני הלילה · ${cityLabel}`,
+          body: clean,
+          city: cityLabel,
+          price: 0,
+          imageUrl: '',
+          isAnonymous: false,
+          pollOptions: [],
+        });
+      } catch {
+        // Already shown locally so the user never loses their update
+      }
+    }
+  };
+
   const handleSubmitShare = async (e: FormEvent) => {
     e.preventDefault();
     if (!currentUserUid) {
@@ -546,12 +752,11 @@ export function NightlifeSubsite({
       return;
     }
     const clubName = selectedClub?.name || clubQuery.trim() || 'בילוי מומלץ';
-    const clubCity = selectedClub?.cityHe || 'תל אביב-יפו';
+    const clubCity = selectedClub?.cityHe || detectedCityHe || 'תל אביב-יפו';
     const clubCountry = selectedClub?.countryHe || 'ישראל';
     const finalTitle = shootTitle.trim() || `${venueKind} ב-${clubName} · ${clubCity}`;
-
     const coverImage = uploadedTokens[0] || GENERATED_ASSETS.nightlifeTlvClub;
-    const extraPhotoLines = uploadedTokens.slice(1).map((tok) => tok);
+    const extraPhotoLines = uploadedTokens.slice(1);
 
     const bodyLines = [
       `מקום: ${clubName} (${clubCity}, ${clubCountry})`,
@@ -582,6 +787,7 @@ export function NightlifeSubsite({
       setSelectedClub(null);
       setUploadedTokens([]);
       setComposerOpen(false);
+      showToast('הפוסט והתמונות פורסמו למתחם!');
     } finally {
       setSubmitting(false);
     }
@@ -610,22 +816,27 @@ export function NightlifeSubsite({
     }
   };
 
-  const totalGoingTonight = useMemo(
-    () =>
-      tonightSpots.reduce(
-        (sum, spot) => sum + spot.baseGoing + (rsvpMap[spot.id] ? 1 : 0),
-        0,
-      ),
-    [tonightSpots, rsvpMap],
-  );
-
-  const filterTabs: Array<{
-    id: NightlifeSectionFilter;
+  const sixHubTabs: Array<{
+    id: NightlifeHubTab;
+    emoji: string;
     label: string;
-    icon: typeof PartyPopper;
+    icon: typeof Flame;
+  }> = [
+    { id: 'hot', emoji: '🔥', label: 'חם הלילה', icon: Flame },
+    { id: 'music', emoji: '🎧', label: 'DJ, היפ-הופ, R&B ורייבים', icon: Headphones },
+    { id: 'drinks', emoji: '🍸', label: 'אלכוהול וקוקטיילים', icon: Wine },
+    { id: 'dating', emoji: '💘', label: 'סצנת היכרויות', icon: Heart },
+    { id: 'fashion', emoji: '👗', label: 'אופנה וקוד לבוש', icon: Shirt },
+    { id: 'live', emoji: '💬', label: 'צ׳אט לייב', icon: MessageCircle },
+  ];
+
+  const hotCategoryChips: Array<{
+    id: HotCategoryFilter;
+    label: string;
+    icon: typeof Sparkles;
     badge?: number;
   }> = [
-    { id: 'all', label: 'הלילה והסופ״ש', icon: Sparkles },
+    { id: 'all', label: 'הכל', icon: Sparkles },
     { id: 'parties', label: 'מסיבות ומועדונים', icon: PartyPopper },
     { id: 'dancebars', label: 'דאנסבארים וגגות', icon: Disc3 },
     { id: 'cafes', label: 'ברים ובתי קפה', icon: Coffee },
@@ -634,54 +845,41 @@ export function NightlifeSubsite({
     { id: 'reminders', label: 'תזכורות', icon: Bell, badge: remindersCount },
   ];
 
-  const activeLocationLabel = gpsCoords
-    ? `${detectedCityHe} · קרוב אליי`
-    : `${cityFilter !== 'הכל' ? cityFilter : detectedCityHe}${
-        globalLocation.country && globalLocation.country !== detectedCityHe
-          ? ` · ${globalLocation.country}`
-          : ''
-      }`;
-
-  const primaryTabs: Array<{
-    id: NightlifePrimaryTab;
-    label: string;
-    icon: typeof Users;
-    count?: number;
-  }> = [
-    { id: 'tonight', label: 'הערב ומי יוצא', icon: Users },
-    { id: 'guides', label: 'מדריכי ערים וצ׳ק-אין', icon: Globe },
-    { id: 'events', label: 'מסיבות ואירועים', icon: PartyPopper, count: tonightSpots.length },
-    { id: 'community', label: 'קהילה וגלריות', icon: Camera, count: posts.length },
-  ];
+  const crowdBadgeClass = (level: 'רגוע' | 'תוסס' | 'מפוצץ') => {
+    if (level === 'מפוצץ') return 'bg-rose-600 text-white';
+    if (level === 'תוסס') return 'bg-amber-500 text-slate-950';
+    return 'bg-emerald-600 text-white';
+  };
 
   return (
-    <div className="space-y-4 max-w-[1720px] mx-auto pb-28 md:pb-16" dir="rtl">
-      {/* Compact Theme-Aware Hero Header */}
-      <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-l from-[#120b24] via-[#1a1330] to-[#0a231c] border border-white/15 shadow-lg">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(circle_at_85%_20%,rgba(217,70,239,0.18),transparent_48%),radial-gradient(circle_at_15%_80%,rgba(226,179,91,0.2),transparent_45%)] pointer-events-none"
-        />
-        <div className="relative z-10 px-4 py-3.5 sm:px-5 sm:py-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-300 font-medium">
-              <span className="font-bold text-emerald-300">{activeLocationLabel}</span>
+    <div className="space-y-4 max-w-[1680px] mx-auto pb-28 md:pb-16" dir="rtl">
+      {/* Compact Zero-Blur Hero Strip */}
+      <header className="rounded-3xl bg-[#0e1915] dark:bg-[#081511] border border-slate-800/80 dark:border-white/10 shadow-md overflow-hidden">
+        <div className="px-4 py-4 sm:px-6 sm:py-4.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0 flex-1 text-start">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-emerald-200/90 font-medium">
+              <span className="inline-flex items-center gap-1 font-bold text-amber-300">
+                <MapPin className="w-3.5 h-3.5" />
+                {activeCityLabel}
+              </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{totalGoingTonight.toLocaleString('he-IL')} יוצאים הלילה</span>
+              <span className="font-mono tabular-nums">
+                {totalGoingTonight.toLocaleString('he-IL')} יוצאים הלילה
+              </span>
               <span className="hidden sm:inline" aria-hidden="true">·</span>
-              <span className="hidden sm:inline">ישראל וישראלים בעולם</span>
+              <span className="hidden sm:inline text-slate-300">ישראל וחו״ל</span>
             </div>
             <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white truncate">
-              חיי לילה ובילויים · איפה יוצאים הערב?
+              חיי לילה ויציאות · איפה הכי חם הערב?
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <button
               type="button"
               onClick={play1075MegamixInDock}
               title="פתח מגה-מיקס 107.5 FM בנגן המאוחד"
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 border border-amber-300/35 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 border border-amber-300/35 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
             >
               <Radio className="w-3.5 h-3.5 text-amber-300" />
               <span>107.5 FM</span>
@@ -691,10 +889,10 @@ export function NightlifeSubsite({
               onClick={() =>
                 playNightlifeVibe(
                   'https://www.youtube.com/watch?v=jfKfPfyJRdk',
-                  'סט חימום ללילה · תל אביב – שנגחאי – לונדון',
+                  'סט חימום ללילה · chatfxp Nightlife',
                 )
               }
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-white/12 hover:bg-white/20 text-white border border-white/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current text-amber-300" />
               <span>סט חימום</span>
@@ -702,53 +900,109 @@ export function NightlifeSubsite({
             <button
               type="button"
               onClick={() => {
-                if (!currentUserUid) {
-                  onRequestAuth();
-                  return;
-                }
-                setPrimaryTab('community');
-                setComposerOpen((prev) => !prev);
+                setActiveTab('live');
+                setComposerOpen(true);
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl theme-accent-btn text-xs font-bold transition-transform active:scale-[0.98] whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full theme-accent-btn text-xs font-bold whitespace-nowrap cursor-pointer"
             >
               <ImagePlus className="w-3.5 h-3.5" />
-              <span>שתף מסיבה / גלריה</span>
+              <span>שתף מסיבה</span>
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Fast 4-Tab Primary Hub Switcher (Lazy-Mounted Panels) */}
+        {/* City & Day Quick Filter Bar (Zero Blur, Solid Surface) */}
+        <div className="px-4 py-3 sm:px-6 bg-[#13221d] dark:bg-[#0c1d18] border-t border-white/10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+          {/* City Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <span className="text-[11px] font-bold text-slate-300 whitespace-nowrap shrink-0 me-1">
+              עיר:
+            </span>
+            {NIGHTLIFE_CITY_FILTERS.map((city) => {
+              const active = cityFilter === city.id;
+              return (
+                <button
+                  key={city.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setCityFilter(city.id);
+                    if (city.id !== 'all') setGpsCoords(null);
+                  }}
+                  className={`h-8 px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-white text-slate-950 shadow-xs'
+                      : 'bg-white/10 text-slate-200 hover:bg-white/18'
+                  }`}
+                >
+                  {city.labelHe}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={handleRequestGpsNearby}
+              disabled={gpsLocating}
+              aria-pressed={Boolean(gpsCoords)}
+              className={`h-8 px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                gpsCoords
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-white/10 text-emerald-200 hover:bg-white/18'
+              }`}
+            >
+              <LocateFixed className={`w-3.5 h-3.5 ${gpsLocating ? 'animate-spin' : ''}`} />
+              <span>{gpsLocating ? 'מאתר...' : 'קרוב אליי'}</span>
+            </button>
+          </div>
+
+          {/* Day Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <span className="text-[11px] font-bold text-slate-300 whitespace-nowrap shrink-0 me-1">
+              מתי:
+            </span>
+            {NIGHTLIFE_DAY_FILTERS.map((day) => {
+              const active = dayFilter === day.id;
+              return (
+                <button
+                  key={day.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setDayFilter(day.id)}
+                  className={`h-8 px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-white/10 text-slate-200 hover:bg-white/18'
+                  }`}
+                >
+                  {day.labelHe}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      {/* 6 Sub-Tabs Navigation Bar (iOS-Inspired Solid Pills, Zero Blur) */}
       <nav
         aria-label="אזורי חיי לילה"
-        className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/95 dark:bg-[#091a15]/95 border border-slate-200/85 dark:border-[#1c392f] overflow-x-auto no-scrollbar"
+        className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-slate-200/90 dark:border-white/10 p-1.5 shadow-xs flex items-center gap-1.5 overflow-x-auto no-scrollbar"
       >
-        {primaryTabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = primaryTab === tab.id;
+        {sixHubTabs.map((tab) => {
+          const active = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
               aria-pressed={active}
-              onClick={() => setPrimaryTab(tab.id)}
-              className={`flex-1 min-w-fit min-h-[44px] px-3.5 sm:px-4 rounded-xl text-xs sm:text-[13px] font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-[background-color,color,transform] duration-150 active:scale-[0.99] cursor-pointer ${
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[42px] px-3.5 rounded-xl text-xs sm:text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 active
                   ? 'theme-accent-btn shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-[#122b23] hover:text-slate-950 dark:hover:text-white'
+                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.08]'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" />
+              <span aria-hidden="true">{tab.emoji}</span>
               <span>{tab.label}</span>
-              {typeof tab.count === 'number' && tab.count > 0 && (
-                <span
-                  className={`text-[11px] font-mono tabular-nums ${
-                    active ? 'text-white/85' : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              )}
             </button>
           );
         })}
@@ -758,10 +1012,10 @@ export function NightlifeSubsite({
       {toastHe && (
         <div
           role="status"
-          className="rounded-xl bg-[#0e211b] text-emerald-100 border border-[var(--theme-accent)]/45 px-4 py-2.5 text-xs font-bold flex items-center justify-between gap-2 shadow-sm"
+          className="rounded-2xl bg-[#0e211b] text-emerald-100 border border-emerald-500/40 px-4 py-2.5 text-xs font-bold flex items-center justify-between gap-2 shadow-sm"
         >
           <span className="inline-flex items-center gap-1.5">
-            <Check className="w-3.5 h-3.5 shrink-0" />
+            <Check className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
             {toastHe}
           </span>
           <button
@@ -775,583 +1029,301 @@ export function NightlifeSubsite({
         </div>
       )}
 
-      {/* TAB 1: Rich Nightlife Profile Cards ("הערב ומי יוצא") */}
-      {primaryTab === 'tonight' && (
-        <Suspense fallback={<NightlifeCardsSkeleton count={3} />}>
-          <NightlifeProfileCardDeck
-            currentUserProfile={currentUserProfile}
-            currentUserUid={currentUserUid}
-            myCardPrefs={myCardPrefs}
-            onUpdateMyCard={handleUpdateMyCard}
-            onStartDirectChat={onStartDirectChat}
-            onOpenProfilePeek={onOpenProfilePeek}
-            onJumpToCityGuides={(cityName) => {
-              setGuideFocusCity(cityName);
-              setPrimaryTab('guides');
-            }}
-            onNotify={showToast}
-          />
-        </Suspense>
-      )}
-
-      {/* TAB 2: Global Israel + Overseas Hebrew City Guides & Live Check-Ins */}
-      {primaryTab === 'guides' && (
-        <Suspense fallback={<NightlifeCardsSkeleton count={4} />}>
-          <GlobalCityNightlifeGuides
-            initialCityName={guideFocusCity || myCardPrefs.cityOverride || detectedCityHe}
-            activeCheckedInVenue={myCardPrefs.checkedInVenue}
-            onCheckInVenue={(venue, guide) => {
-              const next: MyNightlifeCardPrefs = {
-                ...myCardPrefs,
-                checkedInVenue: venue.nameHe,
-                checkedInCity: guide.cityHe,
-                cityOverride: guide.cityHe,
-                countryOverride: guide.countryHe,
-              };
-              handleUpdateMyCard(next);
-              showToast(`צ׳ק-אין חי ב-${venue.nameHe} (${guide.cityHe}) — כרטיס הבליין שלך עודכן`);
-            }}
-            onPickVenueForPhoto={(venue) => {
-              setClubQuery(venue.name);
-              setShootTitle(`${venue.name} · ${venue.cityHe}`);
-              setPrimaryTab('community');
-              setComposerOpen(true);
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* TAB 3: Events & Tonight Spots (Lazy-Mounted Only When Active) */}
-      {primaryTab === 'events' && (
-      <>
-      {/* Mobile Slide-Out Filter Trigger Bar + Desktop Category Strip */}
-      <div className="flex items-center justify-between gap-2 md:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileFilterOpen(true)}
-          className="flex-1 h-10 px-3.5 rounded-xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] text-xs font-extrabold text-slate-900 dark:text-white flex items-center justify-between gap-2 shadow-xs"
-        >
-          <span className="inline-flex items-center gap-2 truncate">
-            <SlidersHorizontal className="w-4 h-4 text-fuchsia-600 dark:text-fuchsia-400 shrink-0" />
-            <span className="truncate">
-              סינון: {filterTabs.find((t) => t.id === sectionFilter)?.label}
-              {cityFilter !== 'הכל' ? ` · ${cityFilter}` : ''}
-            </span>
-          </span>
-          {activeFilterCount > 0 && (
-            <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-fuchsia-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-              {activeFilterCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleRequestGpsNearby}
-          disabled={gpsLocating}
-          className={`h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1 shrink-0 transition-colors ${
-            gpsCoords
-              ? 'bg-emerald-600 text-white border-emerald-600'
-              : 'bg-white dark:bg-[var(--portal-surface)] border-[var(--portal-border)] text-slate-800 dark:text-slate-100'
-          }`}
-        >
-          <LocateFixed className={`w-3.5 h-3.5 ${gpsLocating ? 'animate-spin' : ''}`} />
-          <span>קרוב אליי</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleRefreshEvents}
-          disabled={isRefreshing}
-          aria-label="רענן אירועים"
-          className="h-10 w-10 rounded-xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
-
-      {/* Desktop Category & Controls Strip */}
-      <div className="hidden md:flex flex-wrap items-center justify-between gap-2 py-0.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {filterTabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = sectionFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSectionFilter(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
-                  active
-                    ? 'bg-gradient-to-l from-fuchsia-600 to-amber-500 text-white shadow-md shadow-fuchsia-500/20'
-                    : 'bg-white/92 dark:bg-[var(--portal-surface)]/92 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-fuchsia-400/60'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-                {typeof tab.badge === 'number' && tab.badge > 0 && (
-                  <span
-                    className={`min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
-                      active ? 'bg-white/25 text-white' : 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300'
+      {/* ── TAB 1: 🔥 חם הלילה (Trending Places) ─────────────────────────── */}
+      {activeTab === 'hot' && (
+        <section className="space-y-4" aria-label="חם הלילה — מקומות מומלצים">
+          {/* Sub-category chips + refresh */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-0.5">
+              {hotCategoryChips.map((chip) => {
+                const Icon = chip.icon;
+                const active = hotCategory === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setHotCategory(chip.id)}
+                    className={`h-8 px-3 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-transparent'
+                        : 'bg-white dark:bg-[var(--portal-surface)] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-[var(--theme-accent)]/50'
                     }`}
                   >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <select
-            aria-label="סינון לפי עיר"
-            value={cityFilter}
-            onChange={(e) => {
-              setCityFilter(e.target.value);
-              if (e.target.value !== 'הכל') setGpsCoords(null);
-            }}
-            className="h-8 px-2.5 rounded-xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] text-xs font-semibold text-slate-800 dark:text-slate-100"
-          >
-            {availableCities.map((c) => (
-              <option key={c} value={c}>
-                {c === 'הכל' ? `כל הערים (${detectedCityHe})` : c}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={handleRequestGpsNearby}
-            disabled={gpsLocating}
-            aria-pressed={Boolean(gpsCoords)}
-            className={`h-8 px-2.5 rounded-xl border text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              gpsCoords
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                : 'bg-white dark:bg-[var(--portal-surface)] border-[var(--portal-border)] text-slate-700 dark:text-slate-200 hover:border-emerald-500'
-            }`}
-          >
-            <LocateFixed className={`w-3.5 h-3.5 shrink-0 ${gpsLocating ? 'animate-spin' : ''}`} />
-            <span>{gpsLocating ? 'מאתר...' : '🎯 קרוב אליי'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOnlyGoing((v) => !v)}
-            className={`h-8 px-2.5 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
-              onlyGoing
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : 'bg-white dark:bg-[var(--portal-surface)] border-[var(--portal-border)] text-slate-700 dark:text-slate-200'
-            }`}
-          >
-            רק שאני בא/ה
-          </button>
-
-          <button
-            type="button"
-            onClick={handleRefreshEvents}
-            disabled={isRefreshing}
-            title="רענן לוח אירועים"
-            className="h-8 px-2.5 rounded-xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 hover:border-fuchsia-400 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>רענן</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile Slide-Out Filter Drawer (RTL Right Slide-Over) */}
-      {mobileFilterOpen && (
-        <div className="fixed inset-0 z-[90] md:hidden flex justify-start">
-          <div
-            className="absolute inset-0 bg-slate-950/55"
-            onClick={() => setMobileFilterOpen(false)}
-          />
-          <aside
-            role="dialog"
-            aria-modal="true"
-            aria-label="סינון חיי לילה ואירועים"
-            className="relative z-10 w-[86vw] max-w-[340px] h-full bg-white dark:bg-[var(--portal-surface)] border-l border-[var(--portal-border)] shadow-2xl flex flex-col"
-          >
-            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-[var(--portal-border)] flex items-center justify-between">
-              <div className="flex items-center gap-2 font-extrabold text-sm text-slate-950 dark:text-white">
-                <SlidersHorizontal className="w-4 h-4 text-fuchsia-600" />
-                <span>סינון וקטגוריות</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileFilterOpen(false)}
-                aria-label="סגור סינון"
-                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[var(--theme-accent-soft)] flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-5">
-              <div className="space-y-2">
-                <div className="text-xs font-extrabold text-slate-500 dark:text-slate-400">קטגוריה</div>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {filterTabs.map((tab) => {
-                    const Icon = tab.icon;
-                    const active = sectionFilter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setSectionFilter(tab.id);
-                          setMobileFilterOpen(false);
-                        }}
-                        className={`w-full px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{chip.label}</span>
+                    {typeof chip.badge === 'number' && chip.badge > 0 && (
+                      <span
+                        className={`min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
                           active
-                            ? 'bg-gradient-to-l from-fuchsia-600 to-amber-500 text-white'
-                            : 'bg-slate-50 dark:bg-[var(--theme-accent-soft)] text-slate-800 dark:text-slate-200'
+                            ? 'bg-white/25 dark:bg-slate-900/15'
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                         }`}
                       >
-                        <span className="inline-flex items-center gap-2">
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span>{tab.label}</span>
-                        </span>
-                        {typeof tab.badge === 'number' && tab.badge > 0 && (
-                          <span className="text-[11px] font-mono tabular-nums">{tab.badge}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-xs font-extrabold text-slate-500 dark:text-slate-400">עיר</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {availableCities.map((city) => (
-                    <button
-                      key={city}
-                      type="button"
-                      onClick={() => setCityFilter(city)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                        cityFilter === city
-                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-transparent'
-                          : 'bg-white dark:bg-[var(--theme-accent-soft)] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[var(--portal-border)]'
-                      }`}
-                    >
-                      {city === 'הכל' ? 'כל הערים' : city}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <label className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-[var(--theme-accent-soft)] text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer">
-                <span>הצג רק אירועים שסימנתי ״אני בא/ה״</span>
-                <input
-                  type="checkbox"
-                  checked={onlyGoing}
-                  onChange={(e) => setOnlyGoing(e.target.checked)}
-                  className="rounded border-slate-300"
-                />
-              </label>
+                        {chip.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="p-4 border-t border-slate-200 dark:border-[var(--portal-border)] flex items-center gap-2">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={resetAllFilters}
-                className="h-10 px-4 rounded-xl bg-slate-100 dark:bg-[var(--theme-accent-soft)] text-xs font-bold text-slate-700 dark:text-slate-200"
+                aria-pressed={onlyGoing}
+                onClick={() => setOnlyGoing((v) => !v)}
+                className={`h-8 px-3 rounded-full border text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  onlyGoing
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white dark:bg-[var(--portal-surface)] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200'
+                }`}
               >
-                אפס
+                רק שאני בא/ה
               </button>
               <button
                 type="button"
-                onClick={() => setMobileFilterOpen(false)}
-                className="flex-1 h-10 px-4 rounded-xl bg-gradient-to-l from-fuchsia-600 to-amber-500 text-white text-xs font-extrabold"
+                onClick={handleRefreshEvents}
+                disabled={isRefreshing}
+                aria-label="רענן מקומות"
+                className="h-8 w-8 rounded-full bg-white dark:bg-[var(--portal-surface)] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 flex items-center justify-center disabled:opacity-50 cursor-pointer"
               >
-                הצג תוצאות ({filteredCuratedSpots.length})
+                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
               </button>
             </div>
-          </aside>
-        </div>
-      )}
+          </div>
 
-      {/* Events Skeleton / Retry / Content */}
-      {isRefreshing ? (
-        <NightlifeCardsSkeleton count={6} />
-      ) : loadError ? (
-        <NightlifeRetryCard
-          description={loadError}
-          onRetry={handleRefreshEvents}
-          secondaryLabel={activeFilterCount > 0 ? 'אפס סינונים' : undefined}
-          onSecondaryAction={activeFilterCount > 0 ? resetAllFilters : undefined}
-        />
-      ) : (
-        <>
-          {/* Empty State for Bookmarks / Reminders / Strict Filters */}
-          {filteredCuratedSpots.length === 0 &&
-            (sectionFilter === 'saved' || sectionFilter === 'reminders' || sectionFilter !== 'galleries') && (
-              <div className="rounded-3xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] p-8 sm:p-10 text-center space-y-3">
-                {sectionFilter === 'saved' ? (
-                  <Bookmark className="w-9 h-9 mx-auto text-amber-500" />
-                ) : sectionFilter === 'reminders' ? (
-                  <Bell className="w-9 h-9 mx-auto text-emerald-500" />
-                ) : (
-                  <Sparkles className="w-9 h-9 mx-auto text-fuchsia-500" />
-                )}
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  {sectionFilter === 'saved'
-                    ? 'עדיין לא שמרת אירועים במועדפים'
-                    : sectionFilter === 'reminders'
-                      ? 'אין לך עדיין תזכורות פעילות לאירועים'
-                      : 'אין אירועים שתואמים לסינון שבחרת'}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                  {sectionFilter === 'saved'
-                    ? 'לחץ/י על סמל הסימנייה בכרטיס אירוע כדי לשמור אותו כאן לגישה מהירה.'
-                    : sectionFilter === 'reminders'
-                      ? 'לחץ/י על סמל הפעמון בכרטיס אירוע כדי להפעיל תזכורת לפני שמתחילים.'
-                      : 'אפשר לאפס את הסינונים כדי לראות שוב את כל הליינים והמסיבות השבוע.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-l from-fuchsia-600 to-amber-500 text-white text-xs font-extrabold"
-                >
-                  הצג את כל האירועים
-                </button>
-              </div>
-            )}
+          {loadError && (
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/50 px-3.5 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={handleRefreshEvents}
+                className="font-bold underline whitespace-nowrap cursor-pointer"
+              >
+                רענן
+              </button>
+            </div>
+          )}
 
-          {/* Tonight's Curated Parties, Dance-Bars, Cafes & Thailand Spots */}
-          {filteredCuratedSpots.length > 0 && (
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-500" />
-                  <span>
-                    {sectionFilter === 'saved'
-                      ? `אירועים שמורים (${filteredCuratedSpots.length})`
-                      : sectionFilter === 'reminders'
-                        ? `אירועים עם תזכורת (${filteredCuratedSpots.length})`
-                        : 'הליינים, הגגות ובתי הקפה החמים של השבוע'}
-                  </span>
-                </h2>
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  שמור/י במועדפים או הפעל/י תזכורת לערב
-                </span>
-              </div>
+          {filteredHotSpots.fallbackUsed && (
+            <div className="rounded-2xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200 dark:border-white/10 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-between gap-2">
+              <span>אין התאמה מדויקת לסינון שנבחר — מוצגים המקומות הכי חמים הלילה בכל הערים.</span>
+              <button
+                type="button"
+                onClick={resetHotFilters}
+                className="font-bold text-[var(--theme-accent-text)] underline whitespace-nowrap cursor-pointer"
+              >
+                אפס סינון
+              </button>
+            </div>
+          )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
-                {filteredCuratedSpots.map((spot) => {
-                  const isGoing = Boolean(rsvpMap[spot.id]);
-                  const isSaved = Boolean(savedSpots[spot.id]);
-                  const hasReminder = Boolean(reminders[spot.id]);
-                  const goingCount = spot.baseGoing + (isGoing ? 1 : 0);
-                  const attendees = getSpotAttendees(spot.id);
-                  const leadAttendee = attendees[0];
-                  const firstNames = attendees
-                    .slice(0, 3)
-                    .map((p) => p.displayName.split(' ')[0])
-                    .join(', ');
-                  const othersCount = Math.max(0, goingCount - attendees.length);
+          {isRefreshing && filteredHotSpots.list.length === 0 ? (
+            <NightlifeCardsSkeleton count={6} />
+          ) : filteredHotSpots.list.length === 0 ? (
+            <NightlifeRetryCard
+              description={
+                hotCategory === 'saved'
+                  ? 'עדיין לא שמרת מקומות במועדפים.'
+                  : hotCategory === 'reminders'
+                    ? 'אין לך עדיין תזכורות פעילות.'
+                    : 'אין מקומות שתואמים לסינון שבחרת.'
+              }
+              onRetry={resetHotFilters}
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+              {filteredHotSpots.list.map((spot) => {
+                const isGoing = Boolean(rsvpMap[spot.id]);
+                const isSaved = Boolean(savedSpots[spot.id]);
+                const hasReminder = Boolean(reminders[spot.id]);
+                const goingCount = spot.baseGoing + (isGoing ? 1 : 0);
+                const meta = getSpotExtraMeta(spot.id, spot.baseGoing);
+                const attendees = getSpotAttendees(spot.id);
+                const leadAttendee = attendees[0];
+                const firstNames = attendees
+                  .slice(0, 3)
+                  .map((p) => p.displayName.split(' ')[0])
+                  .join(', ');
+                const othersCount = Math.max(0, goingCount - attendees.length);
 
-                  return (
-                    <article
-                      key={spot.id}
-                      className="group rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] overflow-hidden shadow-sm hover:shadow-lg hover:border-fuchsia-400/50 transition-all flex flex-col"
-                    >
-                      <div className="relative h-52 overflow-hidden bg-slate-900">
-                        <ResilientMedia
-                          src={spot.imageUrl}
-                          alt={spot.titleHe}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                return (
+                  <article
+                    key={spot.id}
+                    className="group rounded-3xl bg-white dark:bg-[var(--portal-surface)] border border-slate-200/90 dark:border-white/10 overflow-hidden shadow-[0_4px_20px_-8px_rgba(15,23,42,0.10)] flex flex-col"
+                  >
+                    <div className="relative h-48 overflow-hidden bg-slate-900">
+                      <ResilientMedia
+                        src={spot.imageUrl}
+                        alt={spot.titleHe}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
-                        <div className="absolute top-3 right-3 left-3 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/65 text-white text-[11px] font-bold">
-                              <MapPin className="w-3 h-3 text-amber-300 shrink-0" />
-                              <span className="truncate">{spot.cityHe}</span>
+                      <div className="absolute top-3 start-3 end-3 flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${crowdBadgeClass(
+                              meta.crowdLevel,
+                            )}`}
+                          >
+                            {meta.crowdLevel}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-black/80 text-white text-[10.5px] font-bold">
+                            {meta.ageRange}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-black/80 text-amber-300 text-[10.5px] font-bold inline-flex items-center gap-0.5 tabular-nums">
+                            <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
+                            {spot.rating.toFixed(1)}
+                          </span>
+                          {typeof spot.distanceKm === 'number' && (
+                            <span className="px-2 py-0.5 rounded-full bg-sky-600 text-white text-[10.5px] font-bold tabular-nums">
+                              {formatDistanceHe(spot.distanceKm)}
                             </span>
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-bold ${
-                                spot.openNow
-                                  ? 'bg-emerald-500/90 text-white'
-                                  : 'bg-black/65 text-slate-200'
-                              }`}
-                            >
-                              {spot.openNow ? 'פתוח עכשיו' : spot.openingHoursHe}
-                            </span>
-                            <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-black/65 text-amber-300 text-[10.5px] font-bold tabular-nums">
-                              <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
-                              <span>{spot.rating.toFixed(1)}</span>
-                            </span>
-                            {typeof spot.distanceKm === 'number' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/90 text-white text-[10.5px] font-bold tabular-nums">
-                                {formatDistanceHe(spot.distanceKm)}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => toggleSaveSpot(spot)}
-                              title={isSaved ? 'הסר מהשמורים' : 'שמור אירוע'}
-                              aria-label={isSaved ? 'הסר מהשמורים' : 'שמור אירוע'}
-                              aria-pressed={isSaved}
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
-                                isSaved
-                                  ? 'bg-amber-400 text-slate-950'
-                                  : 'bg-black/60 hover:bg-black/80 text-white'
-                              }`}
-                            >
-                              {isSaved ? (
-                                <BookmarkCheck className="w-3.5 h-3.5" />
-                              ) : (
-                                <Bookmark className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleReminder(spot)}
-                              title={hasReminder ? 'בטל תזכורת' : 'הפעל תזכורת לאירוע'}
-                              aria-label={hasReminder ? 'בטל תזכורת' : 'הפעל תזכורת לאירוע'}
-                              aria-pressed={hasReminder}
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
-                                hasReminder
-                                  ? 'bg-emerald-400 text-slate-950'
-                                  : 'bg-black/60 hover:bg-black/80 text-white'
-                              }`}
-                            >
-                              {hasReminder ? (
-                                <BellRing className="w-3.5 h-3.5" />
-                              ) : (
-                                <Bell className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => playNightlifeVibe(spot.vibeTrackUrl, spot.vibeTrackLabel)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/95 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold shadow-sm transition-colors"
-                              title="האזן לווייב של המקום בנגן הרקע"
-                            >
-                              <Music2 className="w-3 h-3" />
-                              <span>נגן וייב</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="absolute bottom-3 right-3 left-3">
-                          <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
-                            <Clock className="w-3 h-3" />
-                            <span>{spot.scheduleHe}</span>
-                            {spot.openNow && (
-                              <span className="text-white/80 font-medium">· {spot.openingHoursHe}</span>
-                            )}
-                          </div>
-                          <h3 className="text-base font-extrabold text-white leading-snug mt-0.5 line-clamp-2">
-                            {spot.venueName}
-                          </h3>
-                        </div>
-                      </div>
-
-                      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                        <div className="space-y-2.5">
-                          <div className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
-                            {spot.titleHe}
-                          </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                            {spot.descriptionHe}
-                          </p>
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                            <div className="font-semibold text-fuchsia-700 dark:text-fuchsia-300 flex items-center gap-1.5 min-w-0">
-                              <Disc3 className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">{spot.musicVibeHe}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <a
-                                href={spot.wazeUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 hover:bg-sky-100 dark:hover:bg-sky-900/50 font-bold transition-colors"
-                                title={`ניווט ב-Waze אל ${spot.venueName}`}
-                              >
-                                <Navigation className="w-3 h-3" />
-                                <span>Waze</span>
-                              </a>
-                              <a
-                                href={spot.mapsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-[var(--theme-accent-soft)] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[var(--portal-border)] hover:border-emerald-400 font-bold transition-colors"
-                                title={`פתח במפות Google: ${spot.venueName}`}
-                              >
-                                <MapPin className="w-3 h-3 text-[var(--theme-accent-text)]" />
-                                <span>מפה</span>
-                              </a>
-                            </div>
-                          </div>
-
-                          {/* Attending Active Profiles Stack */}
-                          {attendees.length > 0 && (
-                            <div className="pt-2 flex items-center justify-between gap-2 bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] rounded-xl px-2.5 py-2 border border-[var(--portal-border)]">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="flex items-center -space-x-2 space-x-reverse shrink-0">
-                                  {attendees.map((person) => (
-                                    <button
-                                      key={person.uid}
-                                      type="button"
-                                      onClick={() => {
-                                        if (onOpenProfilePeek) {
-                                          onOpenProfilePeek(person);
-                                        } else {
-                                          onStartDirectChat?.(
-                                            person.uid,
-                                            person.displayName,
-                                            `היי ${person.displayName.split(' ')[0]}! ראיתי שאת/ה מגיע/ה ל-${spot.venueName} 🎉 באיזו שעה מתכננים להגיע?`,
-                                          );
-                                        }
-                                      }}
-                                      title={`הצג כרטיס פרופיל של ${person.displayName} (${person.city})`}
-                                      className="rounded-full ring-2 ring-white dark:ring-[var(--portal-surface)] hover:scale-110 hover:z-10 transition-transform"
-                                    >
-                                      <UserAvatar
-                                        name={person.displayName}
-                                        src={person.avatarUrl}
-                                        size="xs"
-                                      />
-                                    </button>
-                                  ))}
-                                </div>
-                                <div className="text-[11px] text-slate-700 dark:text-slate-200 leading-tight truncate">
-                                  <span className="font-bold">
-                                    {isGoing ? `את/ה, ${firstNames}` : firstNames}
-                                  </span>
-                                  {othersCount > 0 && (
-                                    <span className="text-slate-500 dark:text-slate-400">
-                                      {' '}
-                                      ועוד {othersCount}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--theme-accent-text)] shrink-0">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                אונליין
-                              </span>
-                            </div>
                           )}
                         </div>
 
-                        <div className="pt-3 border-t border-slate-100 dark:border-[var(--portal-border)] flex items-center justify-between gap-2">
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
-                            <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
-                              <Users className="w-3.5 h-3.5 text-[var(--theme-accent-text)]" />
-                              <span>{goingCount} מגיעים</span>
-                            </div>
-                            <div className="truncate max-w-[130px]">{spot.dressHintHe}</div>
-                          </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleSaveSpot(spot)}
+                            aria-label={isSaved ? 'הסר מהשמורים' : 'שמור מקום'}
+                            aria-pressed={isSaved}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                              isSaved
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-black/75 hover:bg-black text-white'
+                            }`}
+                          >
+                            {isSaved ? (
+                              <BookmarkCheck className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bookmark className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleReminder(spot)}
+                            aria-label={hasReminder ? 'בטל תזכורת' : 'הפעל תזכורת'}
+                            aria-pressed={hasReminder}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                              hasReminder
+                                ? 'bg-emerald-400 text-slate-950'
+                                : 'bg-black/75 hover:bg-black text-white'
+                            }`}
+                          >
+                            {hasReminder ? (
+                              <BellRing className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bell className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
 
+                      <div className="absolute bottom-3 start-3 end-3 flex items-end justify-between gap-2">
+                        <div className="min-w-0 text-start">
+                          <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5 flex-wrap">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {spot.openNow ? `פתוח · ${spot.openingHoursHe}` : spot.openingHoursHe}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{spot.cityHe}</span>
+                          </div>
+                          <h3 className="text-[15.5px] font-extrabold text-white leading-snug mt-0.5 truncate">
+                            {spot.venueName}
+                          </h3>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => playNightlifeVibe(spot.vibeTrackUrl, spot.vibeTrackLabel)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10.5px] font-extrabold shrink-0 cursor-pointer"
+                          title="האזן לווייב של המקום"
+                        >
+                          <Music2 className="w-3 h-3" />
+                          <span>ווייב</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div className="space-y-2.5 text-start">
+                        <div className="text-[13.5px] font-bold text-slate-950 dark:text-white leading-snug">
+                          {spot.titleHe}
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {spot.descriptionHe}
+                        </p>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-semibold text-[var(--theme-accent-text)] inline-flex items-center gap-1 min-w-0">
+                            <Disc3 className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{spot.musicVibeHe}</span>
+                          </span>
                           <div className="flex items-center gap-1.5 shrink-0">
+                            <a
+                              href={spot.wazeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800/60 font-bold"
+                            >
+                              <Navigation className="w-3 h-3" />
+                              <span>Waze</span>
+                            </a>
+                            <a
+                              href={spot.mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-white/[0.08] text-slate-700 dark:text-slate-200 font-bold"
+                            >
+                              <MapPin className="w-3 h-3 text-[var(--theme-accent)]" />
+                              <span>מפה</span>
+                            </a>
+                          </div>
+                        </div>
+
+                        {attendees.length > 0 && (
+                          <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-white/[0.05] rounded-2xl px-3 py-2 border border-slate-200/70 dark:border-white/10">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex items-center -space-x-2 space-x-reverse shrink-0">
+                                {attendees.map((person) => (
+                                  <button
+                                    key={person.uid}
+                                    type="button"
+                                    onClick={() => {
+                                      if (onOpenProfilePeek) {
+                                        onOpenProfilePeek(person);
+                                      } else {
+                                        onStartDirectChat?.(
+                                          person.uid,
+                                          person.displayName,
+                                          `היי ${person.displayName.split(' ')[0]}! ראיתי שאת/ה מגיע/ה ל-${spot.venueName} — באיזו שעה מגיעים?`,
+                                        );
+                                      }
+                                    }}
+                                    title={`כרטיס פרופיל של ${person.displayName}`}
+                                    className="rounded-full ring-2 ring-white dark:ring-[var(--portal-surface)] cursor-pointer"
+                                  >
+                                    <UserAvatar name={person.displayName} src={person.avatarUrl} size="xs" />
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="text-[11px] text-slate-700 dark:text-slate-200 truncate">
+                                <span className="font-bold">
+                                  {isGoing ? `את/ה, ${firstNames}` : firstNames}
+                                </span>
+                                {othersCount > 0 && (
+                                  <span className="text-slate-500 dark:text-slate-400">
+                                    {' '}
+                                    ועוד {othersCount}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
                             {onStartDirectChat && leadAttendee && (
                               <button
                                 type="button"
@@ -1359,61 +1331,203 @@ export function NightlifeSubsite({
                                   onStartDirectChat(
                                     leadAttendee.uid,
                                     leadAttendee.displayName,
-                                    `היי ${leadAttendee.displayName.split(' ')[0]}! ראיתי שאת/ה מגיע/ה ל-${spot.venueName} (${spot.cityHe}) 🎉 באיזו שעה מתכננים להגיע?`,
+                                    `היי ${leadAttendee.displayName.split(' ')[0]}! מגיעים הערב ל-${spot.venueName}?`,
                                   )
                                 }
-                                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold bg-fuchsia-50 dark:bg-fuchsia-950/50 text-fuchsia-700 dark:text-fuchsia-300 border border-fuchsia-200/80 dark:border-fuchsia-800/70 hover:bg-fuchsia-100 dark:hover:bg-fuchsia-900/50 transition-colors whitespace-nowrap"
-                                title={`פתח צ׳אט מסיבה מהיר עם ${leadAttendee.displayName}`}
+                                className="text-[11px] font-bold text-[var(--theme-accent-text)] whitespace-nowrap shrink-0 cursor-pointer"
                               >
-                                <MessageCircle className="w-3.5 h-3.5" />
-                                <span>צ׳אט המסיבה</span>
+                                דבר איתם
                               </button>
                             )}
-
-                            <button
-                              type="button"
-                              onClick={() => toggleRsvp(spot.id)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition-all shrink-0 ${
-                                isGoing
-                                  ? 'bg-emerald-600 text-white shadow-sm'
-                                  : 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 hover:bg-fuchsia-600 dark:hover:bg-amber-300'
-                              }`}
-                            >
-                              {isGoing ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>רשום/ה!</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Calendar className="w-3.5 h-3.5" />
-                                  <span>אני בא/ה</span>
-                                </>
-                              )}
-                            </button>
                           </div>
-                        </div>
+                        )}
                       </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
+
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <div className="text-slate-600 dark:text-slate-300 font-semibold flex items-center gap-1">
+                            <Users className="w-3.5 h-3.5 text-[var(--theme-accent)]" />
+                            <span className="tabular-nums">{goingCount} מגיעים</span>
+                            <span className="text-slate-400">·</span>
+                            <span className="truncate max-w-[140px]">{spot.dressHintHe}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleRsvp(spot.id)}
+                            className={`h-8 px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer ${
+                              isGoing
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 hover:opacity-90'
+                            }`}
+                          >
+                            {isGoing ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>רשום/ה</span>
+                              </>
+                            ) : (
+                              <>
+                                <Calendar className="w-3.5 h-3.5" />
+                                <span>אני בא/ה</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        <NightlifeCardInteractions
+                          itemId={spot.id}
+                          baseLikes={Math.max(12, Math.round(spot.baseGoing * 0.45))}
+                          interactions={interactions}
+                        />
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           )}
 
-        </>
-      )}
-      </>
+          {/* Optional Expandable Drawers: Global City Guides & Nightlife Profile Deck */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowProfileDeck((v) => !v)}
+              className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-slate-200 dark:border-white/10 px-4 py-3 text-xs font-bold text-slate-900 dark:text-white flex items-center justify-between gap-2 cursor-pointer hover:border-[var(--theme-accent)]/50"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Users className="w-4 h-4 text-[var(--theme-accent)]" />
+                <span>כרטיסי הבליינים ומי יוצא הערב</span>
+              </span>
+              {showProfileDeck ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowCityGuides((v) => !v)}
+              className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-slate-200 dark:border-white/10 px-4 py-3 text-xs font-bold text-slate-900 dark:text-white flex items-center justify-between gap-2 cursor-pointer hover:border-[var(--theme-accent)]/50"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Globe className="w-4 h-4 text-[var(--theme-accent)]" />
+                <span>מדריכי ערים וצ׳ק-אין (ישראל וחו״ל)</span>
+              </span>
+              {showCityGuides ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+          </div>
+
+          {showProfileDeck && (
+            <Suspense fallback={<NightlifeCardsSkeleton count={3} />}>
+              <NightlifeProfileCardDeck
+                currentUserProfile={currentUserProfile}
+                currentUserUid={currentUserUid}
+                myCardPrefs={myCardPrefs}
+                onUpdateMyCard={handleUpdateMyCard}
+                onStartDirectChat={onStartDirectChat}
+                onOpenProfilePeek={onOpenProfilePeek}
+                onJumpToCityGuides={(cityName) => {
+                  setGuideFocusCity(cityName);
+                  setShowCityGuides(true);
+                }}
+                onNotify={showToast}
+              />
+            </Suspense>
+          )}
+
+          {showCityGuides && (
+            <Suspense fallback={<NightlifeCardsSkeleton count={4} />}>
+              <GlobalCityNightlifeGuides
+                initialCityName={guideFocusCity || myCardPrefs.cityOverride || detectedCityHe}
+                activeCheckedInVenue={myCardPrefs.checkedInVenue}
+                onCheckInVenue={(venue, guide) => {
+                  const next: MyNightlifeCardPrefs = {
+                    ...myCardPrefs,
+                    checkedInVenue: venue.nameHe,
+                    checkedInCity: guide.cityHe,
+                    cityOverride: guide.cityHe,
+                    countryOverride: guide.countryHe,
+                  };
+                  handleUpdateMyCard(next);
+                  showToast(`צ׳ק-אין חי ב-${venue.nameHe} (${guide.cityHe})`);
+                }}
+                onPickVenueForPhoto={(venue) => {
+                  setClubQuery(venue.name);
+                  setShootTitle(`${venue.name} · ${venue.cityHe}`);
+                  setActiveTab('live');
+                  setComposerOpen(true);
+                }}
+              />
+            </Suspense>
+          )}
+        </section>
       )}
 
-      {/* TAB 4: Community Nightlife Galleries & Member Recommendations */}
-      {primaryTab === 'community' && (
-          <section className="space-y-4 pt-1 animate-fade-in">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                <Camera className="w-4 h-4 text-fuchsia-600 dark:text-fuchsia-400" />
-                <span>תמונות מהרחבה והמלצות מהקהילה</span>
+      {/* ── TAB 2: 🎧 DJ, היפ-הופ, R&B ורייבים ──────────────────────────── */}
+      {activeTab === 'music' && (
+        <NightlifeMusicRavesTab
+          cityFilter={cityFilter}
+          dayFilter={dayFilter}
+          searchQuery={searchQuery}
+          interactions={interactions}
+          onPlayInDock={playNightlifeVibe}
+        />
+      )}
+
+      {/* ── TAB 3: 🍸 אלכוהול וקוקטיילים ──────────────────────────────────── */}
+      {activeTab === 'drinks' && (
+        <NightlifeDrinksTab
+          cityFilter={cityFilter}
+          dayFilter={dayFilter}
+          searchQuery={searchQuery}
+          interactions={interactions}
+        />
+      )}
+
+      {/* ── TAB 4: 💘 סצנת היכרויות ────────────────────────────────────────── */}
+      {activeTab === 'dating' && (
+        <NightlifeDatingSceneTab
+          cityFilter={cityFilter}
+          dayFilter={dayFilter}
+          interactions={interactions}
+          currentUserName={currentUserName}
+          onStartDirectChat={onStartDirectChat}
+          onOpenProfilePeek={onOpenProfilePeek}
+          onOpenDating={onOpenDating}
+          onNotify={showToast}
+        />
+      )}
+
+      {/* ── TAB 5: 👗 אופנה וקוד לבוש ────────────────────────────────────── */}
+      {activeTab === 'fashion' && <NightlifeFashionTab interactions={interactions} />}
+
+      {/* ── TAB 6: 💬 צ׳אט לייב ודופק הלילה ──────────────────────────────── */}
+      {activeTab === 'live' && (
+        <section className="space-y-4" aria-label="צ׳אט לייב וקהילת חיי הלילה">
+          {/* Live Nightlife Chat Room Banner */}
+          <div className="rounded-3xl bg-white dark:bg-[var(--portal-surface)] border border-slate-200/90 dark:border-white/10 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-[0_4px_20px_-8px_rgba(15,23,42,0.08)]">
+            <div className="space-y-1 text-start min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>חדר הצ׳אט של חיי הלילה פתוח עכשיו</span>
+              </div>
+              <h2 className="text-base font-extrabold text-slate-950 dark:text-white">
+                איפה אתם הלילה? דווחו מהשטח, תשאלו על תורים או מצאו חבר׳ה
               </h2>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenLiveChat) {
+                    onOpenLiveChat();
+                  } else {
+                    showToast('חדר הצ׳אט זמין בסרגל התחתון');
+                  }
+                }}
+                className="h-9 px-4 rounded-full theme-accent-btn text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>היכנס לחדר הצ׳אט החי</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1421,429 +1535,486 @@ export function NightlifeSubsite({
                     onRequestAuth();
                     return;
                   }
-                  setComposerOpen(true);
+                  setComposerOpen((v) => !v);
                 }}
-                className="text-xs font-bold text-fuchsia-700 dark:text-fuchsia-300 hover:underline"
+                className="h-9 px-3.5 rounded-full bg-slate-100 dark:bg-white/[0.08] text-slate-900 dark:text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
-                + הוסף רגע או המלצה שלך
+                <Camera className="w-3.5 h-3.5" />
+                <span>העלה תמונות מהערב</span>
               </button>
             </div>
+          </div>
 
-            {/* Share Party / Recommendation / Photo Gallery Composer */}
-            {composerOpen && (
-              <form
-                onSubmit={(e) => void handleSubmitShare(e)}
-                className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-fuchsia-200 dark:border-fuchsia-500/30 p-5 space-y-4 shadow-md"
+          {/* Inline Quick Pulse Composer ("איפה אתם הלילה?") */}
+          <form
+            onSubmit={(e) => void handleSubmitQuickPulse(e)}
+            className="rounded-3xl bg-white dark:bg-[var(--portal-surface)] border border-slate-200/90 dark:border-white/10 p-4 space-y-2.5 shadow-xs"
+          >
+            <div className="flex items-center gap-2.5">
+              <UserAvatar src={currentUserAvatar} name={currentUserName} size="sm" className="shrink-0" />
+              <input
+                type="text"
+                value={quickPulseText}
+                maxLength={320}
+                onChange={(e) => setQuickPulseText(e.target.value)}
+                placeholder="איפה אתם הלילה? יש תור בכניסה? שתפו בשורה אחת..."
+                className="flex-1 min-w-0 h-10 px-4 rounded-full bg-slate-100 dark:bg-white/[0.07] text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!quickPulseText.trim()}
+                className="h-10 px-4 rounded-full theme-accent-btn disabled:bg-slate-200 dark:disabled:bg-white/10 disabled:text-slate-500 disabled:bg-none text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:cursor-default"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                      <PartyPopper className="w-4 h-4 text-fuchsia-600 dark:text-fuchsia-400" />
-                      <span>שתף מסיבה, המלצה על בר או תמונות מהערב</span>
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      בחר מקום מהרשימה או כתוב שם של מקום אהוב בארץ או בכל עיר בעולם
+                <SendHorizontal className="w-3.5 h-3.5 rotate-180" />
+                <span className="hidden sm:inline">פרסם</span>
+              </button>
+            </div>
+            <div className="flex items-center gap-2 ps-11">
+              <MapPin className="w-3.5 h-3.5 text-[var(--theme-accent)] shrink-0" />
+              <input
+                type="text"
+                value={quickPulseVenue}
+                maxLength={80}
+                onChange={(e) => setQuickPulseVenue(e.target.value)}
+                placeholder="שם המקום (אופציונלי, למשל: כולי עלמא / נמל חיפה)"
+                className="flex-1 min-w-0 bg-transparent text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none"
+              />
+            </div>
+          </form>
+
+          {/* Local Live Pulses Feed */}
+          {localPulses.length > 0 && (
+            <div className="space-y-2">
+              {localPulses.map((pulse) => (
+                <div
+                  key={pulse.id}
+                  className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-emerald-500/25 px-4 py-3 flex items-start gap-3"
+                >
+                  <UserAvatar src={pulse.authorAvatar} name={pulse.authorName} size="xs" className="mt-0.5 shrink-0" />
+                  <div className="min-w-0 flex-1 text-start">
+                    <div className="flex items-center gap-2 flex-wrap text-xs">
+                      <span className="font-bold text-slate-950 dark:text-white">{pulse.authorName}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[10.5px] font-bold">
+                        {pulse.venueHe} · {pulse.cityHe}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {formatPulseTime(pulse.createdAtMs)}
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-200 mt-1 leading-relaxed">
+                      {pulse.text}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setComposerOpen(false)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                    aria-label="סגור"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
                 </div>
+              ))}
+            </div>
+          )}
 
-                <div className="flex flex-wrap gap-1.5">
-                  {(['מסיבה / מועדון', 'דאנסבר / גג', 'בר / בית קפה', 'גלריית לילה'] as const).map((kind) => (
+          {/* Full Photo / Gallery Composer */}
+          {composerOpen && (
+            <form
+              onSubmit={(e) => void handleSubmitShare(e)}
+              className="rounded-3xl bg-white dark:bg-[var(--portal-surface)] border border-slate-200 dark:border-white/15 p-5 space-y-4 shadow-md"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-start">
+                  <h3 className="text-base font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
+                    <PartyPopper className="w-4 h-4 text-[var(--theme-accent)]" />
+                    <span>שתף מסיבה, המלצה על בר או גלריה מהערב</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    בחר מקום מהרשימה או כתוב שם של מקום אהוב בארץ או בעולם
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setComposerOpen(false)}
+                  aria-label="סגור"
+                  className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(['מסיבה / מועדון', 'דאנסבר / גג', 'בר / בית קפה', 'גלריית לילה'] as const).map(
+                  (kind) => (
                     <button
                       key={kind}
                       type="button"
                       onClick={() => setVenueKind(kind)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                         venueKind === kind
-                          ? 'bg-fuchsia-600 text-white'
-                          : 'bg-slate-100 dark:bg-[var(--theme-accent-soft)] text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                          ? 'theme-accent-btn'
+                          : 'bg-slate-100 dark:bg-white/[0.08] text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       {kind}
                     </button>
-                  ))}
-                </div>
+                  ),
+                )}
+              </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div className="relative">
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      איפה זה קורה? (מועדון, בר, בית קפה או עיר)
-                    </label>
-                    <input
-                      type="text"
-                      value={clubQuery}
-                      onFocus={() => setShowClubDropdown(true)}
-                      onChange={(e) => {
-                        setClubQuery(e.target.value);
-                        setSelectedClub(null);
-                        setShowClubDropdown(true);
-                      }}
-                      placeholder="למשל: גג אברהם, שוק מחנה יהודה, שנגחאי, לונדון, בנגקוק..."
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:border-fuchsia-500"
-                    />
-                    {showClubDropdown && clubSuggestions.length > 0 && (
-                      <div className="absolute z-30 top-full mt-1 inset-x-0 max-h-56 overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl divide-y divide-slate-100 dark:divide-slate-800">
-                        {clubSuggestions.map((club) => (
-                          <button
-                            key={club.id}
-                            type="button"
-                            onClick={() => handleSelectClub(club)}
-                            className="w-full px-3 py-2 text-right hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950/30 flex items-center justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                {club.name}
-                              </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                {club.cityHe} · {club.vibeHe}
-                              </div>
-                            </div>
-                            <span className="text-[10px] font-bold text-fuchsia-600 dark:text-fuchsia-300 shrink-0">
-                              {club.countryHe}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      ליינאפ / סגנון מוזיקה (אופציונלי)
-                    </label>
-                    <input
-                      type="text"
-                      value={musicLineup}
-                      onChange={(e) => setMusicLineup(e.target.value)}
-                      placeholder="למשל: האוס, ישראלי, היפ-הופ, הופעה אקוסטית..."
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:border-fuchsia-500"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="relative">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 text-start">
+                    איפה זה קורה?
+                  </label>
                   <input
                     type="text"
-                    value={shootTitle}
-                    onChange={(e) => setShootTitle(e.target.value)}
-                    placeholder="כותרת קצרה ומזמינה (למשל: שישי צהריים על הגג בנמל!)"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:border-fuchsia-500"
+                    value={clubQuery}
+                    onFocus={() => setShowClubDropdown(true)}
+                    onChange={(e) => {
+                      setClubQuery(e.target.value);
+                      setSelectedClub(null);
+                      setShowClubDropdown(true);
+                    }}
+                    placeholder="למשל: כולי עלמא, שוק מחנה יהודה, בנגקוק..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-sm text-slate-900 dark:text-white outline-none focus:border-[var(--theme-accent)]"
                   />
-                  <div className="flex items-center gap-2">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={(e) => void handleFilesSelected(e)}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploading}
-                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[var(--theme-accent-soft)] hover:bg-slate-200 dark:hover:bg-[var(--theme-accent-soft)] text-slate-800 dark:text-slate-100 text-xs font-bold transition-colors"
-                    >
-                      <Upload className="w-4 h-4 text-fuchsia-600 dark:text-fuchsia-400" />
-                      <span>{uploading ? 'מעלה תמונות...' : `הוסף תמונות מהערב (${uploadedTokens.length}/5)`}</span>
-                    </button>
-                  </div>
+                  {showClubDropdown && clubSuggestions.length > 0 && (
+                    <div className="absolute z-30 top-full mt-1 inset-x-0 max-h-56 overflow-y-auto rounded-xl bg-white dark:bg-[#0d1c17] border border-slate-200 dark:border-white/15 shadow-xl divide-y divide-slate-100 dark:divide-white/10">
+                      {clubSuggestions.map((club) => (
+                        <button
+                          key={club.id}
+                          type="button"
+                          onClick={() => handleSelectClub(club)}
+                          className="w-full px-3 py-2 text-start hover:bg-slate-50 dark:hover:bg-white/[0.08] flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {club.name}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {club.cityHe} · {club.vibeHe}
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-bold text-[var(--theme-accent-text)] shrink-0">
+                            {club.countryHe}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {uploadedTokens.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {uploadedTokens.map((tok, idx) => (
-                      <div
-                        key={tok}
-                        className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700"
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 text-start">
+                    ליינאפ / סגנון מוזיקה (אופציונלי)
+                  </label>
+                  <input
+                    type="text"
+                    value={musicLineup}
+                    onChange={(e) => setMusicLineup(e.target.value)}
+                    placeholder="היפ-הופ, טכנו, ישראלי..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-sm text-slate-900 dark:text-white outline-none focus:border-[var(--theme-accent)]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={shootTitle}
+                  onChange={(e) => setShootTitle(e.target.value)}
+                  placeholder="כותרת קצרה (למשל: שישי צהריים על הגג)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-sm text-slate-900 dark:text-white outline-none focus:border-[var(--theme-accent)]"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => void handleFilesSelected(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-white/[0.08] text-slate-800 dark:text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 text-[var(--theme-accent)]" />
+                    <span>{uploading ? 'מעלה...' : `הוסף תמונות (${uploadedTokens.length}/5)`}</span>
+                  </button>
+                </div>
+              </div>
+
+              {uploadedTokens.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {uploadedTokens.map((tok, idx) => (
+                    <div
+                      key={tok}
+                      className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 dark:border-white/15"
+                    >
+                      <img
+                        src={resolveLocalImageSrc(tok)}
+                        alt={`תמונה ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setUploadedTokens((prev) => prev.filter((t) => t !== tok))}
+                        aria-label="הסר תמונה"
+                        className="absolute top-1 left-1 w-5 h-5 rounded-full bg-black/80 text-white flex items-center justify-center cursor-pointer"
                       >
-                        <img
-                          src={resolveLocalImageSrc(tok)}
-                          alt={`תמונה ${idx + 1}`}
-                          className="w-full h-full object-cover"
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <textarea
+                rows={2}
+                value={shootNotes}
+                onChange={(e) => setShootNotes(e.target.value)}
+                placeholder="ספר בקצרה על האווירה, שעות וטיפ לכניסה..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-white/[0.06] text-sm text-slate-900 dark:text-white outline-none focus:border-[var(--theme-accent)] resize-none"
+              />
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setComposerOpen(false)}
+                  className="px-4 py-2 rounded-full text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  ביטול
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-5 py-2 rounded-full theme-accent-btn text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? 'מפרסם...' : 'פרסם לקהילה'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Community Posts & Galleries Grid */}
+          {filteredPosts.length === 0 ? (
+            <div className="rounded-3xl bg-white dark:bg-[var(--portal-surface)] border border-slate-200 dark:border-white/10 p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                עדיין לא פורסמו פוסטים לעיר שבחרת
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                שתף/י את העדכון הראשון מהערב בתיבה למעלה.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+              {filteredPosts.map((post) => {
+                const comments = commentsByPost[post.id] || [];
+                const isExpanded = expandedPostId === post.id;
+                const resolvedImg = post.imageUrl ? resolveLocalImageSrc(post.imageUrl) : '';
+                const isOwner = currentUserUid && post.authorId === currentUserUid;
+
+                return (
+                  <article
+                    key={post.id}
+                    className="rounded-3xl bg-white dark:bg-[var(--portal-surface)] border border-slate-200/90 dark:border-white/10 overflow-hidden shadow-[0_4px_20px_-8px_rgba(15,23,42,0.08)] flex flex-col"
+                  >
+                    {resolvedImg && (
+                      <div className="relative h-48 bg-slate-900 overflow-hidden group">
+                        <ResilientMedia
+                          src={resolvedImg}
+                          alt={post.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                         <button
                           type="button"
-                          onClick={() => setUploadedTokens((prev) => prev.filter((t) => t !== tok))}
-                          className="absolute top-1 left-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center"
-                          aria-label="הסר תמונה"
+                          onClick={() =>
+                            setLightboxItem({
+                              src: resolvedImg,
+                              title: post.title,
+                              club: post.city || 'חיי לילה',
+                            })
+                          }
+                          aria-label="הגדל תמונה"
+                          className="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center cursor-pointer"
                         >
-                          <X className="w-3 h-3" />
+                          <Maximize2 className="w-3.5 h-3.5" />
                         </button>
+                        <span className="absolute bottom-3 start-3 px-2.5 py-0.5 rounded-full bg-black/75 text-white text-[11px] font-bold">
+                          {post.city || 'ישראל'}
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                )}
+                    )}
 
-                <textarea
-                  rows={2}
-                  value={shootNotes}
-                  onChange={(e) => setShootNotes(e.target.value)}
-                  placeholder="ספר בקצרה מה מיוחד שם — האווירה, שעות, טיפ לכניסה או מי מגיע..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:border-fuchsia-500 resize-none"
-                />
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div className="space-y-2 text-start">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <UserAvatar name={post.authorName} src={post.authorAvatar} size="xs" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                {post.authorName}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {formatHebrewTimeAgo(post.createdAt)}
+                              </div>
+                            </div>
+                          </div>
+                          {isOwner && (
+                            <button
+                              type="button"
+                              onClick={() => void onDeletePost(post.id)}
+                              aria-label="מחק פוסט"
+                              className="p-1.5 rounded-full text-slate-400 hover:text-rose-500 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
 
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setComposerOpen(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    ביטול
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="px-5 py-2 rounded-xl bg-gradient-to-l from-fuchsia-600 to-amber-500 hover:brightness-110 text-white text-xs font-extrabold shadow-sm disabled:opacity-50"
-                  >
-                    {submitting ? 'מפרסם...' : 'פרסם למתחם חיי הלילה'}
-                  </button>
-                </div>
-              </form>
-            )}
+                        <h3 className="text-sm font-extrabold text-slate-950 dark:text-white leading-snug">
+                          {post.title}
+                        </h3>
+                        <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-4">
+                          <RichContentRenderer text={post.body} />
+                        </div>
+                      </div>
 
-            {filteredPosts.length === 0 ? (
-              <div className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] p-8 text-center space-y-2">
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                  עוד לא פורסמו תמונות בקטגוריה הזו
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  היה הראשון לשתף המלצה על בר, מסיבה או גלריה מהסופ״ש האחרון.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
-                {filteredPosts.map((post) => {
-                  const comments = commentsByPost[post.id] || [];
-                  const isExpanded = expandedPostId === post.id;
-                  const resolvedImg = post.imageUrl ? resolveLocalImageSrc(post.imageUrl) : '';
-                  const isOwner = currentUserUid && post.authorId === currentUserUid;
+                      <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/10 space-y-2.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <button
+                            type="button"
+                            onClick={() => void onLikePost(post.id)}
+                            className="h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-rose-500/10 hover:text-rose-600 font-bold cursor-pointer"
+                          >
+                            <Heart className="w-3.5 h-3.5" />
+                            <span className="font-mono tabular-nums">{post.likesCount}</span>
+                          </button>
 
-                  return (
-                    <article
-                      key={post.id}
-                      className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] overflow-hidden shadow-sm flex flex-col"
-                    >
-                      {resolvedImg && (
-                        <div className="relative h-52 bg-slate-900 overflow-hidden group">
-                          <ResilientMedia
-                            src={resolvedImg}
-                            alt={post.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                          />
                           <button
                             type="button"
                             onClick={() =>
-                              setLightboxItem({
-                                src: resolvedImg,
-                                title: post.title,
-                                club: post.city || 'חיי לילה',
-                              })
+                              setExpandedPostId((prev) => (prev === post.id ? null : post.id))
                             }
-                            aria-label="הגדל תמונה"
-                            className="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors"
+                            className="h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.08] font-bold cursor-pointer"
                           >
-                            <Maximize2 className="w-3.5 h-3.5" />
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>{comments.length || post.commentsCount} תגובות</span>
                           </button>
-                          <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-black/60 text-white text-[11px] font-bold">
-                            {post.city || 'ישראל'}
-                          </span>
                         </div>
-                      )}
 
-                      <div className="ps-4 pe-4 py-3.5 flex-1 flex flex-col justify-between gap-3">
-                        <div className="space-y-2">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-start gap-3 min-w-0 flex-1">
-                              <div className="shrink-0 pt-0.5">
-                                <UserAvatar
-                                  name={post.authorName}
-                                  src={post.authorAvatar}
-                                  size="xs"
-                                />
-                              </div>
-                              <div className="min-w-0 flex-1 text-right">
-                                <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                  {post.authorName}
+                        {isExpanded && (
+                          <div className="space-y-2">
+                            {comments.map((c) => (
+                              <div
+                                key={c.id}
+                                className="rounded-2xl bg-slate-100 dark:bg-white/[0.06] px-3 py-2 text-xs text-start"
+                              >
+                                <div className="font-bold text-slate-900 dark:text-white">
+                                  {c.authorName}
                                 </div>
-                                <div className="text-[11px] text-slate-400">
-                                  {formatHebrewTimeAgo(post.createdAt)}
+                                <div className="text-slate-700 dark:text-slate-200 mt-0.5">
+                                  <RichContentRenderer text={c.body} />
                                 </div>
                               </div>
-                            </div>
-                            {isOwner && (
+                            ))}
+
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={replyDrafts[post.id] || ''}
+                                onChange={(e) =>
+                                  setReplyDrafts((prev) => ({
+                                    ...prev,
+                                    [post.id]: e.target.value,
+                                  }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    void handleSendReply(post.id);
+                                  }
+                                }}
+                                placeholder="כתוב תגובה או שאלה..."
+                                className="flex-1 h-9 px-3.5 rounded-full bg-slate-100 dark:bg-white/[0.07] text-xs text-slate-900 dark:text-white focus:outline-none"
+                              />
                               <button
                                 type="button"
-                                onClick={() => void onDeletePost(post.id)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 transition-colors"
-                                aria-label="מחק פוסט"
+                                onClick={() => void handleSendReply(post.id)}
+                                className="h-9 px-3.5 rounded-full theme-accent-btn text-xs font-bold cursor-pointer"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                שלח
                               </button>
+                            </div>
+
+                            {failedReplies[post.id] && (
+                              <div
+                                role="alert"
+                                className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-300"
+                              >
+                                <span className="inline-flex items-center gap-1 truncate">
+                                  <AlertCircle className="w-3 h-3 shrink-0" />
+                                  שליחת התגובה נכשלה
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSendReply(post.id, failedReplies[post.id])}
+                                  className="font-bold inline-flex items-center gap-1 underline shrink-0 cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>נסה שוב</span>
+                                </button>
+                              </div>
+                            )}
+
+                            <LazyGifQuickBar
+                              onQuickSendGif={(gif: string) =>
+                                setReplyDrafts((prev) => ({
+                                  ...prev,
+                                  [post.id]: `${prev[post.id] || ''} ${gif}`.trim(),
+                                }))
+                              }
+                              onOpenFullPicker={() =>
+                                setGifOpenForPost((prev) => (prev === post.id ? null : post.id))
+                              }
+                            />
+
+                            {gifOpenForPost === post.id && (
+                              <GifPickerPopover
+                                onSelectGif={(gifUrl: string) => {
+                                  setReplyDrafts((prev) => ({
+                                    ...prev,
+                                    [post.id]: `${prev[post.id] || ''} ${gifUrl}`.trim(),
+                                  }));
+                                  setGifOpenForPost(null);
+                                }}
+                                onClose={() => setGifOpenForPost(null)}
+                              />
                             )}
                           </div>
-
-                          <h3 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
-                            {post.title}
-                          </h3>
-
-                          <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-4">
-                            <RichContentRenderer text={post.body} />
-                          </div>
-                        </div>
-
-                        <div className="pt-2.5 border-t border-slate-100 dark:border-[var(--portal-border)] space-y-2.5">
-                          <div className="flex items-center justify-between text-xs">
-                            <button
-                              type="button"
-                              onClick={() => void onLikePost(post.id)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-bold transition-colors"
-                            >
-                              <Heart className="w-3.5 h-3.5" />
-                              <span>{post.likesCount}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedPostId((prev) => (prev === post.id ? null : post.id))
-                              }
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-fuchsia-600 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950/30 font-bold transition-colors"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              <span>{comments.length || post.commentsCount} תגובות</span>
-                            </button>
-                          </div>
-
-                          {isExpanded && (
-                            <div className="space-y-2 pt-1">
-                              {comments.map((c) => (
-                                <div
-                                  key={c.id}
-                                  className="rounded-xl bg-slate-50 dark:bg-[var(--theme-accent-soft)] px-3 py-2 text-xs"
-                                >
-                                  <div className="font-bold text-slate-900 dark:text-white">
-                                    {c.authorName}
-                                  </div>
-                                  <div className="text-slate-700 dark:text-slate-200 mt-0.5">
-                                    <RichContentRenderer text={c.body} />
-                                  </div>
-                                </div>
-                              ))}
-
-                              <div className="relative space-y-1.5">
-                                <div className="flex items-center gap-1.5">
-                                  <input
-                                    type="text"
-                                    value={replyDrafts[post.id] || ''}
-                                    onChange={(e) =>
-                                      setReplyDrafts((prev) => ({
-                                        ...prev,
-                                        [post.id]: e.target.value,
-                                      }))
-                                    }
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        e.preventDefault();
-                                        void handleSendReply(post.id);
-                                      }
-                                    }}
-                                    placeholder="כתוב תגובה או שאלה על המקום..."
-                                    className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white outline-none focus:border-fuchsia-500"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleSendReply(post.id)}
-                                    className="px-3 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-xs font-bold"
-                                  >
-                                    שלח
-                                  </button>
-                                </div>
-
-                                {failedReplies[post.id] && (
-                                  <div
-                                    role="alert"
-                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-300"
-                                  >
-                                    <span className="inline-flex items-center gap-1 truncate">
-                                      <AlertCircle className="w-3 h-3 shrink-0" />
-                                      שליחת התגובה נכשלה
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => void handleSendReply(post.id, failedReplies[post.id])}
-                                      className="font-bold inline-flex items-center gap-1 underline shrink-0"
-                                    >
-                                      <RotateCcw className="w-3 h-3" />
-                                      <span>נסה שוב</span>
-                                    </button>
-                                  </div>
-                                )}
-
-                                <div className="flex items-center justify-between">
-                                  <LazyGifQuickBar
-                                    onQuickSendGif={(gif: string) =>
-                                      setReplyDrafts((prev) => ({
-                                        ...prev,
-                                        [post.id]: `${prev[post.id] || ''} ${gif}`.trim(),
-                                      }))
-                                    }
-                                    onOpenFullPicker={() =>
-                                      setGifOpenForPost((prev) =>
-                                        prev === post.id ? null : post.id,
-                                      )
-                                    }
-                                  />
-                                </div>
-
-                                {gifOpenForPost === post.id && (
-                                  <GifPickerPopover
-                                    onSelectGif={(gifUrl: string) => {
-                                      setReplyDrafts((prev) => ({
-                                        ...prev,
-                                        [post.id]: `${prev[post.id] || ''} ${gifUrl}`.trim(),
-                                      }));
-                                      setGifOpenForPost(null);
-                                    }}
-                                    onClose={() => setGifOpenForPost(null)}
-                                  />
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
+                        )}
                       </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
 
-      {/* Fullscreen Photo Lightbox */}
+      {/* Fullscreen Photo Lightbox (Zero Blur) */}
       {lightboxItem && (
         <div
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/92 flex items-center justify-center p-4"
           onClick={() => setLightboxItem(null)}
         >
           <div
-            className="relative max-w-4xl w-full rounded-2xl overflow-hidden bg-slate-950 border border-white/15"
+            className="relative max-w-4xl w-full rounded-3xl overflow-hidden bg-slate-950 border border-white/15"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setLightboxItem(null)}
               aria-label="סגור"
-              className="absolute top-3 left-3 z-10 w-9 h-9 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-black"
+              className="absolute top-3 left-3 z-10 w-9 h-9 rounded-full bg-black/80 text-white flex items-center justify-center hover:bg-black cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1852,7 +2023,7 @@ export function NightlifeSubsite({
               alt={lightboxItem.title}
               className="w-full max-h-[75vh] object-contain bg-black"
             />
-            <div className="p-4 flex items-center justify-between text-white">
+            <div className="p-4 flex items-center justify-between text-white text-start">
               <div>
                 <div className="text-sm font-bold">{lightboxItem.title}</div>
                 <div className="text-xs text-amber-300">{lightboxItem.club}</div>

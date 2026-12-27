@@ -614,7 +614,7 @@ export function StageSubsite({
           : 'text-sm sm:text-[15px] leading-7';
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 font-sans">
         {/* Top Reading Controls */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
           <button
@@ -674,17 +674,22 @@ export function StageSubsite({
         >
           <div className="max-w-2xl mx-auto space-y-6">
             <header className="space-y-3 border-b border-amber-200/50 dark:border-slate-800 pb-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <span>
-                  <span className="font-semibold text-amber-800 dark:text-amber-400">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E] dark:text-[#E7E5E4]">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="px-2 py-0.5 rounded-full bg-amber-900/[0.08] dark:bg-amber-400/15 font-medium text-amber-900 dark:text-amber-200 whitespace-nowrap shrink-0">
                     {readingPost.category}
                   </span>
-                  {' · '}
-                  {readMins} דק׳ קריאה
-                  {readingPost.city ? ` · ${readingPost.city}` : ''}
-                  {' · '}
-                  {formatHebrewTimeAgo(readingPost.createdAt)}
-                </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="whitespace-nowrap shrink-0">{readMins} דק׳ קריאה</span>
+                  {readingPost.city && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="whitespace-nowrap shrink-0">{readingPost.city}</span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span className="whitespace-nowrap shrink-0">{formatHebrewTimeAgo(readingPost.createdAt)}</span>
+                </div>
                 {canDeleteWork && (
                   <button
                     type="button"
@@ -692,7 +697,7 @@ export function StageSubsite({
                       await onDeletePost(readingPost);
                       setReadingPostId(null);
                     }}
-                    className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 hover:underline"
+                    className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 hover:underline whitespace-nowrap shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     מחק יצירה
@@ -700,7 +705,7 @@ export function StageSubsite({
                 )}
               </div>
 
-              <h1 className="font-literary text-2xl sm:text-3xl font-bold text-[#2b1a0c] dark:text-[#f8ebd2] leading-tight">
+              <h1 className="font-literary text-2xl sm:text-[34px] font-bold text-[#2b1a0c] dark:text-[#f8ebd2] leading-[1.35] tracking-[-0.01em]">
                 {readingPost.title}
               </h1>
 
@@ -712,7 +717,7 @@ export function StageSubsite({
                     size="sm"
                   />
                   <div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="text-sm font-medium text-[#292524] dark:text-[#F5F5F4]">
                       {readingPost.isAnonymous ? 'יוצר/ת אנונימי/ת' : readingPost.authorName}
                     </div>
                     {authorSpace && (
@@ -744,7 +749,7 @@ export function StageSubsite({
 
             {/* Work Body — stanza & line-break preserving + auto-detected Spotify/YouTube embeds */}
             <div
-              className={`whitespace-pre-line font-literary text-[#2c1d11] dark:text-[#efe3ce] ${fontSizeClass}`}
+              className={`whitespace-pre-line font-literary font-normal text-[#2c1d11] dark:text-[#f2e8d8] ${fontSizeClass}`}
             >
               {readingPost.body}
             </div>
@@ -1067,7 +1072,7 @@ export function StageSubsite({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 font-sans">
       {/* Full-Width Editorial Visual Banner for stage.chatfxp.com — Grand Library Antique Gold */}
       <section className="relative rounded-3xl overflow-hidden border border-amber-500/35 dark:border-amber-400/30 bg-[#1a1008] text-white shadow-[0_14px_36px_rgba(32,16,4,0.34)]">
         <img
@@ -1089,7 +1094,7 @@ export function StageSubsite({
                 <Feather className="w-3.5 h-3.5 shrink-0 text-amber-300" />
                 <span>מתחם הספרות והיצירה העברית</span>
               </div>
-              <h1 className="font-literary text-xl sm:text-2xl font-bold text-[#fef6e4] leading-tight truncate">
+              <h1 className="font-literary text-2xl sm:text-[28px] font-medium text-[#fef6e4] leading-[1.35] truncate">
                 במה ליצירה, שירה ומשוב אמיתי
               </h1>
             </div>
@@ -1224,13 +1229,13 @@ export function StageSubsite({
                       className="absolute top-0 left-3 w-3.5 h-5 bg-gradient-to-b from-amber-600 to-amber-700 dark:from-amber-400 dark:to-amber-600 opacity-85"
                       style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)' }}
                     />
-                    <div className="text-[11px] text-amber-800 dark:text-amber-400 font-semibold truncate pl-5">
+                    <div className="text-[11px] text-amber-800 dark:text-amber-300 font-medium truncate pl-5 whitespace-nowrap">
                       {pick.category}
                     </div>
-                    <div className="font-literary text-sm sm:text-[15px] font-bold text-[#2b1a0c] dark:text-[#faf0dc] line-clamp-2 leading-snug">
+                    <div className="font-literary text-[16px] sm:text-[17px] font-medium text-[#2b1a0c] dark:text-[#faf0dc] line-clamp-2 leading-[1.48]">
                       {pick.title}
                     </div>
-                    <div className="text-[11px] text-amber-950/65 dark:text-amber-100/65 truncate">
+                    <div className="text-[11.5px] font-sans text-[#57534E] dark:text-[#E7E5E4] truncate whitespace-nowrap">
                       {pick.authorName} · {pick.likesCount} מהלב
                     </div>
                   </button>
@@ -1258,7 +1263,7 @@ export function StageSubsite({
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs">
-            <span className="text-amber-100/90 dark:text-amber-200/75 font-semibold shrink-0 ml-1 drop-shadow-xs">נושא / רגש:</span>
+            <span className="text-[#57534E] dark:text-[#E7E5E4] font-medium shrink-0 ml-1 whitespace-nowrap">נושא / רגש:</span>
             {STAGE_EMOTION_TAGS.map((tag) => {
               const selected = activeEmotionTag === tag;
               return (
@@ -1306,46 +1311,51 @@ export function StageSubsite({
                 return (
                   <article
                     key={post.id}
-                    className="group rounded-2xl bg-[#FCF7EE]/92 dark:bg-[#1a1410]/88 border border-amber-900/16 dark:border-amber-400/20 hover:border-amber-600/50 dark:hover:border-amber-400/45 shadow-[0_8px_28px_rgba(68,40,12,0.09)] p-5 transition-all space-y-3"
+                    className="group rounded-2xl bg-[#FCF7EE]/94 dark:bg-[#1a1410]/90 border border-amber-900/16 dark:border-amber-400/20 hover:border-amber-600/50 dark:hover:border-amber-400/45 shadow-[0_8px_28px_rgba(68,40,12,0.09)] p-5 transition-all space-y-3"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <UserAvatar
-                          src={post.isAnonymous ? '' : post.authorAvatar}
-                          name={post.isAnonymous ? 'אנונימי/ת' : post.authorName}
-                          size="xs"
-                        />
-                        {post.isAnonymous ? (
-                          <span className="font-medium text-slate-700 dark:text-slate-200">
-                            יוצר/ת אנונימי/ת
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openAuthorHeartStage(post.authorId)}
-                            className="font-semibold text-slate-800 dark:text-slate-100 hover:text-amber-700 dark:hover:text-amber-400 truncate"
-                          >
-                            {post.authorName}
-                          </button>
-                        )}
-                        <span>·</span>
-                        <span className="font-medium text-amber-800 dark:text-amber-400">
-                          {post.category}
-                        </span>
-                        <span>·</span>
-                        <span>{readMins} דק׳ קריאה</span>
-                        <span>·</span>
-                        <span>{formatHebrewTimeAgo(post.createdAt)}</span>
+                    {/* Author Row + Single-Line Metadata Strip */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <UserAvatar
+                            src={post.isAnonymous ? '' : post.authorAvatar}
+                            name={post.isAnonymous ? 'אנונימי/ת' : post.authorName}
+                            size="xs"
+                          />
+                          {post.isAnonymous ? (
+                            <span className="text-[13px] font-medium text-[#57534E] dark:text-[#E7E5E4] truncate">
+                              יוצר/ת אנונימי/ת
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openAuthorHeartStage(post.authorId)}
+                              className="text-[13px] font-medium text-[#57534E] dark:text-[#E7E5E4] hover:text-amber-800 dark:hover:text-amber-300 truncate transition-colors"
+                            >
+                              {post.authorName}
+                            </button>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void onSharePost(post)}
+                          title="העתק קישור ישיר ליצירה"
+                          className="p-1.5 rounded-lg text-[#57534E] dark:text-[#E7E5E4] hover:text-amber-800 dark:hover:text-amber-300 hover:bg-amber-900/[0.06] dark:hover:bg-white/[0.08] transition-colors shrink-0"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => void onSharePost(post)}
-                        title="העתק קישור ישיר ליצירה"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar text-[11.5px] font-sans text-[#57534E] dark:text-[#E7E5E4]">
+                        <span className="px-2 py-0.5 rounded-full bg-amber-900/[0.08] dark:bg-amber-400/15 font-medium text-amber-900 dark:text-amber-200 whitespace-nowrap shrink-0">
+                          {post.category}
+                        </span>
+                        <span aria-hidden="true" className="shrink-0 opacity-60">·</span>
+                        <span className="whitespace-nowrap shrink-0">{readMins} דק׳ קריאה</span>
+                        <span aria-hidden="true" className="shrink-0 opacity-60">·</span>
+                        <span className="whitespace-nowrap shrink-0">{formatHebrewTimeAgo(post.createdAt)}</span>
+                      </div>
                     </div>
 
                     <button
@@ -1353,7 +1363,7 @@ export function StageSubsite({
                       onClick={() => setReadingPostId(post.id)}
                       className="block w-full text-right space-y-2.5"
                     >
-                      <h2 className="font-literary text-xl sm:text-[22px] font-bold text-[#2b1a0c] dark:text-[#faf0dc] group-hover:text-amber-800 dark:group-hover:text-amber-300 transition-colors leading-snug">
+                      <h2 className="font-literary text-[22px] sm:text-[24px] font-medium text-[#2b1a0c] dark:text-[#faf0dc] group-hover:text-amber-800 dark:group-hover:text-amber-300 transition-colors leading-[1.48]">
                         {post.title}
                       </h2>
                       {post.imageUrl && (
@@ -1365,19 +1375,19 @@ export function StageSubsite({
                           className="w-full max-h-72 object-cover rounded-xl border border-amber-900/15 dark:border-amber-400/20"
                         />
                       )}
-                      <p className="font-literary text-[15px] text-[#45301d] dark:text-[#e6d5ba] leading-7 whitespace-pre-line line-clamp-4">
+                      <p className="font-literary font-normal text-[16px] text-[#3f362f] dark:text-[#e7e5e4] leading-[1.7] whitespace-pre-line line-clamp-4">
                         {excerptLines}
                       </p>
                     </button>
 
                     <InlineZeroApiMediaStrip text={post.body} />
 
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex flex-wrap items-center gap-3.5 text-slate-500 dark:text-slate-400">
+                    <div className="pt-2.5 border-t border-amber-900/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs font-sans">
+                      <div className="flex flex-wrap items-center gap-3 text-[#57534E] dark:text-[#E7E5E4]">
                         <button
                           type="button"
                           onClick={() => void handleToggleWorkEndorsement(post, 'heart')}
-                          className={`inline-flex items-center gap-1 transition-colors ${
+                          className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                             workEndorsements[post.id]?.heart || likedIds.has(post.id)
                               ? 'text-rose-600 dark:text-rose-400 font-semibold'
                               : 'hover:text-rose-600'
@@ -1389,13 +1399,13 @@ export function StageSubsite({
                         <button
                           type="button"
                           onClick={() => setReadingPostId(post.id)}
-                          className="inline-flex items-center gap-1 hover:text-amber-700 dark:hover:text-amber-400"
+                          className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:text-amber-800 dark:hover:text-amber-300"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
                           {totalReviews} ביקורות
                         </button>
                         {/* Classic Stage.co.il 1–5 Quality Rating */}
-                        <div className="inline-flex items-center gap-0.5" aria-label="דירוג יצירה מ-1 עד 5">
+                        <div className="inline-flex items-center gap-0.5 shrink-0" aria-label="דירוג יצירה מ-1 עד 5">
                           {[1, 2, 3, 4, 5].map((star) => {
                             const currentRating = workRatings[post.id] || 0;
                             const filled = star <= currentRating;
@@ -1408,7 +1418,7 @@ export function StageSubsite({
                                 className={`p-0.5 transition-colors ${
                                   filled
                                     ? 'text-amber-500'
-                                    : 'text-slate-300 dark:text-slate-600 hover:text-amber-400'
+                                    : 'text-stone-300 dark:text-stone-600 hover:text-amber-400'
                                 }`}
                               >
                                 <Star className={`w-3.5 h-3.5 ${filled ? 'fill-amber-500' : ''}`} />
@@ -1416,7 +1426,7 @@ export function StageSubsite({
                             );
                           })}
                           {workRatings[post.id] ? (
-                            <span className="mr-1 text-[11px] font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                            <span className="mr-1 text-[11px] font-mono tabular-nums text-amber-800 dark:text-amber-300 whitespace-nowrap">
                               {workRatings[post.id]}/5
                             </span>
                           ) : null}
@@ -1426,7 +1436,7 @@ export function StageSubsite({
                       <button
                         type="button"
                         onClick={() => setReadingPostId(post.id)}
-                        className="text-xs font-semibold text-amber-800 dark:text-amber-400 hover:underline inline-flex items-center gap-1"
+                        className="text-xs font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                       >
                         קרא בחדר הקריאה וכתוב ביקורת ←
                       </button>
@@ -1798,21 +1808,25 @@ export function StageSubsite({
                         >
                           <div className="min-w-0">
                             <div
-                              className={`text-sm font-bold truncate ${
-                                isMidnight ? 'text-white' : 'text-slate-900 dark:text-slate-100'
+                              className={`font-literary text-[17px] font-medium truncate leading-[1.45] ${
+                                isMidnight ? 'text-white' : 'text-[#2b1a0c] dark:text-[#faf0dc]'
                               }`}
                             >
                               {work.title}
                             </div>
                             <div
-                              className={`text-xs mt-0.5 ${
-                                isMidnight ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'
+                              className={`flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar text-xs font-sans mt-1 ${
+                                isMidnight ? 'text-[#E7E5E4]' : 'text-[#57534E] dark:text-[#E7E5E4]'
                               }`}
                             >
-                              {work.category} · {estimateReadingMinutes(work.body)} דק׳ קריאה · {work.likesCount} מהלב
+                              <span className="whitespace-nowrap shrink-0">{work.category}</span>
+                              <span aria-hidden="true" className="shrink-0 opacity-60">·</span>
+                              <span className="whitespace-nowrap shrink-0">{estimateReadingMinutes(work.body)} דק׳ קריאה</span>
+                              <span aria-hidden="true" className="shrink-0 opacity-60">·</span>
+                              <span className="whitespace-nowrap shrink-0">{work.likesCount} מהלב</span>
                             </div>
                           </div>
-                          <span className={`text-xs font-semibold shrink-0 ${themeObj.accentClass}`}>
+                          <span className={`text-xs font-medium shrink-0 whitespace-nowrap ${themeObj.accentClass}`}>
                             קרא ←
                           </span>
                         </button>
@@ -1947,7 +1961,7 @@ export function StageSubsite({
             onChange={(e) => setDraftTitle(e.target.value)}
             maxLength={VALIDATION_LIMITS.titleMax}
             placeholder="שם היצירה (שיר, סיפור, פרק בספר או מכתב)..."
-            className="w-full h-11 px-4 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-slate-700 text-base font-display font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+            className="w-full h-11 px-4 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-slate-700 text-lg font-literary font-medium text-[#2b1a0c] dark:text-[#faf0dc] placeholder:text-[#78716C] focus:outline-none focus:ring-2 focus:ring-amber-500/40"
           />
 
           <input
@@ -1956,7 +1970,7 @@ export function StageSubsite({
             onChange={(e) => setDraftDedication(e.target.value)}
             maxLength={120}
             placeholder="הקדשה קצרה או הערת יוצר/ת (אופציונלי — למשל: אקורדים או בקשה למשוב)..."
-            className="w-full h-9 px-3.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400"
+            className="w-full h-9 px-3.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-xs font-sans text-slate-800 dark:text-slate-200 placeholder:text-[#78716C]"
           />
 
           <textarea
@@ -1965,7 +1979,7 @@ export function StageSubsite({
             rows={10}
             maxLength={VALIDATION_LIMITS.bodyMax}
             placeholder="כתוב/י כאן מהלב..."
-            className="w-full rounded-xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-slate-700 px-4 py-3.5 font-serif text-base leading-8 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+            className="w-full rounded-xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-slate-700 px-4 py-3.5 font-literary font-normal text-[17px] leading-[1.85] text-[#2c1d11] dark:text-[#f2e8d8] placeholder:text-[#78716C] focus:outline-none focus:ring-2 focus:ring-amber-500/40"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

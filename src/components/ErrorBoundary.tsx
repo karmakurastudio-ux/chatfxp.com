@@ -12,6 +12,7 @@ interface ErrorBoundaryProps {
   children: React.ReactNode;
   compact?: boolean;
   fallbackTitle?: string;
+  onRetry?: () => void;
 }
 
 export class ErrorBoundary extends React.Component<
@@ -62,8 +63,11 @@ export class ErrorBoundary extends React.Component<
             </div>
             <button
               type="button"
-              onClick={() => this.setState({ hasError: false, message: '' })}
-              className="h-7 px-2.5 rounded-lg bg-[#0f5e43] text-white font-bold inline-flex items-center gap-1 shrink-0"
+              onClick={() => {
+                this.setState({ hasError: false, message: '' });
+                this.props.onRetry?.();
+              }}
+              className="h-7 px-2.5 rounded-lg bg-[#0f5e43] text-white font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>נסה שוב</span>
