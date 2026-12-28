@@ -46,6 +46,7 @@ export default {
         '/robots.txt',
         '/llms.txt',
         '/.well-known/llms.txt',
+        '/.well-known/security.txt',
         '/llms-full.txt',
         '/ai.txt',
         '/rss.xml',

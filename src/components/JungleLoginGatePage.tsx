@@ -737,7 +737,7 @@ export function JungleLoginGatePage({
         {/* LEFT VISUAL PANEL — Lush Green Jungle Canopy + Friends + Centered QR Login Card */}
         <section
           aria-label={isHe ? 'כניסה מהירה לג׳ונגל של chatfxp' : 'Quick login to chatfxp jungle'}
-          className="relative min-h-[360px] sm:min-h-[440px] lg:min-h-0 flex flex-col justify-between overflow-hidden bg-[#062117]"
+          className="relative min-h-[116px] lg:min-h-0 flex flex-col justify-between overflow-hidden bg-[#062117]"
         >
           <img
             src={jungleLoginHeroImg}
@@ -805,10 +805,10 @@ export function JungleLoginGatePage({
             </div>
           </div>
 
-          {/* Center Focal Anchor: Interactive QR Pairing Card */}
+          {/* Center Focal Anchor: Interactive QR Pairing Card (Desktop) */}
           <div
             dir={dir}
-            className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-8 text-center"
+            className="relative z-10 hidden lg:flex flex-1 flex-col items-center justify-center px-6 py-8 text-center"
           >
             <p className="text-white text-base sm:text-lg font-bold tracking-tight drop-shadow-sm mb-4">
               {t.loggedInOnPhone}
@@ -1019,18 +1019,36 @@ export function JungleLoginGatePage({
                 </button>
               )}
 
-              {/* Actionable Custom-Domain Notice when Firebase blocks chatfxp.com before authorization */}
+              {/* Actionable Domain Notice when Firebase blocks current host before authorization */}
               {unauthorizedHost && (
                 <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-2">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
-                    <span>
-                      {isHe
-                        ? `הדומיין ${unauthorizedHost} עדיין לא אושר ב-Firebase Auth`
-                        : `Domain ${unauthorizedHost} is not yet allowlisted in Firebase Auth`}
+                  <div className="font-bold flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">
+                      {isHe ? (
+                        <>
+                          הדומיין{' '}
+                          <span dir="ltr" className="font-mono break-all">
+                            {unauthorizedHost}
+                          </span>{' '}
+                          עדיין לא אושר ב-Firebase Auth
+                        </>
+                      ) : (
+                        <>
+                          Domain{' '}
+                          <span dir="ltr" className="font-mono break-all">
+                            {unauthorizedHost}
+                          </span>{' '}
+                          is not yet allowlisted in Firebase Auth
+                        </>
+                      )}
                     </span>
                   </div>
-                  <p className="leading-relaxed text-amber-900">{t.legalHelpBody}</p>
+                  <p className="leading-relaxed text-amber-900">
+                    {isHe
+                      ? `הוסיפו את הדומיין תחת Authorized Domains ב-Firebase Authentication, או התחברו מיד באמצעות קוד חד-פעמי למייל (OTP).`
+                      : `Add this domain under Authorized Domains in Firebase Authentication, or sign in right away with Email OTP.`}
+                  </p>
                   <a
                     href={FIREBASE_AUTH_DOMAINS_URL}
                     target="_blank"

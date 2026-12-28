@@ -646,17 +646,39 @@ export async function handleSocialAndAuthRoutes(
     const since = url.searchParams.get('since')?.trim();
 
     if (threadId) {
+      const isPublicRoom = threadId.startsWith('room:');
+      if (!isPublicRoom) {
+        const user = await getSessionUser(request, env);
+        if (!user) {
+          return errorResponse(request, env, 'נדרשת התחברות לצפייה בהודעות פרטיות.', 401);
+        }
+        const stmt = since
+          ? env.DB.prepare(
+              `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
+               FROM messages m JOIN users u ON u.id = m.sender_id
+               WHERE m.thread_id = ? AND (m.sender_id = ? OR m.recipient_id = ?) AND m.created_at > ?
+               ORDER BY m.created_at ASC LIMIT 50`,
+            ).bind(threadId, user.id, user.id, since)
+          : env.DB.prepare(
+              `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
+               FROM messages m JOIN users u ON u.id = m.sender_id
+               WHERE m.thread_id = ? AND (m.sender_id = ? OR m.recipient_id = ?)
+               ORDER BY m.created_at ASC LIMIT 50`,
+            ).bind(threadId, user.id, user.id);
+        const { results } = await stmt.all();
+        return jsonResponse(request, env, { ok: true, messages: results || [] });
+      }
       const stmt = since
         ? env.DB.prepare(
             `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
              FROM messages m JOIN users u ON u.id = m.sender_id
-             WHERE m.thread_id = ? AND m.created_at > ?
+             WHERE m.thread_id = ? AND m.room_type = 'vertical' AND m.created_at > ?
              ORDER BY m.created_at ASC LIMIT 50`,
           ).bind(threadId, since)
         : env.DB.prepare(
             `SELECT m.*, u.display_name AS sender_name, u.avatar_url AS sender_avatar
              FROM messages m JOIN users u ON u.id = m.sender_id
-             WHERE m.thread_id = ?
+             WHERE m.thread_id = ? AND m.room_type = 'vertical'
              ORDER BY m.created_at ASC LIMIT 50`,
           ).bind(threadId);
       const { results } = await stmt.all();

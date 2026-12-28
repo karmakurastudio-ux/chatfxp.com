@@ -25,10 +25,9 @@ export function parseAllowedOrigins(raw: string | undefined): string[] {
 export function resolveCorsOrigin(request: Request, env: Env): string | null {
   const origin = request.headers.get('Origin');
   if (!origin) return null;
-  const allowed = parseAllowedOrigins(env.ALLOWED_ORIGIN);
-  if (allowed.includes('*')) return origin;
+  const allowed = parseAllowedOrigins(env.ALLOWED_ORIGIN).filter((a) => a !== '*');
   if (allowed.includes(origin)) return origin;
-  // Allow *.chatfxp.com subdomains when chatfxp.com is permitted
+  // Allow *.chatfxp.com subdomains over HTTPS when chatfxp.com is permitted
   if (
     allowed.some((a) => a === 'https://chatfxp.com') &&
     /^https:\/\/([a-z0-9-]+\.)?chatfxp\.com$/i.test(origin)
@@ -47,9 +46,12 @@ export function buildCorsHeaders(request: Request, env: Env): Headers {
     headers.set('Vary', 'Origin');
   }
   headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+  const isProd = (env.ENV as string) === 'production';
   headers.set(
     'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, X-CSRF-Token, Cf-Access-Jwt-Assertion, X-Dev-Admin-Email, X-Dev-Admin-Role, X-Turnstile-Token',
+    isProd
+      ? 'Content-Type, Authorization, X-CSRF-Token, Cf-Access-Jwt-Assertion, X-Turnstile-Token'
+      : 'Content-Type, Authorization, X-CSRF-Token, Cf-Access-Jwt-Assertion, X-Dev-Admin-Email, X-Dev-Admin-Role, X-Turnstile-Token',
   );
   headers.set(
     'Access-Control-Expose-Headers',

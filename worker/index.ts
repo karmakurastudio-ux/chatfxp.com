@@ -462,12 +462,44 @@ function withApiNoIndex(path: string, res: Response): Response {
   });
 }
 
+const SECURITY_TXT_BODY = [
+  'Contact: mailto:security@chatfxp.com',
+  'Expires: 2027-12-31T23:59:59.000Z',
+  'Preferred-Languages: en, he',
+  'Canonical: https://chatfxp.com/.well-known/security.txt',
+  '',
+].join('\n');
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const maxLen = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  }
+  return diff === 0;
+}
+
 async function handleWorkerRequest(request: CfRequest, env: WorkerEnv, ctx?: CfExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const rootDomain = env.ROOT_DOMAIN || 'chatfxp.com';
     const meta = resolveDomainMeta(url.hostname);
     const cf = request.cf || {};
+
+    // RFC 9116 security.txt — served directly at edge so hidden dot-directories never fall through to SPA HTML
+    if (path === '/.well-known/security.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return new Response(request.method === 'HEAD' ? null : SECURITY_TXT_BODY, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
 
     // 0. Edge Cache (caches.default) in front of all public read endpoints to protect Worker/KV/D1 budgets
     const cachePolicy = getPublicEdgeCachePolicy(path, request.method);
@@ -660,7 +692,8 @@ async function handleWorkerRequest(request: CfRequest, env: WorkerEnv, ctx?: CfE
 
     if ((path === '/api/cloudflare/ai' || path === '/ai') && request.method === 'POST') {
       const secret = env.CLOUDFLARE_WORKER_SECRET || '';
-      if (!secret || request.headers.get('Authorization') !== `Bearer ${secret}`) {
+      const authHeader = request.headers.get('Authorization') || '';
+      if (!secret || !timingSafeEqualStr(authHeader, `Bearer ${secret}`)) {
         return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
       }
       if (!env.AI) return Response.json({ ok: false, error: 'Missing AI binding' }, { status: 500 });

@@ -386,6 +386,9 @@ async function verifyCloudflareAccessJwt(
       kid?: string;
       alg?: string;
     };
+    if (header.alg !== 'RS256' || !header.kid) {
+      return null;
+    }
     const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[1]))) as {
       email?: string;
       sub?: string;
@@ -396,6 +399,10 @@ async function verifyCloudflareAccessJwt(
     if (!payload.email || !payload.exp || payload.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
+    const normalizedIss = (payload.iss || '').trim().replace(/\/+$/, '');
+    if (normalizedIss !== teamDomain) {
+      return null;
+    }
     const audList = Array.isArray(payload.aud) ? payload.aud : payload.aud ? [payload.aud] : [];
     if (!audList.includes(expectedAud)) {
       return null;
@@ -404,21 +411,36 @@ async function verifyCloudflareAccessJwt(
     const certsUrl = `${teamDomain}/cdn-cgi/access/certs`;
     const cache = caches.default;
     const cacheKey = new Request(certsUrl, { method: 'GET' });
-    let certsRes = await cache.match(cacheKey);
-    if (!certsRes) {
+    const fetchJwks = async (bypassCache: boolean): Promise<Array<JsonWebKey & { kid?: string }>> => {
+      if (!bypassCache) {
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          const parsed = (await cached.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
+          return parsed.keys || [];
+        }
+      }
       const fresh = await fetch(certsUrl, { signal: AbortSignal.timeout(4000) });
-      if (!fresh.ok) return null;
-      certsRes = new Response(fresh.body, {
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'public, max-age=3600',
-        },
-      });
-      await cache.put(cacheKey, certsRes.clone());
-    }
+      if (!fresh.ok) return [];
+      const text = await fresh.text();
+      await cache.put(
+        cacheKey,
+        new Response(text, {
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'public, max-age=3600',
+          },
+        }),
+      );
+      const parsed = JSON.parse(text) as { keys?: Array<JsonWebKey & { kid?: string }> };
+      return parsed.keys || [];
+    };
 
-    const jwks = (await certsRes.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
-    const jwk = (jwks.keys || []).find((k) => !header.kid || k.kid === header.kid);
+    let keys = await fetchJwks(false);
+    let jwk = keys.find((k) => k.kid === header.kid);
+    if (!jwk) {
+      keys = await fetchJwks(true);
+      jwk = keys.find((k) => k.kid === header.kid);
+    }
     if (!jwk) return null;
 
     const cryptoKey = await crypto.subtle.importKey(
@@ -537,27 +559,51 @@ export async function getSessionUser(request: Request, env: Env): Promise<AuthUs
  * 3) Authenticated session user whose D1 role is `admin` or `editor`
  * 4) Local dev fallback header (`X-Dev-Admin-Email`) STRICTLY DISABLED in production (`ENV === 'production'`)
  */
+function isAllowlistedAccessAdmin(email: string, env: Env): boolean {
+  const normalized = email.trim().toLowerCase();
+  if (normalized === FOUNDER_EMAIL) return true;
+  const rawList = (env as unknown as Record<string, string | undefined>).ADMIN_EMAILS || '';
+  if (!rawList) return false;
+  return rawList
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(normalized);
+}
+
 export async function requireAdminUser(request: Request, env: Env): Promise<AuthUser | null> {
   const isProduction = (env.ENV as string) === 'production';
 
-  // Tier 1: Cloudflare Zero Trust Access JWT
+  // Tier 1: Cloudflare Zero Trust Access JWT (defense-in-depth: never auto-elevate arbitrary emails)
   const accessJwt = request.headers.get('Cf-Access-Jwt-Assertion');
   if (accessJwt) {
     const verified = await verifyCloudflareAccessJwt(accessJwt, env);
     if (verified) {
+      const allowlisted = isAllowlistedAccessAdmin(verified.email, env);
       const existing = await env.DB.prepare(
         `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`,
       )
         .bind(verified.email)
         .first<UserDbRow>();
       if (existing) {
-        return rowToAuthUser(existing, 'access_jwt');
+        if (existing.is_active === 0) return null;
+        if (existing.role === 'admin' || existing.role === 'editor' || allowlisted) {
+          const authUser = rowToAuthUser(existing, 'access_jwt');
+          if (allowlisted && authUser.role === 'user') {
+            return { ...authUser, role: 'admin' };
+          }
+          return authUser;
+        }
+        return null;
       }
-      const newId = `cf-editor-${crypto.randomUUID().slice(0, 8)}`;
+      if (!allowlisted) {
+        return null;
+      }
+      const newId = `cf-admin-${crypto.randomUUID().slice(0, 8)}`;
       const displayName = verified.email.split('@')[0];
       await env.DB.prepare(
         `INSERT OR IGNORE INTO users (id, email, display_name, role, city, country, avatar_url, bio, interests_json)
-         VALUES (?, ?, ?, 'editor', 'תל אביב-יפו', 'IL', '', 'עורך קהילה מאומת ב-Zero Trust', '[]')`,
+         VALUES (?, ?, ?, 'admin', 'תל אביב-יפו', 'IL', '', 'מנהל מאומת ב-Zero Trust', '[]')`,
       )
         .bind(newId, verified.email, displayName)
         .run();
@@ -565,11 +611,11 @@ export async function requireAdminUser(request: Request, env: Env): Promise<Auth
         id: newId,
         email: verified.email,
         displayName,
-        role: 'editor',
+        role: 'admin',
         city: 'תל אביב-יפו',
         country: 'IL',
         avatarUrl: '',
-        bio: 'עורך קהילה מאומת ב-Zero Trust',
+        bio: 'מנהל מאומת ב-Zero Trust',
         interests: [],
         authMethod: 'access_jwt',
       };

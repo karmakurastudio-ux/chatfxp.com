@@ -73,9 +73,8 @@ function createScalableFirestore(): Firestore {
         ignoreUndefinedProperties: true,
         ...(isBrowser
           ? {
-              // Avoids 10s WebChannel streaming stalls behind iframe/preview/proxy intermediaries
-              experimentalForceLongPolling: true,
-              experimentalLongPollingOptions: { timeoutSeconds: 20 },
+              // Prefer fast HTTP/2 Fetch streaming and only fall back to long-polling behind buffering proxies
+              experimentalAutoDetectLongPolling: true,
             }
           : {}),
       },

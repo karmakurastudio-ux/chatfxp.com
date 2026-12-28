@@ -92,8 +92,7 @@ export function buildCorsHeaders(request: Request): Headers {
   if (
     origin &&
     (/^https:\/\/([a-z0-9-]+\.)?chatfxp\.com$/i.test(origin) ||
-      /^https?:\/\/localhost(:\d+)?$/i.test(origin) ||
-      origin.endsWith('.workers.dev'))
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin))
   ) {
     headers.set('Access-Control-Allow-Origin', origin);
     headers.set('Access-Control-Allow-Credentials', 'true');

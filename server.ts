@@ -2818,6 +2818,21 @@ export async function createApp(options: CreateAppOptions = {}) {
     res.send(buildLlmsTxt(origin));
   });
 
+  app.get('/.well-known/security.txt', (_req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200).send(
+      [
+        'Contact: mailto:security@chatfxp.com',
+        'Expires: 2027-12-31T23:59:59.000Z',
+        'Preferred-Languages: en, he',
+        'Canonical: https://chatfxp.com/.well-known/security.txt',
+        '',
+      ].join('\n'),
+    );
+  });
+
   app.get('/llms-full.txt', (req, res) => {
     const origin = resolveCanonicalOrigin(req);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');

@@ -142,9 +142,15 @@ export default {
         const adminResponse = await handleAdminAiRoutes(request, url, env, adminUser);
         if (adminResponse) return adminResponse;
         if (path === '/api/admin/partners/sync' && request.method === 'POST') {
+          if (adminUser.role !== 'admin') {
+            return errorResponse(request, env, 'פעולה זו זמינה למנהלי מערכת (Admin) בלבד.', 403);
+          }
           return jsonResponse(request, env, { ok: true, synced: true, by: adminUser.email, ts: new Date().toISOString() });
         }
         if (path === '/api/admin/audit-security' && request.method === 'POST') {
+          if (adminUser.role !== 'admin') {
+            return errorResponse(request, env, 'בדיקת אבטחה זמינה למנהלי מערכת (Admin) בלבד.', 403);
+          }
           return jsonResponse(request, env, {
             ok: true,
             env: env.ENV,

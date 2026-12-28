@@ -3,8 +3,8 @@
 
 @layer base {
   :root {
-    --font-display: 'Rubik', 'Heebo', system-ui, sans-serif;
-    --font-sans: 'Heebo', system-ui, -apple-system, sans-serif;
+    --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Hebrew", "Heebo", system-ui, sans-serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Hebrew", "Heebo", system-ui, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     --font-biblical: 'Georgia', 'Times New Roman', serif;
     --font-literary: 'Frank Ruhl Libre', 'Georgia', 'Times New Roman', serif;
@@ -62,6 +62,8 @@
 
   html {
     font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
     width: 100%;

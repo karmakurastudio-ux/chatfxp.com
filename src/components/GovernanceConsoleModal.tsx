@@ -593,267 +593,287 @@ export function GovernanceConsoleModal({
 
   const selectedMember = members.find((m) => m.uid === selectedUid) || null;
 
+  const openTriageCount = triageItems.filter((t) => t.status !== 'resolved').length;
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-3 sm:p-4"
+      dir="rtl"
+      className="fixed inset-0 z-50 backdrop-blur-md bg-black/45 flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label="לוח ממשל, תפקידים ובקרת מערכת"
     >
-      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-w-5xl w-full max-h-[85dvh] sm:max-h-[80dvh] flex flex-col overflow-hidden shadow-2xl">
-        {/* Top bar + Role-View Switcher ("תצוגה בתור") + One-Click Security Audit Button */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 flex items-center justify-center shrink-0">
-              {isFounder ? <Crown className="w-4.5 h-4.5" /> : <ShieldCheck className="w-4.5 h-4.5" />}
+      <div className="bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-white/10 ring-1 ring-black/[0.04] dark:ring-white/[0.06] rounded-3xl max-w-5xl w-[94vw] max-h-[88vh] flex flex-col shadow-[0_24px_70px_-16px_rgba(15,23,42,0.28),0_4px_16px_-4px_rgba(15,23,42,0.08)] dark:shadow-[0_28px_80px_-16px_rgba(0,0,0,0.65)]">
+        {/* Sticky Top Header + Role-View Switcher ("תצוגה בתור") + One-Click Security Audit Button */}
+        <div className="sticky top-0 z-20 shrink-0 rounded-t-3xl bg-white/95 dark:bg-[#111827]/95 backdrop-blur-sm">
+          <div className="px-6 pt-5 pb-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-[#0f172a] dark:bg-slate-100 text-white dark:text-[#0f172a] flex items-center justify-center shrink-0 shadow-sm">
+                {isFounder ? <Crown className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-[20px] sm:text-[22px] font-bold tracking-[-0.015em] text-[#0f172a] dark:text-slate-50 leading-tight truncate">
+                  לוח הבקרה למייסד ומנהלים · chatfxp.com
+                </h2>
+                <p className="text-[13.5px] sm:text-[14px] font-normal text-[#64748b] dark:text-slate-400 leading-[1.45] truncate mt-0.5">
+                  {ROLE_LABELS[currentRole].label} · הגנת שרת ומסד נתונים מלאה
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
-                לוח הבקרה למייסד ומנהלים · chatfxp.com
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {ROLE_LABELS[currentRole].label} · הגנת שרת ומסד נתונים מלאה
-              </p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isFounder && (
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">
+                  <Eye className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span className="text-[13px] font-semibold text-[#0f172a] dark:text-slate-200 whitespace-nowrap">
+                    תצוגה בתור:
+                  </span>
+                  <select
+                    aria-label="תצוגה בתור"
+                    value={rolePreview?.role || 'founder'}
+                    onChange={(e) => {
+                      const nextRole = e.target.value as UserRoleTier;
+                      if (nextRole === 'founder') {
+                        onChangeRolePreview(null);
+                      } else {
+                        onChangeRolePreview({
+                          role: nextRole,
+                          subsite: rolePreview?.subsite || 'forum',
+                        });
+                      }
+                    }}
+                    className="bg-transparent text-[13px] font-semibold text-[#0f172a] dark:text-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="founder" className="text-[#0f172a]">Founder · מייסד</option>
+                    <option value="admin" className="text-[#0f172a]">Admin · מנהל ראשי</option>
+                    <option value="sub_admin" className="text-[#0f172a]">Sub-Community Admin</option>
+                    <option value="system_user" className="text-[#0f172a]">System / Alter-User</option>
+                    <option value="user" className="text-[#0f172a]">User · משתמש רגיל</option>
+                  </select>
+                  {rolePreview?.role === 'sub_admin' && (
+                    <select
+                      aria-label="בחר תת-קהילה לתצוגה"
+                      value={rolePreview.subsite}
+                      onChange={(e) =>
+                        onChangeRolePreview({
+                          role: 'sub_admin',
+                          subsite: e.target.value as SubsiteId,
+                        })
+                      }
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-0.5 text-[12px] font-mono text-slate-800 dark:text-slate-200"
+                    >
+                      {MODERATABLE_SUBSITES.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.id}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {isFounder && (
+                <button
+                  type="button"
+                  onClick={() => setTab('security')}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[13px] sm:text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-xs"
+                >
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  בדיקת אבטחה והרשאות
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="סגור"
+                className="p-2 rounded-xl text-[#64748b] hover:text-[#0f172a] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {isFounder && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
-                <Eye className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                  תצוגה בתור:
-                </span>
-                <select
-                  aria-label="תצוגה בתור"
-                  value={rolePreview?.role || 'founder'}
-                  onChange={(e) => {
-                    const nextRole = e.target.value as UserRoleTier;
-                    if (nextRole === 'founder') {
-                      onChangeRolePreview(null);
-                    } else {
-                      onChangeRolePreview({
-                        role: nextRole,
-                        subsite: rolePreview?.subsite || 'forum',
-                      });
-                    }
-                  }}
-                  className="bg-transparent text-xs font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
-                >
-                  <option value="founder" className="text-slate-900">Founder · מייסד</option>
-                  <option value="admin" className="text-slate-900">Admin · מנהל ראשי</option>
-                  <option value="sub_admin" className="text-slate-900">Sub-Community Admin</option>
-                  <option value="system_user" className="text-slate-900">System / Alter-User</option>
-                  <option value="user" className="text-slate-900">User · משתמש רגיל</option>
-                </select>
-                {rolePreview?.role === 'sub_admin' && (
-                  <select
-                    aria-label="בחר תת-קהילה לתצוגה"
-                    value={rolePreview.subsite}
-                    onChange={(e) =>
-                      onChangeRolePreview({
-                        role: 'sub_admin',
-                        subsite: e.target.value as SubsiteId,
-                      })
-                    }
-                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-[11px] font-mono text-slate-800 dark:text-slate-200"
-                  >
-                    {MODERATABLE_SUBSITES.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.id}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
+          {/* Non-Clipped RTL Tab Strip */}
+          <nav
+            aria-label="לשוניות לוח הבקרה"
+            className="px-6 py-3 border-b border-slate-200/75 dark:border-slate-800/80 bg-slate-50/75 dark:bg-slate-900/55 flex items-center gap-2 overflow-x-auto scrollbar-none sm:flex-wrap sm:overflow-visible"
+          >
+            <button
+              type="button"
+              onClick={() => setTab('ai_planner')}
+              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                tab === 'ai_planner'
+                  ? 'bg-[#0f5e43] text-white shadow-xs'
+                  : 'text-[#0f5e43] dark:text-emerald-300 bg-emerald-50/85 dark:bg-emerald-950/35 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>מתכנן AI · <span className="tabular-nums">50</span> עורכים</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('triage')}
+              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                tab === 'triage'
+                  ? 'bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] shadow-xs'
+                  : 'text-[#475569] dark:text-slate-300 hover:bg-slate-200/75 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5 shrink-0" />
+              <span>תור תקלות וניהול</span>
+              <span className="tabular-nums opacity-80">({openTriageCount})</span>
+            </button>
+
+            {simulationState && onChangeSimulationState && simMatrixResult && (
+              <button
+                type="button"
+                onClick={() => setTab('simulation')}
+                className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  tab === 'simulation'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/85 dark:bg-emerald-950/35 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span><span className="tabular-nums">50</span> פרופילים</span>
+                <span className="tabular-nums opacity-85">({simulationState.activeProfileIds.length}/50)</span>
+              </button>
             )}
 
             {isFounder && (
               <button
                 type="button"
-                onClick={() => setTab('security')}
-                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                onClick={() => setTab('editorial')}
+                className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  tab === 'editorial'
+                    ? 'bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] shadow-xs'
+                    : 'text-[#475569] dark:text-slate-300 hover:bg-slate-200/75 dark:hover:bg-slate-800'
+                }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                בדיקת אבטחה והרשאות
+                <Newspaper className="w-3.5 h-3.5 shrink-0" />
+                <span>מערכת חדשות ו-/go/</span>
+              </button>
+            )}
+
+            {isFounder && (
+              <button
+                type="button"
+                onClick={() => setTab('roles')}
+                className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  tab === 'roles'
+                    ? 'bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] shadow-xs'
+                    : 'text-[#475569] dark:text-slate-300 hover:bg-slate-200/75 dark:hover:bg-slate-800'
+                }`}
+              >
+                <UserCog className="w-3.5 h-3.5 shrink-0" />
+                <span><span className="tabular-nums">5</span> דרגות הרשאה</span>
               </button>
             )}
 
             <button
               type="button"
-              onClick={onClose}
-              aria-label="סגור"
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Tab Strip */}
-        <div className="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/50 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setTab('ai_planner')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-              tab === 'ai_planner'
-                ? 'bg-[#0f5e43] text-white shadow-sm'
-                : 'text-[#0f5e43] dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            מתכנן AI · 50 עורכים
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('triage')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-              tab === 'triage'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            תור תקלות וניהול ({triageItems.filter((t) => t.status !== 'resolved').length})
-          </button>
-
-          {simulationState && onChangeSimulationState && simMatrixResult && (
-            <button
-              type="button"
-              onClick={() => setTab('simulation')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                tab === 'simulation'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+              onClick={() => setTab('applications')}
+              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                tab === 'applications'
+                  ? 'bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] shadow-xs'
+                  : 'text-[#475569] dark:text-slate-300 hover:bg-slate-200/75 dark:hover:bg-slate-800'
               }`}
             >
-              <Users className="w-3.5 h-3.5" />
-              50 פרופילים ו-50×50 ({simulationState.activeProfileIds.length}/50)
+              <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+              <span>בקשות ניהול</span>
+              {pendingAppsCount > 0 ? (
+                <span className="px-1.5 py-0.5 rounded-md bg-rose-600 text-white text-[11px] font-semibold tabular-nums leading-none">
+                  {pendingAppsCount}
+                </span>
+              ) : (
+                <span className="tabular-nums opacity-75">(0)</span>
+              )}
             </button>
-          )}
 
-          {isFounder && (
-            <button
-              type="button"
-              onClick={() => setTab('editorial')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                tab === 'editorial'
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Newspaper className="w-3.5 h-3.5" />
-              מערכת, חדשות ו-/go/
-            </button>
-          )}
-
-          {isFounder && (
-            <button
-              type="button"
-              onClick={() => setTab('roles')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                tab === 'roles'
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-              }`}
-            >
-              <UserCog className="w-3.5 h-3.5" />
-              5 דרגות הרשאה
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setTab('applications')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-              tab === 'applications'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-            }`}
-          >
-            <FileCheck2 className="w-3.5 h-3.5" />
-            בקשות ניהול
-            {pendingAppsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-md bg-rose-600 text-white text-[10px] font-mono tabular-nums">
-                {pendingAppsCount}
-              </span>
+            {isFounder && (
+              <button
+                type="button"
+                onClick={() => setTab('personas')}
+                className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  tab === 'personas'
+                    ? 'bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] shadow-xs'
+                    : 'text-[#475569] dark:text-slate-300 hover:bg-slate-200/75 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>דמויות מערכת</span>
+              </button>
             )}
-          </button>
-          {isFounder && (
+
             <button
               type="button"
-              onClick={() => setTab('personas')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                tab === 'personas'
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              onClick={() => setTab('media')}
+              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                tab === 'media'
+                  ? 'bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] shadow-xs'
+                  : 'text-[#475569] dark:text-slate-300 hover:bg-slate-200/75 dark:hover:bg-slate-800'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              דמויות Alter-User
+              <Music2 className="w-3.5 h-3.5 shrink-0" />
+              <span>מדיה לפי הקשר</span>
+              <span className="tabular-nums opacity-80">({contextMediaSettings.length})</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setTab('media')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-              tab === 'media'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Music2 className="w-3.5 h-3.5" />
-            מדיה לפי הקשר ({contextMediaSettings.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('platform')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-              tab === 'platform'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Megaphone className="w-3.5 h-3.5" />
-            {isFounder ? 'מונטיזציה, A/B והודעות' : 'הודעות מערכת'}
-          </button>
-          {isFounder && (
+
             <button
               type="button"
-              onClick={() => setTab('security')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                tab === 'security'
-                  ? 'bg-emerald-700 text-white'
-                  : 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+              onClick={() => setTab('platform')}
+              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                tab === 'platform'
+                  ? 'bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] shadow-xs'
+                  : 'text-[#475569] dark:text-slate-300 hover:bg-slate-200/75 dark:hover:bg-slate-800'
               }`}
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              בדיקת אבטחה והרשאות
+              <Megaphone className="w-3.5 h-3.5 shrink-0" />
+              <span>{isFounder ? 'מונטיזציה, A/B והודעות' : 'הודעות מערכת'}</span>
             </button>
+
+            {isFounder && (
+              <button
+                type="button"
+                onClick={() => setTab('security')}
+                className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  tab === 'security'
+                    ? 'bg-emerald-700 text-white shadow-xs'
+                    : 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>בדיקת אבטחה והרשאות</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setTab('audit')}
+              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[13px] sm:text-[13.5px] font-semibold leading-snug inline-flex items-center justify-center gap-1.5 transition-colors ${
+                tab === 'audit'
+                  ? 'bg-[#0f172a] dark:bg-white text-white dark:text-[#0f172a] shadow-xs'
+                  : 'text-[#475569] dark:text-slate-300 hover:bg-slate-200/75 dark:hover:bg-slate-800'
+              }`}
+            >
+              <ScrollText className="w-3.5 h-3.5 shrink-0" />
+              <span>יומן ביקורת</span>
+              <span className="tabular-nums opacity-80">({auditLogs.length})</span>
+            </button>
+          </nav>
+
+          {feedback && (
+            <div className="px-6 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-900/50 text-[13.5px] font-medium text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{feedback}</span>
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => setTab('audit')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-              tab === 'audit'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-            }`}
-          >
-            <ScrollText className="w-3.5 h-3.5" />
-            יומן ביקורת ({auditLogs.length})
-          </button>
         </div>
 
-        {feedback && (
-          <div className="px-5 py-2 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-900/50 text-xs font-medium text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-            <span>{feedback}</span>
-          </div>
-        )}
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        {/* Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5 rounded-b-3xl">
           {/* TAB: 50-USER ADMIN AI TASK PLANNER & SSE GENERATOR (Cloudflare Free Tier) */}
           {tab === 'ai_planner' && (
             <AdminAiTaskPlannerPanel
@@ -907,15 +927,17 @@ export function GovernanceConsoleModal({
           {tab === 'security' && isFounder && (
             <LiveSecurityAuditPanel isFounder={isFounder} onWriteAuditLog={writeAuditLog} />
           )}
+
           {/* TAB 1: 5-TIER ROLE MANAGER (FOUNDER ONLY) */}
           {tab === 'roles' && isFounder && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Members List */}
               <div className="lg:col-span-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5" />
-                    חברי הקהילה ({members.length})
+                  <h3 className="text-[14px] sm:text-[15px] font-semibold text-[#0f172a] dark:text-slate-100 flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#64748b]" />
+                    <span>חברי הקהילה</span>
+                    <span className="tabular-nums text-[#64748b] dark:text-slate-400">({members.length})</span>
                   </h3>
                 </div>
                 <input
@@ -923,9 +945,9 @@ export function GovernanceConsoleModal({
                   value={searchMember}
                   onChange={(e) => setSearchMember(e.target.value)}
                   placeholder="חפש לפי שם, @כינוי או UID..."
-                  className="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                  className="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] text-[#0f172a] dark:text-slate-100 placeholder:text-[#64748b]"
                 />
-                <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 max-h-[380px] overflow-y-auto">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800 max-h-[380px] overflow-y-auto">
                   {filteredMembers.map((member) => {
                     const roleDoc = roleAssignments[member.uid];
                     const tier: UserRoleTier = roleDoc?.role || 'user';
@@ -935,7 +957,7 @@ export function GovernanceConsoleModal({
                         key={member.uid}
                         type="button"
                         onClick={() => handleSelectMember(member)}
-                        className={`w-full px-3 py-2.5 flex items-center justify-between gap-2 text-right transition-colors ${
+                        className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-right transition-colors ${
                           isSelected
                             ? 'bg-blue-50 dark:bg-blue-950/35'
                             : 'hover:bg-slate-50 dark:hover:bg-slate-900/60'
@@ -944,22 +966,22 @@ export function GovernanceConsoleModal({
                         <div className="flex items-center gap-2.5 min-w-0">
                           <UserAvatar src={member.avatarUrl} name={member.displayName} size="xs" />
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            <div className="text-[13.5px] font-semibold text-[#0f172a] dark:text-slate-100 truncate">
                               {member.displayName}
                             </div>
-                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                            <div className="text-[12px] font-mono text-[#64748b] dark:text-slate-400 truncate">
                               @{member.handle}
                             </div>
                           </div>
                         </div>
-                        <span className="text-[11px] font-mono text-slate-600 dark:text-slate-300 shrink-0">
+                        <span className="text-[12px] font-mono text-slate-600 dark:text-slate-300 shrink-0">
                           {tier}
                         </span>
                       </button>
                     );
                   })}
                   {filteredMembers.length === 0 && (
-                    <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                    <div className="p-6 text-center text-[13.5px] text-[#64748b] dark:text-slate-400 leading-[1.45]">
                       לא נמצאו משתמשים תואמים.
                     </div>
                   )}
@@ -969,7 +991,7 @@ export function GovernanceConsoleModal({
               {/* Role Assignment Editor */}
               <div className="lg:col-span-7">
                 {selectedMember ? (
-                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-4">
+                  <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-4">
                     <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-3 min-w-0">
                         <UserAvatar
@@ -978,30 +1000,30 @@ export function GovernanceConsoleModal({
                           size="sm"
                         />
                         <div className="min-w-0">
-                          <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                          <div className="text-[15px] font-semibold text-[#0f172a] dark:text-white truncate">
                             {selectedMember.displayName}
                           </div>
-                          <div className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">
+                          <div className="text-[12.5px] font-mono text-[#64748b] dark:text-slate-400 truncate">
                             @{selectedMember.handle} · {selectedMember.uid.slice(0, 12)}...
                           </div>
                         </div>
                       </div>
-                      <span className="text-xs font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                      <span className="text-[13px] font-mono text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
                         {selectedMember.postsCount} פוסטים
                       </span>
                     </div>
 
                     <div className="space-y-2">
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <label className="block text-[14px] font-semibold text-[#0f172a] dark:text-slate-200">
                         בחר רמת הרשאה (5 דרגות):
                       </label>
-                      <div className="grid grid-cols-1 gap-1.5">
+                      <div className="grid grid-cols-1 gap-2">
                         {(
                           ['founder', 'admin', 'sub_admin', 'system_user', 'user'] as UserRoleTier[]
                         ).map((tier) => (
                           <label
                             key={tier}
-                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                            className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
                               draftRole === tier
                                 ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/30'
                                 : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
@@ -1012,13 +1034,13 @@ export function GovernanceConsoleModal({
                               name="role-tier"
                               checked={draftRole === tier}
                               onChange={() => setDraftRole(tier)}
-                              className="mt-0.5 text-blue-600"
+                              className="mt-1 text-blue-600"
                             />
                             <div className="min-w-0">
-                              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              <div className="text-[14px] font-semibold text-[#0f172a] dark:text-slate-100">
                                 {ROLE_LABELS[tier].label}
                               </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              <div className="text-[13px] font-normal text-[#64748b] dark:text-slate-400 leading-[1.45]">
                                 {ROLE_LABELS[tier].summary}
                               </div>
                             </div>
@@ -1029,10 +1051,10 @@ export function GovernanceConsoleModal({
 
                     {draftRole === 'sub_admin' && (
                       <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                        <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        <div className="text-[14px] font-semibold text-[#0f172a] dark:text-slate-200">
                           קהילות מוקצות לניהול (מוגבל אך ורק אליהן ב-Firestore Rules):
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                           {MODERATABLE_SUBSITES.map((sub) => {
                             const active = draftSubsites.includes(sub.id);
                             return (
@@ -1040,14 +1062,14 @@ export function GovernanceConsoleModal({
                                 key={sub.id}
                                 type="button"
                                 onClick={() => toggleSubsiteSelection(sub.id)}
-                                className={`px-2.5 py-1.5 rounded-lg border text-right text-xs transition-colors flex items-center justify-between gap-1 ${
+                                className={`px-3 py-1.5 rounded-xl border text-right text-[13px] font-semibold transition-colors flex items-center justify-between gap-1 ${
                                   active
-                                    ? 'border-blue-600 bg-blue-600 text-white font-medium'
+                                    ? 'border-blue-600 bg-blue-600 text-white'
                                     : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
                                 }`}
                               >
                                 <span className="truncate">{sub.id}</span>
-                                {active && <Check className="w-3 h-3 shrink-0" />}
+                                {active && <Check className="w-3.5 h-3.5 shrink-0" />}
                               </button>
                             );
                           })}
@@ -1056,7 +1078,7 @@ export function GovernanceConsoleModal({
                     )}
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                      <label className="block text-[14px] font-semibold text-[#0f172a] dark:text-slate-200 mb-1.5">
                         הערת ביקורת פנימית (אופציונלי)
                       </label>
                       <input
@@ -1065,7 +1087,7 @@ export function GovernanceConsoleModal({
                         value={draftNote}
                         onChange={(e) => setDraftNote(e.target.value)}
                         placeholder="לדוגמה: מונה לניהול פורום טכנולוגיה ע״י המייסד"
-                        className="w-full h-9 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                        className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] text-[#0f172a] dark:text-slate-100 placeholder:text-[#64748b]"
                       />
                     </div>
 
@@ -1074,15 +1096,15 @@ export function GovernanceConsoleModal({
                         type="button"
                         disabled={busyId === `role-${selectedMember.uid}`}
                         onClick={() => void handleSaveRole()}
-                        className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <UserCheck className="w-3.5 h-3.5" />
+                        <UserCheck className="w-4 h-4" />
                         {busyId === `role-${selectedMember.uid}` ? 'שומר הרשאה...' : 'שמור הרשאה בשרת'}
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="h-full min-h-[260px] rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex flex-col items-center justify-center p-6 text-center text-xs text-slate-500 dark:text-slate-400 gap-2">
+                  <div className="h-full min-h-[260px] rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 flex flex-col items-center justify-center p-6 text-center text-[13.5px] text-[#64748b] dark:text-slate-400 leading-[1.45] gap-2">
                     <Shield className="w-6 h-6 text-slate-400" />
                     <p>בחר חבר קהילה מהרשימה כדי להקצות או לשלול תפקיד בהיררכיית 5 הדרגות.</p>
                   </div>
@@ -1093,12 +1115,13 @@ export function GovernanceConsoleModal({
 
           {/* TAB 2: SELF-SERVE MODERATOR APPLICATIONS QUEUE */}
           {tab === 'applications' && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  תור בקשות לניהול תת-קהילות ({applications.length})
+            <div className="space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[15px] font-semibold text-[#0f172a] dark:text-white">
+                  תור בקשות לניהול תת-קהילות{' '}
+                  <span className="tabular-nums text-[#64748b] dark:text-slate-400">({applications.length})</span>
                 </h3>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
+                <span className="text-[13.5px] font-normal text-[#64748b] dark:text-slate-400 leading-[1.45]">
                   {isFounder
                     ? 'אישור בקשה מקצה אוטומטית הרשאת Sub-Community Admin לקהילה המבוקשת'
                     : 'מנהל ראשי יכול לאשר/לדחות מועמדות לתיעוד ביומן הביקורת'}
@@ -1106,11 +1129,11 @@ export function GovernanceConsoleModal({
               </div>
 
               {applications.length === 0 ? (
-                <div className="p-8 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
+                <div className="p-8 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-[13.5px] text-[#64748b] dark:text-slate-400 leading-[1.45]">
                   אין כרגע בקשות ניהול בתור. משתמשים מחוברים יכולים להגיש מועמדות מתוך כל תת-קהילה.
                 </div>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
                   {applications.map((app) => (
                     <div
                       key={app.id}
@@ -1119,24 +1142,24 @@ export function GovernanceConsoleModal({
                       <div className="flex items-start gap-3 min-w-0">
                         <UserAvatar src={app.applicantAvatar} name={app.applicantName} size="sm" />
                         <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="font-bold text-slate-900 dark:text-white">
+                          <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+                            <span className="font-semibold text-[#0f172a] dark:text-white">
                               {app.applicantName}
                             </span>
-                            <span className="font-mono text-slate-500">@{app.applicantHandle}</span>
+                            <span className="font-mono text-[#64748b]">@{app.applicantHandle}</span>
                             <span className="text-slate-300 dark:text-slate-700">|</span>
                             <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
                               {app.subsite}.chatfxp.com
                             </span>
                           </div>
-                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-[#64748b] dark:text-slate-400 tabular-nums">
                             <span>ותק חשבון: {app.accountAgeDays} ימים</span>
                             <span>פוסטים שפורסמו: {app.postsCount}</span>
                             <span>
                               הוגש {formatHebrewTimeAgo(app.createdAtMs ? new Date(app.createdAtMs) : undefined)}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed pt-1">
+                          <p className="text-[13.5px] font-normal text-slate-700 dark:text-slate-300 leading-[1.45] pt-1">
                             {app.reason}
                           </p>
                         </div>
@@ -1149,7 +1172,7 @@ export function GovernanceConsoleModal({
                               type="button"
                               disabled={busyId === `app-${app.id}`}
                               onClick={() => void handleReviewApplication(app, 'approved')}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-medium inline-flex items-center gap-1"
+                              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               אשר ניהול
@@ -1158,7 +1181,7 @@ export function GovernanceConsoleModal({
                               type="button"
                               disabled={busyId === `app-${app.id}`}
                               onClick={() => void handleReviewApplication(app, 'rejected')}
-                              className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-700 dark:text-slate-300 hover:text-rose-600 text-xs font-medium inline-flex items-center gap-1"
+                              className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-700 dark:text-slate-300 hover:text-rose-600 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                             >
                               <XCircle className="w-3.5 h-3.5" />
                               דחה
@@ -1166,7 +1189,7 @@ export function GovernanceConsoleModal({
                           </>
                         ) : (
                           <span
-                            className={`text-xs font-semibold ${
+                            className={`text-[13.5px] font-semibold ${
                               app.status === 'approved'
                                 ? 'text-emerald-600 dark:text-emerald-400'
                                 : 'text-rose-600 dark:text-rose-400'
@@ -1188,19 +1211,19 @@ export function GovernanceConsoleModal({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               <form
                 onSubmit={handleCreatePersona}
-                className="lg:col-span-5 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-3"
+                className="lg:col-span-5 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-3.5"
               >
-                <div className="space-y-0.5">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    יצירת חשבון מערכת / עריכה (Alter-User)
+                <div className="space-y-1">
+                  <h3 className="text-[15px] font-semibold text-[#0f172a] dark:text-white">
+                    יצירת דמות מערכת / עריכה (Alter-User)
                   </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[13.5px] font-normal text-[#64748b] dark:text-slate-400 leading-[1.45]">
                     מאפשר לפרסם חדשות, עדכוני פלטפורמה וכתבות מערכת רשמיות בלי לחשוף את פרופיל ה-Founder האישי שלך.
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  <label className="block text-[14px] font-semibold text-[#0f172a] dark:text-slate-200 mb-1.5">
                     שם הדמות המאומתת
                   </label>
                   <input
@@ -1210,13 +1233,13 @@ export function GovernanceConsoleModal({
                     value={personaName}
                     onChange={(e) => setPersonaName(e.target.value)}
                     placeholder="לדוגמה: דסק החדשות של chatfxp"
-                    className="w-full h-9 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                    className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] text-[#0f172a] dark:text-slate-100 placeholder:text-[#64748b]"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    <label className="block text-[14px] font-semibold text-[#0f172a] dark:text-slate-200 mb-1.5">
                       כינוי (@handle)
                     </label>
                     <input
@@ -1227,11 +1250,11 @@ export function GovernanceConsoleModal({
                       value={personaHandle}
                       onChange={(e) => setPersonaHandle(e.target.value)}
                       placeholder="chatfxp_desk"
-                      className="w-full h-9 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-slate-100"
+                      className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] font-mono text-[#0f172a] dark:text-slate-100 placeholder:text-[#64748b]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    <label className="block text-[14px] font-semibold text-[#0f172a] dark:text-slate-200 mb-1.5">
                       תווית מאומתת
                     </label>
                     <input
@@ -1241,13 +1264,13 @@ export function GovernanceConsoleModal({
                       value={personaBadge}
                       onChange={(e) => setPersonaBadge(e.target.value)}
                       placeholder="מערכת רשמית"
-                      className="w-full h-9 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                      className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] text-[#0f172a] dark:text-slate-100 placeholder:text-[#64748b]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  <label className="block text-[14px] font-semibold text-[#0f172a] dark:text-slate-200 mb-1.5">
                     תיאור תפקיד הדמות
                   </label>
                   <input
@@ -1256,12 +1279,12 @@ export function GovernanceConsoleModal({
                     value={personaBio}
                     onChange={(e) => setPersonaBio(e.target.value)}
                     placeholder="עדכוני מערכת, שיתופי פעולה והודעות קהילה"
-                    className="w-full h-9 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                    className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] text-[#0f172a] dark:text-slate-100 placeholder:text-[#64748b]"
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                <div className="space-y-2">
+                  <div className="text-[14px] font-semibold text-[#0f172a] dark:text-slate-200">
                     אווטאר לדמות:
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -1285,41 +1308,42 @@ export function GovernanceConsoleModal({
                 <button
                   type="submit"
                   disabled={busyId === 'create-persona'}
-                  className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-4 h-4" />
                   {busyId === 'create-persona' ? 'יוצר דמות...' : 'צור דמות מערכת מאומתת'}
                 </button>
               </form>
 
               <div className="lg:col-span-7 space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  דמויות מערכת פעילות ({systemPersonas.length})
+                <h3 className="text-[15px] font-semibold text-[#0f172a] dark:text-slate-100">
+                  דמויות מערכת פעילות{' '}
+                  <span className="tabular-nums text-[#64748b] dark:text-slate-400">({systemPersonas.length})</span>
                 </h3>
                 {systemPersonas.length === 0 ? (
-                  <div className="p-8 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <div className="p-8 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-[13.5px] text-[#64748b] dark:text-slate-400 leading-[1.45]">
                     עדיין לא נוצרו דמויות מערכת. צור דמות ראשונה כדי לפרסם עדכונים רשמיים בלי לחשוף את חשבון המייסד.
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                  <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
                     {systemPersonas.map((p) => (
                       <div
                         key={p.id}
-                        className="p-3.5 bg-white dark:bg-slate-900/50 flex items-center justify-between gap-3"
+                        className="p-4 bg-white dark:bg-slate-900/50 flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <UserAvatar src={p.avatarUrl} name={p.displayName} size="sm" />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              <span className="text-[14px] font-semibold text-[#0f172a] dark:text-white truncate">
                                 {p.displayName}
                               </span>
                               <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                              <span className="text-[11px] text-blue-600 dark:text-blue-400 font-medium">
+                              <span className="text-[12.5px] text-blue-600 dark:text-blue-400 font-semibold">
                                 {p.badgeLabel}
                               </span>
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            <div className="text-[13px] text-[#64748b] dark:text-slate-400 truncate leading-[1.45]">
                               @{p.handle} · {p.bio}
                             </div>
                           </div>
@@ -1329,10 +1353,10 @@ export function GovernanceConsoleModal({
                             type="button"
                             disabled={busyId === `persona-${p.id}`}
                             onClick={() => void handleTogglePersonaActive(p)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border ${
+                            className={`px-3 py-1.5 rounded-xl text-[13px] font-semibold border transition-colors ${
                               p.isActive
                                 ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400'
-                                : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                                : 'border-slate-300 dark:border-slate-700 text-[#64748b]'
                             }`}
                           >
                             {p.isActive ? 'פעיל' : 'מושהה'}
@@ -1342,9 +1366,9 @@ export function GovernanceConsoleModal({
                             disabled={busyId === `persona-del-${p.id}`}
                             onClick={() => void handleDeletePersona(p)}
                             aria-label="מחק דמות"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
@@ -1360,19 +1384,19 @@ export function GovernanceConsoleModal({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               <form
                 onSubmit={handleSavePlatformConfig}
-                className="lg:col-span-7 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4"
+                className="lg:col-span-7 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4"
               >
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="text-[15px] font-semibold text-[#0f172a] dark:text-white">
                   הודעה גלובלית והגדרות מונטיזציה
                 </h3>
 
                 <div className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-slate-800">
                   <label className="flex items-center justify-between gap-3 cursor-pointer">
                     <div>
-                      <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                      <div className="text-[14px] font-semibold text-[#0f172a] dark:text-white">
                         הצג באנר הודעה גלובלית בראש הפורטל
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[13px] font-normal text-[#64748b] dark:text-slate-400 leading-[1.45]">
                         גלוי לכל המשתמשים בכל תת-הדומיינים בזמן אמת
                       </div>
                     </div>
@@ -1389,17 +1413,17 @@ export function GovernanceConsoleModal({
                     value={announcementText}
                     onChange={(e) => setAnnouncementText(e.target.value)}
                     placeholder="הודעה גלובלית רשמית לקהילה..."
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                    className="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[13.5px] text-[#0f172a] dark:text-slate-100 placeholder:text-[#64748b]"
                   />
                 </div>
 
                 {isFounder && (
                   <div className="space-y-3">
-                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <div className="text-[14px] font-semibold text-[#0f172a] dark:text-slate-200">
                       בקרת מונטיזציה (Founder בלבד — נאכף ב-Firestore Rules)
                     </div>
                     <label className="flex items-center justify-between gap-3 cursor-pointer">
-                      <span className="text-xs text-slate-700 dark:text-slate-300">
+                      <span className="text-[13.5px] text-slate-700 dark:text-slate-300">
                         הפעל מודול מונטיזציה חכם
                       </span>
                       <input
@@ -1410,7 +1434,7 @@ export function GovernanceConsoleModal({
                       />
                     </label>
                     <label className="flex items-center justify-between gap-3 cursor-pointer">
-                      <span className="text-xs text-slate-700 dark:text-slate-300">
+                      <span className="text-[13.5px] text-slate-700 dark:text-slate-300">
                         הצג שטחי פרסום משולבים
                       </span>
                       <input
@@ -1421,7 +1445,7 @@ export function GovernanceConsoleModal({
                       />
                     </label>
                     <label className="flex items-center justify-between gap-3 cursor-pointer">
-                      <span className="text-xs text-slate-700 dark:text-slate-300">
+                      <span className="text-[13.5px] text-slate-700 dark:text-slate-300">
                         הצג כרטיסי שותפים טבעיים (עמיד לחוסמי פרסומות)
                       </span>
                       <input
@@ -1431,8 +1455,8 @@ export function GovernanceConsoleModal({
                         className="w-4 h-4 rounded text-blue-600"
                       />
                     </label>
-                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
-                      <label className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                    <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                      <label className="flex items-center justify-between gap-2 text-[13.5px] text-[#64748b] dark:text-slate-300 cursor-pointer">
                         <span>פיד פורומים</span>
                         <input
                           type="checkbox"
@@ -1441,7 +1465,7 @@ export function GovernanceConsoleModal({
                           className="w-4 h-4 rounded text-blue-600"
                         />
                       </label>
-                      <label className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                      <label className="flex items-center justify-between gap-2 text-[13.5px] text-[#64748b] dark:text-slate-300 cursor-pointer">
                         <span>לובי צ׳אט</span>
                         <input
                           type="checkbox"
@@ -1450,7 +1474,7 @@ export function GovernanceConsoleModal({
                           className="w-4 h-4 rounded text-blue-600"
                         />
                       </label>
-                      <label className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                      <label className="flex items-center justify-between gap-2 text-[13.5px] text-[#64748b] dark:text-slate-300 cursor-pointer">
                         <span>חדשות וכתבות</span>
                         <input
                           type="checkbox"
@@ -1459,7 +1483,7 @@ export function GovernanceConsoleModal({
                           className="w-4 h-4 rounded text-blue-600"
                         />
                       </label>
-                      <label className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                      <label className="flex items-center justify-between gap-2 text-[13.5px] text-[#64748b] dark:text-slate-300 cursor-pointer">
                         <span>וידאו ומוזיקה</span>
                         <input
                           type="checkbox"
@@ -1476,40 +1500,40 @@ export function GovernanceConsoleModal({
                   <button
                     type="submit"
                     disabled={busyId === 'save-platform'}
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold"
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-[13.5px] font-semibold transition-colors"
                   >
                     {busyId === 'save-platform' ? 'שומר...' : 'שמור הגדרות מערכת'}
                   </button>
                 </div>
               </form>
 
-              <div className="lg:col-span-5 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                  <Globe className="w-4 h-4 text-blue-600" />
-                  תצורת Google Sign-In בסביבת הייצור
+              <div className="lg:col-span-5 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 space-y-3">
+                <div className="flex items-center gap-2 text-[15px] font-semibold text-[#0f172a] dark:text-white">
+                  <Globe className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>תצורת Google Sign-In בסביבת הייצור</span>
                 </div>
-                <dl className="space-y-2 text-xs">
+                <dl className="space-y-2 text-[13.5px]">
                   <div className="flex justify-between gap-2 py-1.5 border-b border-slate-200/70 dark:border-slate-800">
-                    <dt className="text-slate-500">שיטת התחברות בלעדית</dt>
-                    <dd className="font-mono font-semibold text-slate-900 dark:text-white">
+                    <dt className="text-[#64748b]">שיטת התחברות בלעדית</dt>
+                    <dd className="font-mono font-semibold text-[#0f172a] dark:text-white">
                       Google OAuth Only
                     </dd>
                   </div>
                   <div className="flex justify-between gap-2 py-1.5 border-b border-slate-200/70 dark:border-slate-800">
-                    <dt className="text-slate-500">Scopes מינימליים</dt>
+                    <dt className="text-[#64748b]">Scopes מינימליים</dt>
                     <dd className="font-mono text-emerald-700 dark:text-emerald-400">
                       {(serverAuthConfig?.scopes || ['openid', 'email', 'profile']).join(', ')}
                     </dd>
                   </div>
                   <div className="py-1.5 border-b border-slate-200/70 dark:border-slate-800 space-y-0.5">
-                    <dt className="text-slate-500">Live Domain (מ-ENV)</dt>
-                    <dd dir="ltr" className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
+                    <dt className="text-[#64748b]">Live Domain (מ-ENV)</dt>
+                    <dd dir="ltr" className="font-mono text-[12.5px] text-slate-800 dark:text-slate-200 break-all">
                       {serverAuthConfig?.liveDomain || getAuthRuntimeConfig().liveDomain}
                     </dd>
                   </div>
                   <div className="py-1.5 space-y-0.5">
-                    <dt className="text-slate-500">OAuth Callback URL (מ-ENV)</dt>
-                    <dd dir="ltr" className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
+                    <dt className="text-[#64748b]">OAuth Callback URL (מ-ENV)</dt>
+                    <dd dir="ltr" className="font-mono text-[12.5px] text-slate-800 dark:text-slate-200 break-all">
                       {serverAuthConfig?.callbackUrl || getAuthRuntimeConfig().callbackUrl}
                     </dd>
                   </div>
@@ -1531,44 +1555,44 @@ export function GovernanceConsoleModal({
 
           {/* TAB 5: IMMUTABLE SYSTEM AUDIT LOGS */}
           {tab === 'audit' && (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="text-[15px] font-semibold text-[#0f172a] dark:text-white">
                   יומן ביקורת מערכת (Append-Only · בלתי ניתן לעריכה או מחיקה)
                 </h3>
               </div>
               {auditLogs.length === 0 ? (
-                <div className="p-8 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
+                <div className="p-8 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-[13.5px] text-[#64748b] dark:text-slate-400 leading-[1.45]">
                   עדיין לא נרשמו פעולות ממשל ביומן הביקורת.
                 </div>
               ) : (
-                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
                   <div className="overflow-x-auto">
-                    <table className="w-full text-right text-xs">
-                      <thead className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                    <table className="w-full text-right text-[13.5px]">
+                      <thead className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[#64748b] dark:text-slate-400">
                         <tr>
-                          <th className="px-3 py-2 font-medium">זמן</th>
-                          <th className="px-3 py-2 font-medium">מבצע</th>
-                          <th className="px-3 py-2 font-medium">פעולה</th>
-                          <th className="px-3 py-2 font-medium">פירוט</th>
+                          <th className="px-3.5 py-2.5 font-semibold">זמן</th>
+                          <th className="px-3.5 py-2.5 font-semibold">מבצע</th>
+                          <th className="px-3.5 py-2.5 font-semibold">פעולה</th>
+                          <th className="px-3.5 py-2.5 font-semibold">פירוט</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {auditLogs.map((log) => (
                           <tr key={log.id} className="bg-white dark:bg-slate-950/30">
-                            <td className="px-3 py-2 whitespace-nowrap text-slate-500 tabular-nums">
+                            <td className="px-3.5 py-2.5 whitespace-nowrap text-[#64748b] tabular-nums">
                               {formatHebrewTimeAgo(log.createdAtMs ? new Date(log.createdAtMs) : undefined)}
                             </td>
-                            <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-900 dark:text-slate-100">
+                            <td className="px-3.5 py-2.5 whitespace-nowrap font-semibold text-[#0f172a] dark:text-slate-100">
                               {log.actorName}{' '}
-                              <span className="font-mono text-[10px] text-slate-500">
+                              <span className="font-mono text-[11.5px] font-normal text-[#64748b]">
                                 ({log.actorRole})
                               </span>
                             </td>
-                            <td className="px-3 py-2 whitespace-nowrap font-mono text-[11px] text-blue-600 dark:text-blue-400">
+                            <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[12px] text-blue-600 dark:text-blue-400">
                               {log.action}
                             </td>
-                            <td className="px-3 py-2 text-slate-700 dark:text-slate-300">
+                            <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300 leading-[1.45]">
                               {log.details}
                             </td>
                           </tr>
@@ -1580,6 +1604,7 @@ export function GovernanceConsoleModal({
               )}
             </div>
           )}
+
           {/* TAB: 50 ACTIVE PROFILES & 50x50 SIMULATION ORCHESTRATOR */}
           {tab === 'simulation' &&
             simulationState &&

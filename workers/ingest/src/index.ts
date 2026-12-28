@@ -2219,7 +2219,14 @@ export default {
     if (path === '/api/ingest/trigger' && request.method === 'POST') {
       const secret = env.CLOUDFLARE_WORKER_SECRET || '';
       const auth = request.headers.get('Authorization') || '';
-      if (!secret || auth !== `Bearer ${secret}`) {
+      const expected = `Bearer ${secret}`;
+      const enc = new TextEncoder();
+      const ab = enc.encode(auth);
+      const bb = enc.encode(expected);
+      const maxLen = Math.max(ab.length, bb.length);
+      let diff = ab.length ^ bb.length;
+      for (let i = 0; i < maxLen; i += 1) diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+      if (!secret || diff !== 0) {
         return cachedJson({ ok: false, error: 'Unauthorized' }, 0, 401);
       }
       const [feeds, markets, daily, memeTopics, reels] = await Promise.all([
