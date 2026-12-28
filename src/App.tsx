@@ -2604,7 +2604,7 @@ export function App() {
   const basePosts = useMemo(() => {
     const merged: PortalPost[] = [];
     const seen = new Set<string>();
-    for (const p of [...livePosts, ...olderLivePosts]) {
+    for (const p of [...(livePosts ?? []), ...(olderLivePosts ?? [])]) {
       if (seen.has(p.id)) continue;
       seen.add(p.id);
       merged.push({
@@ -2893,7 +2893,7 @@ export function App() {
   ]);
 
   const allGirlsPosts = useMemo(() => {
-    const merged: GirlsPost[] = [...liveGirlsPosts];
+    const merged: GirlsPost[] = [...(liveGirlsPosts ?? [])];
     const seen = new Set(liveGirlsPosts.map((p) => p.id));
     for (const seed of GIRLS_SEED_POSTS) {
       if (!seen.has(seed.id)) {
@@ -2910,9 +2910,9 @@ export function App() {
       merged[postId] = list;
     }
     for (const [postId, list] of Object.entries(simCommentsByPost)) {
-      const base = merged[postId] || [];
+      const base = merged[postId] ?? [];
       const seen = new Set(base.map((c) => c.id));
-      const extras = list.filter((c) => !seen.has(c.id));
+      const extras = (list ?? []).filter((c) => !seen.has(c.id));
       merged[postId] = [...base, ...extras];
     }
     return merged;
@@ -3059,7 +3059,7 @@ export function App() {
   });
 
   const notifications = useMemo(() => {
-    const merged = [...simNotifications, ...followNotifications];
+    const merged = [...(simNotifications ?? []), ...(followNotifications ?? [])];
     const seen = new Set<string>();
     return merged
       .filter((n) => {
@@ -5129,12 +5129,13 @@ export function App() {
           onSelectSubsite={handleSelectHub}
           onSelectSubItem={handleSelectDrawerSubItem}
           onToggleHobby={(hobbyId) => {
-            const exists = personalSpace.hobbies.includes(hobbyId);
+            const currentHobbies = personalSpace?.hobbies ?? [];
+            const exists = currentHobbies.includes(hobbyId);
             const nextSpace: PersonalSpaceData = {
               ...personalSpace,
               hobbies: exists
-                ? personalSpace.hobbies.filter((h) => h !== hobbyId)
-                : [...personalSpace.hobbies, hobbyId].slice(0, 8),
+                ? currentHobbies.filter((h) => h !== hobbyId)
+                : [...currentHobbies, hobbyId].slice(0, 8),
             };
             setPersonalSpace(nextSpace);
             savePersonalSpace(authUser?.uid || null, nextSpace);
@@ -7248,7 +7249,7 @@ export function App() {
                 activeSubsite={activeSubsite}
                 currentUid={effectiveUid}
                 notifications={notifications}
-                directRooms={[...simDirectChatRooms, ...liveDirectRooms]}
+                directRooms={[...(simDirectChatRooms ?? []), ...(liveDirectRooms ?? [])]}
                 matchedProfiles={matchedProfiles}
                 unreadCountByRoom={unreadCountByRoom}
                 onMarkAllRead={markAllRead}

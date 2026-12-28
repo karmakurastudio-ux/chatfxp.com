@@ -326,19 +326,19 @@ export function extractMemoryUpdate(
   const hour = new Date(now).getHours();
 
   // 1. Extract concrete life facts & milestones
-  const nextFacts = [...prev.lifeContext];
+  const nextFacts = [...(prev.lifeContext ?? [])];
   for (const rule of MEMORY_EXTRACTION_RULES) {
     const matchedTrigger = rule.triggers.find((t) => lower.includes(t.toLowerCase()));
     if (!matchedTrigger) continue;
     const existingIdx = nextFacts.findIndex((f) => f.id === rule.id);
-    const dynamicKeywords = Array.from(new Set([...rule.keywords, matchedTrigger]));
+    const dynamicKeywords = Array.from(new Set([...(rule.keywords ?? []), matchedTrigger]));
     if (existingIdx >= 0) {
       const existing = nextFacts[existingIdx];
       nextFacts[existingIdx] = {
         ...existing,
-        keywords: Array.from(new Set([...existing.keywords, ...dynamicKeywords])).slice(0, 12),
+        keywords: Array.from(new Set([...(existing.keywords ?? []), ...dynamicKeywords])).slice(0, 12),
         mentionedAt: now,
-        recallCount: existing.recallCount + 1,
+        recallCount: (existing.recallCount ?? 0) + 1,
       };
     } else {
       nextFacts.push({
@@ -373,9 +373,9 @@ export function extractMemoryUpdate(
       if (travelIdx >= 0) {
         nextFacts[travelIdx] = {
           ...nextFacts[travelIdx],
-          keywords: Array.from(new Set([...nextFacts[travelIdx].keywords, ...destKeywords])),
+          keywords: Array.from(new Set([...(nextFacts[travelIdx]?.keywords ?? []), ...destKeywords])),
           mentionedAt: now,
-          recallCount: nextFacts[travelIdx].recallCount + 1,
+          recallCount: (nextFacts[travelIdx]?.recallCount ?? 0) + 1,
         };
       }
     }
@@ -416,7 +416,7 @@ export function extractMemoryUpdate(
     partnerOrCloseMentionHe: partnerMention,
     userEnergy: nextEnergy,
     selfSentiment: nextSentiment,
-    activeHours: [...prev.activeHours.slice(-15), hour],
+    activeHours: [...(prev.activeHours ?? []).slice(-15), hour],
     updatedAt: now,
   };
 }
@@ -547,18 +547,23 @@ export function useLivingProfile() {
         }
         if (Array.isArray(remote.lifeContext) && remote.lifeContext.length > 0) {
           setState((prev) => {
-            const byId = new Map(prev.lifeContext.map((f) => [f.id, f]));
-            for (const rf of remote.lifeContext || []) {
-              const existing = byId.get(rf.id);
-              if (!existing || rf.mentionedAt > existing.mentionedAt) {
-                byId.set(rf.id, rf);
+            const byId = new Map((prev.lifeContext ?? []).map((f) => [f.id, f]));
+            for (const rf of remote.lifeContext ?? []) {
+              if (!rf || !rf.id) continue;
+              const normalizedRf: LivingMemoryFact = {
+                ...rf,
+                keywords: Array.isArray(rf.keywords) ? rf.keywords : [],
+              };
+              const existing = byId.get(normalizedRf.id);
+              if (!existing || normalizedRf.mentionedAt > existing.mentionedAt) {
+                byId.set(normalizedRf.id, normalizedRf);
               }
             }
             return {
               ...prev,
               lifeContext: Array.from(byId.values()).slice(-24),
               partnerOrCloseMentionHe: remote.partnerOrCloseMentionHe || prev.partnerOrCloseMentionHe,
-              offerCooldowns: { ...prev.offerCooldowns, ...(remote.offerCooldowns || {}) },
+              offerCooldowns: { ...(prev.offerCooldowns ?? {}), ...(remote.offerCooldowns ?? {}) },
             };
           });
         }
@@ -617,7 +622,7 @@ export function useLivingProfile() {
   const recordPersonaTurn = useCallback((personaId: string) => {
     setState((prev) => ({
       ...prev,
-      lastPersonaIds: [...prev.lastPersonaIds.slice(-5), personaId],
+      lastPersonaIds: [...(prev.lastPersonaIds ?? []).slice(-5), personaId],
     }));
   }, []);
 
@@ -626,7 +631,7 @@ export function useLivingProfile() {
     setState((prev) => ({
       ...prev,
       offerCooldowns: {
-        ...prev.offerCooldowns,
+        ...(prev.offerCooldowns ?? {}),
         [offerId]: until,
       },
       updatedAt: Date.now(),
@@ -639,16 +644,17 @@ export function useLivingProfile() {
       ...prev,
       digestChipDismissedUntil: now + DIGEST_DISMISS_MS,
       offerCooldowns: offerId
-        ? { ...prev.offerCooldowns, [offerId]: now + DIGEST_DISMISS_MS }
-        : prev.offerCooldowns,
+        ? { ...(prev.offerCooldowns ?? {}), [offerId]: now + DIGEST_DISMISS_MS }
+        : prev.offerCooldowns ?? {},
       updatedAt: now,
     }));
   }, []);
 
   const recalledTerms = useMemo(() => {
     const terms: string[] = [];
-    for (const fact of state.lifeContext) {
-      terms.push(fact.summaryHe, ...fact.keywords);
+    for (const fact of state.lifeContext ?? []) {
+      if (fact?.summaryHe) terms.push(fact.summaryHe);
+      if (Array.isArray(fact?.keywords)) terms.push(...fact.keywords);
     }
     if (state.partnerOrCloseMentionHe) terms.push(state.partnerOrCloseMentionHe);
     if (state.userEnergy === 'wired_late' || state.selfSentiment === 'spiraling') {

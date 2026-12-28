@@ -89,14 +89,14 @@ export function CloudflareDomainsPanel({
 
   const dnsSummaryText = useMemo(() => {
     const lines = [
-      `# Cloudflare DNS (Auto-provisioned via wrangler.jsonc custom_domain: true)`,
-      `# Apex + All ${SUBSITE_DOMAINS.length} Site Domains:`,
+      `# Cloudflare DNS (Unified single-domain setup via wrangler.jsonc custom_domain: true)`,
       `${ROOT_DOMAIN}          -> Cloudflare Worker (chatfxp-portal)`,
       `www.${ROOT_DOMAIN}      -> Cloudflare Worker (chatfxp-portal)`,
+      `# In-house paths on ${ROOT_DOMAIN} (${SUBSITE_DOMAINS.length} hubs):`,
     ];
     for (const entry of SUBSITE_DOMAINS) {
       const dom = getEffectiveDomain(entry.subsite, customMap);
-      lines.push(`${dom.padEnd(26)} -> subsite=${entry.subsite} (${entry.labelHe})`);
+      lines.push(`${dom.padEnd(28)} -> /${entry.subsite} (${entry.labelHe})`);
     }
     return lines.join('\n');
   }, [customMap]);
@@ -186,10 +186,10 @@ export function CloudflareDomainsPanel({
           <div className="space-y-0.5">
             <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
               <Cloud className="w-4 h-4 text-orange-500" />
-              חיבור Cloudflare Workers · {SUBSITE_DOMAINS.length} אתרים עם דומיין לכל אתר
+              חיבור Cloudflare Workers · {SUBSITE_DOMAINS.length} מתחמים מאוחדים תחת chatfxp.com
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              הפרויקט מחובר ישירות ל-Cloudflare דרך <code className="font-mono" dir="ltr">@cloudflare/vite-plugin</code> + <code className="font-mono" dir="ltr">wrangler.jsonc</code> עם <code className="font-mono" dir="ltr">custom_domain: true</code> לכל {SUBSITE_DOMAINS.length} הדומיינים (DNS + SSL אוטומטי ללא API Keys).
+              כל {SUBSITE_DOMAINS.length} המתחמים פועלים כנתיבים פנימיים תחת <code className="font-mono" dir="ltr">chatfxp.com</code> ו-<code className="font-mono" dir="ltr">www.chatfxp.com</code> עם <code className="font-mono" dir="ltr">wrangler.jsonc</code> ו-SSL אוטומטי.
             </p>
           </div>
           <button
@@ -219,7 +219,7 @@ export function CloudflareDomainsPanel({
           <div className="p-2.5 rounded-lg bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
             <div className="text-[10px] text-slate-500">דומיינים מוגדרים ב-wrangler.jsonc</div>
             <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
-              {SUBSITE_DOMAINS.length} דומייני אתרים + apex &amp; www
+              chatfxp.com + www ({SUBSITE_DOMAINS.length} נתיבים פנימיים)
             </div>
           </div>
           <div className="p-2.5 rounded-lg bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
@@ -249,10 +249,10 @@ export function CloudflareDomainsPanel({
           <div>
             <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1.5">
               <Globe className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              מפת הדומיינים — דומיין ייעודי לכל אחד מ-{SUBSITE_DOMAINS.length} האתרים
+              מפת הנתיבים — {SUBSITE_DOMAINS.length} מתחמים תחת chatfxp.com
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              ניתן להשתמש בתת-דומיינים של <span className="font-mono" dir="ltr">*.chatfxp.com</span> או להזין דומיין עצמאי נפרד לכל אתר (למשל <span className="font-mono" dir="ltr">shlish.co.il</span>).
+              ברירת המחדל היא נתיב פנימי נקי תחת <span className="font-mono" dir="ltr">chatfxp.com/&lt;hub&gt;</span> (אופציונלי: ניתן להזין דומיין עצמאי נפרד כגון <span className="font-mono" dir="ltr">shlish.co.il</span>).
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -308,11 +308,11 @@ export function CloudflareDomainsPanel({
                   }
                   className="flex-1 min-w-0 h-8 px-2 rounded-md bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-slate-100"
                 />
-                {isValidDomainName(currentVal) && (
+                {(currentVal.trim() === entry.defaultDomain || isValidDomainName(currentVal)) && (
                   <a
-                    href={`https://${currentVal.trim()}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={currentVal.trim() === entry.defaultDomain ? `/${entry.subsite}` : `https://${currentVal.trim()}`}
+                    target={currentVal.trim() === entry.defaultDomain ? undefined : '_blank'}
+                    rel={currentVal.trim() === entry.defaultDomain ? undefined : 'noopener noreferrer'}
                     title={`פתח https://${currentVal.trim()}`}
                     className="p-1.5 rounded-md text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 shrink-0"
                   >
@@ -356,11 +356,11 @@ export function CloudflareDomainsPanel({
         </div>
       </div>
 
-      {/* Generated wrangler.jsonc (with all 16 custom_domain routes) */}
+      {/* Generated wrangler.jsonc (consolidated chatfxp.com + www) */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            wrangler.jsonc — כל 16 הדומיינים מחוברים (custom_domain: true)
+            wrangler.jsonc — דומיין מאוחד chatfxp.com + www (custom_domain: true)
           </span>
           <button
             type="button"

@@ -509,7 +509,7 @@ export function ReelsAndVideoHub({
       reelTopicFilter === 'saved'
         ? Array.from(
             new Map(
-              [...Object.values(reelsCacheByCategory).flat(), ...INITIAL_REELS].map((r) => [r.id, r]),
+              [...Object.values(reelsCacheByCategory ?? {}).flat(), ...INITIAL_REELS].map((r) => [r.id, r]),
             ).values(),
           )
         : activeCategoryReels;
@@ -530,7 +530,7 @@ export function ReelsAndVideoHub({
   }, [reelTopicFilter, savedIds, normalizedSearch, activeCategoryReels, reelsCacheByCategory]);
 
   const allVideos = useMemo(() => {
-    const combined = [...customVideos, ...INITIAL_TRENDING_VIDEOS];
+    const combined = [...(customVideos ?? []), ...INITIAL_TRENDING_VIDEOS];
     return combined.filter((v) => {
       if (onlyStandup && !v.isStandup && !v.categoryHe.includes('סטנדאפ')) return false;
       if (!normalizedSearch) return true;

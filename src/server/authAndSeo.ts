@@ -415,7 +415,7 @@ export function buildLlmsTxt(origin: string): string {
 export function buildLlmsFullTxt(origin: string): string {
   const hubBlocks = SEO_SUBSITES.map(
     (sub) =>
-      `### ${sub.pageTitle}\n- URL: ${origin}/?subsite=${sub.id}\n- Subdomain: https://${sub.subdomain}\n- Summary: ${sub.metaDescription}\n- Update Cadence: ${sub.changefreq}`,
+      `### ${sub.pageTitle}\n- URL: ${origin}/${sub.id}\n- Summary: ${sub.metaDescription}\n- Update Cadence: ${sub.changefreq}`,
   );
   const articleBlocks = SEO_ARTICLE_ENTRIES.slice(0, 20).map(
     (a) => `- [${a.title}](${origin}/?subsite=${a.subsite}&article=${a.id}) (${a.category}): ${a.summary}`,

@@ -38,7 +38,7 @@ export interface SeoArticleEntry {
 export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   {
     id: 'forum',
-    subdomain: 'forum.chatfxp.com',
+    subdomain: 'chatfxp.com/forum',
     pageTitle: 'פורומים, דיונים, תיכון, צבא ומוטוריקה | chatfxp.com',
     metaDescription:
       'הצטרפו לדיונים חמים בתיכון ובגרויות, צבא ומלש"בים, מוטוריקה ורכב, סקופים, טכנולוגיה וקריירה בקהילת chatfxp.com.',
@@ -47,8 +47,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'jobs',
-    subdomain: 'jobs.chatfxp.com',
-    pageTitle: 'דרושים, עבודה לנוער 14-18, חיילים ומחפשי עבודה | jobs.chatfxp.com',
+    subdomain: 'chatfxp.com/jobs',
+    pageTitle: 'דרושים, עבודה לנוער 14-18, חיילים ומחפשי עבודה | chatfxp.com',
     metaDescription:
       'לוח משרות ו-Wanted בישראל: מגייסים מפרסמים משרות לנוער, חיילים וצעירים ומשתמשים מפרסמים פרופיל מחפש עבודה.',
     priority: '0.9',
@@ -56,8 +56,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'partners',
-    subdomain: 'partners.chatfxp.com',
-    pageTitle: 'שותפים לטיולים בארץ ובחו"ל — תאילנד, דרום אמריקה וישראל | partners.chatfxp.com',
+    subdomain: 'chatfxp.com/partners',
+    pageTitle: 'שותפים לטיולים בארץ ובחו"ל — תאילנד, דרום אמריקה וישראל | chatfxp.com',
     metaDescription:
       'מצאו שותפים לטיול הגדול אחרי צבא לתאילנד, דרום אמריקה ואירופה או לטיולי סופ"ש בישראל.',
     priority: '0.9',
@@ -65,8 +65,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'nightlife',
-    subdomain: 'nightlife.chatfxp.com',
-    pageTitle: 'חיי לילה וגלריות צלמים ממועדוני ישראל ותאילנד | nightlife.chatfxp.com',
+    subdomain: 'chatfxp.com/nightlife',
+    pageTitle: 'חיי לילה וגלריות צלמים ממועדוני ישראל ותאילנד | chatfxp.com',
     metaDescription:
       'הפקות וגלריות צילום ממועדונים ומסיבות בתל אביב, חיפה, אילת, קופנגן ובנגקוק + ארכיון לילה ישראלי נוסטלגי.',
     priority: '0.9',
@@ -74,8 +74,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'proud',
-    subdomain: 'proud.chatfxp.com',
-    pageTitle: 'גאווה — קהילת הלהט"ב, נוער גאה ואירועים | proud.chatfxp.com',
+    subdomain: 'chatfxp.com/proud',
+    pageTitle: 'גאווה — קהילת הלהט"ב, נוער גאה ואירועים | chatfxp.com',
     metaDescription:
       'קהילת הלהט"ב של chatfxp.com: נוער גאה, חיילים, היכרויות, אירועי גאווה ומרחב ייעוץ תומך ובטוח.',
     priority: '0.8',
@@ -83,8 +83,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'girls',
-    subdomain: 'girls.chatfxp.com',
-    pageTitle: 'בנות בלבד — קהילה סגורה לנשים ונערות | girls.chatfxp.com',
+    subdomain: 'chatfxp.com/girls',
+    pageTitle: 'בנות בלבד — קהילה סגורה לנשים ונערות | chatfxp.com',
     metaDescription:
       'קהילת הבנות הסגורה והמאומתת של chatfxp.com — גישה לנשים ולמנהלות מערכת בלבד.',
     priority: '0.7',
@@ -92,8 +92,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'marketplace',
-    subdomain: 'marketplace.chatfxp.com',
-    pageTitle: 'לוח יד שנייה, נדל"ן ודילים | marketplace.chatfxp.com',
+    subdomain: 'chatfxp.com/marketplace',
+    pageTitle: 'לוח יד שנייה, נדל"ן ודילים | chatfxp.com',
     metaDescription:
       'קנו ומכרו דירות, מחשבים, סמארטפונים ורכבים לפי מיקום GPS עם הודעה ישירה למוכר בלוח chatfxp.',
     priority: '0.9',
@@ -101,8 +101,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'dating',
-    subdomain: 'dating.chatfxp.com',
-    pageTitle: 'היכרויות וחברים קרובים לפי עניין | dating.chatfxp.com',
+    subdomain: 'chatfxp.com/dating',
+    pageTitle: 'היכרויות וחברים קרובים לפי עניין | chatfxp.com',
     metaDescription:
       'הכירו אנשים חדשים באזור שלכם בישראל לפי קרבת GPS, התאמת תחומי עניין וצ׳אט ישיר בזמן אמת.',
     priority: '0.8',
@@ -110,8 +110,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'shlish',
-    subdomain: 'shlish.chatfxp.com',
-    pageTitle: 'שליש — היכרויות למגזר הדתי והמסורתי | shlish.chatfxp.com',
+    subdomain: 'chatfxp.com/shlish',
+    pageTitle: 'שליש — היכרויות למגזר הדתי והמסורתי | chatfxp.com',
     metaDescription:
       'היכרויות רציניות למגזר הדתי-לאומי, התורני והמסורתי בישראל עם התאמת ערכים, שבת, כשרות ושיחה מכבדת.',
     priority: '0.8',
@@ -119,8 +119,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'babylee',
-    subdomain: 'babylee.chatfxp.com',
-    pageTitle: 'בייבילי — הורות משותפת ושותפות למשפחה | babylee.chatfxp.com',
+    subdomain: 'chatfxp.com/babylee',
+    pageTitle: 'בייבילי — הורות משותפת ושותפות למשפחה | chatfxp.com',
     metaDescription:
       'קהילת הורות משותפת בישראל: מצאו שותפים ושותפות להבאת ילד לעולם לפי חזון הורי, אזור מגורים ותיאום ציפיות.',
     priority: '0.8',
@@ -128,8 +128,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'tips',
-    subdomain: 'tips.chatfxp.com',
-    pageTitle: 'טיפים, מדריכים ופרחי קהילה | tips.chatfxp.com',
+    subdomain: 'chatfxp.com/tips',
+    pageTitle: 'טיפים, מדריכים ופרחי קהילה | chatfxp.com',
     metaDescription:
       'קבלו עצות קצרות, מדריכי צרכנות, טיפים ללימודים וטכנולוגיה ודרגו תשובות מועילות בקהילת chatfxp.',
     priority: '0.9',
@@ -137,8 +137,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'ask',
-    subdomain: 'ask.chatfxp.com',
-    pageTitle: 'שאל את הקהילה וסקרי ייעוץ | ask.chatfxp.com',
+    subdomain: 'chatfxp.com/ask',
+    pageTitle: 'שאל את הקהילה וסקרי ייעוץ | chatfxp.com',
     metaDescription:
       'התייעצו באופן אנונימי או גלוי על זוגיות, קריירה, לימודים וכסף והצביעו בסקרי קהילה אמיתיים.',
     priority: '0.9',
@@ -146,8 +146,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'news',
-    subdomain: 'news.chatfxp.com',
-    pageTitle: 'חדשות RSS חיות, מכ"ם טיסות וים וסורק אבטחה | news.chatfxp.com',
+    subdomain: 'chatfxp.com/news',
+    pageTitle: 'חדשות RSS חיות, מכ"ם טיסות וים וסורק אבטחה | chatfxp.com',
     metaDescription:
       'מבזקי חדשות וכלכלה בזמן אמת מישראל לצד מעקב טיסות ואוניות, מזג אוויר, מט"ח, דלק, בדיקת IP וסורק קישורים.',
     priority: '0.9',
@@ -155,8 +155,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'meme',
-    subdomain: 'meme.chatfxp.com',
-    pageTitle: 'מימים והומור ישראלי | meme.chatfxp.com',
+    subdomain: 'chatfxp.com/meme',
+    pageTitle: 'מימים והומור ישראלי | chatfxp.com',
     metaDescription:
       'המימים הכי מצחיקים בעברית על הייטק, גיימינג ויומיום בישראל עם הצבעות ותגובות בזמן אמת.',
     priority: '0.8',
@@ -164,35 +164,35 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'stage',
-    subdomain: 'stage.chatfxp.com',
-    pageTitle: 'במה · ספרות, שירה, סיפורים ובמה אישית מהלב | stage.chatfxp.com',
+    subdomain: 'chatfxp.com/stage',
+    pageTitle: 'במה · ספרות, שירה, סיפורים ובמה אישית מהלב | chatfxp.com',
     metaDescription:
-      'מרחב ספרותי ליוצרים ב-stage.chatfxp.com: שירים, פואמות, סיפורים קצרים, פרקי ספרים, משוב עמיתים, המלצות מהלב ובמה אישית בסגנון MySpace.',
+      'מרחב ספרותי ליוצרים ב-chatfxp.com/stage: שירים, פואמות, סיפורים קצרים, פרקי ספרים, משוב עמיתים, המלצות מהלב ובמה אישית בסגנון MySpace.',
     priority: '0.9',
     changefreq: 'hourly',
   },
   {
     id: 'schoolsux',
-    subdomain: 'schoolsux.chatfxp.com',
-    pageTitle: 'סקולסאקס · סיכומים לבגרות, יומני קריאה ועבודות תלמידים | schoolsux.chatfxp.com',
+    subdomain: 'chatfxp.com/schoolsux',
+    pageTitle: 'סקולסאקס · סיכומים לבגרות, יומני קריאה ועבודות תלמידים | chatfxp.com',
     metaDescription:
-      'סיכומים לבגרויות, יומני קריאה (Book Reports), כרטיסיות שינון ועבודות שכתבו תלמידים ותיכוניסטים בשיתוף חופשי ב-schoolsux.chatfxp.com.',
+      'סיכומים לבגרויות, יומני קריאה (Book Reports), כרטיסיות שינון ועבודות שכתבו תלמידים ותיכוניסטים בשיתוף חופשי ב-chatfxp.com/schoolsux.',
     priority: '0.9',
     changefreq: 'hourly',
   },
   {
     id: 'hevre',
-    subdomain: 'hevre.chatfxp.com',
-    pageTitle: 'חבר׳ה · חברים מהתיכון, האוניברסיטה ומחזורי גיוס | hevre.chatfxp.com',
+    subdomain: 'chatfxp.com/hevre',
+    pageTitle: 'חבר׳ה · חברים מהתיכון, האוניברסיטה ומחזורי גיוס | chatfxp.com',
     metaDescription:
-      'מצאו ושמרו חברים מהתיכון, מהאוניברסיטה ומהיחידה ב-hevre.chatfxp.com — לוח מחזורים, ספרי מחזור ומפגשי בוגרים.',
+      'מצאו ושמרו חברים מהתיכון, מהאוניברסיטה ומהיחידה ב-chatfxp.com/hevre — לוח מחזורים, ספרי מחזור ומפגשי בוגרים.',
     priority: '0.9',
     changefreq: 'hourly',
   },
   {
     id: 'mekusharim',
-    subdomain: 'mekusharim.chatfxp.com',
-    pageTitle: 'מקושרים · מקדמים, דילים לאוכל ומוצרים וקהל מעריצים | mekusharim.chatfxp.com',
+    subdomain: 'chatfxp.com/mekusharim',
+    pageTitle: 'מקושרים · מקדמים, דילים לאוכל ומוצרים וקהל מעריצים | chatfxp.com',
     metaDescription:
       'זירת קידום למקדמים, מסעדות, מותגים וקהל מעריצים בהשראת mekusharim.co.il — קופונים, השקות וקהילות אוהדים.',
     priority: '0.9',
@@ -200,8 +200,8 @@ export const SEO_SUBSITES: readonly SeoSubsiteMeta[] = [
   },
   {
     id: 'sector51',
-    subdomain: 'sector51.chatfxp.com',
-    pageTitle: 'סקטור 51 · חומרה, KSP & Ivory, מחשבי AI לוקאליים ושוק מחירי GPU | sector51.chatfxp.com',
+    subdomain: 'chatfxp.com/sector51',
+    pageTitle: 'סקטור 51 · חומרה, KSP & Ivory, מחשבי AI לוקאליים ושוק מחירי GPU | chatfxp.com',
     metaDescription:
       'המלצות מפרטים למחשב AI לוקאלי, אוזניות, סאונד ומעקב שוק מחירי כרטיסי מסך עם השוואת מוצרים חדשים ב-KSP ו-Ivory.',
     priority: '0.9',
@@ -351,7 +351,7 @@ export const SEO_ARTICLE_ENTRIES: readonly SeoArticleEntry[] = [
     subsite: 'tips',
     category: 'צרכנות',
     title: 'מדריך בטיחות ברשת: 5 בדיקות לפני שמזינים אשראי באתר קניות חדש',
-    summary: 'איך מזהים אתר פישינג תוך 20 שניות בעזרת סורק ה-DNS והדומיינים ב-news.chatfxp.com.',
+    summary: 'איך מזהים אתר פישינג תוך 20 שניות בעזרת סורק ה-DNS והדומיינים ב-chatfxp.com/news.',
     publishedHoursAgo: 2,
   },
   {
@@ -471,48 +471,48 @@ export const SEO_IMAGE_CATALOG: readonly SeoPhotoEntry[] = [
     path: '/images/market_apartment_tlv.jpg',
     subsite: 'marketplace',
     title: 'דירת 3 חדרים משופצת בתל אביב — לוח נדל"ן ויד שנייה chatfxp',
-    caption: 'מודעות נדל"ן, דירות, מחשבים ויד שנייה ישירות מחברי קהילת marketplace.chatfxp.com',
+    caption: 'מודעות נדל"ן, דירות, מחשבים ויד שנייה ישירות מחברי קהילת chatfxp.com/marketplace',
     geoLocation: 'תל אביב, ישראל',
   },
   {
     path: '/images/nightlife_tlv_club.jpg',
     subsite: 'nightlife',
-    title: 'חיי לילה ומועדונים בתל אביב — גלריית צלמים nightlife.chatfxp.com',
+    title: 'חיי לילה ומועדונים בתל אביב — גלריית צלמים chatfxp.com',
     caption: 'צילומי לילה מהפקות, מועדונים ומסיבות בתל אביב, חיפה ואילת',
     geoLocation: 'תל אביב, ישראל',
   },
   {
     path: '/images/nightlife_bangkok_rooftop.jpg',
     subsite: 'nightlife',
-    title: 'רופטופ וחיי לילה בבנגקוק — ישראלים בתאילנד nightlife.chatfxp.com',
+    title: 'רופטופ וחיי לילה בבנגקוק — ישראלים בתאילנד chatfxp.com',
     caption: 'ברי גג, מוזיקה אלקטרונית והפקות לילה בבנגקוק למטיילים ישראלים',
     geoLocation: 'בנגקוק, תאילנד',
   },
   {
     path: '/images/nightlife_thailand_fullmoon.jpg',
     subsite: 'nightlife',
-    title: 'מסיבת פול מון בקופנגן תאילנד — גלריית nightlife.chatfxp.com',
+    title: 'מסיבת פול מון בקופנגן תאילנד — גלריית chatfxp.com',
     caption: 'אווירת מסיבות החוף והפול מון של ישראלים בקופנגן ובאיי תאילנד',
     geoLocation: 'קופנגן, תאילנד',
   },
   {
     path: '/images/partners_thailand_beach.jpg',
     subsite: 'partners',
-    title: 'שותפים לטיול הגדול בתאילנד ובחופים — partners.chatfxp.com',
+    title: 'שותפים לטיול הגדול בתאילנד ובחופים — chatfxp.com',
     caption: 'מציאת שותפים לטיולים אחרי צבא בתאילנד, דרום אמריקה ואירופה',
     geoLocation: 'תאילנד',
   },
   {
     path: '/images/proud_telaviv_pride.jpg',
     subsite: 'proud',
-    title: 'קהילת הגאווה ואירועי תל אביב — proud.chatfxp.com',
-    caption: 'אירועי גאווה, מוזיקה, קהילת נוער גאה ומרחב בטוח ב-proud.chatfxp.com',
+    title: 'קהילת הגאווה ואירועי תל אביב — chatfxp.com',
+    caption: 'אירועי גאווה, מוזיקה, קהילת נוער גאה ומרחב בטוח ב-chatfxp.com/proud',
     geoLocation: 'תל אביב, ישראל',
   },
   {
     path: '/images/meme_cat_coder.jpg',
     subsite: 'meme',
-    title: 'מימים על הייטק, תכנות והומור ישראלי — meme.chatfxp.com',
+    title: 'מימים על הייטק, תכנות והומור ישראלי — chatfxp.com',
     caption: 'אוסף המימים הכי מצחיקים בעברית על פיתוח, CSS ויומיום בישראל',
     geoLocation: 'ישראל',
   },

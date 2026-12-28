@@ -27,10 +27,10 @@ export function resolveCorsOrigin(request: Request, env: Env): string | null {
   if (!origin) return null;
   const allowed = parseAllowedOrigins(env.ALLOWED_ORIGIN).filter((a) => a !== '*');
   if (allowed.includes(origin)) return origin;
-  // Allow *.chatfxp.com subdomains over HTTPS when chatfxp.com is permitted
+  // Allow www.chatfxp.com alongside apex chatfxp.com when apex is permitted
   if (
     allowed.some((a) => a === 'https://chatfxp.com') &&
-    /^https:\/\/([a-z0-9-]+\.)?chatfxp\.com$/i.test(origin)
+    /^https:\/\/(www\.)?chatfxp\.com$/i.test(origin)
   ) {
     return origin;
   }

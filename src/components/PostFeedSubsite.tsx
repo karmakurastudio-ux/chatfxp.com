@@ -776,7 +776,7 @@ export function PostFeedSubsite({
     const localSaved = localCommentsByPost[activePost.id] || [];
     const mergeUnique = (baseList: PostComment[], extras: PostComment[]): PostComment[] => {
       const out: PostComment[] = [];
-      for (const item of [...baseList, ...extras]) {
+      for (const item of [...(baseList ?? []), ...(extras ?? [])]) {
         const dup = out.some(
           (existing) =>
             existing.id === item.id ||
@@ -839,7 +839,7 @@ export function PostFeedSubsite({
   const suggestedTagsForCategory = useMemo(() => {
     const fromCat = CATEGORY_TAGS_MAP[draftCategory] || ['דיון', 'שאלה', 'המלצה', 'דחוף', 'ישראל'];
     if (activePrediction) {
-      return Array.from(new Set([...activePrediction.tags, ...fromCat])).slice(0, 8);
+      return Array.from(new Set([...(activePrediction.tags ?? []), ...(fromCat ?? [])])).slice(0, 8);
     }
     return fromCat;
   }, [draftCategory, activePrediction]);

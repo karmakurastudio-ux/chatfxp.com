@@ -570,10 +570,11 @@ export function isValidSubsiteId(raw: string | null | undefined): raw is Subsite
 }
 
 /**
- * Resolves the active subdomain from:
+ * Resolves the active hub from:
  * 1) Explicit query parameter (?subsite=ask or ?section=stage)
- * 2) Current hostname subdomain (e.g., ask.chatfxp.com, nightlife.chatfxp.com, dating.chatfxp.com)
- * 3) Default fallback ('forum')
+ * 2) Clean in-house pathname on chatfxp.com (e.g., /hevre, /nightlife, /sector51, /travel)
+ * 3) Legacy hostname fallback (if reached before DNS redirect completes)
+ * 4) Default fallback ('forum')
  */
 export function resolveInitialSubsiteFromUrl(
   customDomains?: Partial<Record<SubsiteId, string>>,
@@ -592,6 +593,17 @@ export function resolveInitialSubsiteFromUrl(
     if (qSub === 'poems' || qSub === 'literature') return 'stage';
     if (qSub === 'boards') return 'marketplace';
     if (qSub === 'media') return 'meme';
+    if (qSub === 'travel') return 'partners';
+
+    const firstSegment = window.location.pathname
+      .replace(/^\/+/, '')
+      .split('/')[0]
+      .trim()
+      .toLowerCase();
+    if (isValidSubsiteId(firstSegment)) return firstSegment;
+    if (firstSegment === 'travel') return 'partners';
+    if (firstSegment === 'forums') return 'forum';
+    if (firstSegment === 'qa') return 'ask';
 
     const byHost = resolveSubsiteFromHostname(window.location.hostname, customDomains);
     if (byHost) return byHost;
@@ -602,53 +614,33 @@ export function resolveInitialSubsiteFromUrl(
 }
 
 /**
- * Computes the canonical URL for a hub.
- * On real *.chatfxp.com production deployments, points to https://<subsite>.chatfxp.com
- * (keeping Cross-Subdomain SSO via .chatfxp.com).
- * On preview / localhost origins, uses /?subsite=<id> so navigation stays instant inside the shell.
+ * Computes the canonical in-house URL path for a hub under https://chatfxp.com/<subsite>.
+ * All legacy topic subdomains are consolidated into single-origin paths.
  */
 export function buildHubUrl(
   subsiteId: SubsiteId,
-  customDomains?: Partial<Record<SubsiteId, string>>,
+  _customDomains?: Partial<Record<SubsiteId, string>>,
 ): string {
-  const effectiveDomain = getEffectiveDomain(subsiteId, customDomains);
-  if (typeof window === 'undefined') {
-    return `https://${effectiveDomain}/`;
-  }
-  const host = window.location.hostname.toLowerCase();
-  const isLiveRootFamily = host === ROOT_DOMAIN || host.endsWith(`.${ROOT_DOMAIN}`);
-  if (isLiveRootFamily) {
-    return `${window.location.protocol}//${effectiveDomain}/`;
-  }
-  return `/?subsite=${encodeURIComponent(subsiteId)}`;
+  return `/${encodeURIComponent(subsiteId)}`;
 }
 
 /**
- * Updates browser address bar smoothly when switching hubs without tearing down the mobile shell.
- * If hosted on a live multi-subdomain deployment (*.chatfxp.com) and the target subdomain differs
- * from the current hostname, performs real cross-subdomain routing unless `stayInSpa` is requested.
+ * Updates browser address bar smoothly to the consolidated in-house path (/<subsite>)
+ * without full-page reloads or cross-subdomain hops.
  */
 export function syncBrowserUrlForHub(
   subsiteId: SubsiteId,
-  customDomains?: Partial<Record<SubsiteId, string>>,
-  options?: { allowRealSubdomainRedirect?: boolean },
+  _customDomains?: Partial<Record<SubsiteId, string>>,
+  _options?: { allowRealSubdomainRedirect?: boolean },
 ): boolean {
   if (typeof window === 'undefined') return false;
-  const host = window.location.hostname.toLowerCase();
-  const isLiveRootFamily = host === ROOT_DOMAIN || host.endsWith(`.${ROOT_DOMAIN}`);
-  const targetDomain = getEffectiveDomain(subsiteId, customDomains);
-
-  if (options?.allowRealSubdomainRedirect && isLiveRootFamily && host !== targetDomain) {
-    window.location.assign(`${window.location.protocol}//${targetDomain}/`);
-    return true;
-  }
-
   try {
     const url = new URL(window.location.href);
-    url.searchParams.set('subsite', subsiteId);
+    url.pathname = `/${encodeURIComponent(subsiteId)}`;
+    url.searchParams.delete('subsite');
     url.searchParams.delete('section');
     url.searchParams.delete('hub');
-    window.history.pushState({ subsite: subsiteId }, '', url.toString());
+    window.history.pushState({ subsite: subsiteId }, '', `${url.pathname}${url.search}${url.hash}`);
   } catch {
     // ignore pushState errors in sandboxed iframes
   }

@@ -31,8 +31,14 @@ import {
 } from '../services/multiSourceFeedService';
 import {
   CURATED_COMEDY_PODCAST_CARDS,
+  FAST_FEED_MEMES,
+  FAST_FEED_POLLS,
+  FAST_FEED_QUOTES,
   STARTER_COMMUNITY_POSTS,
   type CuratedComedyPodcastCard,
+  type FastFeedMemeItem,
+  type FastFeedPollItem,
+  type FastFeedQuoteItem,
   type StarterCommunityPost,
 } from '../data/trendingSeed';
 import { formatHebrewTimeAgo } from '../utils/formatters';
@@ -224,9 +230,10 @@ function LiveStoryCard({
   };
 
   const openLinkedDiscussion = (latestReplyText?: string) => {
+    const safeReplies = replies ?? [];
     const contextReplies = latestReplyText
       ? [
-          ...replies,
+          ...safeReplies,
           {
             id: 'pending',
             authorName: currentUserName,
@@ -235,7 +242,7 @@ function LiveStoryCard({
             createdAtMs: Date.now(),
           },
         ]
-      : replies;
+      : safeReplies;
     const replySnippet =
       contextReplies.length > 0
         ? `\n\nתגובות:\n${contextReplies.map((r) => `• ${r.authorName}: ${r.text}`).join('\n')}`
@@ -808,6 +815,295 @@ function CuratedComedyPodcastFeedCard({
   );
 }
 
+function FastPollCard({
+  poll,
+  selectedOptionId,
+  onVote,
+}: {
+  poll: FastFeedPollItem;
+  selectedOptionId?: string;
+  onVote: (pollId: string, optionId: string) => void;
+}) {
+  const totalVotes =
+    poll.options.reduce((sum, opt) => sum + opt.baseVotes, 0) + (selectedOptionId ? 1 : 0);
+
+  return (
+    <article
+      dir="rtl"
+      className="rounded-3xl bg-white dark:bg-[#141c1a] border border-neutral-200/75 dark:border-white/10 shadow-[0_2px_16px_-4px_rgba(15,23,42,0.08)] p-4 space-y-3"
+    >
+      <div className="flex items-center justify-between gap-2 text-[12px]">
+        <span className="font-semibold text-amber-600 dark:text-amber-400 truncate">
+          {poll.roomTitleHe}
+        </span>
+        <span className="text-neutral-500 dark:text-neutral-400 tabular-nums shrink-0">
+          {totalVotes} הצבעות
+        </span>
+      </div>
+
+      <h3 className="text-[16px] sm:text-[17.5px] font-bold text-neutral-950 dark:text-white leading-snug">
+        {poll.questionHe}
+      </h3>
+
+      <div className="space-y-2">
+        {poll.options.map((opt) => {
+          const isChosen = selectedOptionId === opt.id;
+          const votes = opt.baseVotes + (isChosen ? 1 : 0);
+          const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onVote(poll.id, opt.id)}
+              aria-pressed={isChosen}
+              className={`relative w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl border text-right overflow-hidden transition-all duration-150 active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3 ${
+                isChosen
+                  ? 'border-[var(--theme-accent)] bg-[var(--theme-accent-soft)]'
+                  : 'border-neutral-200/80 dark:border-white/10 bg-neutral-50/80 dark:bg-white/[0.04] hover:border-[var(--theme-accent)]/60'
+              }`}
+            >
+              {selectedOptionId && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-y-0 right-0 transition-all duration-300 ${
+                    isChosen
+                      ? 'bg-emerald-500/20 dark:bg-emerald-400/20'
+                      : 'bg-neutral-200/60 dark:bg-white/[0.06]'
+                  }`}
+                  style={{ width: `${pct}%` }}
+                />
+              )}
+              <span className="relative z-10 text-[13.5px] font-semibold text-neutral-900 dark:text-white">
+                {opt.labelHe}
+              </span>
+              {selectedOptionId ? (
+                <span className="relative z-10 text-[12.5px] font-bold tabular-nums text-neutral-700 dark:text-neutral-200 shrink-0">
+                  {pct}%
+                </span>
+              ) : (
+                <span className="relative z-10 text-[11.5px] font-medium text-neutral-400 dark:text-neutral-500 shrink-0">
+                  הצבע
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </article>
+  );
+}
+
+function FastMemePhotoCard({
+  meme,
+  liked,
+  saved,
+  onToggleLike,
+  onToggleSave,
+  onStartDiscussion,
+}: {
+  meme: FastFeedMemeItem;
+  liked: boolean;
+  saved: boolean;
+  onToggleLike: (id: string) => void;
+  onToggleSave: (id: string) => void;
+  onStartDiscussion: (item: LiveFetchedItem) => void;
+}) {
+  return (
+    <article
+      dir="rtl"
+      className="rounded-3xl bg-white dark:bg-[#16191d] border border-neutral-200/75 dark:border-white/10 shadow-[0_2px_16px_-4px_rgba(15,23,42,0.08)] overflow-hidden"
+    >
+      <div className="px-4 pt-3.5 pb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <UserAvatar src={meme.authorAvatar} name={meme.authorName} size="sm" />
+          <div className="min-w-0 text-right">
+            <div className="text-[13.5px] font-bold text-neutral-950 dark:text-white truncate">
+              {meme.authorName}
+            </div>
+            <div className="text-[11.5px] text-neutral-500 dark:text-neutral-400 truncate">
+              {meme.roomTitleHe} · {meme.authorCity} · לפני {meme.minutesAgo} דק׳
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="px-4 pb-2.5 space-y-1 text-right">
+        <h3 className="text-[16px] sm:text-[17px] font-bold text-neutral-950 dark:text-white leading-snug">
+          {meme.captionHe}
+        </h3>
+        <p className="text-[13.5px] text-neutral-600 dark:text-neutral-300 leading-snug">
+          {meme.punchlineHe}
+        </p>
+      </div>
+
+      <div className="px-3 pb-2.5">
+        <div className="relative rounded-2xl overflow-hidden bg-neutral-950 aspect-[16/10]">
+          <img
+            src={meme.imageUrl}
+            alt={meme.captionHe}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+        </div>
+      </div>
+
+      <div className="mx-4 py-2 border-t border-neutral-200/70 dark:border-white/10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onToggleLike(meme.id)}
+            aria-pressed={liked}
+            className={`min-h-[40px] px-3 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer ${
+              liked
+                ? 'bg-rose-500/15 text-rose-500 dark:text-rose-400'
+                : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.08]'
+            }`}
+          >
+            <Heart className={`w-4 h-4 ${liked ? 'fill-current' : ''}`} />
+            <span className="tabular-nums">{meme.likesBase + (liked ? 1 : 0)}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleSave(meme.id)}
+            aria-pressed={saved}
+            className={`min-h-[40px] px-3 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer ${
+              saved
+                ? 'text-[var(--theme-accent-text)] bg-[var(--theme-accent-soft)]'
+                : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.08]'
+            }`}
+          >
+            {saved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+            <span>{saved ? 'נשמר' : 'שמור'}</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            onStartDiscussion({
+              id: meme.id,
+              sourceId: 'israel_rss',
+              category: 'israel_news',
+              categoryLabelHe: 'מימים',
+              sourceLabelHe: meme.roomTitleHe,
+              accentHex: meme.accentHex,
+              title: meme.captionHe,
+              summary: meme.punchlineHe,
+              url: '',
+              publishedAt: new Date(Date.now() - meme.minutesAgo * 60_000).toISOString(),
+              isRtl: true,
+              metaBadge: `${meme.authorName} · ${meme.authorCity}`,
+            })
+          }
+          className="min-h-[40px] px-3.5 rounded-full hover:bg-neutral-100 dark:hover:bg-white/[0.08] text-[12.5px] font-semibold text-neutral-700 dark:text-neutral-200 inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <MessageCircle className="w-4 h-4" />
+          <span>הגב</span>
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function FastSpicyQuoteCard({
+  item,
+  reaction,
+  onToggleReaction,
+  onStartDiscussion,
+}: {
+  item: FastFeedQuoteItem;
+  reaction?: 'up' | 'wow';
+  onToggleReaction: (id: string, kind: 'up' | 'wow') => void;
+  onStartDiscussion: (item: LiveFetchedItem) => void;
+}) {
+  return (
+    <article
+      dir="rtl"
+      className="rounded-3xl bg-gradient-to-br from-slate-900 via-[#12201b] to-[#171821] text-white border border-white/12 shadow-[0_6px_24px_-8px_rgba(0,0,0,0.45)] p-4 sm:p-5 space-y-3.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <UserAvatar src={item.authorAvatar} name={item.authorName} size="sm" />
+          <div className="min-w-0 text-right">
+            <div className="text-[13.5px] font-bold text-white truncate">{item.authorName}</div>
+            <div className="text-[11.5px] text-slate-300/80 truncate">
+              {item.roomTitleHe} · {item.authorCity} · לפני {item.minutesAgo} דק׳
+            </div>
+          </div>
+        </div>
+        <span className="text-[11.5px] font-semibold text-amber-300 shrink-0">{item.tagHe}</span>
+      </div>
+
+      <p className="text-[17px] sm:text-[19px] font-bold leading-relaxed text-white text-right">
+        ״{item.quoteHe}״
+      </p>
+
+      <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onToggleReaction(item.id, 'up')}
+            aria-pressed={reaction === 'up'}
+            className={`min-h-[40px] px-3 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer ${
+              reaction === 'up'
+                ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                : 'bg-white/[0.07] text-slate-100 hover:bg-white/[0.13]'
+            }`}
+          >
+            <span aria-hidden="true">🔥</span>
+            <span>מדויק</span>
+            <span className="tabular-nums opacity-85">
+              {item.agreeBase + (reaction === 'up' ? 1 : 0)}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleReaction(item.id, 'wow')}
+            aria-pressed={reaction === 'wow'}
+            className={`min-h-[40px] px-3 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer ${
+              reaction === 'wow'
+                ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40'
+                : 'bg-white/[0.07] text-slate-100 hover:bg-white/[0.13]'
+            }`}
+          >
+            <span aria-hidden="true">🌶️</span>
+            <span>חריף</span>
+            <span className="tabular-nums opacity-85">
+              {item.spicyBase + (reaction === 'wow' ? 1 : 0)}
+            </span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            onStartDiscussion({
+              id: item.id,
+              sourceId: 'israel_rss',
+              category: 'israel_news',
+              categoryLabelHe: item.tagHe,
+              sourceLabelHe: item.roomTitleHe,
+              accentHex: item.accentHex,
+              title: item.quoteHe,
+              summary: `${item.authorName} (${item.authorCity}) פתח/ה דיון חם — מה דעתכם?`,
+              url: '',
+              publishedAt: new Date(Date.now() - item.minutesAgo * 60_000).toISOString(),
+              isRtl: true,
+              metaBadge: `${item.authorName} · ${item.authorCity}`,
+            })
+          }
+          className="min-h-[40px] px-3 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-[12.5px] font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <MessageCircle className="w-4 h-4" />
+          <span>תגובה</span>
+        </button>
+      </div>
+    </article>
+  );
+}
+
 export function MultiSourceLiveFeed({
   communityPostsCount = 0,
   userLocale,
@@ -827,10 +1123,15 @@ export function MultiSourceLiveFeed({
   const [storyReactions, setStoryReactions] = useState<Record<string, 'up' | 'wow'>>({});
   const [savedStoryIds, setSavedStoryIds] = useState<Record<string, boolean>>({});
   const [likedSeedIds, setLikedSeedIds] = useState<Record<string, boolean>>({});
+  const [fastPollVotes, setFastPollVotes] = useState<Record<string, string>>({});
   const [inlineReplies, setInlineReplies] = useState<Record<string, InlineReplyItem[]>>(() =>
     loadInlineReplies(),
   );
   const dailyNuggets = useDailyFeedNuggets();
+
+  const handleVoteFastPoll = useCallback((pollId: string, optionId: string) => {
+    setFastPollVotes((prev) => ({ ...prev, [pollId]: optionId }));
+  }, []);
 
   const toggleStoryReaction = useCallback((id: string, kind: 'up' | 'wow') => {
     setStoryReactions((prev) => {
@@ -904,38 +1205,79 @@ export function MultiSourceLiveFeed({
     type InterleavedEntry =
       | { kind: 'live'; id: string; item: LiveFetchedItem }
       | { kind: 'seed_post'; id: string; post: StarterCommunityPost }
-      | { kind: 'comedy_card'; id: string; card: CuratedComedyPodcastCard };
+      | { kind: 'comedy_card'; id: string; card: CuratedComedyPodcastCard }
+      | { kind: 'fast_poll'; id: string; poll: FastFeedPollItem }
+      | { kind: 'fast_meme'; id: string; meme: FastFeedMemeItem }
+      | { kind: 'fast_quote'; id: string; quote: FastFeedQuoteItem };
 
     const entries: InterleavedEntry[] = [];
     const live = filteredItems;
     let seedIdx = 0;
     let comedyIdx = 0;
+    let pollIdx = 0;
+    let memeIdx = 0;
+    let quoteIdx = 0;
 
-    if (live.length === 0) {
-      const maxLen = Math.max(STARTER_COMMUNITY_POSTS.length, CURATED_COMEDY_PODCAST_CARDS.length);
-      for (let i = 0; i < maxLen; i += 1) {
-        const c = CURATED_COMEDY_PODCAST_CARDS[i];
-        if (c) entries.push({ kind: 'comedy_card', id: c.id, card: c });
-        const p = STARTER_COMMUNITY_POSTS[i];
-        if (p) entries.push({ kind: 'seed_post', id: p.id, post: p });
-      }
-      return entries;
+    // Entertainment-first opening rhythm: visual snippet -> 1-tap poll -> meme card -> spicy quote
+    if (CURATED_COMEDY_PODCAST_CARDS[comedyIdx]) {
+      const c = CURATED_COMEDY_PODCAST_CARDS[comedyIdx++];
+      entries.push({ kind: 'comedy_card', id: c.id, card: c });
+    }
+    if (FAST_FEED_POLLS[pollIdx]) {
+      const p = FAST_FEED_POLLS[pollIdx++];
+      entries.push({ kind: 'fast_poll', id: p.id, poll: p });
+    }
+    if (FAST_FEED_MEMES[memeIdx]) {
+      const m = FAST_FEED_MEMES[memeIdx++];
+      entries.push({ kind: 'fast_meme', id: m.id, meme: m });
+    }
+    if (FAST_FEED_QUOTES[quoteIdx]) {
+      const q = FAST_FEED_QUOTES[quoteIdx++];
+      entries.push({ kind: 'fast_quote', id: q.id, quote: q });
     }
 
     for (let i = 0; i < live.length; i += 1) {
       const liveItem = live[i];
       entries.push({ kind: 'live', id: liveItem.id, item: liveItem });
 
-      if (i % 2 === 0 && comedyIdx < CURATED_COMEDY_PODCAST_CARDS.length) {
+      const slot = i % 5;
+      if (slot === 0 && comedyIdx < CURATED_COMEDY_PODCAST_CARDS.length) {
         const card = CURATED_COMEDY_PODCAST_CARDS[comedyIdx++];
         entries.push({ kind: 'comedy_card', id: card.id, card });
-      } else if (i % 2 === 1 && seedIdx < STARTER_COMMUNITY_POSTS.length) {
+      } else if (slot === 1 && pollIdx < FAST_FEED_POLLS.length) {
+        const poll = FAST_FEED_POLLS[pollIdx++];
+        entries.push({ kind: 'fast_poll', id: poll.id, poll });
+      } else if (slot === 2 && memeIdx < FAST_FEED_MEMES.length) {
+        const meme = FAST_FEED_MEMES[memeIdx++];
+        entries.push({ kind: 'fast_meme', id: meme.id, meme });
+      } else if (slot === 3 && quoteIdx < FAST_FEED_QUOTES.length) {
+        const quote = FAST_FEED_QUOTES[quoteIdx++];
+        entries.push({ kind: 'fast_quote', id: quote.id, quote });
+      } else if (seedIdx < STARTER_COMMUNITY_POSTS.length) {
         const post = STARTER_COMMUNITY_POSTS[seedIdx++];
         entries.push({ kind: 'seed_post', id: post.id, post });
       }
     }
 
-    while (comedyIdx < CURATED_COMEDY_PODCAST_CARDS.length || seedIdx < STARTER_COMMUNITY_POSTS.length) {
+    while (
+      comedyIdx < CURATED_COMEDY_PODCAST_CARDS.length ||
+      pollIdx < FAST_FEED_POLLS.length ||
+      memeIdx < FAST_FEED_MEMES.length ||
+      quoteIdx < FAST_FEED_QUOTES.length ||
+      seedIdx < STARTER_COMMUNITY_POSTS.length
+    ) {
+      if (pollIdx < FAST_FEED_POLLS.length) {
+        const poll = FAST_FEED_POLLS[pollIdx++];
+        entries.push({ kind: 'fast_poll', id: poll.id, poll });
+      }
+      if (memeIdx < FAST_FEED_MEMES.length) {
+        const meme = FAST_FEED_MEMES[memeIdx++];
+        entries.push({ kind: 'fast_meme', id: meme.id, meme });
+      }
+      if (quoteIdx < FAST_FEED_QUOTES.length) {
+        const quote = FAST_FEED_QUOTES[quoteIdx++];
+        entries.push({ kind: 'fast_quote', id: quote.id, quote });
+      }
       if (comedyIdx < CURATED_COMEDY_PODCAST_CARDS.length) {
         const card = CURATED_COMEDY_PODCAST_CARDS[comedyIdx++];
         entries.push({ kind: 'comedy_card', id: card.id, card });
@@ -952,7 +1294,13 @@ export function MultiSourceLiveFeed({
   const categoryCounts = useMemo(() => {
     const all = snapshot?.items ?? [];
     const counts: Record<LiveFeedSourceCategory, number> = {
-      all: all.length + STARTER_COMMUNITY_POSTS.length + CURATED_COMEDY_PODCAST_CARDS.length,
+      all:
+        all.length +
+        STARTER_COMMUNITY_POSTS.length +
+        CURATED_COMEDY_PODCAST_CARDS.length +
+        FAST_FEED_POLLS.length +
+        FAST_FEED_MEMES.length +
+        FAST_FEED_QUOTES.length,
       israel_news: 0,
       wiki_history: 0,
       space_science: 0,
@@ -968,37 +1316,12 @@ export function MultiSourceLiveFeed({
 
   return (
     <div className="space-y-3">
-      {/* Multi-Source Filter Bar + Refresh */}
-      <div className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-slate-200/90 dark:border-white/10 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.08)] p-3 space-y-2.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-extrabold text-slate-900 dark:text-white">
-              <Sparkles className="w-3.5 h-3.5 text-[var(--theme-accent)] shrink-0" />
-              <span>פיד חי מכל המקורות</span>
-            </span>
-            {snapshot && snapshot.loadedSources.length > 0 && (
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate hidden sm:inline">
-                · {snapshot.loadedSources.map((s) => cleanDisplayText(s)).filter(Boolean).join(' · ')}
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void loadFeed(true)}
-            disabled={refreshing}
-            className="h-7.5 px-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>{refreshing ? 'מרענן...' : 'רענן מקורות'}</span>
-          </button>
-        </div>
-
-        {/* Category Tabs */}
+      {/* Sleek Single-Line Horizontal Scrollable Live Feed Strip (Zero Bulky Box, Feed Starts Immediately) */}
+      <div className="flex items-center gap-1.5 px-0.5">
         <div
           role="tablist"
           aria-label="סינון לפי מקור מידע חי"
-          className="flex items-center gap-1.5 flex-wrap"
+          className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap py-0.5"
         >
           {SOURCE_FILTER_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -1014,22 +1337,16 @@ export function MultiSourceLiveFeed({
                   onChangeCategory(tab.id);
                   setVisibleCount(14);
                 }}
-                className={`h-8 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                className={`h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   active
-                    ? 'theme-accent-btn shadow-xs'
-                    : 'bg-black/[0.04] dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 hover:bg-black/[0.08] dark:hover:bg-white/[0.12]'
+                    ? 'theme-accent-btn font-bold shadow-xs'
+                    : 'bg-white/90 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 hover:border-[var(--theme-accent)]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{tab.labelHe}</span>
                 {count > 0 && (
-                  <span
-                    className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded-md ${
-                      active
-                        ? 'bg-white/20 text-current'
-                        : 'bg-black/[0.06] dark:bg-white/[0.10] text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
+                  <span className="text-[10.5px] font-bold tabular-nums opacity-75">
                     {count}
                   </span>
                 )}
@@ -1037,6 +1354,17 @@ export function MultiSourceLiveFeed({
             );
           })}
         </div>
+
+        <button
+          type="button"
+          onClick={() => void loadFeed(true)}
+          disabled={refreshing}
+          title="רענן פיד חי"
+          aria-label="רענן פיד חי"
+          className="w-8 h-8 rounded-full bg-white/90 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 hover:border-[var(--theme-accent)] text-slate-700 dark:text-slate-200 inline-flex items-center justify-center shrink-0 transition-colors disabled:opacity-60 cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+        </button>
       </div>
 
       {/* Starter Community Posts inside "קהילה" tab when live user posts are sparse */}
@@ -1094,6 +1422,28 @@ export function MultiSourceLiveFeed({
                         onToggleReaction={toggleStoryReaction}
                         onToggleSave={toggleSaveStory}
                         onAddReply={handleAddInlineReply}
+                        onStartDiscussion={onStartDiscussion}
+                      />
+                    ) : entry.kind === 'fast_poll' ? (
+                      <FastPollCard
+                        poll={entry.poll}
+                        selectedOptionId={fastPollVotes[entry.poll.id]}
+                        onVote={handleVoteFastPoll}
+                      />
+                    ) : entry.kind === 'fast_meme' ? (
+                      <FastMemePhotoCard
+                        meme={entry.meme}
+                        liked={Boolean(likedSeedIds[entry.meme.id])}
+                        saved={Boolean(savedStoryIds[entry.meme.id])}
+                        onToggleLike={toggleSeedLike}
+                        onToggleSave={toggleSaveStory}
+                        onStartDiscussion={onStartDiscussion}
+                      />
+                    ) : entry.kind === 'fast_quote' ? (
+                      <FastSpicyQuoteCard
+                        item={entry.quote}
+                        reaction={storyReactions[entry.quote.id]}
+                        onToggleReaction={toggleStoryReaction}
                         onStartDiscussion={onStartDiscussion}
                       />
                     ) : (

@@ -68,25 +68,25 @@ interface CuratedThreadMeta {
 
 const DOMAIN_CATALOG: readonly DomainMeta[] = [
   { subsite: 'portal', defaultDomain: 'chatfxp.com', titleHe: 'chatfxp.com — פורטל קהילות חברתי מונע AI בעברית | פורומים, שאלות ותשובות, במה יוצרת וצ׳אט חי', descriptionHe: 'chatfxp.com הוא פורטל חברתי ישראלי בעברית מונע AI, בהשראת תרבות הקהילות הקלאסית של fxp.co.il, stage.co.il, askp.co.il, stips.co.il ו-fresh.co.il — פורומים פעילים, שאלות ותשובות, במה יוצרת, קהילות מקומיות וצ׳אט חי בזמן אמת.', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'chatfxp.com — פורטל קהילות חברתי מונע AI בעברית' },
-  { subsite: 'forum', defaultDomain: 'forum.chatfxp.com', titleHe: 'פורומים, דיונים וקהילות — forum.chatfxp.com', descriptionHe: 'תיכון ובגרויות, צבא ומלש"בים, ויכוחים, מוטוריקה, טכנולוגיה ודיבורים ב-chatfxp.com', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'דיונים חמים בפורומים של chatfxp.com' },
-  { subsite: 'jobs', defaultDomain: 'jobs.chatfxp.com', titleHe: 'דרושים, עבודה לנוער, חיילים ו-Wanted — jobs.chatfxp.com', descriptionHe: 'לוח דרושים קהילתי לנוער 14-18, חיילים 18-21, הייטק ומודעות Wanted אישיות', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'לוח דרושים קהילתי' },
-  { subsite: 'partners', defaultDomain: 'partners.chatfxp.com', titleHe: 'שותפים לטיולים בארץ ובחו"ל — partners.chatfxp.com', descriptionHe: 'מציאת שותפים לתאילנד, דרום אמריקה, אירופה, אילת וטיולים בארץ', imagePath: '/images/partners_thailand_beach.jpg', imageCaption: 'שותפים לטיולים בארץ ובחו״ל' },
-  { subsite: 'nightlife', defaultDomain: 'nightlife.chatfxp.com', titleHe: 'חיי לילה וגלריות מועדונים — nightlife.chatfxp.com', descriptionHe: 'גלריות צלמים ממועדונים ומסיבות בישראל ובתאילנד', imagePath: '/images/nightlife_tlv_club.jpg', imageCaption: 'חיי לילה ומועדונים' },
-  { subsite: 'proud', defaultDomain: 'proud.chatfxp.com', titleHe: 'גאווה · קהילת הלהט"ב ונוער גאה — proud.chatfxp.com', descriptionHe: 'מרחב בטוח, צבעוני ותומך לקהילת הלהט"ב בישראל', imagePath: '/images/proud_telaviv_pride.jpg', imageCaption: 'קהילת הגאווה בישראל' },
-  { subsite: 'girls', defaultDomain: 'girls.chatfxp.com', titleHe: 'בנות בלבד · קהילה סגורה לנשים ונערות — girls.chatfxp.com', descriptionHe: 'מרחב פרטי ומאומת לנשים ונערות בלבד', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'בנות בלבד' },
-  { subsite: 'marketplace', defaultDomain: 'marketplace.chatfxp.com', titleHe: 'לוח יד שנייה ודילים לפי GPS — marketplace.chatfxp.com', descriptionHe: 'נדל"ן, רכב, אלקטרוניקה ומוצרי יד שנייה בקרבתך', imagePath: '/images/market_apartment_tlv.jpg', imageCaption: 'לוח יד שנייה ודילים' },
-  { subsite: 'dating', defaultDomain: 'dating.chatfxp.com', titleHe: 'היכרויות וחברים קרובים — dating.chatfxp.com', descriptionHe: 'התאמה לפי קרבת GPS, תחומי עניין וצ׳אט ישיר בזמן אמת', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'היכרויות וחברים' },
-  { subsite: 'shlish', defaultDomain: 'shlish.chatfxp.com', titleHe: 'שליש · היכרויות למגזר הדתי והמסורתי — shlish.chatfxp.com', descriptionHe: 'היכרויות רציניות למגזר הדתי-לאומי, התורני והמסורתי', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'שליש היכרויות' },
-  { subsite: 'babylee', defaultDomain: 'babylee.chatfxp.com', titleHe: 'בייבילי · הורות משותפת ושותפות למשפחה — babylee.chatfxp.com', descriptionHe: 'מציאת שותפים ושותפות להורות משותפת בישראל', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'בייבילי הורות משותפת' },
-  { subsite: 'tips', defaultDomain: 'tips.chatfxp.com', titleHe: 'טיפים ופרחים — tips.chatfxp.com', descriptionHe: 'שאלות קצרות, עצות חכמות ודירוג תורמים עם פרחי קהילה', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'טיפים ופרחים' },
-  { subsite: 'ask', defaultDomain: 'ask.chatfxp.com', titleHe: 'שאל את הקהילה · ייעוץ אנונימי וסקרים — ask.chatfxp.com', descriptionHe: 'דילמות אמיתיות, התייעצות אנונימית וסקרי הצבעה קהילתיים', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'שאל את הקהילה' },
-  { subsite: 'news', defaultDomain: 'news.chatfxp.com', titleHe: 'חדשות RSS, פרשת השבוע וכלי אבטחה — news.chatfxp.com', descriptionHe: 'צהובונים, מוזיקה, כלכלה, טק, פרשת השבוע וסורק אבטחה', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'חדשות RSS ומבזקים' },
-  { subsite: 'meme', defaultDomain: 'meme.chatfxp.com', titleHe: 'מימים והומור בעברית — meme.chatfxp.com', descriptionHe: 'הפיד הכי מצחיק ברשת עם הצבעות ויוצר מימים', imagePath: '/images/meme_cat_coder.jpg', imageCaption: 'מימים והומור ישראלי' },
-  { subsite: 'stage', defaultDomain: 'stage.chatfxp.com', titleHe: 'במה · שירה, ספרות, מילים לשירים ובמה אישית — stage.chatfxp.com', descriptionHe: 'במה ליצירות מקוריות, משוב עמיתים, המלצות מהלב ועמוד יוצר אישי עם פסקול', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'הבמה האישית' },
-  { subsite: 'schoolsux', defaultDomain: 'schoolsux.chatfxp.com', titleHe: 'סקולסאקס · סיכומים לבגרות, יומני קריאה ועבודות תלמידים — schoolsux.chatfxp.com', descriptionHe: 'מאגר סיכומים לבגרויות, יומני קריאה, כרטיסיות שינון ושיתוף עבודות עצמיות של תלמידים', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'סקולסאקס סיכומים לבגרות' },
-  { subsite: 'hevre', defaultDomain: 'hevre.chatfxp.com', titleHe: 'חבר׳ה · חברים מהתיכון, מהאוניברסיטה וממחזורי הצבא — hevre.chatfxp.com', descriptionHe: 'מצאו ושמרו חברים מהתיכון, מהמכללה, מהאוניברסיטה ומיחידת השירות לפי מחזור וכיתה', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'חבר׳ה ומחזורי צבא' },
-  { subsite: 'mekusharim', defaultDomain: 'mekusharim.chatfxp.com', titleHe: 'מקושרים · קהל מעריצים, יח״צ, דילים לאוכל ומוצרים — mekusharim.chatfxp.com', descriptionHe: 'פלטפורמת קידום למקדמים, מסעדות, מותגים ועמודי מעריצים בהשראת mekusharim.co.il', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'מקושרים' },
-  { subsite: 'sector51', defaultDomain: 'sector51.chatfxp.com', titleHe: 'סקטור 51 · חומרה, KSP & Ivory, מחשבי AI לוקאליים ושוק מחירי GPU — sector51.chatfxp.com', descriptionHe: 'המלצות מפרטים למחשבי AI לוקאליים, אוזניות, סאונד, כרטיסי מסך והשוואת מוצרים חדשים ב-KSP ו-Ivory', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'סקטור 51 חומרה ו-AI' },
+  { subsite: 'forum', defaultDomain: 'chatfxp.com/forum', titleHe: 'פורומים, דיונים וקהילות — chatfxp.com', descriptionHe: 'תיכון ובגרויות, צבא ומלש"בים, ויכוחים, מוטוריקה, טכנולוגיה ודיבורים ב-chatfxp.com', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'דיונים חמים בפורומים של chatfxp.com' },
+  { subsite: 'jobs', defaultDomain: 'chatfxp.com/jobs', titleHe: 'דרושים, עבודה לנוער, חיילים ו-Wanted — chatfxp.com', descriptionHe: 'לוח דרושים קהילתי לנוער 14-18, חיילים 18-21, הייטק ומודעות Wanted אישיות', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'לוח דרושים קהילתי' },
+  { subsite: 'partners', defaultDomain: 'chatfxp.com/partners', titleHe: 'שותפים לטיולים בארץ ובחו"ל — chatfxp.com', descriptionHe: 'מציאת שותפים לתאילנד, דרום אמריקה, אירופה, אילת וטיולים בארץ', imagePath: '/images/partners_thailand_beach.jpg', imageCaption: 'שותפים לטיולים בארץ ובחו״ל' },
+  { subsite: 'nightlife', defaultDomain: 'chatfxp.com/nightlife', titleHe: 'חיי לילה וגלריות מועדונים — chatfxp.com', descriptionHe: 'גלריות צלמים ממועדונים ומסיבות בישראל ובתאילנד', imagePath: '/images/nightlife_tlv_club.jpg', imageCaption: 'חיי לילה ומועדונים' },
+  { subsite: 'proud', defaultDomain: 'chatfxp.com/proud', titleHe: 'גאווה · קהילת הלהט"ב ונוער גאה — chatfxp.com', descriptionHe: 'מרחב בטוח, צבעוני ותומך לקהילת הלהט"ב בישראל', imagePath: '/images/proud_telaviv_pride.jpg', imageCaption: 'קהילת הגאווה בישראל' },
+  { subsite: 'girls', defaultDomain: 'chatfxp.com/girls', titleHe: 'בנות בלבד · קהילה סגורה לנשים ונערות — chatfxp.com', descriptionHe: 'מרחב פרטי ומאומת לנשים ונערות בלבד', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'בנות בלבד' },
+  { subsite: 'marketplace', defaultDomain: 'chatfxp.com/marketplace', titleHe: 'לוח יד שנייה ודילים לפי GPS — chatfxp.com', descriptionHe: 'נדל"ן, רכב, אלקטרוניקה ומוצרי יד שנייה בקרבתך', imagePath: '/images/market_apartment_tlv.jpg', imageCaption: 'לוח יד שנייה ודילים' },
+  { subsite: 'dating', defaultDomain: 'chatfxp.com/dating', titleHe: 'היכרויות וחברים קרובים — chatfxp.com', descriptionHe: 'התאמה לפי קרבת GPS, תחומי עניין וצ׳אט ישיר בזמן אמת', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'היכרויות וחברים' },
+  { subsite: 'shlish', defaultDomain: 'chatfxp.com/shlish', titleHe: 'שליש · היכרויות למגזר הדתי והמסורתי — chatfxp.com', descriptionHe: 'היכרויות רציניות למגזר הדתי-לאומי, התורני והמסורתי', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'שליש היכרויות' },
+  { subsite: 'babylee', defaultDomain: 'chatfxp.com/babylee', titleHe: 'בייבילי · הורות משותפת ושותפות למשפחה — chatfxp.com', descriptionHe: 'מציאת שותפים ושותפות להורות משותפת בישראל', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'בייבילי הורות משותפת' },
+  { subsite: 'tips', defaultDomain: 'chatfxp.com/tips', titleHe: 'טיפים ופרחים — chatfxp.com', descriptionHe: 'שאלות קצרות, עצות חכמות ודירוג תורמים עם פרחי קהילה', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'טיפים ופרחים' },
+  { subsite: 'ask', defaultDomain: 'chatfxp.com/ask', titleHe: 'שאל את הקהילה · ייעוץ אנונימי וסקרים — chatfxp.com', descriptionHe: 'דילמות אמיתיות, התייעצות אנונימית וסקרי הצבעה קהילתיים', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'שאל את הקהילה' },
+  { subsite: 'news', defaultDomain: 'chatfxp.com/news', titleHe: 'חדשות RSS, פרשת השבוע וכלי אבטחה — chatfxp.com', descriptionHe: 'צהובונים, מוזיקה, כלכלה, טק, פרשת השבוע וסורק אבטחה', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'חדשות RSS ומבזקים' },
+  { subsite: 'meme', defaultDomain: 'chatfxp.com/meme', titleHe: 'מימים והומור בעברית — chatfxp.com', descriptionHe: 'הפיד הכי מצחיק ברשת עם הצבעות ויוצר מימים', imagePath: '/images/meme_cat_coder.jpg', imageCaption: 'מימים והומור ישראלי' },
+  { subsite: 'stage', defaultDomain: 'chatfxp.com/stage', titleHe: 'במה · שירה, ספרות, מילים לשירים ובמה אישית — chatfxp.com', descriptionHe: 'במה ליצירות מקוריות, משוב עמיתים, המלצות מהלב ועמוד יוצר אישי עם פסקול', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'הבמה האישית' },
+  { subsite: 'schoolsux', defaultDomain: 'chatfxp.com/schoolsux', titleHe: 'סקולסאקס · סיכומים לבגרות, יומני קריאה ועבודות תלמידים — chatfxp.com', descriptionHe: 'מאגר סיכומים לבגרויות, יומני קריאה, כרטיסיות שינון ושיתוף עבודות עצמיות של תלמידים', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'סקולסאקס סיכומים לבגרות' },
+  { subsite: 'hevre', defaultDomain: 'chatfxp.com/hevre', titleHe: 'חבר׳ה · חברים מהתיכון, מהאוניברסיטה וממחזורי הצבא — chatfxp.com', descriptionHe: 'מצאו ושמרו חברים מהתיכון, מהמכללה, מהאוניברסיטה ומיחידת השירות לפי מחזור וכיתה', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'חבר׳ה ומחזורי צבא' },
+  { subsite: 'mekusharim', defaultDomain: 'chatfxp.com/mekusharim', titleHe: 'מקושרים · קהל מעריצים, יח״צ, דילים לאוכל ומוצרים — chatfxp.com', descriptionHe: 'פלטפורמת קידום למקדמים, מסעדות, מותגים ועמודי מעריצים בהשראת mekusharim.co.il', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'מקושרים' },
+  { subsite: 'sector51', defaultDomain: 'chatfxp.com/sector51', titleHe: 'סקטור 51 · חומרה, KSP & Ivory, מחשבי AI לוקאליים ושוק מחירי GPU — chatfxp.com', descriptionHe: 'המלצות מפרטים למחשבי AI לוקאליים, אוזניות, סאונד, כרטיסי מסך והשוואת מוצרים חדשים ב-KSP ו-Ivory', imagePath: '/images/portal_hero_tech.jpg', imageCaption: 'סקטור 51 חומרה ו-AI' },
 ];
 
 const EXCLUDED_PRIVATE_SUBSITES = new Set(['dating', 'shlish', 'babylee', 'girls', 'schoolsux']);
@@ -252,13 +252,25 @@ function isSafeSlug(slug: string): boolean {
   return /^[a-zA-Z0-9_-]{2,96}$/.test(slug);
 }
 
-function resolveDomainMeta(hostname: string): DomainMeta {
+function resolveDomainMeta(hostname: string, pathname = '/'): DomainMeta {
+  const segments = pathname
+    .split('/')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const candidate =
+    segments[0] === 'category' && segments[1]
+      ? segments[1]
+      : segments[0] === 'travel'
+        ? 'partners'
+        : segments[0];
+  if (candidate) {
+    const byPath = DOMAIN_CATALOG.find((d) => d.subsite === candidate);
+    if (byPath) return byPath;
+  }
   const host = hostname.toLowerCase().replace(/^www\./, '');
   if (host === 'chatfxp.com' || host.endsWith('.workers.dev') || host === 'localhost') {
     return DOMAIN_CATALOG[0];
   }
-  const exact = DOMAIN_CATALOG.find((d) => d.defaultDomain === host);
-  if (exact) return exact;
   const firstLabel = host.split('.')[0];
   const prefix = DOMAIN_CATALOG.find((d) => d.subsite === firstLabel);
   return prefix || DOMAIN_CATALOG[0];
@@ -1101,10 +1113,7 @@ async function buildMainSitemap(env: Env, rootDomain: string): Promise<string> {
   for (const cat of PUBLIC_CATEGORY_CATALOG) {
     const lm = cat.subsite === 'news' ? rssDate : latestBySubsite.get(cat.subsite) || todayIso;
     pushUrl(`${baseImg}/category/${cat.subsite}`, lm, 'hourly', '0.88', baseImg + cat.imagePath, cat.titleHe);
-  }
-  for (const d of PUBLIC_CATEGORY_CATALOG) {
-    const lm = d.subsite === 'news' ? rssDate : latestBySubsite.get(d.subsite) || todayIso;
-    pushUrl(`https://${d.defaultDomain}/`, lm, 'hourly', '0.85', baseImg + d.imagePath, d.titleHe);
+    pushUrl(`${baseImg}/${cat.subsite}`, lm, 'hourly', '0.85', baseImg + cat.imagePath, cat.titleHe);
   }
   for (const t of PUBLIC_THREAD_SLUGS) {
     const lm = toIsoDate(t.publishedAt);
@@ -1156,7 +1165,7 @@ async function buildSubSitemap(env: Env, kind: 'forums' | 'articles' | 'media', 
   const urls = selected.flatMap((d) => {
     const img = `${baseImg}${d.imagePath}`;
     return [
-      `  <url><loc>${escapeXml(`https://${d.defaultDomain}/`)}</loc><lastmod>${todayIso}</lastmod><changefreq>hourly</changefreq><priority>0.85</priority><image:image><image:loc>${escapeXml(img)}</image:loc><image:title>${escapeXml(d.titleHe)}</image:title></image:image></url>`,
+      `  <url><loc>${escapeXml(`${baseImg}/${d.subsite}`)}</loc><lastmod>${todayIso}</lastmod><changefreq>hourly</changefreq><priority>0.85</priority><image:image><image:loc>${escapeXml(img)}</image:loc><image:title>${escapeXml(d.titleHe)}</image:title></image:image></url>`,
       `  <url><loc>${escapeXml(`${baseImg}/category/${d.subsite}`)}</loc><lastmod>${todayIso}</lastmod><changefreq>hourly</changefreq><priority>0.85</priority><image:image><image:loc>${escapeXml(img)}</image:loc><image:title>${escapeXml(d.titleHe)}</image:title></image:image></url>`,
     ];
   });
@@ -1216,7 +1225,7 @@ async function buildLlmsFullTxt(env: Env, rootDomain: string): Promise<string> {
     '',
     '## Public Verticals & Category Preview URLs',
     ...PUBLIC_CATEGORY_CATALOG.flatMap((d) => [
-      `### ${d.subsite} — https://${rootDomain}/category/${d.subsite} (https://${d.defaultDomain}/)`,
+      `### ${d.subsite} — https://${rootDomain}/category/${d.subsite} (https://${rootDomain}/${d.subsite})`,
       `- Title: ${d.titleHe}`,
       `- Description: ${d.descriptionHe}`,
       '',
@@ -1364,10 +1373,10 @@ export default {
     }
 
     if (path === '/__seo/meta') {
-      const targetHost = url.searchParams.get('host') || url.hostname;
+      const targetHost = url.searchParams.get('host') || rootDomain;
       const targetPath = url.searchParams.get('path') || '/';
-      const meta = resolveDomainMeta(targetHost);
-      const canonical = `https://${targetHost}${targetPath === '/' ? '/' : targetPath}`;
+      const meta = resolveDomainMeta(targetHost, targetPath);
+      const canonical = `https://${rootDomain}${targetPath === '/' ? '/' : targetPath}`;
       return Response.json({
         ok: true,
         ...meta,
@@ -1390,7 +1399,7 @@ export default {
     }
 
     if (path === '/robots.txt') {
-      return new Response(buildRobotsTxt(url.searchParams.get('host') || url.hostname), {
+      return new Response(buildRobotsTxt(rootDomain), {
         headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
       });
     }

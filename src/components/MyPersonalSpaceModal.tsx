@@ -120,18 +120,19 @@ export function MyPersonalSpaceModal({
 
   const toggleHobby = (id: string) => {
     setDraft((prev) => {
-      const exists = prev.hobbies.includes(id);
+      const current = prev.hobbies ?? [];
+      const exists = current.includes(id);
       if (exists) {
-        return { ...prev, hobbies: prev.hobbies.filter((h) => h !== id) };
+        return { ...prev, hobbies: current.filter((h) => h !== id) };
       }
-      if (prev.hobbies.length >= 8) return prev;
-      return { ...prev, hobbies: [...prev.hobbies, id] };
+      if (current.length >= 8) return prev;
+      return { ...prev, hobbies: [...current, id] };
     });
   };
 
   const togglePet = (id: string) => {
     setDraft((prev) => {
-      const current = prev.pets || [];
+      const current = prev.pets ?? [];
       const exists = current.includes(id);
       if (exists) {
         return { ...prev, pets: current.filter((p) => p !== id) };
@@ -143,12 +144,13 @@ export function MyPersonalSpaceModal({
 
   const handleTogglePinnedMusic = (item: PersonalMusicItem) => {
     setDraft((prev) => {
-      const exists = prev.pinnedMusic.some((m) => m.id === item.id);
+      const current = prev.pinnedMusic ?? [];
+      const exists = current.some((m) => m.id === item.id);
       return {
         ...prev,
         pinnedMusic: exists
-          ? prev.pinnedMusic.filter((m) => m.id !== item.id)
-          : [item, ...prev.pinnedMusic].slice(0, 8),
+          ? current.filter((m) => m.id !== item.id)
+          : [item, ...current].slice(0, 8),
       };
     });
   };
@@ -164,7 +166,7 @@ export function MyPersonalSpaceModal({
     };
     setDraft((prev) => ({
       ...prev,
-      pinnedMusic: [item, ...prev.pinnedMusic].slice(0, 8),
+      pinnedMusic: [item, ...(prev.pinnedMusic ?? [])].slice(0, 8),
     }));
     setMusicTitleInput('');
     setMusicUrlInput('');
@@ -185,7 +187,7 @@ export function MyPersonalSpaceModal({
     };
     setDraft((prev) => ({
       ...prev,
-      pinnedVideos: [item, ...prev.pinnedVideos].slice(0, 8),
+      pinnedVideos: [item, ...(prev.pinnedVideos ?? [])].slice(0, 8),
     }));
     setVideoTitleInput('');
     setVideoUrlInput('');
@@ -193,12 +195,13 @@ export function MyPersonalSpaceModal({
 
   const handleTogglePinnedVideo = (item: PersonalVideoItem) => {
     setDraft((prev) => {
-      const exists = prev.pinnedVideos.some((v) => v.youtubeId === item.youtubeId);
+      const current = prev.pinnedVideos ?? [];
+      const exists = current.some((v) => v.youtubeId === item.youtubeId);
       return {
         ...prev,
         pinnedVideos: exists
-          ? prev.pinnedVideos.filter((v) => v.youtubeId !== item.youtubeId)
-          : [item, ...prev.pinnedVideos].slice(0, 8),
+          ? current.filter((v) => v.youtubeId !== item.youtubeId)
+          : [item, ...current].slice(0, 8),
       };
     });
   };

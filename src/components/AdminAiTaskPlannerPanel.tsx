@@ -151,8 +151,8 @@ export function AdminAiTaskPlannerPanel({
         }
         return;
       }
-      if (res.savedTasks?.length) {
-        setTasks((prev) => [...res.savedTasks!, ...prev]);
+      if (Array.isArray(res.savedTasks) && res.savedTasks.length > 0) {
+        setTasks((prev) => [...(res.savedTasks ?? []), ...(prev ?? [])]);
       }
       setGoal('');
       setNotice(

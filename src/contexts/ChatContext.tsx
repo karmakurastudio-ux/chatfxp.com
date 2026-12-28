@@ -93,7 +93,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       if (existing) {
         const nextMessages = payload.initialMessage
           ? [
-              ...existing.messages,
+              ...(existing.messages ?? []),
               {
                 id: `msg-${Date.now()}`,
                 sender: 'me' as const,
@@ -102,7 +102,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                 read: true,
               },
             ]
-          : existing.messages;
+          : existing.messages ?? [];
         return [
           ...prev.filter((d) => d.uid !== payload.uid),
           {
@@ -213,7 +213,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                   typing: false,
                   unread: d.minimized ? d.unread + 1 : 0,
                   messages: [
-                    ...d.messages,
+                    ...(d.messages ?? []),
                     {
                       id: `reply-${Date.now()}`,
                       sender: 'them' as const,
@@ -308,7 +308,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                 minimized: false,
                 unread: 0,
                 messages: [
-                  ...d.messages,
+                  ...(d.messages ?? []),
                   {
                     id: msgId,
                     sender: 'me' as const,

@@ -2,12 +2,15 @@ import memeBannerImg from '../assets/images/feat_memes_comedy_1797249774593.webp
 import nightlifeBannerImg from '../assets/images/feat_music_nightlife_1797249788629.webp';
 import stageBannerImg from '../assets/images/banner_stage_literature_1797438177504.webp';
 import forumsBannerImg from '../assets/images/feat_community_forums_1797249775510.webp';
-import type { SubsiteId } from '../types/portal';
+import { GENERATED_ASSETS, type SubsiteId } from '../types/portal';
 
 export interface FeaturedHotRoom {
   id: string;
   titleHe: string;
   subtitleHe: string;
+  liveHookHe: string;
+  pulseTone: 'red' | 'gold';
+  previewAvatars: readonly string[];
   tagHe: string;
   activeNow: number;
   accentHex: string;
@@ -15,6 +18,42 @@ export interface FeaturedHotRoom {
   categoryHe: string;
   promptTitleHe: string;
   promptBodyHe: string;
+}
+
+export interface FastFeedPollItem {
+  id: string;
+  roomTitleHe: string;
+  questionHe: string;
+  accentHex: string;
+  options: readonly { id: string; labelHe: string; baseVotes: number }[];
+}
+
+export interface FastFeedMemeItem {
+  id: string;
+  roomTitleHe: string;
+  authorName: string;
+  authorAvatar: string;
+  authorCity: string;
+  captionHe: string;
+  punchlineHe: string;
+  imageUrl: string;
+  likesBase: number;
+  minutesAgo: number;
+  accentHex: string;
+}
+
+export interface FastFeedQuoteItem {
+  id: string;
+  roomTitleHe: string;
+  authorName: string;
+  authorAvatar: string;
+  authorCity: string;
+  quoteHe: string;
+  tagHe: string;
+  agreeBase: number;
+  spicyBase: number;
+  minutesAgo: number;
+  accentHex: string;
 }
 
 export interface StarterCommunityPost {
@@ -55,6 +94,9 @@ export const FEATURED_HOT_ROOMS: readonly FeaturedHotRoom[] = [
     id: 'room-gag-itzhaki',
     titleHe: 'בגג של יצחקי',
     subtitleHe: 'שיחות גג מאוחרות, פאנצ׳ים וסיפורי לילה',
+    liveHookHe: 'הקטע על הטיסות בחגים שבר את כולם 😂',
+    pulseTone: 'gold',
+    previewAvatars: [GENERATED_ASSETS.avatarNoa, GENERATED_ASSETS.avatarOmer, GENERATED_ASSETS.avatarLihi],
     tagHe: 'חם עכשיו',
     activeNow: 64,
     accentHex: '#f59e0b',
@@ -67,6 +109,9 @@ export const FEATURED_HOT_ROOMS: readonly FeaturedHotRoom[] = [
     id: 'room-hakeves-live',
     titleHe: 'הכבש לייב',
     subtitleHe: 'שידור חי, קטעים ויראליים וצחוקים עם הקהל',
+    liveHookHe: 'לייב עכשיו: הסיפור מהסופר בדקה ה-14 🔥',
+    pulseTone: 'red',
+    previewAvatars: [GENERATED_ASSETS.avatarDj, GENERATED_ASSETS.avatarMaya, GENERATED_ASSETS.avatarYuval],
     tagHe: 'לייב',
     activeNow: 52,
     accentHex: '#ef4444',
@@ -76,21 +121,12 @@ export const FEATURED_HOT_ROOMS: readonly FeaturedHotRoom[] = [
     promptBodyHe: 'פותחים שולחן בהכבש לייב — תזרקו קישור, ציטוט או רגע שחייבים לראות.',
   },
   {
-    id: 'room-release-bear',
-    titleHe: 'לשחרר את הדוב',
-    subtitleHe: 'פודקאסט, אלתורים והומור ישראלי נקי מפוליטיקה',
-    tagHe: 'פודקאסט',
-    activeNow: 47,
-    accentHex: '#10b981',
-    targetSubsite: 'forum',
-    categoryHe: 'דיבורים',
-    promptTitleHe: 'לשחרר את הדוב: איזה פרק חובה לשמוע בנסיעה?',
-    promptBodyHe: 'מחפשים פרקים מומלצים וקטעים חזקים — מה הפרק שהכי הפיל אתכם מצחוק?',
-  },
-  {
     id: 'room-diburim',
     titleHe: 'דיבורים',
     subtitleHe: 'כל מה שכולם מדברים עליו בארץ ובמוקדים בעולם',
+    liveHookHe: 'סביח או שווארמה כשנוחתים בנתב״ג? 🥙',
+    pulseTone: 'red',
+    previewAvatars: [GENERATED_ASSETS.avatarRotem, GENERATED_ASSETS.avatarTomer, GENERATED_ASSETS.avatarArtist],
     tagHe: 'הכי פעיל',
     activeNow: 89,
     accentHex: '#0ea5e9',
@@ -103,6 +139,9 @@ export const FEATURED_HOT_ROOMS: readonly FeaturedHotRoom[] = [
     id: 'room-standup-laughs',
     titleHe: 'סטנדאפ וצחוקים',
     subtitleHe: 'קומדי בר, סטנדאפ פקטורי, מימים והופעות קרובות',
+    liveHookHe: 'שורה ראשונה בסטנדאפ פקטורי חטפה 😂',
+    pulseTone: 'gold',
+    previewAvatars: [GENERATED_ASSETS.avatarGamer, GENERATED_ASSETS.avatarNoa, GENERATED_ASSETS.avatarBabyleeAlon],
     tagHe: 'סטנדאפ',
     activeNow: 73,
     accentHex: '#a855f7',
@@ -112,9 +151,27 @@ export const FEATURED_HOT_ROOMS: readonly FeaturedHotRoom[] = [
     promptBodyHe: 'הופעה שהייתם בה לאחרונה, פאנץ׳ שלא יוצא מהראש או המלצה למופע סופ״ש — זרקו כאן.',
   },
   {
+    id: 'room-release-bear',
+    titleHe: 'לשחרר את הדוב',
+    subtitleHe: 'פודקאסט, אלתורים והומור ישראלי נקי מפוליטיקה',
+    liveHookHe: 'הפרק הכי טוב לפקק של איילון בבוקר 🎧',
+    pulseTone: 'gold',
+    previewAvatars: [GENERATED_ASSETS.avatarCoder, GENERATED_ASSETS.avatarYuval, GENERATED_ASSETS.avatarMaya],
+    tagHe: 'פודקאסט',
+    activeNow: 47,
+    accentHex: '#10b981',
+    targetSubsite: 'forum',
+    categoryHe: 'דיבורים',
+    promptTitleHe: 'לשחרר את הדוב: איזה פרק חובה לשמוע בנסיעה?',
+    promptBodyHe: 'מחפשים פרקים מומלצים וקטעים חזקים — מה הפרק שהכי הפיל אתכם מצחוק?',
+  },
+  {
     id: 'room-investments-money',
     titleHe: 'השקעות וכסף',
     subtitleHe: 'שוק ההון, קריירה, משכנתא וטיפים פרקטיים לכיס',
+    liveHookHe: 'חתך דמי ניהול בחצי בשיחה של 5 דק׳ 💰',
+    pulseTone: 'gold',
+    previewAvatars: [GENERATED_ASSETS.avatarTomer, GENERATED_ASSETS.avatarOmer, GENERATED_ASSETS.avatarShlishYael],
     tagHe: 'פיננסים',
     activeNow: 41,
     accentHex: '#0f766e',
@@ -122,6 +179,91 @@ export const FEATURED_HOT_ROOMS: readonly FeaturedHotRoom[] = [
     categoryHe: 'עבודה והייטק',
     promptTitleHe: 'השקעות וכסף: איזה מהלך פיננסי אחד הכי השתלם לכם השנה?',
     promptBodyHe: 'בלי ייעוץ פורמלי — רק ניסיון מהשטח, קרנות, עמלות, חיסכון ושדרוג שכר.',
+  },
+];
+
+export const FAST_FEED_POLLS: readonly FastFeedPollItem[] = [
+  {
+    id: 'fast-poll-natbag-food',
+    roomTitleHe: 'דיבורים · הצבעה מהירה',
+    questionHe: 'נוחתים בנתב״ג אחרי חודש בחו״ל — מה התחנה הראשונה?',
+    accentHex: '#f59e0b',
+    options: [
+      { id: 'shawarma', labelHe: 'שווארמה בלאפה עם עמבה', baseVotes: 84 },
+      { id: 'sabich', labelHe: 'סביח מפוצץ על הבוקר', baseVotes: 61 },
+      { id: 'coffee', labelHe: 'אייס קפה ובורקס חם', baseVotes: 47 },
+      { id: 'home', labelHe: 'ישר לאוכל של הבית', baseVotes: 53 },
+    ],
+  },
+  {
+    id: 'fast-poll-thursday-night',
+    roomTitleHe: 'חיי לילה · סקר חמישי',
+    questionHe: 'חמישי ב-22:30 — לאן הווייב לוקח אתכם הערב?',
+    accentHex: '#ef4444',
+    options: [
+      { id: 'standup', labelHe: 'מופע סטנדאפ וצחוקים', baseVotes: 72 },
+      { id: 'rooftop', labelHe: 'דרינק ברופטופ או בר שכונתי', baseVotes: 68 },
+      { id: 'beach', labelHe: 'ים, גיטרה ובריזה לילית', baseVotes: 44 },
+      { id: 'chill', labelHe: 'ספה, סדרה ופיצה חמה', baseVotes: 59 },
+    ],
+  },
+];
+
+export const FAST_FEED_MEMES: readonly FastFeedMemeItem[] = [
+  {
+    id: 'fast-meme-friday-code',
+    roomTitleHe: 'מימים וצחוקים',
+    authorName: 'רועי נתניה',
+    authorAvatar: GENERATED_ASSETS.avatarGamer,
+    authorCity: 'תל אביב',
+    captionHe: 'כשאתה אומר "אני יוצא בעוד 5 דקות" אבל עדיין לא נכנסת למקלחת',
+    punchlineHe: 'הגרסה הישראלית של "אני כבר ברחוב שלך" בזמן שאתה רק מחפש את המפתחות 😂',
+    imageUrl: GENERATED_ASSETS.memeCat,
+    likesBase: 148,
+    minutesAgo: 14,
+    accentHex: '#a855f7',
+  },
+  {
+    id: 'fast-meme-nightlife-vibe',
+    roomTitleHe: 'חיי לילה ומוזיקה',
+    authorName: 'ליהי לוי',
+    authorAvatar: GENERATED_ASSETS.avatarLihi,
+    authorCity: 'תל אביב',
+    captionHe: 'אמרנו "רק דרינק אחד קליל וחוזרים מוקדם" — השעה 03:40 והדיג׳יי בדיוק פתח סט חדש',
+    punchlineHe: 'מישהו באמת אי פעם עמד בהבטחה של דרינק אחד בחמישי?',
+    imageUrl: GENERATED_ASSETS.nightlifeTlvClub,
+    likesBase: 112,
+    minutesAgo: 31,
+    accentHex: '#ec4899',
+  },
+];
+
+export const FAST_FEED_QUOTES: readonly FastFeedQuoteItem[] = [
+  {
+    id: 'fast-quote-hot-take-1',
+    roomTitleHe: 'ציטוט חם מהגג',
+    authorName: 'נועה מזרחי',
+    authorAvatar: GENERATED_ASSETS.avatarNoa,
+    authorCity: 'תל אביב',
+    quoteHe: 'דעה לא פופולרית: הודעה קולית מעל 45 שניות צריכה להגיע עם סיכום נקודות בכתב.',
+    tagHe: 'דעה חמה',
+    agreeBase: 194,
+    spicyBase: 37,
+    minutesAgo: 9,
+    accentHex: '#f59e0b',
+  },
+  {
+    id: 'fast-quote-hot-take-2',
+    roomTitleHe: 'מחשבת לילה',
+    authorName: 'עומר שדה',
+    authorAvatar: GENERATED_ASSETS.avatarOmer,
+    authorCity: 'רמת גן',
+    quoteHe: 'הרגע הכי טוב ביום זה השקט של 23:30 כשכולם נרגעים, שמים מוזיקה טובה ומתחילות השיחות הכי אמיתיות.',
+    tagHe: 'וייב לילה',
+    agreeBase: 136,
+    spicyBase: 19,
+    minutesAgo: 26,
+    accentHex: '#10b981',
   },
 ];
 

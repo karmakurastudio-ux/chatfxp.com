@@ -270,7 +270,7 @@ export interface SubsiteConfig {
 export const SUBSITES: readonly SubsiteConfig[] = [
   {
     id: 'forum',
-    subdomain: 'forum.chatfxp.com',
+    subdomain: 'chatfxp.com/forum',
     titleHe: 'פורומים, דיונים וקהילות',
     shortLabelHe: 'פורומים',
     descriptionHe: 'תיכון ובגרויות, מלש"בים וגיוס, ויכוחים חמים, מוטוריקה, סקופים, טכנולוגיה ודיבורים',
@@ -293,7 +293,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'jobs',
-    subdomain: 'jobs.chatfxp.com',
+    subdomain: 'chatfxp.com/jobs',
     titleHe: 'דרושים, עבודה לנוער, חיילים ומחפשי עבודה',
     shortLabelHe: 'עבודה ודרושים',
     descriptionHe: 'מגייסים מפרסמים משרות לנוער 14-18, חיילים 18-21 והייטק — וגם מחפשי עבודה מפרסמים מודעת Wanted אישית',
@@ -310,7 +310,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'partners',
-    subdomain: 'partners.chatfxp.com',
+    subdomain: 'chatfxp.com/partners',
     titleHe: 'שותפים לטיולים בארץ ובחו"ל',
     shortLabelHe: 'שותפים לטיול',
     descriptionHe: 'מציאת שותפים לטיול הגדול אחרי צבא (תאילנד, דרום אמריקה, אירופה) וגם טיולי סופ"ש באילת, בצפון ובשביל ישראל',
@@ -327,7 +327,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'nightlife',
-    subdomain: 'nightlife.chatfxp.com',
+    subdomain: 'chatfxp.com/nightlife',
     titleHe: 'חיי לילה · גלריות צלמים ממועדוני ישראל ותאילנד',
     shortLabelHe: 'חיי לילה',
     descriptionHe: 'צלמי לילה מעלים גלריות ממועדונים ומסיבות בישראל ובתאילנד עם השלמה אוטומטית של מועדונים + ארכיון לילה נוסטלגי',
@@ -344,7 +344,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'proud',
-    subdomain: 'proud.chatfxp.com',
+    subdomain: 'chatfxp.com/proud',
     titleHe: 'גאווה · קהילת הלהט"ב, נוער גאה ואירועים',
     shortLabelHe: 'גאווה 🏳️‍🌈',
     descriptionHe: 'מרחב בטוח, צבעוני ותומך לקהילת הלהט"ב בישראל — נוער גאה 14-21, חיילים, היכרויות, אירועי גאווה וייעוץ אנונימי',
@@ -361,7 +361,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'girls',
-    subdomain: 'girls.chatfxp.com',
+    subdomain: 'chatfxp.com/girls',
     titleHe: 'בנות בלבד · קהילה סגורה לנשים ונערות',
     shortLabelHe: 'בנות בלבד',
     descriptionHe: 'מרחב פרטי, בטוח ומאומת לנשים ונערות בלבד — ביוטי, אופנה, צבא ותיכון, יחסים, חברות ופריקות בלי בנים',
@@ -378,7 +378,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'marketplace',
-    subdomain: 'marketplace.chatfxp.com',
+    subdomain: 'chatfxp.com/marketplace',
     titleHe: 'לוח יד שנייה ודילים',
     shortLabelHe: 'מרקטפלייס',
     descriptionHe: 'נדל"ן, רכב, אלקטרוניקה ומוצרי יד שנייה לפי מיקום GPS והודעה ישירה',
@@ -388,7 +388,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'dating',
-    subdomain: 'dating.chatfxp.com',
+    subdomain: 'chatfxp.com/dating',
     titleHe: 'היכרויות וחברים קרובים',
     shortLabelHe: 'היכרויות',
     descriptionHe: 'התאמה חכמה לפי מרחק GPS, טווח גילאים, תחומי עניין משותפים וצ׳אט ישיר בזמן אמת',
@@ -398,7 +398,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'shlish',
-    subdomain: 'shlish.chatfxp.com',
+    subdomain: 'chatfxp.com/shlish',
     titleHe: 'שליש · היכרויות למגזר הדתי והמסורתי',
     shortLabelHe: 'שליש דתיים',
     descriptionHe: 'היכרויות רציניות למגזר הדתי-לאומי, התורני והמסורתי ברוח של כבוד, ערכים ובית נאמן',
@@ -408,7 +408,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'babylee',
-    subdomain: 'babylee.chatfxp.com',
+    subdomain: 'chatfxp.com/babylee',
     titleHe: 'בייבילי · הורות משותפת ושותפות למשפחה',
     shortLabelHe: 'הורות משותפת',
     descriptionHe: 'מציאת שותפים ושותפות להורות משותפת בישראל לפי חזון הורי, אזור מגורים ותיאום ציפיות מלא',
@@ -418,7 +418,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'tips',
-    subdomain: 'tips.chatfxp.com',
+    subdomain: 'chatfxp.com/tips',
     titleHe: 'טיפים ופרחים',
     shortLabelHe: 'טיפים',
     descriptionHe: 'שאלות קצרות, עצות חכמות ודירוג תורמים עם פרחי קהילה',
@@ -428,7 +428,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'ask',
-    subdomain: 'ask.chatfxp.com',
+    subdomain: 'chatfxp.com/ask',
     titleHe: 'שאל את הקהילה',
     shortLabelHe: 'ייעוץ וסקרים',
     descriptionHe: 'דילמות אמיתיות, התייעצות אנונימית וסקרי הצבעה קהילתיים',
@@ -438,7 +438,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'news',
-    subdomain: 'news.chatfxp.com',
+    subdomain: 'chatfxp.com/news',
     titleHe: 'חדשות חיות לפי מדורים, פרשת השבוע וכלי אבטחה',
     shortLabelHe: 'חדשות ומדורים',
     descriptionHe: 'צהובונים ורכילות, מוזיקה וסלבס, כלכלה, השקעות וטכנולוגיה, אנבוקסינג ומשפיענים, פרשת השבוע ובר מצווה + סורק אבטחה',
@@ -456,7 +456,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'meme',
-    subdomain: 'meme.chatfxp.com',
+    subdomain: 'chatfxp.com/meme',
     titleHe: 'מימים והומור',
     shortLabelHe: 'מימים',
     descriptionHe: 'מימים והומור בסגנון 9GAG בעברית — חם, עולה וחדש לפי נושאים בפיד אנכי ארוך',
@@ -466,7 +466,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'stage',
-    subdomain: 'stage.chatfxp.com',
+    subdomain: 'chatfxp.com/stage',
     titleHe: 'במה · ספרות, שירה, סיפורים, שירים ובמה אישית מהלב',
     shortLabelHe: 'במה ויצירה',
     descriptionHe: 'מרחב ספרותי קהילתי ליוצרים — שירים, פואמות, סיפורים קצרים, פרקי ספרים, משוב עמיתים בונה, המלצות מהלב ובמה אישית בסגנון MySpace',
@@ -483,7 +483,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'schoolsux',
-    subdomain: 'schoolsux.chatfxp.com',
+    subdomain: 'chatfxp.com/schoolsux',
     titleHe: 'סקולסאקס · סיכומים, יומני קריאה ועבודות תלמידים',
     shortLabelHe: 'סיכומים לבגרות',
     descriptionHe: 'מאגר סיכומים לבגרויות, יומני קריאה (Book Reports), עבודות חקר וכרטיסיות שינון שכתבו תלמידים ותיכוניסטים — שיתוף חופשי וייחודי',
@@ -503,7 +503,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'hevre',
-    subdomain: 'hevre.chatfxp.com',
+    subdomain: 'chatfxp.com/hevre',
     titleHe: 'חבר׳ה · חברים מהתיכון, מהאוניברסיטה וממחזורי הצבא',
     shortLabelHe: 'חבר׳ה · תיכון ואונ׳',
     descriptionHe: 'מצאו ושמרו חברים מהתיכון, מהמכללה, מהאוניברסיטה וממחזור הגיוס — ספרי מחזור, פגישות מחזור ואיפה כולם היום',
@@ -520,7 +520,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'mekusharim',
-    subdomain: 'mekusharim.chatfxp.com',
+    subdomain: 'chatfxp.com/mekusharim',
     titleHe: 'מקושרים · מקדמים, דילים לאוכל ומוצרים וקהל מעריצים',
     shortLabelHe: 'מקושרים · דילים ומעריצים',
     descriptionHe: 'זירת קידום למקדמים, עסקים, מסעדות ויוצרים — פרסום מבצעים, קופוני אוכל ומוצרים ובניית קהל מעריצים נאמן בהשראת mekusharim.co.il',
@@ -537,7 +537,7 @@ export const SUBSITES: readonly SubsiteConfig[] = [
   },
   {
     id: 'sector51',
-    subdomain: 'sector51.chatfxp.com',
+    subdomain: 'chatfxp.com/sector51',
     titleHe: 'סקטור 51 · חומרה, KSP & Ivory, מחשבי AI לוקאליים ושוק מחירי GPU',
     shortLabelHe: 'סקטור 51 · חומרה ו-AI',
     descriptionHe: 'מעבדת ההייטק והחומרה של chatfxp בשיתוף קטלוג KSP ו-Ivory (פתוח חינם כעת · מוכן לשותפות) — מחשב AI לוקאלי, אוזניות, סאונד ומדד שוק מחירי כרטיסי מסך',

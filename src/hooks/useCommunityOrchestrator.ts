@@ -115,8 +115,8 @@ const PLANNED_ACTIVITY_SCRIPT: readonly PlannedEvent[] = [
   {
     kind: 'post',
     memberUid: 'member-roi-netanya',
-    typingTextHe: 'מעלה מיים חדש ל-meme.chatfxp.com...',
-    actionHe: 'העלה מיים חדש ב-meme.chatfxp',
+    typingTextHe: 'מעלה מיים חדש ל-chatfxp.com/meme...',
+    actionHe: 'העלה מיים חדש ב-chatfxp.com/meme',
     post: {
       subsite: 'meme',
       category: 'יומיום בישראל',
@@ -172,7 +172,7 @@ const PLANNED_ACTIVITY_SCRIPT: readonly PlannedEvent[] = [
     typingTextHe: 'כותב אזהרת פישינג בפורום סקופים...',
     actionHe: 'הוסיף מדריך זיהוי קישור מתחזה',
     commentBody:
-      'כלל אצבע פשוט: בנקים ודואר ישראל לעולם לא שולחים קישור מקוצר בסיומת .top או .xyz. תמיד אפשר להדביק את הקישור קודם בסורק האבטחה ב-news.chatfxp.com.',
+      'כלל אצבע פשוט: בנקים ודואר ישראל לעולם לא שולחים קישור מקוצר בסיומת .top או .xyz. תמיד אפשר להדביק את הקישור קודם בסורק האבטחה ב-chatfxp.com/news.',
   },
 ];
 

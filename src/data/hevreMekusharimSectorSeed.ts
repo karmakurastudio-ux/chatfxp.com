@@ -483,11 +483,11 @@ export interface CuratedSpecBuild {
 }
 
 export function buildKspAffiliateUrl(query: string): string {
-  return `https://ksp.co.il/web/cat/?search=${encodeURIComponent(query)}&utm_source=sector51.chatfxp.com&utm_medium=community_affiliate&utm_campaign=launch_free`;
+  return `https://ksp.co.il/web/cat/?search=${encodeURIComponent(query)}&utm_source=chatfxp.com&utm_medium=community_affiliate&utm_campaign=sector51`;
 }
 
 export function buildIvoryAffiliateUrl(query: string): string {
-  return `https://www.ivory.co.il/catalog.php?act=cat&q=${encodeURIComponent(query)}&utm_source=sector51.chatfxp.com&utm_medium=community_affiliate&utm_campaign=launch_free`;
+  return `https://www.ivory.co.il/catalog.php?act=cat&q=${encodeURIComponent(query)}&utm_source=chatfxp.com&utm_medium=community_affiliate&utm_campaign=sector51`;
 }
 
 export const SECTOR51_TOP_PRODUCTS: readonly AffiliateProductItem[] = [
@@ -873,7 +873,7 @@ export const NEW_THREE_SUBSITES_POSTS: readonly PortalPost[] = [
     subsite: 'mekusharim',
     category: 'מבצעי מוצרים וקופונים',
     title: 'קבוצת רכישה פתוחה ל-48 שעות: מכונת אספרסו טוחנת + מטחנה ב-28% הנחה עם קוד DROPIL28',
-    body: 'סגרנו מול היבואן הרשמי מחיר קבוצתי מיוחד לקהילת mekusharim.chatfxp.com כולל אחריות לשנתיים ומשלוח חינם עד הבית. תכתבו בתגובות אם אתם רוצים שנסגור קבוצה הבאה למסכי OLED או אוזניות!',
+    body: 'סגרנו מול היבואן הרשמי מחיר קבוצתי מיוחד לקהילת chatfxp.com/mekusharim כולל אחריות לשנתיים ומשלוח חינם עד הבית. תכתבו בתגובות אם אתם רוצים שנסגור קבוצה הבאה למסכי OLED או אוזניות!',
     authorId: 'seed-promo-gadget',
     authorName: 'דיל-דרופ ישראל',
     authorAvatar: GENERATED_ASSETS.avatarCoder,

@@ -503,7 +503,7 @@ export function useMaslowSocialCircle(options: {
           const validIds = new Set<CirclePersonaId>(PERSONA_ORDER);
           const mergedFriends = Array.from(
             new Set([
-              ...prev.acceptedFriends,
+              ...(prev.acceptedFriends ?? []),
               ...(Array.isArray(remote.acceptedFriends)
                 ? remote.acceptedFriends.filter((id): id is CirclePersonaId =>
                     validIds.has(id as CirclePersonaId),
@@ -585,7 +585,7 @@ export function useMaslowSocialCircle(options: {
 
   const appendRoomCircleMessage = useCallback((roomId: string, msg: CircleChatMessage) => {
     setState((prev) => {
-      const existingInRoom = prev.messagesByRoom[roomId] || [];
+      const existingInRoom = (prev.messagesByRoom ?? {})[roomId] ?? [];
       const lastInRoom = existingInRoom[existingInRoom.length - 1];
       if (isDuplicateConsecutiveMessage(lastInRoom, msg.senderId, msg.text)) {
         return prev;
@@ -593,9 +593,9 @@ export function useMaslowSocialCircle(options: {
       const nextRoomMsgs = [...existingInRoom, msg].slice(-40);
       return {
         ...prev,
-        messages: [...prev.messages, msg].slice(-40),
+        messages: [...(prev.messages ?? []), msg].slice(-40),
         messagesByRoom: {
-          ...prev.messagesByRoom,
+          ...(prev.messagesByRoom ?? {}),
           [roomId]: nextRoomMsgs,
         },
       };
@@ -1033,9 +1033,10 @@ export function useMaslowSocialCircle(options: {
     const now = Date.now();
 
     setState((prev) => {
-      const acceptedFriends = prev.acceptedFriends.includes(pending.personaId)
-        ? prev.acceptedFriends
-        : [...prev.acceptedFriends, pending.personaId];
+      const currentFriends = prev.acceptedFriends ?? [];
+      const acceptedFriends = currentFriends.includes(pending.personaId)
+        ? currentFriends
+        : [...currentFriends, pending.personaId];
       const nextStage = computeMaslowStage(prev.interactionCount, acceptedFriends.length);
       return {
         ...prev,
@@ -1043,7 +1044,7 @@ export function useMaslowSocialCircle(options: {
         acceptedFriends,
         pendingFriendRequest: null,
         lastInviteAt: now,
-        deferredPersonas: prev.deferredPersonas.filter((id) => id !== pending.personaId),
+        deferredPersonas: (prev.deferredPersonas ?? []).filter((id) => id !== pending.personaId),
       };
     });
 
@@ -1060,14 +1061,17 @@ export function useMaslowSocialCircle(options: {
     const pending = stateRef.current.pendingFriendRequest;
     if (!pending) return;
     const now = Date.now();
-    setState((prev) => ({
-      ...prev,
-      pendingFriendRequest: null,
-      lastInviteAt: now,
-      deferredPersonas: prev.deferredPersonas.includes(pending.personaId)
-        ? prev.deferredPersonas
-        : [...prev.deferredPersonas, pending.personaId],
-    }));
+    setState((prev) => {
+      const currentDeferred = prev.deferredPersonas ?? [];
+      return {
+        ...prev,
+        pendingFriendRequest: null,
+        lastInviteAt: now,
+        deferredPersonas: currentDeferred.includes(pending.personaId)
+          ? currentDeferred
+          : [...currentDeferred, pending.personaId],
+      };
+    });
   }, []);
 
   const dismissBubbleToast = useCallback(() => {

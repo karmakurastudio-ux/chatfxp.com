@@ -639,8 +639,7 @@ export function PortalHomeHub({
   const [sideFeedScores, setSideFeedScores] = useState<Record<string, number>>(
     getSideFeedClickScores,
   );
-  const topicsMenuRef = useRef<HTMLDivElement>(null);
-  const sortMenuRef = useRef<HTMLDivElement>(null);
+  const filterStripContainerRef = useRef<HTMLDivElement>(null);
 
   const trackSideFeedClick = (key: string) => {
     setSideFeedScores(recordSideFeedClick(key));
@@ -716,10 +715,11 @@ export function PortalHomeHub({
   useEffect(() => {
     if (!topicsMenuOpen && !sortMenuOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (topicsMenuOpen && topicsMenuRef.current && !topicsMenuRef.current.contains(e.target as Node)) {
+      if (
+        filterStripContainerRef.current &&
+        !filterStripContainerRef.current.contains(e.target as Node)
+      ) {
         setTopicsMenuOpen(false);
-      }
-      if (sortMenuOpen && sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
         setSortMenuOpen(false);
       }
     };
@@ -784,7 +784,7 @@ export function PortalHomeHub({
   const activeZone = getGlobalTravelZone(travelZoneId);
 
   const feedPosts = useMemo(() => {
-    let base = [...recentPosts];
+    let base = [...(recentPosts ?? [])];
     const bestOfSpec = BEST_OF_CURATED_INTERESTS.find((b) => b.id === selectedBestOfId);
     if (bestOfSpec && bestOfSpec.subsites.length > 0) {
       const matched = base.filter((p) => bestOfSpec.subsites.includes(p.subsite));
@@ -868,7 +868,7 @@ export function PortalHomeHub({
     const isRealFriend = (uid: string) => Boolean(friendUids?.has(uid));
 
     const recentSubsiteByAuthor = new Map<string, SubsiteId>();
-    for (const p of recentPosts) {
+    for (const p of recentPosts ?? []) {
       if (p.authorId && !recentSubsiteByAuthor.has(p.authorId) && !p.isAnonymous) {
         recentSubsiteByAuthor.set(p.authorId, p.subsite);
       }
@@ -882,7 +882,7 @@ export function PortalHomeHub({
       'מחובר/ת עכשיו',
     ];
 
-    const filtered = communityMembers.filter((m) => m.uid && m.uid !== myUid);
+    const filtered = (communityMembers ?? []).filter((m) => m.uid && m.uid !== myUid);
     const personalFriends = filtered.filter((m) => isRealFriend(m.uid));
     const communityActive = filtered.filter((m) => !isRealFriend(m.uid));
 
@@ -1253,19 +1253,382 @@ export function PortalHomeHub({
           )}
         </aside>
 
-        {/* ── CENTER OPEN SOCIAL CANVAS (Slim Banner + 1-Row Composer + 1-Row Filter Bar + Above-the-Fold Feed) ── */}
+        {/* ── CENTER OPEN SOCIAL CANVAS (1-Line Scroll Filter Strip + Slim Composer + Above-the-Fold Feed) ── */}
         <section
           aria-label="פיד הפורטל הפתוח"
-          className="flex-1 min-w-0 max-w-[920px] mx-auto space-y-2.5"
+          className="flex-1 min-w-0 max-w-[920px] mx-auto space-y-2.5 sm:space-y-3"
         >
           <h1 className="sr-only">
             chatfxp.com — פורטל הקהילות הישראלי | Israeli Community Portal &amp; Live Feed
           </h1>
 
-          {/* 1. Compact Single-Row Post Composer (Expands Extra Options on Click/Focus) */}
+          {/* 1. ONE Compact Single-Line Horizontal Scrollable Filter Strip (Zero Wrapping on Mobile) */}
+          <div ref={filterStripContainerRef} className="relative">
+            <div
+              role="tablist"
+              aria-label="סינון פיד הפורטל"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap py-0.5 -mx-0.5 px-0.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={feedView === 'open_feed' && locationScope === 'all'}
+                onClick={() => {
+                  setFeedView('open_feed');
+                  setLocationScope('all');
+                }}
+                className={`h-8 px-3 rounded-full text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  feedView === 'open_feed' && locationScope === 'all'
+                    ? 'theme-accent-btn font-bold shadow-xs'
+                    : 'bg-white/90 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 hover:border-[var(--theme-accent)]'
+                }`}
+              >
+                פיד פתוח
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={locationScope === 'near_me'}
+                onClick={() => {
+                  setFeedView('open_feed');
+                  setLocationScope((prev) => (prev === 'near_me' ? 'all' : 'near_me'));
+                }}
+                className={`h-8 px-3 rounded-full text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
+                  locationScope === 'near_me'
+                    ? 'theme-accent-btn font-bold shadow-xs'
+                    : 'bg-white/90 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 hover:border-[var(--theme-accent)]'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                <span>לידי / מקומי</span>
+              </button>
+
+              {FEED_VIEW_TABS.filter((t) => t.id !== 'open_feed').map((tab) => {
+                const active = feedView === tab.id;
+                const dynamicLabel =
+                  tab.id === 'groups' && isObservantMode ? 'חברותות ושיעורים' : tab.labelHe;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setFeedView(tab.id);
+                      if (tab.id !== 'hot') setLocationScope('all');
+                    }}
+                    className={`h-8 px-3 rounded-full text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
+                      active
+                        ? 'theme-accent-btn font-bold shadow-xs'
+                        : 'bg-white/90 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 hover:border-[var(--theme-accent)]'
+                    }`}
+                  >
+                    {tab.id === 'groups' && <Users className="w-3.5 h-3.5 shrink-0" />}
+                    {tab.id === 'hot' && <Flame className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{dynamicLabel}</span>
+                  </button>
+                );
+              })}
+
+              {/* Values-Oriented Shidduchim / Dating Adaptive Tab */}
+              {isTraditionalOrObservant && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={feedView === 'shidduchim'}
+                  onClick={() => {
+                    if (isObservantMode) {
+                      setFeedView('shidduchim');
+                    } else {
+                      onSelectSubsite('dating');
+                    }
+                  }}
+                  className={`h-8 px-3 rounded-full text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
+                    feedView === 'shidduchim'
+                      ? 'theme-accent-btn font-bold shadow-xs'
+                      : 'bg-white/90 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 hover:border-[var(--theme-accent)]'
+                  }`}
+                >
+                  <Heart className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span>{isObservantMode ? 'שידוכים / היכרויות' : 'היכרויות'}</span>
+                </button>
+              )}
+
+              {/* Collapsible Public Discovery, FX Rates & Directory Toggle */}
+              <button
+                type="button"
+                onClick={() => setDiscoveryPanelOpen((v) => !v)}
+                aria-expanded={discoveryPanelOpen}
+                className={`h-8 px-3 rounded-full text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border cursor-pointer ${
+                  discoveryPanelOpen
+                    ? 'bg-[var(--theme-accent-soft)] dark:bg-emerald-500/20 border-[var(--theme-accent)]/35 text-[var(--theme-accent-text)] font-bold'
+                    : 'bg-white/90 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-white/10 hover:border-[var(--theme-accent)]'
+                }`}
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span>גילוי ומט״ח</span>
+              </button>
+
+              {/* Compact Topics & Trending Tags Trigger */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSortMenuOpen(false);
+                  setTopicsMenuOpen((v) => !v);
+                }}
+                aria-expanded={topicsMenuOpen}
+                className={`h-8 px-3 rounded-full text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border cursor-pointer ${
+                  topicsMenuOpen || selectedBestOfId !== 'all_best' || ['hub_banners', 'travel_nightlife', 'tech_radar'].includes(feedView)
+                    ? 'bg-[var(--theme-accent-soft)] dark:bg-emerald-500/20 border-[var(--theme-accent)]/35 text-[var(--theme-accent-text)] font-bold'
+                    : 'bg-white/90 dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-white/10 hover:border-[var(--theme-accent)]'
+                }`}
+              >
+                <Hash className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {selectedBestOfId !== 'all_best'
+                    ? BEST_OF_CURATED_INTERESTS.find((b) => b.id === selectedBestOfId)?.labelHe || 'נושאים ותגיות'
+                    : 'נושאים ותגיות'}
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${topicsMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {/* Inline Sort Mode Trigger */}
+              {onChangeSortMode && (() => {
+                const currentSort =
+                  UNIFIED_SORT_MODES.find((m) => m.id === sortMode) || UNIFIED_SORT_MODES[0];
+                const SORT_ICON_MAP: Record<UnifiedFeedSortMode, typeof Sparkles> = {
+                  best: Sparkles,
+                  hot: Flame,
+                  trending: TrendingUp,
+                  new: Clock,
+                  top: Trophy,
+                  rising: Zap,
+                  friends: Users,
+                };
+                const CurrentSortIcon = SORT_ICON_MAP[currentSort.id];
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTopicsMenuOpen(false);
+                      setSortMenuOpen((v) => !v);
+                    }}
+                    aria-expanded={sortMenuOpen}
+                    className="h-8 px-3 rounded-full bg-white/95 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 text-[12.5px] font-semibold text-[var(--theme-accent-text)] inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:border-[var(--theme-accent)] transition-colors cursor-pointer"
+                  >
+                    <CurrentSortIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>מיין: {currentSort.shortHe}</span>
+                    <ChevronDown
+                      className={`w-3 h-3 opacity-80 shrink-0 transition-transform ${
+                        sortMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                );
+              })()}
+
+              {!isSignedIn && (
+                <button
+                  type="button"
+                  onClick={onRequireLogin}
+                  className="h-8 px-3 rounded-full theme-gold-btn text-[12px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  כניסה מהירה
+                </button>
+              )}
+            </div>
+
+            {/* Unclipped Popovers (Sibling to overflow-x-auto strip) */}
+            {topicsMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-10 z-40 w-[min(92vw,320px)] rounded-2xl bg-white/98 dark:bg-[#0c1b16]/98 border border-slate-200/90 dark:border-white/15 shadow-2xl backdrop-blur-md p-3 space-y-2.5"
+              >
+                {liveTrends.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      תגיות ומגמות עכשיו
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {liveTrends.slice(0, 6).map((trend) => {
+                        const dotTone =
+                          trend.beamColor === 'red'
+                            ? 'bg-red-500'
+                            : trend.beamColor === 'yellow'
+                              ? 'bg-amber-400'
+                              : trend.beamColor === 'blue'
+                                ? 'bg-sky-500'
+                                : 'bg-emerald-500';
+                        return (
+                          <button
+                            key={trend.id}
+                            type="button"
+                            onClick={() => {
+                              emitLivingMemorySignal({
+                                text: `${trend.tagHe} ${trend.headlineHe}`,
+                                source: 'feed',
+                              });
+                              setTopicsMenuOpen(false);
+                              onOpenElaboration?.('broker');
+                            }}
+                            title={trend.headlineHe}
+                            className="h-7 px-2.5 rounded-lg bg-[#f4f6f1] dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 hover:border-[var(--theme-accent)] text-[11.5px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 max-w-full truncate"
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotTone}`} />
+                            <span className="truncate">{trend.tagHe}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-white/10">
+                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                    סינון לפי תחום
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {BEST_OF_CURATED_INTERESTS.map((item) => {
+                      const active = selectedBestOfId === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedBestOfId(item.id);
+                            if (feedView === 'hub_banners' || feedView === 'groups') {
+                              setFeedView('open_feed');
+                            }
+                            setTopicsMenuOpen(false);
+                          }}
+                          className={`h-7 px-2.5 rounded-lg text-[11.5px] font-semibold transition-colors ${
+                            active
+                              ? 'theme-accent-btn font-bold'
+                              : 'bg-[#f4f6f1] dark:bg-white/[0.06] text-slate-700 dark:text-slate-200 hover:bg-[#e7ede4] dark:hover:bg-white/12'
+                          }`}
+                        >
+                          {item.labelHe}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-2 border-t border-slate-200/70 dark:border-white/10 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFeedView('hub_banners');
+                      setTopicsMenuOpen(false);
+                    }}
+                    className="h-7 px-2.5 rounded-lg bg-[#f4f6f1] dark:bg-white/[0.06] text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                  >
+                    <LayoutGrid className="w-3 h-3" />
+                    <span>כל המתחמים</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFeedView('travel_nightlife');
+                      setTopicsMenuOpen(false);
+                    }}
+                    className="h-7 px-2.5 rounded-lg bg-[#f4f6f1] dark:bg-white/[0.06] text-[11.5px] font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    בילויים וחו״ל
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFeedView('tech_radar');
+                      setTopicsMenuOpen(false);
+                    }}
+                    className="h-7 px-2.5 rounded-lg bg-[#f4f6f1] dark:bg-white/[0.06] text-[11.5px] font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    רדאר וטק
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {sortMenuOpen && onChangeSortMode && (() => {
+              const SORT_ICON_MAP: Record<UnifiedFeedSortMode, typeof Sparkles> = {
+                best: Sparkles,
+                hot: Flame,
+                trending: TrendingUp,
+                new: Clock,
+                top: Trophy,
+                rising: Zap,
+                friends: Users,
+              };
+              return (
+                <div
+                  role="menu"
+                  aria-label="בחר אופן מיון לפיד"
+                  className="absolute left-0 top-10 z-40 w-[236px] rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#0c1b16]/[0.98] border border-slate-200/90 dark:border-white/15 shadow-2xl backdrop-blur-md p-1.5 space-y-0.5"
+                >
+                  {UNIFIED_SORT_MODES.map((m) => {
+                    const Icon = SORT_ICON_MAP[m.id];
+                    const active = m.id === sortMode;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        onClick={() => {
+                          onChangeSortMode(m.id);
+                          setSortMenuOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-xl text-right flex items-start gap-2 transition-colors ${
+                          active
+                            ? 'bg-emerald-500/20 text-[var(--theme-accent-text)] font-bold'
+                            : 'text-slate-800 dark:text-[#eef5ee] hover:bg-black/5 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--theme-accent-text)]" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold leading-tight">{m.labelHe}</div>
+                          <div className="text-[10.5px] text-slate-500 dark:text-slate-300/80 leading-snug mt-0.5">
+                            {m.descHe}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* 2A. MOBILE ULTRA-SLIM 1-LINE COMPOSER TRIGGER (So Hot Rooms & First Post Start Near the Top) */}
+          <div className="sm:hidden flex items-center gap-2 h-10 px-2.5 rounded-full bg-white/95 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/10">
+            <UserAvatar
+              src={profile?.avatarUrl || ''}
+              name={profile?.displayName || 'אורח'}
+              size="xs"
+            />
+            <button
+              type="button"
+              onClick={onOpenNewPost}
+              className="flex-1 min-w-0 text-right text-[13px] font-normal text-slate-500 dark:text-slate-400 truncate cursor-pointer"
+            >
+              {`על מה את/ה חושב/ת${profile?.displayName ? `, ${profile.displayName}` : ''}?`}
+            </button>
+            <button
+              type="button"
+              onClick={() => (onOpenQuickPost ? onOpenQuickPost('photo') : onOpenNewPost())}
+              aria-label="הוסף תמונה או פוסט מהיר"
+              className="w-8 h-8 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-[var(--theme-accent-text)] shrink-0"
+            >
+              <ImageIcon className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* 2B. DESKTOP COMPACT SINGLE-ROW COMPOSER */}
           <div
             data-bird-perch="composer"
-            className="rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] shadow-xs px-2.5 py-2 space-y-2"
+            className="hidden sm:block rounded-2xl bg-white dark:bg-[var(--portal-surface)] border border-[var(--portal-border)] shadow-xs px-2.5 py-2 space-y-2"
           >
             <div className="flex items-center gap-2">
               <UserAvatar
@@ -1280,7 +1643,7 @@ export function PortalHomeHub({
                 onClick={() => setComposerExpanded(true)}
                 placeholder={`על מה את/ה חושב/ת${profile?.displayName ? `, ${profile.displayName}` : ''}?`}
                 aria-label="על מה את/ה חושב/ת?"
-                className="flex-1 min-w-0 h-8.5 px-3.5 rounded-full bg-[#f2f4ef] dark:bg-[var(--theme-accent-soft)] hover:bg-[#e8ede6] dark:hover:bg-[#18332a] text-right text-xs sm:text-[13px] text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:placeholder:text-slate-400 outline-none cursor-pointer transition-colors"
+                className="flex-1 min-w-0 h-8.5 px-3.5 rounded-full bg-[#f2f4ef] dark:bg-[var(--theme-accent-soft)] hover:bg-[#e8ede6] dark:hover:bg-[#18332a] text-right text-[13px] text-slate-700 dark:text-slate-200 placeholder:text-slate-500 dark:placeholder:text-slate-400 outline-none cursor-pointer transition-colors"
               />
               <div className="flex items-center gap-0.5 shrink-0">
                 <button
@@ -1315,7 +1678,7 @@ export function PortalHomeHub({
                   onClick={() => (onOpenQuickPost ? onOpenQuickPost('music') : onOpenMusicDock?.())}
                   title="שתף מוזיקה"
                   aria-label="שתף מוזיקה"
-                  className="hidden sm:flex w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] items-center justify-center text-[#c79236] dark:text-[#e2b35b] transition-colors"
+                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] flex items-center justify-center text-[#c79236] dark:text-[#e2b35b] transition-colors"
                 >
                   <Music2 className="w-4 h-4" />
                 </button>
@@ -1324,7 +1687,7 @@ export function PortalHomeHub({
                   onClick={() => (onOpenQuickPost ? onOpenQuickPost('question') : onOpenNewPost())}
                   title="שאלה / סקר"
                   aria-label="שאלה / סקר"
-                  className="hidden sm:flex w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] items-center justify-center text-sky-600 dark:text-sky-400 transition-colors"
+                  className="w-8 h-8 rounded-lg hover:bg-[#f2f4ef] dark:hover:bg-[var(--theme-accent-soft)] flex items-center justify-center text-sky-600 dark:text-sky-400 transition-colors"
                 >
                   <HelpCircle className="w-4 h-4" />
                 </button>
@@ -1395,7 +1758,6 @@ export function PortalHomeHub({
                   </div>
                 </div>
 
-                {/* Quick-Post Community Prompts (Hamshush, Post-Army Trip, High School Reunion) */}
                 <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-[#ecefe8]/70 dark:border-[#193028]/70">
                   <span className="text-[10.5px] font-bold text-slate-400 dark:text-slate-500">
                     פוסט מהיר:
@@ -1426,337 +1788,16 @@ export function PortalHomeHub({
             )}
           </div>
 
-          {/* 2. ONE Slim Merged Feed Filter Row (Never Renders חם עכשיו Twice) */}
-          <div className="flex items-center justify-between gap-2">
-            <div
-              role="tablist"
-              aria-label="סינון פיד הפורטל"
-              className="flex items-center gap-1 flex-wrap"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={feedView === 'open_feed' && locationScope === 'all'}
-                onClick={() => {
-                  setFeedView('open_feed');
-                  setLocationScope('all');
-                }}
-                className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  feedView === 'open_feed' && locationScope === 'all'
-                    ? 'theme-accent-btn font-bold shadow-xs'
-                    : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
-                }`}
-              >
-                פיד פתוח
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={locationScope === 'near_me'}
-                onClick={() => {
-                  setFeedView('open_feed');
-                  setLocationScope((prev) => (prev === 'near_me' ? 'all' : 'near_me'));
-                }}
-                className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
-                  locationScope === 'near_me'
-                    ? 'theme-accent-btn font-bold shadow-xs'
-                    : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
-                }`}
-              >
-                <MapPin className="w-3 h-3 shrink-0" />
-                <span>לידי / מקומי</span>
-              </button>
-
-              {FEED_VIEW_TABS.filter((t) => t.id !== 'open_feed').map((tab) => {
-                const active = feedView === tab.id;
-                const dynamicLabel =
-                  tab.id === 'groups' && isObservantMode ? 'חברותות ושיעורים' : tab.labelHe;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      setFeedView(tab.id);
-                      if (tab.id !== 'hot') setLocationScope('all');
-                    }}
-                    className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
-                      active
-                        ? 'theme-accent-btn font-bold shadow-xs'
-                        : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
-                    }`}
-                  >
-                    {tab.id === 'groups' && <Users className="w-3 h-3" />}
-                    {tab.id === 'hot' && <Flame className="w-3 h-3" />}
-                    <span>{dynamicLabel}</span>
-                  </button>
-                );
-              })}
-
-              {/* Values-Oriented Shidduchim / Dating Adaptive Tab */}
-              {isTraditionalOrObservant && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={feedView === 'shidduchim'}
-                  onClick={() => {
-                    if (isObservantMode) {
-                      setFeedView('shidduchim');
-                    } else {
-                      onSelectSubsite('dating');
-                    }
-                  }}
-                  className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
-                    feedView === 'shidduchim'
-                      ? 'theme-accent-btn font-bold shadow-xs'
-                      : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
-                  }`}
-                >
-                  <Heart className="w-3 h-3 text-rose-500" />
-                  <span>{isObservantMode ? 'שידוכים / היכרויות' : 'היכרויות'}</span>
-                </button>
-              )}
-
-              {/* Collapsible Public Discovery, FX Rates & Directory Toggle */}
-              <button
-                type="button"
-                onClick={() => setDiscoveryPanelOpen((v) => !v)}
-                aria-expanded={discoveryPanelOpen}
-                className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border ${
-                  discoveryPanelOpen
-                    ? 'bg-[var(--theme-accent-soft)] dark:bg-emerald-500/20 border-[var(--theme-accent)]/35 text-[var(--theme-accent-text)] font-bold'
-                    : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
-                }`}
-              >
-                <Compass className="w-3 h-3 shrink-0" />
-                <span>גילוי ומט״ח</span>
-              </button>
-
-              {/* Compact Topics & Trending Tags Dropdown */}
-              <div ref={topicsMenuRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setTopicsMenuOpen((v) => !v)}
-                  aria-expanded={topicsMenuOpen}
-                  className={`h-7.5 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1 border ${
-                    topicsMenuOpen || selectedBestOfId !== 'all_best' || ['hub_banners', 'travel_nightlife', 'tech_radar'].includes(feedView)
-                      ? 'bg-[var(--theme-accent-soft)] dark:bg-emerald-500/20 border-[var(--theme-accent)]/35 text-[var(--theme-accent-text)] font-bold'
-                      : 'bg-white/90 dark:bg-[var(--portal-surface)]/90 text-slate-700 dark:text-slate-200 border-[var(--portal-border)] hover:border-[var(--theme-accent)]'
-                  }`}
-                >
-                  <Hash className="w-3 h-3 shrink-0" />
-                  <span>
-                    {selectedBestOfId !== 'all_best'
-                      ? BEST_OF_CURATED_INTERESTS.find((b) => b.id === selectedBestOfId)?.labelHe || 'נושאים ותגיות'
-                      : 'נושאים ותגיות'}
-                  </span>
-                  <ChevronDown className={`w-3 h-3 transition-transform ${topicsMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-
-                {topicsMenuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-9 z-40 w-[290px] sm:w-[320px] rounded-2xl bg-white/95 dark:bg-[#0a1c16]/95 border border-[var(--portal-border)] shadow-xl p-3 space-y-2.5"
-                  >
-                    {/* Trending Hashtags */}
-                    {liveTrends.length > 0 && (
-                      <div className="space-y-1.5">
-                        <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                          תגיות ומגמות עכשיו
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {liveTrends.slice(0, 6).map((trend) => {
-                            const dotTone =
-                              trend.beamColor === 'red'
-                                ? 'bg-red-500'
-                                : trend.beamColor === 'yellow'
-                                  ? 'bg-amber-400'
-                                  : trend.beamColor === 'blue'
-                                    ? 'bg-sky-500'
-                                    : 'bg-emerald-500';
-                            return (
-                              <button
-                                key={trend.id}
-                                type="button"
-                                onClick={() => {
-                                  emitLivingMemorySignal({
-                                    text: `${trend.tagHe} ${trend.headlineHe}`,
-                                    source: 'feed',
-                                  });
-                                  setTopicsMenuOpen(false);
-                                  onOpenElaboration?.('broker');
-                                }}
-                                title={trend.headlineHe}
-                                className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] hover:border-[var(--theme-accent)] text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 max-w-full truncate"
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotTone}`} />
-                                <span className="truncate">{trend.tagHe}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Topic / Vertical Filters */}
-                    <div className="space-y-1.5 pt-2 border-t border-[#ecefe8] dark:border-[#193028]">
-                      <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                        סינון לפי תחום
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {BEST_OF_CURATED_INTERESTS.map((item) => {
-                          const active = selectedBestOfId === item.id;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => {
-                                setSelectedBestOfId(item.id);
-                                if (feedView === 'hub_banners' || feedView === 'groups') {
-                                  setFeedView('open_feed');
-                                }
-                                setTopicsMenuOpen(false);
-                              }}
-                              className={`h-6.5 px-2 rounded-lg text-[11px] font-semibold transition-colors ${
-                                active
-                                  ? 'theme-accent-btn font-bold'
-                                  : 'bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] text-slate-700 dark:text-slate-200 hover:bg-[#e7ede4] dark:hover:bg-[#18352b]'
-                              }`}
-                            >
-                              {item.labelHe}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Extra Views */}
-                    <div className="flex items-center gap-1 pt-2 border-t border-[#ecefe8] dark:border-[#193028] flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFeedView('hub_banners');
-                          setTopicsMenuOpen(false);
-                        }}
-                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-[var(--theme-accent)] inline-flex items-center gap-1"
-                      >
-                        <LayoutGrid className="w-3 h-3" />
-                        <span>כל המתחמים</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFeedView('travel_nightlife');
-                          setTopicsMenuOpen(false);
-                        }}
-                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                      >
-                        בילויים וחו״ל
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFeedView('tech_radar');
-                          setTopicsMenuOpen(false);
-                        }}
-                        className="h-6.5 px-2 rounded-lg bg-[#f4f6f1] dark:bg-[var(--theme-accent-soft)] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                      >
-                        רדאר וטק
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {onChangeSortMode && (() => {
-                const currentSort =
-                  UNIFIED_SORT_MODES.find((m) => m.id === sortMode) || UNIFIED_SORT_MODES[0];
-                const SORT_ICON_MAP: Record<UnifiedFeedSortMode, typeof Sparkles> = {
-                  best: Sparkles,
-                  hot: Flame,
-                  trending: TrendingUp,
-                  new: Clock,
-                  top: Trophy,
-                  rising: Zap,
-                  friends: Users,
-                };
-                const CurrentSortIcon = SORT_ICON_MAP[currentSort.id];
-                return (
-                  <div ref={sortMenuRef} className="relative">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTopicsMenuOpen(false);
-                        setSortMenuOpen((v) => !v);
-                      }}
-                      aria-expanded={sortMenuOpen}
-                      className="h-7.5 px-2.5 rounded-xl bg-white/95 dark:bg-[var(--portal-surface)]/95 border border-[#d6ddd3] dark:border-emerald-700/40 text-xs font-bold text-[var(--theme-accent-text)] inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:border-[var(--theme-accent)] transition-colors"
-                    >
-                      <CurrentSortIcon className="w-3.5 h-3.5 shrink-0" />
-                      <span>מיין לפי: {currentSort.shortHe}</span>
-                      <ChevronDown
-                        className={`w-3 h-3 opacity-80 shrink-0 transition-transform ${
-                          sortMenuOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {sortMenuOpen && (
-                      <div
-                        role="menu"
-                        aria-label="בחר אופן מיון לפיד"
-                        className="absolute left-0 top-9 z-40 w-[230px] rounded-2xl bg-[#f4f8f2]/[0.98] dark:bg-[#081c15]/[0.98] border border-[#c3dac0] dark:border-emerald-700/45 shadow-[0_18px_40px_rgba(2,12,9,0.45)] p-1.5 space-y-0.5"
-                      >
-                        {UNIFIED_SORT_MODES.map((m) => {
-                          const Icon = SORT_ICON_MAP[m.id];
-                          const active = m.id === sortMode;
-                          return (
-                            <button
-                              key={m.id}
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={active}
-                              onClick={() => {
-                                onChangeSortMode(m.id);
-                                setSortMenuOpen(false);
-                              }}
-                              className={`w-full px-2.5 py-2 rounded-xl text-right flex items-start gap-2 transition-colors ${
-                                active
-                                  ? 'bg-emerald-500/20 text-[var(--theme-accent-text)] font-bold'
-                                  : 'text-slate-800 dark:text-[#eef5ee] hover:bg-[var(--theme-accent-soft)]'
-                              }`}
-                            >
-                              <Icon className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--theme-accent-text)]" />
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold leading-tight">{m.labelHe}</div>
-                                <div className="text-[10px] text-slate-500 dark:text-slate-300/80 leading-snug mt-0.5">
-                                  {m.descHe}
-                                </div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {!isSignedIn && (
-                <button
-                  type="button"
-                  onClick={onRequireLogin}
-                  className="h-7.5 px-3 rounded-xl theme-gold-btn text-xs font-bold whitespace-nowrap shrink-0"
-                >
-                  כניסה מהירה
-                </button>
-              )}
-            </div>
-          </div>
+          {/* 2C. Mobile Floating "+" Quick-Post Thumb Action */}
+          <button
+            type="button"
+            onClick={onOpenNewPost}
+            aria-label="פרסם פוסט חדש"
+            title="פרסם פוסט חדש"
+            className="sm:hidden fixed bottom-[76px] left-4 z-30 w-12 h-12 rounded-full theme-accent-btn shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+          >
+            <Plus className="w-6 h-6" />
+          </button>
 
           {/* 4.0 SPACIOUS 2-COLUMN GROUPS / HEVRUTA DIRECTORY */}
           {feedView === 'groups' ? (
@@ -2068,8 +2109,8 @@ export function PortalHomeHub({
               </div>
             </div>
           ) : (
-            /* 4B. RICH OPEN SOCIAL FEED STREAM (Facebook-Style Airy Cards + Anonymous Confession Cards) */
-            <div className="space-y-4">
+            /* 4B. INSTANT-SCROLL ENTERTAINMENT FEED STREAM */
+            <div className="space-y-3">
               {/* Calm Shabbat Quiet Mode Banner + Daily Pasuk & AI Rabbi Card (Traditional / Observant Modes) */}
               {isTraditionalOrObservant && (
                 <>

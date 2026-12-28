@@ -1162,6 +1162,6 @@ export const CONTEXTUAL_TAB_HINTS: Partial<Record<SubsiteId, { target: SubsiteId
   jobs: { target: 'sector51', reasonHe: 'מפרטי AI מקומי וחומרה להייטקיסטים ב-Sector51' },
   dating: { target: 'shlish', reasonHe: 'היכרויות שומרי מסורת ושיעורים בשליש' },
   nightlife: { target: 'proud', reasonHe: 'מסיבות גאווה, עופר ניסים ו-NY House' },
-  schoolsux: { target: 'hevre', reasonHe: 'חפש את הכיתה והתיכון שלך ב-hevre.chatfxp.com' },
+  schoolsux: { target: 'hevre', reasonHe: 'חפש את הכיתה והתיכון שלך ב-chatfxp.com/hevre' },
   tips: { target: 'jobs', reasonHe: 'טיפי גיוס, קו״ח וראיונות עבודה בדרושים' },
 };

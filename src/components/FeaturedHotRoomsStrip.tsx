@@ -1,4 +1,4 @@
-import { Flame, Users } from 'lucide-react';
+import { Flame } from 'lucide-react';
 import { FEATURED_HOT_ROOMS, type FeaturedHotRoom } from '../data/trendingSeed';
 
 interface FeaturedHotRoomsStripProps {
@@ -12,69 +12,86 @@ export function FeaturedHotRoomsStrip({
   activeRoomId,
   onSelectRoom,
   titleHe = 'חדרים חמים עכשיו',
-  compact = false,
 }: FeaturedHotRoomsStripProps) {
   return (
     <section
       dir="rtl"
       aria-label={titleHe}
-      className="rounded-2xl bg-white/95 dark:bg-[#0d1e19]/95 border border-slate-200/90 dark:border-white/10 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.08)] p-3 space-y-2.5"
+      className="space-y-2"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-1.5 min-w-0">
-          <Flame className="w-4 h-4 text-amber-500 shrink-0" />
-          <h2 className="text-xs sm:text-[13.5px] font-display font-extrabold text-slate-900 dark:text-white truncate">
+          <Flame className="w-4 h-4 text-amber-400 shrink-0" />
+          <h2 className="text-[13.5px] sm:text-[14.5px] font-bold tracking-tight text-slate-900 dark:text-white truncate">
             {titleHe}
           </h2>
         </div>
-        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-          6 חדרים פעילים
+        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+          {FEATURED_HOT_ROOMS.length} חדרים חיים · החלק ←
         </span>
       </div>
 
-      <div
-        className={
-          compact
-            ? 'flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5'
-            : 'grid grid-cols-2 sm:grid-cols-3 gap-2'
-        }
-      >
+      {/* Sleek horizontal swipeable row of compact live room cards */}
+      <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1 -mx-0.5 px-0.5">
         {FEATURED_HOT_ROOMS.map((room) => {
           const isActive = activeRoomId === room.id;
+          const isRedPulse = room.pulseTone === 'red';
           return (
             <button
               key={room.id}
               type="button"
               onClick={() => onSelectRoom(room)}
               title={room.subtitleHe}
-              className={`group text-right rounded-xl border px-3 py-2 transition-all cursor-pointer flex flex-col justify-between gap-1 ${
-                compact ? 'min-w-[148px] shrink-0' : 'min-w-0'
-              } ${
+              className={`group relative w-[214px] sm:w-[228px] shrink-0 snap-start text-right rounded-2xl border px-3 py-2.5 transition-all duration-150 cursor-pointer flex flex-col justify-between gap-2 active:scale-[0.98] ${
                 isActive
-                  ? 'border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] shadow-xs'
-                  : 'border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] hover:border-[var(--theme-accent)]/60 hover:bg-white dark:hover:bg-white/[0.07]'
+                  ? 'border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] shadow-sm'
+                  : 'border-slate-200/85 dark:border-white/10 bg-white/95 dark:bg-[#111c18]/95 hover:border-[var(--theme-accent)]/60 hover:bg-white dark:hover:bg-[#162620]'
               }`}
             >
-              <div className="flex items-center justify-between gap-1.5 min-w-0">
-                <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: room.accentHex }}
-                    aria-hidden="true"
-                  />
-                  <span className="text-[12.5px] font-extrabold text-slate-900 dark:text-white truncate group-hover:text-[var(--theme-accent-text)] transition-colors">
+              {/* Top Row: Pulsing Red/Gold Live Dot + Room Title + Stacked Avatars & Count */}
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                    <span
+                      className={`animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                        isRedPulse ? 'bg-rose-500' : 'bg-amber-400'
+                      }`}
+                    />
+                    <span
+                      className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                        isRedPulse ? 'bg-rose-500' : 'bg-amber-400'
+                      }`}
+                    />
+                  </span>
+                  <span className="text-[13.5px] font-bold text-slate-950 dark:text-white truncate group-hover:text-[var(--theme-accent-text)] transition-colors">
                     {room.titleHe}
                   </span>
-                </span>
+                </div>
+
+                {/* Tiny stacked member avatars + live count */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center -space-x-2 space-x-reverse" aria-hidden="true">
+                    {room.previewAvatars.slice(0, 3).map((src, avatarIdx) => (
+                      <img
+                        key={`${room.id}-av-${avatarIdx}`}
+                        src={src}
+                        alt=""
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="w-5 h-5 rounded-full object-cover ring-[1.5px] ring-white dark:ring-[#111c18]"
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[11px] font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                    {room.activeNow}
+                  </span>
+                </div>
               </div>
 
-              <div className="flex items-center justify-between gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400">
-                <span className="truncate">{room.tagHe}</span>
-                <span className="inline-flex items-center gap-0.5 font-mono tabular-nums font-bold text-slate-600 dark:text-slate-300 shrink-0">
-                  <Users className="w-2.5 h-2.5 shrink-0" />
-                  {room.activeNow}
-                </span>
-              </div>
+              {/* 1-line intriguing live hook */}
+              <p className="text-[12px] font-medium leading-snug text-slate-600 dark:text-slate-300 truncate">
+                {room.liveHookHe}
+              </p>
             </button>
           );
         })}

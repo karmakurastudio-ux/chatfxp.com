@@ -35,7 +35,7 @@ export function ApplyModeratorModal({
       return {
         id: 'chat',
         shortLabelHe: 'חדרי הצ׳אט החיים',
-        subdomain: 'chat.chatfxp.com',
+        subdomain: 'chatfxp.com/chat',
       };
     }
     return SUBSITES.find((s) => s.id === subsite) || SUBSITES[0];

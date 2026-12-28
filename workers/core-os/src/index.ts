@@ -326,8 +326,8 @@ export default {
         for (const ev of list) {
           if (!ev?.type) continue;
           const res = await stub.ingestEvent(siteId, userId, ev, url.origin);
-          allEvents.push(...res.events);
-          stage = res.stage;
+          if (Array.isArray(res?.events)) allEvents.push(...res.events);
+          stage = res?.stage ?? stage;
         }
         const wsProto = url.protocol === 'https:' ? 'wss:' : 'ws:';
         const wsUrl = `${wsProto}//${url.host}/api/core/ws?siteId=${encodeURIComponent(siteId)}&sessionId=${encodeURIComponent(first.sessionId || userId)}&userId=${encodeURIComponent(userId)}`;

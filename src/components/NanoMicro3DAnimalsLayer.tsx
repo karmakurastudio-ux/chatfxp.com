@@ -586,16 +586,23 @@ function buildNanoAnimalMesh(kind: AnimalKind): {
 }
 
 function scanSafePerchTargets(width: number, height: number): PerchTarget[] {
-  const bottomRimY = Math.max(120, height - (width < 768 ? 72 : 66));
-  const targets: PerchTarget[] = [
-    // Outer top-bar corner perches — hummingbird only
-    { x: Math.max(48, width * 0.1), y: 34, minX: 24, maxX: Math.max(120, width * 0.22), label: 'top_sky' },
-    { x: Math.max(160, width * 0.9), y: 34, minX: Math.max(140, width * 0.78), maxX: Math.max(180, width - 24), label: 'top_sky' },
-    // Bottom bar rim targets — ground critters only
-    { x: Math.max(48, width * 0.12), y: bottomRimY, minX: 28, maxX: Math.max(120, width * 0.3), label: 'bottom_rim' },
-    { x: Math.max(120, width * 0.48), y: bottomRimY, minX: Math.max(80, width * 0.34), maxX: Math.max(180, width * 0.66), label: 'bottom_rim' },
-    { x: Math.max(160, width * 0.86), y: bottomRimY, minX: Math.max(140, width * 0.7), maxX: Math.max(180, width - 28), label: 'bottom_rim' },
-  ];
+  const isMobile = width < 768;
+  const bottomRimY = Math.max(120, height - (isMobile ? 74 : 66));
+  const targets: PerchTarget[] = isMobile
+    ? [
+        // Mobile: strictly outer screen corners/edges so critters never block feed text or posts
+        { x: 24, y: 26, minX: 16, maxX: 44, label: 'top_sky' },
+        { x: Math.max(120, width - 24), y: 26, minX: Math.max(100, width - 44), maxX: Math.max(120, width - 16), label: 'top_sky' },
+        { x: 22, y: bottomRimY, minX: 16, maxX: 42, label: 'bottom_rim' },
+        { x: Math.max(120, width - 22), y: bottomRimY, minX: Math.max(100, width - 42), maxX: Math.max(120, width - 16), label: 'bottom_rim' },
+      ]
+    : [
+        // Desktop: outer top-bar corner perches & bottom rim edges
+        { x: Math.max(48, width * 0.08), y: 34, minX: 24, maxX: Math.max(120, width * 0.18), label: 'top_sky' },
+        { x: Math.max(160, width * 0.92), y: 34, minX: Math.max(140, width * 0.82), maxX: Math.max(180, width - 24), label: 'top_sky' },
+        { x: Math.max(48, width * 0.1), y: bottomRimY, minX: 28, maxX: Math.max(120, width * 0.24), label: 'bottom_rim' },
+        { x: Math.max(160, width * 0.9), y: bottomRimY, minX: Math.max(140, width * 0.76), maxX: Math.max(180, width - 28), label: 'bottom_rim' },
+      ];
   // On wide desktop screens, also scan outer aside top rims (strictly away from central reading feed)
   if (width >= 1280) {
     try {

@@ -389,7 +389,7 @@ async function fetchRedditItems(): Promise<LiveFetchedItem[]> {
 
   const out: LiveFetchedItem[] = [];
   for (const r of settled) {
-    if (r.status === 'fulfilled') out.push(...r.value);
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) out.push(...r.value);
   }
   return out;
 }
@@ -489,12 +489,12 @@ export async function fetchMultiSourceLiveFeed(forceRefresh = false): Promise<Mu
     fetchTrendingMarketsItem(),
   ]);
 
-  const israel = israelRes.status === 'fulfilled' ? israelRes.value : [];
-  const wiki = wikiRes.status === 'fulfilled' ? wikiRes.value : [];
-  const space = spaceRes.status === 'fulfilled' ? spaceRes.value : [];
-  const hn = hnRes.status === 'fulfilled' ? hnRes.value : [];
-  const reddit = redditRes.status === 'fulfilled' ? redditRes.value : [];
-  const markets = marketsRes.status === 'fulfilled' ? marketsRes.value : [];
+  const israel = israelRes.status === 'fulfilled' && Array.isArray(israelRes.value) ? israelRes.value : [];
+  const wiki = wikiRes.status === 'fulfilled' && Array.isArray(wikiRes.value) ? wikiRes.value : [];
+  const space = spaceRes.status === 'fulfilled' && Array.isArray(spaceRes.value) ? spaceRes.value : [];
+  const hn = hnRes.status === 'fulfilled' && Array.isArray(hnRes.value) ? hnRes.value : [];
+  const reddit = redditRes.status === 'fulfilled' && Array.isArray(redditRes.value) ? redditRes.value : [];
+  const markets = marketsRes.status === 'fulfilled' && Array.isArray(marketsRes.value) ? marketsRes.value : [];
 
   const loadedSources: string[] = [];
   if (israel.length > 0) loadedSources.push('חדשות ישראל');
