@@ -305,11 +305,12 @@ import { readLocalAvatarOverride, saveLocalAvatarOverride } from './data/illustr
 import { getDynamicOnlinePresence } from './utils/onlinePresence';
 import { PetCompanionPopover } from './components/PetCompanionPopover';
 import {
-  COMPANION_PET_BY_ID,
   emitPetCuddle,
   emitPetHappyHop,
   emitPetPlayToss,
+  getCompanionPetSpec,
   loadSavedPetChoice,
+  normalizeCompanionPetId,
   savePetChoice,
   type CompanionPetId,
 } from './utils/petCompanion';
@@ -5048,6 +5049,7 @@ export function App() {
         circleMessages={socialCircle.state.messages}
         circleMessagesByRoom={socialCircle.state.messagesByRoom}
         circleTyping={socialCircle.typingIndicator}
+        quotaFallbackActive={socialCircle.quotaFallbackActive}
         onUserTypingSignal={socialCircle.signalUserTyping}
         onUserChatInteraction={(msgText, meta) => {
           void sendCoreOsEvent('chat_message', {
@@ -5070,6 +5072,8 @@ export function App() {
             threadId: meta.roomId,
             userId: authUser?.uid || otpSession?.user.uid || null,
             lockedPersonaId: circleTargetId,
+            chamberId: meta.chamberId,
+            overridePersona: meta.chamberPersona || null,
             recentMessages: meta.recentMessages,
           });
         }}
@@ -5767,6 +5771,15 @@ export function App() {
       }
       return next;
     });
+  }, []);
+
+  const handleEnsureCrittersVisible = useCallback(() => {
+    setCrittersVisible(true);
+    try {
+      window.localStorage.setItem('chatfxp-jungle-critters-v1', '1');
+    } catch {
+      // ignore
+    }
   }, []);
 
   const handleJoinHeadsetAudio = useCallback(() => {
@@ -7729,7 +7742,7 @@ export function App() {
                   className="min-h-[48px] px-3 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2.5 text-right"
                 >
                   <span aria-hidden="true" className="text-sm leading-none">
-                    {COMPANION_PET_BY_ID[petId].emoji}
+                    {getCompanionPetSpec(petId).emoji}
                   </span>
                   <span>פנק חיה · בחר ושחק</span>
                 </button>
@@ -8045,7 +8058,7 @@ export function App() {
               title="החבר הקטן שלי — החלף חיה או זרוק פינוק"
             >
               <span aria-hidden="true" className="text-base leading-none">
-                {crittersVisible ? COMPANION_PET_BY_ID[petId].emoji : '🥭'}
+                {crittersVisible ? getCompanionPetSpec(petId).emoji : '🥭'}
               </span>
               <span className="hidden xl:inline">פנק חיה</span>
             </button>
@@ -8271,15 +8284,24 @@ export function App() {
         anchorEl={dockPetBtnRef.current}
         petId={petId}
         onSelectPet={(nextPet) => {
-          setPetId(nextPet);
-          savePetChoice(nextPet);
+          const safePet = normalizeCompanionPetId(nextPet);
+          handleEnsureCrittersVisible();
+          setPetId(safePet);
+          savePetChoice(safePet);
           setPetCombo(0);
           emitPetHappyHop();
         }}
         petVisible={crittersVisible}
         onTogglePetVisible={handleToggleCritters}
-        onThrowTreat={(treat) => emitPetPlayToss(treat)}
-        onPetCuddle={() => emitPetCuddle()}
+        onEnsurePetVisible={handleEnsureCrittersVisible}
+        onThrowTreat={(treat) => {
+          handleEnsureCrittersVisible();
+          emitPetPlayToss(treat);
+        }}
+        onPetCuddle={() => {
+          handleEnsureCrittersVisible();
+          emitPetCuddle();
+        }}
         comboCount={petCombo}
       />
       <JungleCrittersBar

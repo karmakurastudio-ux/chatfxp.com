@@ -1,4 +1,14 @@
-export type CompanionPetId = 'dog' | 'cat' | 'bird' | 'capybara' | 'fox' | 'red_panda';
+export type CompanionPetId =
+  | 'dog'
+  | 'cat'
+  | 'bird'
+  | 'capybara'
+  | 'fox'
+  | 'red_panda'
+  | 'pigeon'
+  | 'owl'
+  | 'bat'
+  | 'hamster';
 export type CompanionTreatId = 'mango' | 'toy' | 'coffee';
 export type CompanionMoodId = 'calm' | 'music' | 'cozy' | 'nightlife' | 'sleepy' | 'happy';
 
@@ -53,6 +63,34 @@ export const COMPANION_PET_SPECS: readonly CompanionPetSpec[] = [
     emoji: '🐾',
     accentClass: 'text-rose-600 dark:text-rose-300',
   },
+  {
+    id: 'pigeon',
+    shortLabelHe: 'יונה',
+    nameHe: 'שלום · יונת עיר',
+    emoji: '🕊️',
+    accentClass: 'text-slate-600 dark:text-slate-300',
+  },
+  {
+    id: 'owl',
+    shortLabelHe: 'ינשוף',
+    nameHe: 'תנשמת · ינשוף לילה',
+    emoji: '🦉',
+    accentClass: 'text-amber-700 dark:text-amber-200',
+  },
+  {
+    id: 'bat',
+    shortLabelHe: 'עטלף',
+    nameHe: 'נוקס · עטלף לילה',
+    emoji: '🦇',
+    accentClass: 'text-indigo-600 dark:text-indigo-300',
+  },
+  {
+    id: 'hamster',
+    shortLabelHe: 'אוגר',
+    nameHe: 'ג׳ינג׳י · אוגר זריז',
+    emoji: '🐹',
+    accentClass: 'text-amber-600 dark:text-amber-300',
+  },
 ] as const;
 
 export const COMPANION_PET_BY_ID: Record<CompanionPetId, CompanionPetSpec> = {
@@ -62,9 +100,77 @@ export const COMPANION_PET_BY_ID: Record<CompanionPetId, CompanionPetSpec> = {
   capybara: COMPANION_PET_SPECS[3],
   fox: COMPANION_PET_SPECS[4],
   red_panda: COMPANION_PET_SPECS[5],
+  pigeon: COMPANION_PET_SPECS[6],
+  owl: COMPANION_PET_SPECS[7],
+  bat: COMPANION_PET_SPECS[8],
+  hamster: COMPANION_PET_SPECS[9],
 };
 
-const VALID_PET_IDS = new Set<string>(COMPANION_PET_SPECS.map((spec) => spec.id));
+const COMPANION_PET_ALIAS_MAP: Record<string, CompanionPetId> = {
+  dog: 'dog',
+  'כלב': 'dog',
+  'מיילו': 'dog',
+  cat: 'cat',
+  'חתול': 'cat',
+  'חתולה': 'cat',
+  'לונה': 'cat',
+  bird: 'bird',
+  'ציפור': 'bird',
+  'צוף': 'bird',
+  capybara: 'capybara',
+  'קפיברה': 'capybara',
+  'צ׳יל': 'capybara',
+  fox: 'fox',
+  'שועל': 'fox',
+  'שוקו': 'fox',
+  red_panda: 'red_panda',
+  'red-panda': 'red_panda',
+  redpanda: 'red_panda',
+  'פנדה אדומה': 'red_panda',
+  'פנדה': 'red_panda',
+  'רובי': 'red_panda',
+  pigeon: 'pigeon',
+  dove: 'pigeon',
+  'יונה': 'pigeon',
+  'שלום': 'pigeon',
+  owl: 'owl',
+  'ינשוף': 'owl',
+  'תנשמת': 'owl',
+  bat: 'bat',
+  'עטלף': 'bat',
+  'נוקס': 'bat',
+  hamster: 'hamster',
+  'אוגר': 'hamster',
+  'ג׳ינג׳י': 'hamster',
+};
+
+const FLYING_COMPANION_IDS = new Set<CompanionPetId>(['bird', 'pigeon', 'owl', 'bat']);
+
+export function normalizeCompanionPetId(raw: unknown): CompanionPetId {
+  if (typeof raw !== 'string') return 'dog';
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned) return 'dog';
+  const direct = COMPANION_PET_ALIAS_MAP[cleaned];
+  if (direct) return direct;
+  const normalizedSlug = cleaned.replace(/[\s-]+/g, '_');
+  const fromSlug = COMPANION_PET_ALIAS_MAP[normalizedSlug];
+  if (fromSlug) return fromSlug;
+  const prefix = cleaned.split('·')[0]?.trim();
+  if (prefix && COMPANION_PET_ALIAS_MAP[prefix]) {
+    return COMPANION_PET_ALIAS_MAP[prefix];
+  }
+  return 'dog';
+}
+
+export function getCompanionPetSpec(raw: unknown): CompanionPetSpec {
+  const id = normalizeCompanionPetId(raw);
+  return COMPANION_PET_BY_ID[id] ?? COMPANION_PET_SPECS[0];
+}
+
+export function isFlyingCompanionPet(raw: unknown): boolean {
+  return FLYING_COMPANION_IDS.has(normalizeCompanionPetId(raw));
+}
+
 const PET_CHOICE_STORAGE_KEY = 'chatfxp-pet-choice-v1';
 const PET_XP_STORAGE_KEY = 'chatfxp-pet-xp-v1';
 export const PET_XP_PER_LEVEL = 40;
@@ -73,17 +179,17 @@ export function loadSavedPetChoice(): CompanionPetId {
   if (typeof window === 'undefined') return 'dog';
   try {
     const saved = window.localStorage.getItem(PET_CHOICE_STORAGE_KEY);
-    if (saved && VALID_PET_IDS.has(saved)) return saved as CompanionPetId;
+    if (saved) return normalizeCompanionPetId(saved);
   } catch {
     // ignore storage errors
   }
   return 'dog';
 }
 
-export function savePetChoice(petId: CompanionPetId): void {
+export function savePetChoice(petId: CompanionPetId | string): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(PET_CHOICE_STORAGE_KEY, petId);
+    window.localStorage.setItem(PET_CHOICE_STORAGE_KEY, normalizeCompanionPetId(petId));
   } catch {
     // ignore storage errors
   }
@@ -157,10 +263,10 @@ export function subscribePetXp(handler: (totalXp: number) => void): () => void {
 }
 
 export function buildPetTreatMessage(
-  petId: CompanionPetId,
+  petId: CompanionPetId | string,
   treat: 'coffee' | 'mango',
 ): string {
-  const petFirstName = COMPANION_PET_BY_ID[petId].nameHe.split(' · ')[0];
+  const petFirstName = getCompanionPetSpec(petId).nameHe.split(' · ')[0];
   if (treat === 'coffee') {
     return `☕ שלחתי את ${petFirstName} אליך עם כוס קפה חמה! מה שלומך היום?`;
   }

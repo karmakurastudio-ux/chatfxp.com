@@ -37,6 +37,8 @@ import {
   UserPlus,
   Users,
   Video,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -61,7 +63,12 @@ import {
   RichContentRenderer,
 } from './RichContentTools';
 import { VoiceMicButton } from './SpeechControls';
-import type { SpeechLang } from '../utils/webSpeech';
+import {
+  getHebrewVoiceStatus,
+  speakChamberReply,
+  stopTts,
+  type SpeechLang,
+} from '../utils/webSpeech';
 import {
   buildQuickOpenersForMatch,
   findSimulatedProfile,
@@ -128,6 +135,7 @@ interface RealTimeChatPanelProps {
   circleMessages?: CircleChatMessage[];
   circleMessagesByRoom?: Record<string, CircleChatMessage[]>;
   circleTyping?: CircleTypingIndicator | null;
+  quotaFallbackActive?: boolean;
   onUserTypingSignal?: () => void;
   onUserChatInteraction?: (
     text: string,
@@ -136,6 +144,15 @@ interface RealTimeChatPanelProps {
       roomType: ChatRoom['type'];
       isPersonalDm: boolean;
       targetUid?: string;
+      chamberId?: string;
+      personaId?: string;
+      chamberPersona?: {
+        id: string;
+        nameHe: string;
+        roleHe: string;
+        cityHe?: string;
+        gender?: 'f' | 'm';
+      };
       recentMessages: Array<{
         role: 'user' | 'assistant';
         senderId: string;
@@ -146,10 +163,81 @@ interface RealTimeChatPanelProps {
   ) => void;
 }
 
+type ChatChamberId = 'general' | 'mystics' | 'nightlife' | 'ideas' | 'warm';
+
+interface ChatChamberSpec {
+  id: ChatChamberId;
+  labelHe: string;
+  personaId: string;
+  personaNameHe: string;
+  personaRoleHe: string;
+  personaCityHe: string;
+  personaGender: 'f' | 'm';
+}
+
+const CHAT_CHAMBERS: readonly ChatChamberSpec[] = [
+  {
+    id: 'general',
+    labelHe: 'לובי',
+    personaId: 'circle-noa',
+    personaNameHe: 'נועה',
+    personaRoleHe: 'הקשבה, חום ושיחות פתוחות',
+    personaCityHe: 'תל אביב',
+    personaGender: 'f',
+  },
+  {
+    id: 'mystics',
+    labelHe: 'מיסטיקה',
+    personaId: 'mystics-oracle',
+    personaNameHe: 'אליאור · לשכת המיסטיקה',
+    personaRoleHe: 'שיחות אסטרולוגיה, סמלים, חלומות ורוחניות רגועה',
+    personaCityHe: 'צפת',
+    personaGender: 'm',
+  },
+  {
+    id: 'nightlife',
+    labelHe: 'מוזיקה',
+    personaId: 'circle-maya',
+    personaNameHe: 'מאיה',
+    personaRoleHe: 'מוזיקה, סטים ולילה',
+    personaCityHe: 'חיפה',
+    personaGender: 'f',
+  },
+  {
+    id: 'ideas',
+    labelHe: 'רעיונות',
+    personaId: 'circle-omer',
+    personaNameHe: 'עומר',
+    personaRoleHe: 'סיעור מוחות, טק ורעיונות חדים',
+    personaCityHe: 'ירושלים',
+    personaGender: 'm',
+  },
+  {
+    id: 'warm',
+    labelHe: 'שיחה',
+    personaId: 'circle-daniel',
+    personaNameHe: 'דניאל',
+    personaRoleHe: 'קלילות, הומור ושיחת ערב',
+    personaCityHe: 'רמת גן',
+    personaGender: 'm',
+  },
+] as const;
+
 const FRIENDS_STORAGE_KEY = 'chatfxp-friends-v1';
 const CHAT_REACTIONS_KEY = 'chatfxp-chat-reactions-v1';
 const CHAT_EDITS_KEY = 'chatfxp-chat-edits-v1';
+const CHAMBER_VOICE_STORAGE_KEY = 'chatfxp-chamber-voice-v1';
 const QUICK_REACTIONS = ['🔥', '😂', '❤️', '👍'] as const;
+
+function loadChamberVoicePrefs(): Record<string, boolean> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(CHAMBER_VOICE_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
 
 interface FailedChatMessage {
   id: string;
@@ -225,6 +313,7 @@ export function RealTimeChatPanel({
   circleMessages = [],
   circleMessagesByRoom,
   circleTyping = null,
+  quotaFallbackActive = false,
   onUserTypingSignal,
   onUserChatInteraction,
 }: RealTimeChatPanelProps) {
@@ -260,6 +349,11 @@ export function RealTimeChatPanel({
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [speechLang, setSpeechLang] = useState<SpeechLang>('he-IL');
   const [interimDictation, setInterimDictation] = useState('');
+  const [activeChamberId, setActiveChamberId] = useState<ChatChamberId>('general');
+  const [chamberVoiceMap, setChamberVoiceMap] =
+    useState<Record<string, boolean>>(loadChamberVoicePrefs);
+  const [voiceFallbackNotice, setVoiceFallbackNotice] = useState<string | null>(null);
+  const lastSpokenReplyIdRef = useRef<string>('');
   const [friendSearch, setFriendSearch] = useState('');
   const [friendUids, setFriendUids] = useState<Set<string>>(loadFriends);
   const [msgReactions, setMsgReactions] =
@@ -870,6 +964,9 @@ export function RealTimeChatPanel({
       setFailedMessages((prev) => prev.filter((f) => f.id !== retryId));
     }
 
+    const activeChamber =
+      CHAT_CHAMBERS.find((c) => c.id === activeChamberId) || CHAT_CHAMBERS[0];
+
     const buildInteractionMeta = () => {
       const dmTargetUid = isSimRoom
         ? getSimTargetUidFromRoomId(activeRoom.id) || undefined
@@ -894,6 +991,18 @@ export function RealTimeChatPanel({
         roomType: activeRoom.type,
         isPersonalDm,
         targetUid: dmTargetUid,
+        chamberId: isPersonalDm ? undefined : activeChamber.id,
+        personaId: isPersonalDm ? undefined : activeChamber.personaId,
+        chamberPersona:
+          isPersonalDm || activeChamber.id === 'general'
+            ? undefined
+            : {
+                id: activeChamber.personaId,
+                nameHe: activeChamber.personaNameHe,
+                roleHe: activeChamber.personaRoleHe,
+                cityHe: activeChamber.personaCityHe,
+                gender: activeChamber.personaGender,
+              },
         recentMessages: priorTurns.slice(-8),
       };
     };
@@ -1010,6 +1119,53 @@ export function RealTimeChatPanel({
     e.preventDefault();
     await sendMessageText(inputText);
   };
+
+  const activeChamber =
+    CHAT_CHAMBERS.find((c) => c.id === activeChamberId) || CHAT_CHAMBERS[0];
+  const chamberVoiceEnabled = Boolean(chamberVoiceMap[activeChamber.id]);
+
+  const toggleActiveChamberVoice = () => {
+    const nextEnabled = !chamberVoiceEnabled;
+    setChamberVoiceMap((prev) => {
+      const next = { ...prev, [activeChamber.id]: nextEnabled };
+      try {
+        window.localStorage.setItem(CHAMBER_VOICE_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+
+    if (!nextEnabled) {
+      stopTts();
+      setVoiceFallbackNotice(null);
+      return;
+    }
+
+    const heStatus = getHebrewVoiceStatus();
+    if (heStatus === 'unsupported') {
+      setVoiceFallbackNotice('הדפדפן לא תומך בהקראה קולית — ממשיכים בטקסט.');
+    } else if (heStatus === 'missing') {
+      setVoiceFallbackNotice('אין קול עברי טבעי במכשיר — מוצג מענה בטקסט בלבד.');
+    } else {
+      setVoiceFallbackNotice(null);
+    }
+  };
+
+  // Auto-read latest incoming reply in the active chamber when per-chamber browser voice is ON (Zero-Neuron Default: OFF)
+  useEffect(() => {
+    if (!chamberVoiceEnabled || tab !== 'topic' || isPersonalDm) return;
+    const roomId = activeRoom?.id;
+    if (!roomId) return;
+    const roomCircleMsgs = (circleMessagesByRoom && circleMessagesByRoom[roomId]) || [];
+    const latest = roomCircleMsgs[roomCircleMsgs.length - 1];
+    if (!latest || !latest.text || latest.id === lastSpokenReplyIdRef.current) return;
+    lastSpokenReplyIdRef.current = latest.id;
+    const res = speakChamberReply({ id: latest.id, text: latest.text, lang: speechLang });
+    if (res.fallbackNoticeHe) {
+      setVoiceFallbackNotice(res.fallbackNoticeHe);
+    }
+  }, [chamberVoiceEnabled, tab, isPersonalDm, activeRoom?.id, circleMessagesByRoom, speechLang]);
 
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1128,14 +1284,14 @@ export function RealTimeChatPanel({
       </div>
 
       {/* Mode Switcher: Topic Rooms | Direct Messages | Friends Directory */}
-      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1 bg-slate-50/70 dark:bg-slate-900/50">
+      <div className="px-2.5 py-1.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-1 bg-slate-50/70 dark:bg-slate-900/50">
         <button
           type="button"
           onClick={() => setTab('topic')}
-          className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+          className={`flex-1 py-1 px-2 rounded-[3px] text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
             tab === 'topic'
-              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200/90 dark:border-slate-700'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           <Hash className="w-3.5 h-3.5" />
@@ -1144,10 +1300,10 @@ export function RealTimeChatPanel({
         <button
           type="button"
           onClick={() => setTab('direct')}
-          className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+          className={`flex-1 py-1 px-2 rounded-[3px] text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
             tab === 'direct'
-              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200/90 dark:border-slate-700'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           <MessageCircle className="w-3.5 h-3.5" />
@@ -1156,16 +1312,90 @@ export function RealTimeChatPanel({
         <button
           type="button"
           onClick={() => setTab('friends')}
-          className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+          className={`flex-1 py-1 px-2 rounded-[3px] text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
             tab === 'friends'
-              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-              : 'text-slate-600 dark:text-slate-400'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200/90 dark:border-slate-700'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           <Users className="w-3.5 h-3.5" />
           חברים ({communityMembers.filter((m) => m.isOnline).length})
         </button>
       </div>
+
+      {/* Slim RTL Chambers Strip (includes mystics) + Per-Chamber Browser Voice Toggle */}
+      {tab === 'topic' && (
+        <div
+          dir="rtl"
+          className="px-2.5 py-1.5 border-b border-slate-200/75 dark:border-slate-800/90 bg-white dark:bg-[#071310] flex items-center justify-between gap-2 shrink-0"
+        >
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
+            {CHAT_CHAMBERS.map((chamber) => {
+              const selected = chamber.id === activeChamber.id;
+              return (
+                <button
+                  key={chamber.id}
+                  type="button"
+                  data-chamber-id={chamber.id}
+                  onClick={() => {
+                    setActiveChamberId(chamber.id);
+                    setVoiceFallbackNotice(null);
+                  }}
+                  aria-pressed={selected}
+                  className={`px-2 py-0.5 rounded-[3px] text-[11px] whitespace-nowrap transition-colors cursor-pointer border ${
+                    selected
+                      ? 'border-emerald-700/45 dark:border-emerald-400/45 bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200 font-semibold'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-white/[0.05]'
+                  }`}
+                >
+                  {chamber.labelHe}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleActiveChamberVoice}
+            aria-pressed={chamberVoiceEnabled}
+            title={
+              chamberVoiceEnabled
+                ? `קול דפדפן פעיל בלשכת ${activeChamber.labelHe} — לחץ לכיבוי`
+                : `הפעל הקראה קולית מהדפדפן בלשכת ${activeChamber.labelHe}`
+            }
+            className={`shrink-0 h-6 px-1.5 rounded-[3px] border text-[10.5px] inline-flex items-center gap-1 transition-colors cursor-pointer ${
+              chamberVoiceEnabled
+                ? 'border-emerald-600/40 bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 font-medium'
+                : 'border-slate-200/80 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            {chamberVoiceEnabled ? (
+              <Volume2 className="w-3 h-3 shrink-0" />
+            ) : (
+              <VolumeX className="w-3 h-3 shrink-0" />
+            )}
+            <span className="hidden sm:inline">{chamberVoiceEnabled ? 'קול פעיל' : 'קול'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Quiet Hebrew Voice Fallback Notice (only shown when toggled ON and device lacks a Hebrew voice) */}
+      {voiceFallbackNotice && tab === 'topic' && (
+        <div
+          dir="rtl"
+          className="px-3 py-1 border-b border-slate-200/70 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-slate-400 shrink-0"
+        >
+          <span className="truncate">{voiceFallbackNotice}</span>
+          <button
+            type="button"
+            onClick={() => setVoiceFallbackNotice(null)}
+            aria-label="סגור הודעת קול"
+            className="p-0.5 hover:text-slate-800 dark:hover:text-slate-200 shrink-0 cursor-pointer"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
 
       {/* Create Room Inline Form */}
       {creatingRoom && (
@@ -1849,10 +2079,21 @@ export function RealTimeChatPanel({
             </div>
           )}
 
+          {/* Quiet, non-intrusive indicator when backend returns quota_fallback */}
+          {quotaFallbackActive && tab === 'topic' && (
+            <div
+              dir="rtl"
+              data-quota-fallback="true"
+              className="px-3 py-1 border-t border-slate-200/70 dark:border-slate-800/90 bg-slate-50/70 dark:bg-[#091814] text-[10.5px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2"
+            >
+              <span>מצב מענה מקומי · לשכת {activeChamber.labelHe}</span>
+            </div>
+          )}
+
           {/* Message Composer with Zero-API Voice Write (STT) & @Mention Picker */}
           <form
             onSubmit={handleSend}
-            className="relative p-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1 bg-slate-50/60 dark:bg-slate-900/40"
+            className="relative p-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1 bg-slate-50/60 dark:bg-slate-900/40"
           >
             <ProfileMentionPicker
               value={inputText}
@@ -1874,37 +2115,37 @@ export function RealTimeChatPanel({
               onClick={() => setChatTool(chatTool === 'mention' ? 'none' : 'mention')}
               aria-label="תייג חבר/ה עם @"
               title="תייג פרופיל מהקהילה (@)"
-              className={`h-9 w-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              className={`h-8 w-7 rounded-[3px] flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                 chatTool === 'mention'
                   ? 'bg-[#0f5e43] text-white'
                   : 'text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800'
               }`}
             >
-              <AtSign className="w-4 h-4" />
+              <AtSign className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setChatTool(chatTool === 'emoji' ? 'none' : 'emoji')}
               aria-label="בחר אימוג׳י"
-              className={`h-9 w-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              className={`h-8 w-7 rounded-[3px] flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                 chatTool === 'emoji'
                   ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
                   : 'text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800'
               }`}
             >
-              <Smile className="w-4 h-4" />
+              <Smile className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setChatTool(chatTool === 'gif' ? 'none' : 'gif')}
               aria-label="שלח GIF"
-              className={`h-9 w-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              className={`h-8 w-7 rounded-[3px] flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                 chatTool === 'gif'
                   ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
                   : 'text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800'
               }`}
             >
-              <Film className="w-4 h-4" />
+              <Film className="w-3.5 h-3.5" />
             </button>
             <input
               type="text"
@@ -1915,12 +2156,12 @@ export function RealTimeChatPanel({
                 isSimRoom
                   ? `כתוב/י הודעה אל ${activeRoom?.name || ''} — יענו לך בעברית תוך שנייה...`
                   : currentUid
-                    ? 'הודעה, תיוג @שם או קישור Spotify/YouTube...'
+                    ? `כתוב/י בלשכת ${activeChamber.labelHe} או תייג @שם...`
                     : activeRoom?.type === 'topic'
-                      ? 'כתוב/י הודעה בחדר — עונים כאן בזמן אמת...'
+                      ? `כתוב/י הודעה בלשכת ${activeChamber.labelHe}...`
                       : 'התחבר עם Google כדי לשלוח הודעות'
               }
-              className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-[#0f261e] border border-[#d5e2d2] dark:border-emerald-900/55 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              className="flex-1 h-8 px-2.5 rounded-[3px] bg-white dark:bg-[#0f261e] border border-[#d5e2d2] dark:border-emerald-900/55 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600 dark:focus:border-emerald-400"
             />
             <VoiceMicButton
               lang={speechLang}
@@ -1941,9 +2182,9 @@ export function RealTimeChatPanel({
                   !inputText.trim())
               }
               aria-label="שלח הודעה"
-              className="h-9 w-9 rounded-xl bg-slate-900 dark:bg-white hover:opacity-90 disabled:opacity-45 text-white dark:text-slate-900 flex items-center justify-center shrink-0 transition-opacity"
+              className="h-8 w-8 rounded-[3px] bg-slate-900 dark:bg-white hover:opacity-90 disabled:opacity-45 text-white dark:text-slate-900 flex items-center justify-center shrink-0 transition-opacity cursor-pointer"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-3.5 h-3.5" />
             </button>
           </form>
         </>

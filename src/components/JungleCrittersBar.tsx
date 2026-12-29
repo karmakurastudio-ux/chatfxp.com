@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AmbientWeatherCue, DayPhase } from '../hooks/useSmartAmbientWindow';
 import {
   addPetXp,
-  COMPANION_PET_BY_ID,
+  getCompanionPetSpec,
+  isFlyingCompanionPet,
+  normalizeCompanionPetId,
   subscribePetCuddle,
   subscribePetHappyHop,
   subscribePetPlayToss,
@@ -441,6 +443,177 @@ function SinglePetSvg({
     );
   }
 
+  if (petId === 'pigeon') {
+    const wingFlap = moving ? Math.sin(phase * 3.1) * 4.8 : isMusic ? Math.sin(phase * 1.9) * 1.8 : -2.2;
+    return (
+      <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        {isMusic && <FloatingNotesSvg phase={phase} />}
+        {isSleeping && <FloatingZzzSvg phase={phase} />}
+        <ellipse cx="15.5" cy="23.4" rx="5.8" ry="1.1" fill="#062018" opacity="0.18" />
+        {!moving && (
+          <g stroke="#e11d48" strokeWidth="1.05" strokeLinecap="round">
+            <line x1="14.2" y1="18.8" x2="13.8" y2="23.1" />
+            <line x1="17" y1="18.8" x2="17.2" y2="23.1" />
+          </g>
+        )}
+        <path d="M9.6 16.8 L2.8 14.4 L4.8 17.8 L3.2 19.4 L10 18.2 Z" fill="#475569" />
+        <g transform={`translate(0, ${-bob.toFixed(2)})`}>
+          <ellipse cx="15.4" cy="16.4" rx="6.3" ry="3.7" fill="#cbd5e1" />
+          <ellipse cx="16.4" cy="17.8" rx="3.8" ry="1.5" fill="#f1f5f9" />
+          {/* Iridescent neck band */}
+          <path d="M18.4 13.6 Q20.4 14.6 19.6 16.2" stroke="#14b8a6" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M19 14.4 Q20.5 15.2 20 16.5" stroke="#a855f7" strokeWidth="0.9" strokeLinecap="round" opacity="0.8" />
+          <path
+            d={`M11.4 15.8 Q14.2 ${8.4 - wingFlap} 19.6 ${11.8 - wingFlap * 0.7} Q15.4 16.8 11.4 15.8 Z`}
+            fill="#64748b"
+          />
+          <circle cx="21" cy="13.2" r="2.8" fill="#94a3b8" />
+          <polygon points="23.6,12.6 27.1,13.4 23.6,14.1" fill="#475569" />
+          <circle cx="23.6" cy="12.7" r="0.65" fill="#f8fafc" />
+          {isSleeping || blinking ? (
+            <path d="M21 12.9 Q21.8 13.5 22.6 12.9" stroke="#0f172a" strokeWidth="0.7" strokeLinecap="round" />
+          ) : (
+            <circle cx="21.9" cy="12.7" r="0.7" fill="#f59e0b" />
+          )}
+          <MoodAccessory mood={mood} eyeX={21.6} eyeY={12.7} />
+        </g>
+      </svg>
+    );
+  }
+
+  if (petId === 'owl') {
+    const wingFlap = moving ? Math.sin(phase * 2.7) * 4.5 : isMusic ? Math.sin(phase * 1.6) * 1.5 : -1.5;
+    return (
+      <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        {isMusic && <FloatingNotesSvg phase={phase} />}
+        {isSleeping && <FloatingZzzSvg phase={phase} />}
+        <ellipse cx="16" cy="23.5" rx="6.4" ry="1.15" fill="#062018" opacity="0.2" />
+        <g stroke="#d97706" strokeWidth="1.15" strokeLinecap="round">
+          <line x1="14" y1="19.8" x2="13.6" y2="23.2" />
+          <line x1="18" y1="19.8" x2="18.4" y2="23.2" />
+        </g>
+        <g transform={`translate(0, ${-bob.toFixed(2)})`}>
+          {/* Owl round feathered body */}
+          <ellipse cx="16" cy="15.8" rx="6.2" ry="5.2" fill="#92400e" />
+          <ellipse cx="16" cy="17" rx="3.9" ry="3.4" fill="#fef3c7" />
+          <path d="M14.2 16.4 L15.1 17.2 L16 16.4 L16.9 17.2 L17.8 16.4" stroke="#b45309" strokeWidth="0.75" strokeLinecap="round" fill="none" />
+          {/* Wings */}
+          <path
+            d={`M10.4 14.8 Q6.4 ${12.2 - wingFlap * 0.7} 8.4 ${17.6 - wingFlap * 0.3} Q10.2 18.6 11.4 17.2 Z`}
+            fill="#78350f"
+          />
+          <path
+            d={`M21.6 14.8 Q25.6 ${12.2 - wingFlap * 0.7} 23.6 ${17.6 - wingFlap * 0.3} Q21.8 18.6 20.6 17.2 Z`}
+            fill="#78350f"
+          />
+          {/* Ear tufts */}
+          <path d="M11.6 11 L10.2 7.8 L13.4 9.8 Z" fill="#78350f" />
+          <path d="M20.4 11 L21.8 7.8 L18.6 9.8 Z" fill="#78350f" />
+          {/* Big owl eyes */}
+          <circle cx="13.8" cy="12.6" r="2" fill="#fef9c3" stroke="#78350f" strokeWidth="0.6" />
+          <circle cx="18.2" cy="12.6" r="2" fill="#fef9c3" stroke="#78350f" strokeWidth="0.6" />
+          {isSleeping || blinking ? (
+            <>
+              <path d="M12.9 12.6 Q13.8 13.3 14.7 12.6" stroke="#1c1917" strokeWidth="0.8" strokeLinecap="round" />
+              <path d="M17.3 12.6 Q18.2 13.3 19.1 12.6" stroke="#1c1917" strokeWidth="0.8" strokeLinecap="round" />
+            </>
+          ) : (
+            <>
+              <circle cx="13.8" cy="12.6" r="0.95" fill="#1c1917" />
+              <circle cx="18.2" cy="12.6" r="0.95" fill="#1c1917" />
+            </>
+          )}
+          <polygon points="15.1,13.6 16.9,13.6 16,15.1" fill="#f59e0b" />
+          <MoodAccessory mood={mood} eyeX={16} eyeY={12.6} />
+        </g>
+      </svg>
+    );
+  }
+
+  if (petId === 'bat') {
+    const wingFlap = moving ? Math.sin(phase * 3.8) * 5.2 : isMusic ? Math.sin(phase * 2.2) * 2.6 : Math.sin(phase * 1.4) * 1.4;
+    return (
+      <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        {isMusic && <FloatingNotesSvg phase={phase} />}
+        {isSleeping && <FloatingZzzSvg phase={phase} />}
+        <ellipse cx="16" cy="23.4" rx="5.2" ry="1" fill="#062018" opacity="0.16" />
+        <g transform={`translate(0, ${(-1.5 - bob).toFixed(2)})`}>
+          {/* Scalloped bat wings */}
+          <path
+            d={`M12.6 14.6 Q6.4 ${7.8 - wingFlap} 2.6 ${12.6 - wingFlap * 0.6} Q5.4 15.2 7.2 17 Q9.6 15.8 12.6 16.8 Z`}
+            fill="#312e81"
+          />
+          <path
+            d={`M19.4 14.6 Q25.6 ${7.8 - wingFlap} 29.4 ${12.6 - wingFlap * 0.6} Q26.6 15.2 24.8 17 Q22.4 15.8 19.4 16.8 Z`}
+            fill="#312e81"
+          />
+          {/* Cute dark-violet body */}
+          <ellipse cx="16" cy="15.8" rx="4.1" ry="4.2" fill="#4338ca" />
+          <ellipse cx="16" cy="16.8" rx="2.4" ry="2.3" fill="#6366f1" opacity="0.6" />
+          {/* Pointy ears */}
+          <path d="M13 12.4 L11.8 8.4 L14.8 11.2 Z" fill="#312e81" />
+          <path d="M19 12.4 L20.2 8.4 L17.2 11.2 Z" fill="#312e81" />
+          <path d="M13.1 11.6 L12.4 9.5 L14.1 11.1 Z" fill="#c4b5fd" opacity="0.65" />
+          <path d="M18.9 11.6 L19.6 9.5 L17.9 11.1 Z" fill="#c4b5fd" opacity="0.65" />
+          {isSleeping || blinking ? (
+            <>
+              <path d="M13.8 14.2 Q14.5 14.8 15.2 14.2" stroke="#e0e7ff" strokeWidth="0.75" strokeLinecap="round" />
+              <path d="M16.8 14.2 Q17.5 14.8 18.2 14.2" stroke="#e0e7ff" strokeWidth="0.75" strokeLinecap="round" />
+            </>
+          ) : (
+            <>
+              <circle cx="14.5" cy="14.2" r="0.85" fill="#fde047" />
+              <circle cx="17.5" cy="14.2" r="0.85" fill="#fde047" />
+            </>
+          )}
+          {/* Tiny smiling fangs */}
+          <path d="M14.9 15.8 L15.2 16.5 L15.5 15.8 M16.5 15.8 L16.8 16.5 L17.1 15.8" stroke="#ffffff" strokeWidth="0.65" strokeLinecap="round" />
+          <MoodAccessory mood={mood} eyeX={16} eyeY={14.2} />
+        </g>
+      </svg>
+    );
+  }
+
+  if (petId === 'hamster') {
+    return (
+      <svg width="48" height="42" viewBox="0 0 32 26" fill="none" aria-hidden="true">
+        {isMusic && <FloatingNotesSvg phase={phase} />}
+        {isSleeping && <FloatingZzzSvg phase={phase} />}
+        <ellipse cx="16" cy="23.5" rx="7.6" ry="1.25" fill="#062018" opacity="0.2" />
+        {/* Tiny stubby paws */}
+        <line x1={12.2 + legA * 0.3} y1="20.4" x2={12 + legA * 0.8} y2="23.2" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" />
+        <line x1={18.8 + legB * 0.3} y1="20.4" x2={19 + legB * 0.8} y2="23.2" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" />
+        <g transform={`translate(0, ${-bob.toFixed(2)})`}>
+          {/* Plump golden hamster body */}
+          <ellipse cx="15.8" cy="16.8" rx="6.6" ry="4.9" fill="#f59e0b" />
+          <ellipse cx="16.8" cy="18.2" rx="4.4" ry="2.8" fill="#fef3c7" />
+          {/* Round ears */}
+          <circle cx="13" cy="11.6" r="1.75" fill="#d97706" />
+          <circle cx="13" cy="11.6" r="0.95" fill="#fbcfe8" />
+          <circle cx="19.6" cy="11.4" r="1.75" fill="#d97706" />
+          <circle cx="19.6" cy="11.4" r="0.95" fill="#fbcfe8" />
+          {/* Puffy rosy cheeks */}
+          <circle cx="14.2" cy="16.4" r="1.35" fill="#fda4af" opacity="0.7" />
+          <circle cx="20.4" cy="16.4" r="1.35" fill="#fda4af" opacity="0.7" />
+          {/* Eyes & tiny nose */}
+          {isSleeping || blinking ? (
+            <>
+              <path d="M15.1 14.7 Q15.8 15.2 16.5 14.7" stroke="#1c1917" strokeWidth="0.75" strokeLinecap="round" />
+              <path d="M18.4 14.7 Q19.1 15.2 19.8 14.7" stroke="#1c1917" strokeWidth="0.75" strokeLinecap="round" />
+            </>
+          ) : (
+            <>
+              <circle cx="15.8" cy="14.6" r="0.8" fill="#1c1917" />
+              <circle cx="19.1" cy="14.6" r="0.8" fill="#1c1917" />
+            </>
+          )}
+          <circle cx="17.6" cy="15.9" r="0.65" fill="#fb7185" />
+          <MoodAccessory mood={mood} eyeX={17.4} eyeY={14.6} />
+        </g>
+      </svg>
+    );
+  }
+
   // Tropical emerald-gold jungle bird (`צוף`)
   const wingFlap = moving ? Math.sin(phase * 3.4) * 5.2 : isMusic ? Math.sin(phase * 2) * 2 : -2.8;
   return (
@@ -479,6 +652,37 @@ function SinglePetSvg({
       </g>
     </svg>
   );
+}
+
+class PetSpriteBoundary extends Component<
+  { fallbackEmoji: string; petKey: string; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidUpdate(prevProps: { petKey: string }) {
+    if (prevProps.petKey !== this.props.petKey && this.state.failed) {
+      this.setState({ failed: false });
+    }
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <span
+          aria-hidden="true"
+          className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/90 dark:bg-neutral-900/90 border border-neutral-300 dark:border-white/20 text-xl leading-none shadow-sm"
+        >
+          {this.props.fallbackEmoji || '🐾'}
+        </span>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 /**
@@ -524,7 +728,7 @@ function MailBirdSvg({ phase }: { phase: number }) {
 
 export interface JungleCrittersBarProps {
   visible?: boolean;
-  petId?: CompanionPetId;
+  petId?: CompanionPetId | string;
   feedSignal?: number;
   audioPlaying?: boolean;
   subsiteMood?: 'cozy' | 'nightlife' | 'default';
@@ -537,7 +741,7 @@ export interface JungleCrittersBarProps {
 
 /**
  * Unified single-companion dock overlay:
- * - Strictly ONE chosen companion (dog, cat, or bird) walking neatly along the open edge above the bottom dock.
+ * - Strictly ONE chosen companion walking/flying neatly along the open edge above the bottom dock.
  * - Passive moods react to music/audio, subsite (Literature cozy / Nightlife shades), late night sleepy, and likes/tasks happy hops.
  * - Helpful clickable blue Mail Bird lands neatly beside `דואר` carrying an envelope whenever unreadCount > 0.
  * - Active Play Toss lets users throw a mango or ball for the pet to chase, jump/swoop after, with sparkles, combo & XP.
@@ -553,6 +757,9 @@ export function JungleCrittersBar({
   onCatchReward,
   ambientContext,
 }: JungleCrittersBarProps) {
+  const safePetId = normalizeCompanionPetId(petId);
+  const activeSpec = getCompanionPetSpec(safePetId);
+
   const [dockHeight, setDockHeight] = useState<number>(() => measureActiveBottomDockHeight());
   const [mailAnchor, setMailAnchor] = useState<MailAnchor>(() => measureMailAnchor(measureActiveBottomDockHeight()));
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -586,15 +793,20 @@ export function JungleCrittersBar({
   const thrownRef = useRef<ThrownTreatState | null>(null);
   const sparklesRef = useRef<SparkleParticle[]>([]);
   const badgesRef = useRef<FloatingBadge[]>([]);
+  const hadSparklesRef = useRef(false);
+  const hadBadgesRef = useRef(false);
+  const reducedMotionTimersRef = useRef<number[]>([]);
   const idCounterRef = useRef(1);
   const ambientRef = useRef(ambientContext);
-  const petIdRef = useRef(petId);
+  const petIdRef = useRef<CompanionPetId>(safePetId);
   const onCatchRef = useRef(onCatchReward);
+  const reducedMotionRef = useRef(false);
   ambientRef.current = ambientContext;
-  petIdRef.current = petId;
+  petIdRef.current = safePetId;
   onCatchRef.current = onCatchReward;
 
   const isReducedMotion = reducedMotion || Boolean(ambientContext?.reducedMotion);
+  reducedMotionRef.current = isReducedMotion;
 
   // Detect reduced motion
   useEffect(() => {
@@ -657,6 +869,21 @@ export function JungleCrittersBar({
     }
   };
 
+  const scheduleReducedCleanup = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      reducedMotionTimersRef.current = reducedMotionTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    reducedMotionTimersRef.current.push(id);
+  };
+
+  useEffect(() => {
+    return () => {
+      reducedMotionTimersRef.current.forEach((id) => window.clearTimeout(id));
+      reducedMotionTimersRef.current = [];
+    };
+  }, []);
+
   const triggerHappyHop = () => {
     const p = petRef.current;
     p.happyEndsAt = performance.now() + 2100;
@@ -664,10 +891,38 @@ export function JungleCrittersBar({
     p.modeEndsAt = p.happyEndsAt;
     p.vy = Math.max(p.vy, 72);
     spawnBurst(p.xPct, Math.max(10, p.hopY + 12));
+    if (reducedMotionRef.current) {
+      setPetRender((prev) => ({ ...prev, happy: true }));
+      scheduleReducedCleanup(() => {
+        setPetRender((prev) => ({ ...prev, happy: false }));
+      }, 1200);
+    }
   };
 
   const launchPlayToss = (treat: 'mango' | 'toy') => {
     const p = petRef.current;
+    if (reducedMotionRef.current) {
+      const now = performance.now();
+      const prevCombo = now - p.lastCatchAt < COMBO_RESET_MS ? p.combo : 0;
+      const nextCombo = Math.min(10, prevCombo + 1);
+      p.combo = nextCombo;
+      p.lastCatchAt = now;
+      const xp = nextCombo >= 3 ? 12 : 8;
+      addPetXp(xp);
+      const label = nextCombo > 1 ? `קומבו x${nextCombo}! +${xp} XP` : `+${xp} XP 🎉`;
+      const treatLabel = treat === 'mango' ? 'מנגו' : 'כדור';
+      const petName = getCompanionPetSpec(petIdRef.current).nameHe.split(' · ')[0];
+      onCatchRef.current?.(petName, treatLabel, xp, nextCombo);
+      const badgeId = idCounterRef.current++;
+      setBadges((prev) => [...prev, { id: badgeId, x: p.xPct, y: 34, text: label, life: 0 }]);
+      setPetRender((prev) => ({ ...prev, happy: true }));
+      scheduleReducedCleanup(() => {
+        setBadges((prev) => prev.filter((b) => b.id !== badgeId));
+        setPetRender((prev) => ({ ...prev, happy: false }));
+      }, 1300);
+      return;
+    }
+
     const minX = 12;
     const maxX = window.innerWidth < 768 ? 72 : 42;
     const startX = Math.max(minX, Math.min(maxX, p.xPct < (minX + maxX) / 2 ? maxX - 2 : minX + 2));
@@ -698,6 +953,16 @@ export function JungleCrittersBar({
     p.mode = 'happy';
     p.modeEndsAt = p.happyEndsAt;
     p.vy = Math.max(p.vy, 78);
+    if (reducedMotionRef.current) {
+      const badgeId = idCounterRef.current++;
+      setBadges((prev) => [...prev, { id: badgeId, x: p.xPct, y: 34, text: 'ליטוף ❤️', life: 0 }]);
+      setPetRender((prev) => ({ ...prev, happy: true }));
+      scheduleReducedCleanup(() => {
+        setBadges((prev) => prev.filter((b) => b.id !== badgeId));
+        setPetRender((prev) => ({ ...prev, happy: false }));
+      }, 1200);
+      return;
+    }
     const heartEmojis = ['❤️', '💖', '💕', '❤️', '💗'];
     for (let i = 0; i < 6; i += 1) {
       sparklesRef.current.push({
@@ -722,29 +987,38 @@ export function JungleCrittersBar({
     });
   };
 
-  // Subscribe to likes / daily tasks / friend-treat happy hops
+  // Always keep event subscriptions active so actions triggered alongside showing the pet never get missed
   useEffect(() => {
-    if (!visible) return;
     return subscribePetHappyHop(triggerHappyHop);
-  }, [visible]);
+  }, []);
 
-  // Subscribe to petting / cuddle heart reactions
   useEffect(() => {
-    if (!visible) return;
     return subscribePetCuddle(triggerCuddleHearts);
-  }, [visible]);
+  }, []);
 
-  // Subscribe to active play tosses from PetCompanionPopover
   useEffect(() => {
-    if (!visible) return;
     return subscribePetPlayToss((detail) => launchPlayToss(detail.treat));
-  }, [visible]);
+  }, []);
 
   // Backward-compatible feedSignal prop
   useEffect(() => {
     if (!feedSignal || !visible) return;
     launchPlayToss(feedSignal % 2 === 0 ? 'toy' : 'mango');
   }, [feedSignal, visible]);
+
+  // Keep pet cleanly within viewport bounds whenever switching pets
+  useEffect(() => {
+    const p = petRef.current;
+    const minX = 9;
+    const maxX = typeof window !== 'undefined' && window.innerWidth < 768 ? 72 : 42;
+    p.xPct = Math.max(minX, Math.min(maxX, p.xPct));
+    p.hopY = Math.max(0, Math.min(48, p.hopY));
+    setPetRender((prev) => ({
+      ...prev,
+      xPct: p.xPct,
+      hopY: p.hopY,
+    }));
+  }, [safePetId]);
 
   // Mail bird wing animation when unreadCount > 0
   useEffect(() => {
@@ -774,15 +1048,20 @@ export function JungleCrittersBar({
       lastTime = now;
 
       const p = petRef.current;
+      const isFlyer = isFlyingCompanionPet(petIdRef.current);
       const isNightSleep =
         ambientRef.current?.dayPhase === 'night' && subsiteMood === 'default' && !audioPlaying;
       const minX = 9;
       const maxX = window.innerWidth < 768 ? 72 : 42;
 
-      // Gravity for hop / jump / swoop
+      // Gravity for hop / jump / swoop (clamped so flying pets never escape the viewport)
       if (p.hopY > 0 || p.vy !== 0) {
         p.vy -= GRAVITY * dt;
         p.hopY += p.vy * dt;
+        if (p.hopY > 54) {
+          p.hopY = 54;
+          p.vy = Math.min(p.vy, 0);
+        }
         if (p.hopY <= 0) {
           p.hopY = 0;
           p.vy = 0;
@@ -794,23 +1073,27 @@ export function JungleCrittersBar({
       if (t) {
         const progress = Math.min(1, (now - t.startTime) / t.durationMs);
         t.x = t.startX + (t.targetX - t.startX) * progress;
-        t.y = Math.max(4, Math.sin(progress * Math.PI) * 58 + (1 - progress) * 14);
+        t.y = Math.max(4, Math.sin(progress * Math.PI) * 54 + (1 - progress) * 14);
         t.rotDeg = progress * (t.treat === 'toy' ? 420 : 210);
 
-        // Sprint pet smoothly toward the treat
+        // Sprint / swoop pet smoothly toward the treat
         const dx = t.x - p.xPct;
         p.dir = dx >= 0 ? 1 : -1;
-        const chaseSpeed = petIdRef.current === 'bird' ? 28 : 22;
+        const chaseSpeed = isFlyer ? 26 : 22;
         if (Math.abs(dx) > 1.2) {
           p.xPct += Math.sign(dx) * Math.min(Math.abs(dx), chaseSpeed * dt);
         }
-        // Jump or swoop cleanly to intercept!
+        p.xPct = Math.max(minX, Math.min(maxX, p.xPct));
+
+        // Jump or swoop cleanly to intercept without leaving bounds
         if (progress > 0.58 && p.hopY < 4) {
-          p.vy = petIdRef.current === 'bird' ? 125 : 96;
+          p.vy = isFlyer ? 112 : 94;
         }
         p.phase += dt * 11;
 
-        const caught = progress >= 0.94 || (progress > 0.65 && Math.abs(t.x - p.xPct) < 4.5 && Math.abs(t.y - p.hopY) < 28);
+        const caught =
+          progress >= 0.94 ||
+          (progress > 0.65 && Math.abs(t.x - p.xPct) < 4.5 && Math.abs(t.y - p.hopY) < 28);
         if (caught) {
           const prevCombo = now - p.lastCatchAt < COMBO_RESET_MS ? p.combo : 0;
           const nextCombo = Math.min(10, prevCombo + 1);
@@ -819,9 +1102,9 @@ export function JungleCrittersBar({
           const xp = nextCombo >= 3 ? 12 : 8;
           addPetXp(xp);
           const label = nextCombo > 1 ? `קומבו x${nextCombo}! +${xp} XP` : `+${xp} XP 🎉`;
-          spawnBurst(p.xPct, Math.max(12, p.hopY + 12), label);
+          spawnBurst(p.xPct, Math.max(12, Math.min(44, p.hopY + 12)), label);
           const treatLabel = t.treat === 'mango' ? 'מנגו' : 'כדור';
-          const petName = COMPANION_PET_BY_ID[petIdRef.current].nameHe.split(' · ')[0];
+          const petName = getCompanionPetSpec(petIdRef.current).nameHe.split(' · ')[0];
           onCatchRef.current?.(petName, treatLabel, xp, nextCombo);
 
           thrownRef.current = null;
@@ -851,7 +1134,7 @@ export function JungleCrittersBar({
           }
           p.phase += dt * 7.5;
         } else if (p.mode === 'walk') {
-          const speed = petIdRef.current === 'bird' ? 1.55 : petIdRef.current === 'cat' ? 0.9 : 1.15;
+          const speed = isFlyer ? 1.55 : petIdRef.current === 'cat' ? 0.9 : 1.15;
           p.xPct += p.dir * speed * dt;
           if (p.xPct <= minX) {
             p.xPct = minX;
@@ -901,10 +1184,12 @@ export function JungleCrittersBar({
           happy: now < p.happyEndsAt,
         });
         setThrown(thrownRef.current ? { ...thrownRef.current } : null);
-        if (sparklesRef.current.length > 0 || sparkles.length > 0) {
+        if (sparklesRef.current.length > 0 || hadSparklesRef.current) {
+          hadSparklesRef.current = sparklesRef.current.length > 0;
           setSparkles([...sparklesRef.current]);
         }
-        if (badgesRef.current.length > 0 || badges.length > 0) {
+        if (badgesRef.current.length > 0 || hadBadgesRef.current) {
+          hadBadgesRef.current = badgesRef.current.length > 0;
           setBadges([...badgesRef.current]);
         }
       }
@@ -930,7 +1215,7 @@ export function JungleCrittersBar({
             ? 'sleepy'
             : 'calm';
 
-  const petLabel = COMPANION_PET_BY_ID[petId].nameHe;
+  const petLabel = activeSpec.nameHe;
 
   return (
     <>
@@ -944,6 +1229,7 @@ export function JungleCrittersBar({
           {/* Active Pet */}
           <div
             title={petLabel}
+            data-active-companion={safePetId}
             style={{
               left: `${petRender.xPct.toFixed(2)}%`,
               transform: `translate(-50%, ${-petRender.hopY.toFixed(1)}px) scaleX(${
@@ -952,12 +1238,14 @@ export function JungleCrittersBar({
             }}
             className="absolute bottom-0 drop-shadow-[0_3px_6px_rgba(6,24,18,0.38)]"
           >
-            <SinglePetSvg
-              petId={petId}
-              phase={petRender.phase}
-              mood={activeMood}
-              moving={petRender.moving}
-            />
+            <PetSpriteBoundary fallbackEmoji={activeSpec.emoji} petKey={safePetId}>
+              <SinglePetSvg
+                petId={safePetId}
+                phase={petRender.phase}
+                mood={activeMood}
+                moving={petRender.moving}
+              />
+            </PetSpriteBoundary>
           </div>
 
           {/* Active Thrown Mango / Toy */}

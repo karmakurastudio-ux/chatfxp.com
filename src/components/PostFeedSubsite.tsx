@@ -606,6 +606,7 @@ export function PostFeedSubsite({
   const [isTypingDraft, setIsTypingDraft] = useState(false);
   const [commentAnon, setCommentAnon] = useState(false);
   const [commentTool, setCommentTool] = useState<'none' | 'emoji' | 'gif' | 'mention'>('none');
+  const [quickGifsOpen, setQuickGifsOpen] = useState(false);
   const [submittingComment, setSubmittingComment] = useState(false);
   const commentInputRef = useRef<HTMLInputElement | null>(null);
   const [localCommentsByPost, setLocalCommentsByPost] = useState<Record<string, PostComment[]>>(() => {
@@ -2345,28 +2346,28 @@ export function PostFeedSubsite({
                     authorName: post.authorName,
                   })
                 }
-                className={`bg-white/92 dark:bg-[var(--portal-surface)]/92 border rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 ${
+                className={`bg-white dark:bg-[#0d1412] border rounded-[3px] overflow-hidden flex flex-col justify-between transition-colors duration-100 ${
                   isExpanded
-                    ? 'topic-raised-front border-emerald-500/80 dark:border-emerald-400/80 ring-2 ring-emerald-500/20'
+                    ? 'border-[var(--theme-accent)]/80 dark:border-emerald-500/65'
                     : hasOtherFocused
-                      ? 'topic-settled-back border-[var(--portal-border)]/80 dark:border-[var(--portal-border)] hover:opacity-100'
+                      ? 'border-slate-200/80 dark:border-slate-800/80 opacity-80 hover:opacity-100'
                       : highlightedArticleId === post.id
-                        ? 'border-emerald-500/80 dark:border-emerald-400/80 ring-2 ring-emerald-500/18 shadow-md'
-                        : 'border-[var(--portal-border)]/90 dark:border-[var(--portal-border)] hover:border-emerald-400/60 dark:hover:border-emerald-700/60 hover:-translate-y-0.5 hover:shadow-sm'
+                        ? 'border-[var(--theme-accent)]/80 dark:border-emerald-500/65'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 {isExpanded && (
-                  <div className="px-4 py-1.5 bg-[var(--theme-accent-soft)] border-b border-emerald-200/75 dark:border-[var(--portal-border)] flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-semibold text-[var(--theme-accent-text)]">
-                      נושא פתוח בחזית
+                  <div className="px-3.5 sm:px-4 py-1 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-medium text-slate-600 dark:text-slate-300">
+                      אשכול פתוח
                     </span>
                     <button
                       type="button"
                       onClick={() => setExpandedPostId(null)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-[var(--theme-accent-soft)] border border-emerald-200/80 dark:border-[var(--portal-border)] text-slate-700 dark:text-slate-200 hover:text-[var(--theme-accent-text)] font-medium transition-colors"
+                      className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:underline underline-offset-2 transition-colors duration-100"
                     >
                       <X className="w-3 h-3" />
-                      <span>החזר למקום</span>
+                      <span>סגור אשכול</span>
                     </button>
                   </div>
                 )}
@@ -2383,11 +2384,11 @@ export function PostFeedSubsite({
                           openReading();
                         }
                       }}
-                      className={`relative overflow-hidden cursor-pointer ${
+                      className={`relative overflow-hidden cursor-pointer border-b border-slate-200/70 dark:border-slate-800 ${
                         subsite === 'meme'
                           ? 'bg-slate-950/[0.04] dark:bg-black/45 flex items-center justify-center min-h-[280px] max-h-[680px]'
                           : isNotebookCompact
-                            ? 'bg-slate-100 dark:bg-slate-900 max-h-[240px]'
+                            ? 'bg-slate-100 dark:bg-slate-900 max-h-[230px]'
                             : 'bg-slate-100 dark:bg-slate-900 aspect-[16/9]'
                       }`}
                     >
@@ -2399,22 +2400,22 @@ export function PostFeedSubsite({
                           subsite === 'meme'
                             ? 'max-h-[680px] min-h-[280px] object-contain'
                             : isNotebookCompact
-                              ? 'max-h-[240px] object-cover'
+                              ? 'max-h-[230px] object-cover'
                               : 'h-full object-cover'
                         }`}
                       />
                       {subsite === 'marketplace' && (
-                        <div className="absolute top-3 left-3 px-3 py-1 rounded-xl bg-emerald-700/95 text-white text-xs sm:text-sm font-extrabold font-mono tabular-nums shadow-md border border-white/25">
+                        <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-[3px] bg-slate-900/90 text-white text-xs font-bold font-mono tabular-nums border border-white/15">
                           {formatShekels(post.price)}
                         </div>
                       )}
                     </div>
                   )}
 
-                  <div className={`${isNotebookCompact ? 'ps-4 pe-4 py-3.5 sm:p-5 space-y-2' : 'ps-4 pe-4 py-4 sm:p-5 space-y-3'}`}>
-                    {/* Metadata + Self-Moderation Row */}
-                    <div className="flex items-start justify-between gap-2.5 flex-wrap">
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <div className={`${isNotebookCompact ? 'px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1.5' : 'px-3.5 py-3 sm:px-4 sm:py-3.5 space-y-2'}`}>
+                    {/* Compact Inline Metadata + Self-Moderation Row */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
                         {!post.isAnonymous && onOpenProfilePeek ? (
                           <button
                             type="button"
@@ -2427,24 +2428,24 @@ export function PostFeedSubsite({
                               )
                             }
                             aria-label={`פתח כרטיס פרופיל של ${post.authorName}`}
-                            className="shrink-0 pt-0.5 hover:opacity-85 transition-opacity"
+                            className="shrink-0 hover:opacity-85 transition-opacity duration-100"
                           >
                             <UserAvatar
                               src={post.authorAvatar}
                               name={post.authorName}
-                              size="sm"
+                              size="xs"
                             />
                           </button>
                         ) : (
-                          <div className="shrink-0 pt-0.5">
+                          <div className="shrink-0">
                             <UserAvatar
                               src={post.isAnonymous ? '' : post.authorAvatar}
                               name={post.isAnonymous ? 'אנונימי' : post.authorName}
-                              size="sm"
+                              size="xs"
                             />
                           </div>
                         )}
-                        <div className="min-w-0 flex-1 text-right text-xs text-slate-500 dark:text-slate-400 leading-snug break-words">
+                        <div className="min-w-0 flex-1 text-right text-[11.5px] text-slate-500 dark:text-slate-400 leading-tight break-words">
                           {!post.isAnonymous && onOpenProfilePeek ? (
                             <button
                               type="button"
@@ -2456,26 +2457,32 @@ export function PostFeedSubsite({
                                   post.city,
                                 )
                               }
-                              className="font-semibold text-slate-900 dark:text-slate-100 hover:text-[var(--theme-accent-text)] hover:underline transition-colors"
+                              className="font-semibold text-slate-800 dark:text-slate-200 hover:text-[var(--theme-accent-text)] hover:underline underline-offset-2 transition-colors duration-100"
                             >
                               {post.authorName}
                             </button>
                           ) : (
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
                               {post.isAnonymous ? 'חבר אנונימי' : post.authorName}
                             </span>
                           )}
                           {post.isOfficialEditorial && (
-                            <span className="mr-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--theme-accent-text)]">
-                              <ShieldCheck className="w-3 h-3 inline" />
-                              מערכת מאומתת
-                            </span>
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[var(--theme-accent-text)]">
+                                <ShieldCheck className="w-3 h-3 inline" />
+                                מאומת
+                              </span>
+                            </>
                           )}
                           {post.isPinned && (
-                            <span className="mr-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                              <Pin className="w-3 h-3 inline" />
-                              נעוץ
-                            </span>
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                                <Pin className="w-3 h-3 inline" />
+                                נעוץ
+                              </span>
+                            </>
                           )}
                           <span aria-hidden="true"> · </span>
                           <span>{post.category}</span>
@@ -2504,65 +2511,67 @@ export function PostFeedSubsite({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {subsite === 'marketplace' && !resolvedImg && (
-                          <span className="px-2.5 py-1 rounded-xl bg-[var(--theme-accent-soft)] border border-emerald-200/80 dark:border-[var(--portal-border)] text-xs sm:text-sm font-extrabold text-[var(--theme-accent-text)] font-mono tabular-nums">
+                          <span className="text-xs font-bold text-[var(--theme-accent-text)] font-mono tabular-nums">
                             {formatShekels(post.price)}
                           </span>
                         )}
 
                         {isOwner && !isEditing && (
-                          <div className="flex items-center gap-1 text-xs">
+                          <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                             <button
                               type="button"
                               onClick={() => startEditingPost(post)}
-                              className="h-7 px-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1 transition-colors"
+                              className="hover:text-slate-900 dark:hover:text-slate-100 hover:underline underline-offset-2 inline-flex items-center gap-0.5 transition-colors duration-100"
                               title="ערוך פוסט"
                             >
-                              <Edit3 className="w-3.5 h-3.5" />
+                              <Edit3 className="w-3 h-3" />
                               <span>ערוך</span>
                             </button>
+                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
                             <button
                               type="button"
                               onClick={() => toggleThreadLock(post.id)}
-                              className="h-7 px-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1 transition-colors"
+                              className="hover:text-slate-900 dark:hover:text-slate-100 hover:underline underline-offset-2 inline-flex items-center gap-0.5 transition-colors duration-100"
                               title={isLocked ? 'פתח תגובות' : 'נעל תגובות (ניהול עצמי)'}
                             >
                               {isLocked ? (
-                                <Unlock className="w-3.5 h-3.5 text-amber-600" />
+                                <Unlock className="w-3 h-3 text-amber-600" />
                               ) : (
-                                <Lock className="w-3.5 h-3.5" />
+                                <Lock className="w-3 h-3" />
                               )}
                               <span>{isLocked ? 'פתח' : 'נעל'}</span>
                             </button>
+                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
                             {confirmDeleteId === post.id ? (
-                              <div className="inline-flex items-center gap-1">
+                              <span className="inline-flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={async () => {
                                     await onDeletePost(post.id, 'author');
                                     setConfirmDeleteId(null);
                                   }}
-                                  className="h-7 px-2 rounded-lg bg-rose-600 text-white font-medium"
+                                  className="px-1.5 py-0.5 rounded-[2px] bg-rose-600 text-white font-medium"
                                 >
                                   אשר מחיקה
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                                  className="hover:underline text-slate-500 dark:text-slate-400"
                                 >
                                   ביטול
                                 </button>
-                              </div>
+                              </span>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(post.id)}
-                                className="h-7 px-2 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1 transition-colors"
+                                className="text-rose-600 dark:text-rose-400 hover:underline underline-offset-2 inline-flex items-center gap-0.5 transition-colors duration-100"
                                 title="מחק פוסט"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-3 h-3" />
                                 <span>מחק</span>
                               </button>
                             )}
@@ -2570,51 +2579,51 @@ export function PostFeedSubsite({
                         )}
 
                         {canModerate && !isEditing && (
-                          <div className="flex items-center gap-1 text-xs">
+                          <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                             {onPinPost && (
                               <button
                                 type="button"
                                 onClick={() => void onPinPost(post)}
-                                className={`h-7 px-2 rounded-lg inline-flex items-center gap-1 transition-colors ${
+                                className={`inline-flex items-center gap-0.5 hover:underline underline-offset-2 transition-colors duration-100 ${
                                   post.isPinned
-                                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
-                                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                    ? 'text-amber-700 dark:text-amber-300 font-medium'
+                                    : 'hover:text-slate-900 dark:hover:text-slate-100'
                                 }`}
                                 title={post.isPinned ? 'בטל נעיצת פוסט' : 'נעץ פוסט בראש הקהילה'}
                               >
-                                <Pin className="w-3.5 h-3.5" />
+                                <Pin className="w-3 h-3" />
                                 <span>{post.isPinned ? 'בטל נעיצה' : 'נעץ'}</span>
                               </button>
                             )}
                             {canModerateDeleteOther && (
                               confirmDeleteId === post.id ? (
-                                <div className="inline-flex items-center gap-1">
+                                <span className="inline-flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={async () => {
                                       await onDeletePost(post.id, 'moderator');
                                       setConfirmDeleteId(null);
                                     }}
-                                    className="h-7 px-2 rounded-lg bg-rose-600 text-white font-medium"
+                                    className="px-1.5 py-0.5 rounded-[2px] bg-rose-600 text-white font-medium"
                                   >
                                     אשר הסרת מנהל
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteId(null)}
-                                    className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                                    className="hover:underline text-slate-500 dark:text-slate-400"
                                   >
                                     ביטול
                                   </button>
-                                </div>
+                                </span>
                               ) : (
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(post.id)}
-                                  className="h-7 px-2 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1 transition-colors"
+                                  className="text-rose-600 dark:text-rose-400 hover:underline underline-offset-2 inline-flex items-center gap-0.5 transition-colors duration-100"
                                   title="הסר פוסט (מודרציה)"
                                 >
-                                  <ShieldAlert className="w-3.5 h-3.5" />
+                                  <ShieldAlert className="w-3 h-3" />
                                   <span>הסר כמנהל</span>
                                 </button>
                               )
@@ -2626,13 +2635,13 @@ export function PostFeedSubsite({
 
                     {/* Inline Self-Moderation Edit Form */}
                     {isEditing ? (
-                      <div className="space-y-3 pt-1">
+                      <div className="space-y-2.5 pt-1">
                         <input
                           type="text"
                           maxLength={VALIDATION_LIMITS.titleMax}
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value)}
-                          className="w-full h-10 px-3 rounded-xl bg-[var(--theme-accent-soft)] dark:bg-[var(--theme-accent-soft)] border border-emerald-300 dark:border-[var(--portal-border)] text-sm font-medium text-slate-900 dark:text-slate-100"
+                          className="w-full h-9 px-2.5 rounded-[3px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100"
                         />
                         <RichTextToolbar
                           onInsertSnippet={(before, after = '', placeholder = '') =>
@@ -2701,7 +2710,7 @@ export function PostFeedSubsite({
                           onClick={openReading}
                           className="block w-full text-right group/title focus-visible:outline-none"
                         >
-                          <h3 className="text-[17px] sm:text-[19px] font-display font-bold tracking-[-0.01em] text-slate-900 dark:text-white group-hover/title:text-[var(--theme-accent-text)] leading-snug transition-colors">
+                          <h3 className="text-[16px] sm:text-[17.5px] font-display font-bold tracking-[-0.01em] text-slate-900 dark:text-white group-hover/title:text-[var(--theme-accent-text)] leading-snug transition-colors duration-100">
                             {cleanDisplayText(post.title)}
                           </h3>
                         </button>
@@ -2720,12 +2729,12 @@ export function PostFeedSubsite({
                               }}
                               className="cursor-pointer space-y-1"
                             >
-                              <p className="text-[14px] sm:text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                              <p className="text-[13.5px] sm:text-[14.5px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
                                 {cleanDisplayText(post.body.replace(/\[(?:gif|img):[^\]]+\]/g, ''))}
                               </p>
                               {post.body.length > 130 && (
-                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--theme-accent-text)]">
-                                  <BookOpen className="w-3.5 h-3.5" />
+                                <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--theme-accent-text)] hover:underline underline-offset-2">
+                                  <BookOpen className="w-3 h-3" />
                                   פתח לקריאה מלאה
                                 </span>
                               )}
@@ -2739,13 +2748,13 @@ export function PostFeedSubsite({
                         )}
 
                         {parsedRich.tags.length > 0 && !isNotebookCompact && (
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px]">
                             {parsedRich.tags.map((tag) => (
                               <button
                                 key={tag}
                                 type="button"
                                 onClick={() => setActiveTagFilter(tag === activeTagFilter ? '' : tag)}
-                                className="text-[var(--theme-accent-text)] hover:underline font-medium"
+                                className="text-slate-500 dark:text-slate-400 hover:text-[var(--theme-accent-text)] hover:underline underline-offset-2 font-medium transition-colors duration-100"
                               >
                                 #{tag}
                               </button>
@@ -2757,7 +2766,7 @@ export function PostFeedSubsite({
 
                     {/* Interactive Poll for Ask People */}
                     {subsite === 'ask' && post.pollOptions && post.pollOptions.length > 0 && (
-                      <div className="pt-1 space-y-2">
+                      <div className="pt-1 space-y-1.5">
                         {post.pollOptions.map((opt, optIdx) => {
                           const picked = myVote === optIdx;
                           const basePct = Math.round(
@@ -2779,10 +2788,10 @@ export function PostFeedSubsite({
                                 }
                                 void onReactPost(post, optIdx);
                               }}
-                              className={`w-full relative overflow-hidden text-right px-3.5 py-2.5 rounded-xl border text-xs font-medium transition-colors flex items-center justify-between gap-3 ${
+                              className={`w-full relative overflow-hidden text-right px-3 py-2 rounded-[3px] border text-xs font-medium transition-colors duration-100 flex items-center justify-between gap-3 ${
                                 picked
                                   ? 'border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
-                                  : 'border-[var(--portal-border)] dark:border-[var(--portal-border)] hover:border-emerald-400/60 text-slate-800 dark:text-slate-200'
+                                  : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 text-slate-800 dark:text-slate-200'
                               }`}
                             >
                               <span className="relative z-10 flex items-center gap-2">
@@ -2802,23 +2811,23 @@ export function PostFeedSubsite({
                   </div>
                 </div>
 
-                {/* Notebook Action Footer: Slightly Bolder Visual Cues, Less Text Clutter */}
-                <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {/* Context-Based Reaction Control: Marketplace = Interested Heart, Tips = Helpful Flower, Forum/Meme/Ask = Upvote/Downvote */}
+                {/* Retro Typographic Action Bar: Compact Inline Votes + Text-Link Actions */}
+                <div className="px-3.5 sm:px-4 py-1.5 border-t border-slate-200/75 dark:border-slate-800/90 flex items-center justify-between gap-x-3 gap-y-1 flex-wrap text-[11.5px]">
+                  <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap">
+                    {/* Context-Based Reaction Control: Marketplace = Heart, Tips = Flower, Forum/Meme/Ask = Compact Inline Arrows */}
                     {subsite === 'marketplace' ? (
                       <button
                         type="button"
                         onClick={() => onVoteKarma(`post:${post.id}`, 1, post)}
                         aria-label="מתעניין במודעה"
                         title="שמור עניין במודעה"
-                        className={`min-h-[36px] px-3 rounded-xl border inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
+                        className={`inline-flex items-center gap-1 py-0.5 font-medium transition-colors duration-100 hover:underline underline-offset-2 ${
                           myPostVote === 1
-                            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400'
-                            : 'bg-slate-50 dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-600'
+                            ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400'
                         }`}
                       >
-                        <Heart className={`w-4 h-4 ${myPostVote === 1 ? 'fill-current' : ''}`} />
+                        <Heart className={`w-3.5 h-3.5 ${myPostVote === 1 ? 'fill-current' : ''}`} />
                         <span className="font-mono tabular-nums">{Math.max(0, karmaScore)}</span>
                       </button>
                     ) : subsite === 'tips' ? (
@@ -2827,46 +2836,47 @@ export function PostFeedSubsite({
                         onClick={() => onVoteKarma(`post:${post.id}`, 1, post)}
                         aria-label="הטיפ עזר לי"
                         title="תודה — הטיפ עזר לי"
-                        className={`min-h-[36px] px-3 rounded-xl border inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
+                        className={`inline-flex items-center gap-1 py-0.5 font-medium transition-colors duration-100 hover:underline underline-offset-2 ${
                           myPostVote === 1
-                            ? 'bg-emerald-600 border-emerald-600 text-white'
-                            : 'bg-slate-50 dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-400 hover:text-emerald-600'
+                            ? 'text-[var(--theme-accent-text)] font-semibold'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-[var(--theme-accent-text)]'
                         }`}
                       >
-                        <Flower2 className="w-4 h-4" />
+                        <Flower2 className="w-3.5 h-3.5" />
                         <span>עזר לי</span>
                         <span className="font-mono tabular-nums">({Math.max(0, karmaScore)})</span>
                       </button>
                     ) : (
-                      <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-0.5">
+                      <span className="inline-flex items-center gap-0.5 select-none">
                         <button
                           type="button"
                           onClick={() => onVoteKarma(`post:${post.id}`, 1, post)}
                           aria-label="הצבעה למעלה / לייק"
                           title="הצבע למעלה"
-                          className={`h-8 px-2.5 rounded-lg inline-flex items-center gap-1 text-xs font-semibold transition-colors ${
+                          className={`px-1 py-0.5 rounded-[2px] inline-flex items-center leading-none transition-colors duration-100 ${
                             myPostVote === 1
-                              ? 'bg-emerald-600 text-white'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400'
+                              ? 'text-[var(--theme-accent-text)] font-bold'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-[var(--theme-accent-text)]'
                           }`}
                         >
                           {subsite === 'meme' ? (
-                            <ThumbsUp className="w-4 h-4" />
+                            <ThumbsUp className="w-3.5 h-3.5" />
                           ) : (
-                            <ArrowBigUp className={`w-[18px] h-[18px] ${myPostVote === 1 ? 'fill-current' : ''}`} />
+                            <span aria-hidden="true" className="text-[11px] leading-none">▲</span>
                           )}
                         </button>
 
                         <motion.span
                           key={karmaScore}
-                          initial={shouldReduceMotion ? false : { scale: 1.25 }}
-                          animate={{ scale: 1 }}
-                          className={`px-2 text-[13px] font-mono font-bold tabular-nums ${
+                          initial={shouldReduceMotion ? false : { opacity: 0.7 }}
+                          animate={{ opacity: 1 }}
+                          transition={{ duration: 0.1 }}
+                          className={`px-1 text-[12px] font-mono font-bold tabular-nums ${
                             myPostVote === 1
                               ? 'text-[var(--theme-accent-text)]'
                               : myPostVote === -1
                                 ? 'text-rose-600 dark:text-rose-400'
-                                : 'text-slate-900 dark:text-slate-100'
+                                : 'text-slate-800 dark:text-slate-200'
                           }`}
                         >
                           {karmaScore}
@@ -2877,20 +2887,22 @@ export function PostFeedSubsite({
                           onClick={() => onVoteKarma(`post:${post.id}`, -1, post)}
                           aria-label="הצבעה למטה / דיסלייק"
                           title="הצבע למטה"
-                          className={`h-8 px-2.5 rounded-lg inline-flex items-center text-xs font-semibold transition-colors ${
+                          className={`px-1 py-0.5 rounded-[2px] inline-flex items-center leading-none transition-colors duration-100 ${
                             myPostVote === -1
-                              ? 'bg-rose-600 text-white'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400'
+                              ? 'text-rose-600 dark:text-rose-400 font-bold'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400'
                           }`}
                         >
                           {subsite === 'meme' ? (
-                            <ThumbsDown className="w-4 h-4" />
+                            <ThumbsDown className="w-3.5 h-3.5" />
                           ) : (
-                            <ArrowBigDown className={`w-[18px] h-[18px] ${myPostVote === -1 ? 'fill-current' : ''}`} />
+                            <span aria-hidden="true" className="text-[11px] leading-none">▼</span>
                           )}
                         </button>
-                      </div>
+                      </span>
                     )}
+
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
 
                     <button
                       type="button"
@@ -2901,21 +2913,20 @@ export function PostFeedSubsite({
                         if (willOpen) {
                           window.setTimeout(() => {
                             commentInputRef.current?.focus();
-                          }, 80);
+                          }, 60);
                         }
                       }}
                       title={isExpanded ? 'סגור דף פוסט' : `פתח קריאה ותגובות (${totalCommentsCount})`}
                       aria-label={`${totalCommentsCount} תגובות`}
                       aria-expanded={isExpanded}
-                      className={`inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-xl text-[13px] font-bold transition-colors ${
+                      className={`inline-flex items-center gap-1 py-0.5 hover:underline underline-offset-2 transition-colors duration-100 whitespace-nowrap ${
                         isExpanded
-                          ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)]'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-[var(--theme-accent-soft)] dark:hover:bg-[var(--theme-accent-soft)]'
+                          ? 'text-[var(--theme-accent-text)] font-semibold'
+                          : 'text-slate-700 dark:text-slate-300 hover:text-[var(--theme-accent-text)] font-medium'
                       }`}
                     >
-                      <MessageSquare className="w-[18px] h-[18px]" />
                       <span className="tabular-nums">{totalCommentsCount}</span>
-                      <span className="hidden md:inline text-xs font-semibold">תגובות</span>
+                      <span>תגובות</span>
                     </button>
 
                     <button
@@ -2924,18 +2935,18 @@ export function PostFeedSubsite({
                       aria-pressed={favoritePostIds.has(post.id)}
                       aria-label={favoritePostIds.has(post.id) ? 'הסר ממועדפים' : 'שמור למועדפים'}
                       title={favoritePostIds.has(post.id) ? 'הסר ממועדפים' : 'שמור למועדפים לחזרה מהירה'}
-                      className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1 py-0.5 hover:underline underline-offset-2 transition-colors duration-100 whitespace-nowrap ${
                         favoritePostIds.has(post.id)
-                          ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
-                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'text-amber-700 dark:text-amber-300 font-semibold'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
                       <Star
-                        className={`w-[18px] h-[18px] ${
+                        className={`w-3 h-3 ${
                           favoritePostIds.has(post.id) ? 'fill-amber-400 text-amber-500' : ''
                         }`}
                       />
-                      <span className="hidden lg:inline">{favoritePostIds.has(post.id) ? 'שמור' : 'שמור'}</span>
+                      <span>{favoritePostIds.has(post.id) ? 'שמור' : 'שמור'}</span>
                     </button>
 
                     {onToggleFollowPost && (
@@ -2949,20 +2960,13 @@ export function PostFeedSubsite({
                             ? 'עוקב אחרי תגובות חדשות (התראה אדומה פעילה) — לחץ לביטול'
                             : 'עקוב אחרי תגובות חדשות בדיון (נקודה אדומה בהתראות)'
                         }
-                        className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                        className={`inline-flex items-center gap-1 py-0.5 hover:underline underline-offset-2 transition-colors duration-100 whitespace-nowrap ${
                           followedPostIds?.has(post.id)
-                            ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                         }`}
                       >
-                        <Bell
-                          className={`w-[17px] h-[17px] ${
-                            followedPostIds?.has(post.id) ? 'fill-rose-500 text-rose-600 dark:text-rose-400' : ''
-                          }`}
-                        />
-                        <span className="hidden lg:inline">
-                          {followedPostIds?.has(post.id) ? 'עוקב' : 'עקוב'}
-                        </span>
+                        <span>{followedPostIds?.has(post.id) ? 'עוקב' : 'עקוב'}</span>
                       </button>
                     )}
 
@@ -2971,9 +2975,9 @@ export function PostFeedSubsite({
                       onClick={() => onSharePost(post)}
                       title="שתף קישור ישיר לפוסט"
                       aria-label="שתף פוסט"
-                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-[var(--theme-accent-soft)] dark:hover:bg-[var(--theme-accent-soft)] hover:text-[var(--theme-accent-text)] transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1 py-0.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:underline underline-offset-2 transition-colors duration-100 whitespace-nowrap"
                     >
-                      <Share2 className="w-[18px] h-[18px]" />
+                      <span>שתף</span>
                     </button>
 
                     {isPostShareablePublicly(post.subsite) && (
@@ -2987,10 +2991,9 @@ export function PostFeedSubsite({
                           rel="noopener noreferrer"
                           title="שתף בוואטסאפ"
                           aria-label="שתף בוואטסאפ"
-                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs font-semibold text-[var(--theme-accent-text)] hover:bg-[var(--theme-accent-soft)] transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1 py-0.5 text-slate-500 dark:text-slate-400 hover:text-[var(--theme-accent-text)] hover:underline underline-offset-2 transition-colors duration-100 whitespace-nowrap"
                         >
-                          <MessageCircle className="w-[16px] h-[16px]" />
-                          <span className="hidden xl:inline">וואטסאפ</span>
+                          <span>וואטסאפ</span>
                         </a>
 
                         <button
@@ -3000,20 +3003,13 @@ export function PostFeedSubsite({
                           }}
                           title="הזמן חבר/ה לדיון זה (העתקת קישור אישי)"
                           aria-label="הזמן חבר/ה לדיון זה"
-                          className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                          className={`inline-flex items-center gap-1 py-0.5 hover:underline underline-offset-2 transition-colors duration-100 whitespace-nowrap ${
                             copiedInvitePostId === post.id
-                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200'
-                              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-700 dark:hover:text-emerald-300'
+                              ? 'text-[var(--theme-accent-text)] font-semibold'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                           }`}
                         >
-                          {copiedInvitePostId === post.id ? (
-                            <Check className="w-[16px] h-[16px]" />
-                          ) : (
-                            <UserPlus className="w-[16px] h-[16px]" />
-                          )}
-                          <span className="hidden xl:inline">
-                            {copiedInvitePostId === post.id ? 'הועתק!' : 'הזמן חבר/ה'}
-                          </span>
+                          <span>{copiedInvitePostId === post.id ? 'הועתק!' : 'הזמן חבר/ה'}</span>
                         </button>
                       </>
                     )}
@@ -3024,16 +3020,15 @@ export function PostFeedSubsite({
                         onClick={() => onReportPost(post)}
                         title="דווח או חסום תוכן זה"
                         aria-label="דווח או חסום פוסט"
-                        className="inline-flex items-center gap-1 h-8 px-2 rounded-xl text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1 py-0.5 text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:underline underline-offset-2 transition-colors duration-100 whitespace-nowrap"
                       >
-                        <ShieldAlert className="w-3.5 h-3.5" />
-                        <span className="hidden xl:inline">דווח / חסום</span>
+                        <span>דווח / חסום</span>
                       </button>
                     )}
                   </div>
 
                   {!post.isAnonymous && post.authorId !== currentUid && (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2.5 shrink-0">
                       {subsite === 'marketplace' && post.price > 0 && (
                         <button
                           type="button"
@@ -3047,7 +3042,7 @@ export function PostFeedSubsite({
                               `היי ${post.authorName}, לגבי "${post.title}" (${formatShekels(post.price)}) — האם עדיין רלוונטי?`,
                             );
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--theme-accent-soft)] text-[var(--theme-accent-text)] hover:bg-emerald-100 dark:hover:bg-emerald-950/70 transition-colors whitespace-nowrap"
+                          className="py-0.5 text-[11.5px] font-medium text-[var(--theme-accent-text)] hover:underline underline-offset-2 transition-colors duration-100 whitespace-nowrap"
                         >
                           הצע מחיר
                         </button>
@@ -3063,10 +3058,10 @@ export function PostFeedSubsite({
                         }}
                         title={subsite === 'marketplace' ? 'הודעה למוכר' : 'צ׳אט עם הכותב'}
                         aria-label={subsite === 'marketplace' ? 'הודעה למוכר' : 'צ׳אט עם הכותב'}
-                        className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--theme-accent-text)] hover:bg-[var(--theme-accent-soft)] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1 py-0.5 text-[11.5px] font-medium text-[var(--theme-accent-text)] hover:underline underline-offset-2 transition-colors duration-100 whitespace-nowrap"
                       >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">
+                        <MessageCircle className="w-3 h-3 shrink-0" />
+                        <span>
                           {subsite === 'marketplace' ? 'הודעה למוכר' : 'צ׳אט עם הכותב'}
                         </span>
                       </button>
@@ -3074,8 +3069,8 @@ export function PostFeedSubsite({
                   )}
                 </div>
 
-                {/* Live Post View Counter & Country Breakdown Stats */}
-                <div className="px-5 py-2 border-t border-[#e5ede3] dark:border-[var(--portal-border)] bg-[#f6f9f4]/70 dark:bg-[#081713]/50">
+                {/* Quiet Muted Secondary Stats Line (De-emphasized Views & Region Toggle) */}
+                <div className="px-3.5 sm:px-4 py-1 border-t border-slate-100 dark:border-slate-800/60">
                   {getPostStat ? (
                     <PostAnalyticsBadge
                       post={post}
@@ -3087,18 +3082,15 @@ export function PostFeedSubsite({
                   )}
                 </div>
 
-                {/* Expandable Notebook Reading Page + Prev/Next Flipper + Live "Writing..." Comments */}
+                {/* Slim Retro Thread Comments Area + Typographic Pagination + Minimal Fast Composer */}
                 {isExpanded && (
-                  <div className="px-4 sm:px-5 py-4 bg-[var(--theme-accent-soft)]/85 dark:bg-[#081713]/75 border-t border-[var(--portal-border)] dark:border-[var(--portal-border)] space-y-3">
-                    {/* Familiar Notebook Page Navigation Strip */}
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--portal-border)] dark:border-[var(--portal-border)] text-xs">
-                      <span className="font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
-                        <BookOpen className="w-3.5 h-3.5 text-[var(--theme-accent-text)]" />
-                        <span>
-                          דף {idx + 1} מתוך {filteredPosts.length}
-                        </span>
+                  <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/60 dark:bg-slate-950/35 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+                    {/* Compact Typographic Pagination Control */}
+                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 dark:border-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-mono tabular-nums">
+                        דף {idx + 1} מתוך {filteredPosts.length}
                       </span>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-2">
                         {idx > 0 && (
                           <button
                             type="button"
@@ -3111,11 +3103,14 @@ export function PostFeedSubsite({
                                 .getElementById(`article-${prevPost.id}`)
                                 ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                             }}
-                            className="h-7 px-2 rounded-lg bg-white dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] dark:border-[var(--portal-border)] text-slate-700 dark:text-slate-200 hover:border-emerald-500 inline-flex items-center gap-1 font-medium transition-colors"
+                            className="inline-flex items-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-2 transition-colors duration-100"
                           >
-                            <ChevronRight className="w-3.5 h-3.5" />
+                            <ChevronRight className="w-3 h-3" />
                             <span>הקודם</span>
                           </button>
+                        )}
+                        {idx > 0 && idx < filteredPosts.length - 1 && (
+                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
                         )}
                         {idx < filteredPosts.length - 1 && (
                           <button
@@ -3129,33 +3124,34 @@ export function PostFeedSubsite({
                                 .getElementById(`article-${nextPost.id}`)
                                 ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                             }}
-                            className="h-7 px-2 rounded-lg bg-white dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] dark:border-[var(--portal-border)] text-slate-700 dark:text-slate-200 hover:border-emerald-500 inline-flex items-center gap-1 font-medium transition-colors"
+                            className="inline-flex items-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:underline underline-offset-2 transition-colors duration-100"
                           >
                             <span>הבא</span>
-                            <ChevronLeft className="w-3.5 h-3.5" />
+                            <ChevronLeft className="w-3 h-3" />
                           </button>
                         )}
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
                         <button
                           type="button"
                           onClick={() => setExpandedPostId(null)}
                           aria-label="סגור דף פוסט"
                           title="סגור תצוגת דף"
-                          className="h-7 w-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors"
+                          className="text-slate-400 hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-2 transition-colors duration-100"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          סגור
                         </button>
                       </div>
                     </div>
 
                     {/* AskPeople (ask) Asker Follow-Up Update ("עדכון מהשואל") */}
                     {subsite === 'ask' && (
-                      <div className="space-y-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
+                      <div className="space-y-1.5 pb-1.5 border-b border-slate-200/70 dark:border-slate-800">
                         {askerUpdatesByPost[post.id] && (
-                          <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 text-xs text-slate-800 dark:text-amber-100">
-                            <div className="font-bold text-amber-800 dark:text-amber-300 mb-0.5">
-                              עדכון מהשואל/ת
-                            </div>
-                            <p className="leading-relaxed">{askerUpdatesByPost[post.id]}</p>
+                          <div className="px-2.5 py-1.5 rounded-[3px] bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-900/50 text-xs text-slate-800 dark:text-amber-100">
+                            <span className="font-semibold text-amber-800 dark:text-amber-300">
+                              עדכון מהשואל/ת:{' '}
+                            </span>
+                            <span>{askerUpdatesByPost[post.id]}</span>
                           </div>
                         )}
                         {(!post.isDemo && currentUid === post.authorId) && (
@@ -3165,15 +3161,15 @@ export function PostFeedSubsite({
                               value={askerUpdateDraft}
                               onChange={(e) => setAskerUpdateDraft(e.target.value)}
                               placeholder="הוסף עדכון מהשואל (מה קרה בסוף?)..."
-                              className="flex-1 h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                              className="flex-1 h-7.5 px-2 rounded-[3px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
                             />
                             <button
                               type="button"
                               onClick={() => handleSaveAskerUpdate(post.id)}
                               disabled={!askerUpdateDraft.trim()}
-                              className="h-8 px-3 rounded-lg theme-accent-btn text-xs font-semibold disabled:opacity-50"
+                              className="h-7.5 px-2.5 rounded-[3px] theme-accent-btn text-xs font-medium disabled:opacity-50"
                             >
-                              פרסם עדכון
+                              פרסם
                             </button>
                           </div>
                         )}
@@ -3182,23 +3178,23 @@ export function PostFeedSubsite({
 
                     {/* Stips (tips) 5-Flower Per-Question Counter */}
                     {subsite === 'tips' && comments.length > 0 && (
-                      <div className="flex items-center justify-between text-[11px] text-[var(--theme-accent-text)] bg-[var(--theme-accent-soft)] px-3 py-1.5 rounded-lg">
-                        <span className="inline-flex items-center gap-1.5 font-medium">
-                          <Flower2 className="w-3.5 h-3.5" />
+                      <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 py-0.5 border-b border-slate-200/60 dark:border-slate-800">
+                        <span className="inline-flex items-center gap-1 font-medium">
+                          <Flower2 className="w-3 h-3 text-[var(--theme-accent-text)]" />
                           <span>חלוקת פרחים לתשובות הטובות ביותר</span>
                         </span>
-                        <span className="font-mono tabular-nums font-bold">
-                          נותרו {Math.max(0, 5 - (stipsFlowersByPost[post.id]?.length || 0))}/5 פרחים
+                        <span className="font-mono tabular-nums font-semibold text-[var(--theme-accent-text)]">
+                          {Math.max(0, 5 - (stipsFlowersByPost[post.id]?.length || 0))}/5 פרחים
                         </span>
                       </div>
                     )}
 
                     {comments.length === 0 ? (
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        עדיין אין תגובות. היה הראשון להגיב!
+                      <p className="text-[11.5px] text-slate-500 dark:text-slate-400 py-0.5">
+                        עדיין אין תגובות. היה הראשון להגיב.
                       </p>
                     ) : (
-                      <ul className="space-y-3">
+                      <ul className="divide-y divide-slate-200/65 dark:divide-slate-800/75">
                         {comments.map((c) => {
                           const canDeleteComment = Boolean(
                             currentUid && c.authorId === currentUid && !post.isDemo,
@@ -3212,15 +3208,13 @@ export function PostFeedSubsite({
                           return (
                             <li
                               key={c.id}
-                              className={`flex items-start justify-between gap-2 text-xs rounded-xl transition-colors ${
-                                hasFlower
-                                  ? 'p-2.5 bg-[var(--theme-accent-soft)] border border-emerald-200/80 dark:border-[var(--portal-border)]'
-                                  : subsite === 'ask' && cVote === 1
-                                    ? 'p-2.5 bg-[var(--theme-accent-soft)] border border-emerald-200/75 dark:border-[var(--portal-border)]'
-                                    : ''
+                              className={`flex items-start justify-between gap-2 text-xs py-1.5 first:pt-0.5 last:pb-0.5 transition-colors duration-100 ${
+                                hasFlower || (subsite === 'ask' && cVote === 1)
+                                  ? 'px-2 my-1 rounded-[3px] bg-[var(--theme-accent-soft)]/70 border border-emerald-200/70 dark:border-emerald-900/60'
+                                  : ''
                               }`}
                             >
-                              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              <div className="flex items-start gap-2 min-w-0 flex-1">
                                 {!c.isAnonymous && onOpenProfilePeek ? (
                                   <button
                                     type="button"
@@ -3228,7 +3222,7 @@ export function PostFeedSubsite({
                                       handlePeekAuthor(c.authorId, c.authorName, c.authorAvatar)
                                     }
                                     aria-label={`פתח כרטיס פרופיל של ${c.authorName}`}
-                                    className="shrink-0 hover:opacity-85 transition-opacity"
+                                    className="shrink-0 mt-0.5 hover:opacity-85 transition-opacity duration-100"
                                   >
                                     <UserAvatar
                                       src={c.authorAvatar}
@@ -3237,21 +3231,23 @@ export function PostFeedSubsite({
                                     />
                                   </button>
                                 ) : (
-                                  <UserAvatar
-                                    src={c.isAnonymous ? '' : c.authorAvatar}
-                                    name={c.isAnonymous ? 'אנונימי' : c.authorName}
-                                    size="xs"
-                                  />
+                                  <div className="shrink-0 mt-0.5">
+                                    <UserAvatar
+                                      src={c.isAnonymous ? '' : c.authorAvatar}
+                                      name={c.isAnonymous ? 'אנונימי' : c.authorName}
+                                      size="xs"
+                                    />
+                                  </div>
                                 )}
-                                <div className="min-w-0 flex-1 space-y-1">
-                                  <div className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap leading-tight">
                                     {!c.isAnonymous && onOpenProfilePeek ? (
                                       <button
                                         type="button"
                                         onClick={() =>
                                           handlePeekAuthor(c.authorId, c.authorName, c.authorAvatar)
                                         }
-                                        className="font-semibold text-slate-800 dark:text-slate-200 hover:text-[var(--theme-accent-text)] hover:underline transition-colors"
+                                        className="font-semibold text-slate-800 dark:text-slate-200 hover:text-[var(--theme-accent-text)] hover:underline underline-offset-2 transition-colors duration-100"
                                       >
                                         {c.authorName}
                                       </button>
@@ -3267,7 +3263,7 @@ export function PostFeedSubsite({
                                     {hasFlower && (
                                       <>
                                         <span aria-hidden="true">·</span>
-                                        <span className="text-[var(--theme-accent-text)] font-semibold">
+                                        <span className="text-[var(--theme-accent-text)] font-medium">
                                           זכה בפרח
                                         </span>
                                       </>
@@ -3275,23 +3271,23 @@ export function PostFeedSubsite({
                                     {subsite === 'ask' && cVote === 1 && (
                                       <>
                                         <span aria-hidden="true">·</span>
-                                        <span className="text-[var(--theme-accent-text)] font-semibold">
+                                        <span className="text-[var(--theme-accent-text)] font-medium">
                                           עצה מומלצת
                                         </span>
                                       </>
                                     )}
                                   </div>
                                   <RichContentRenderer text={c.body} compact />
-                                  <div className="flex items-center gap-2.5 pt-0.5 text-[11px] text-slate-500">
+                                  <div className="flex items-center gap-2 pt-0.5 text-[10.5px] text-slate-400 dark:text-slate-500">
                                     {subsite === 'tips' ? (
                                       <button
                                         type="button"
                                         onClick={() => toggleAnswerFlower(post.id, c.id)}
                                         disabled={!hasFlower && flowersLeft === 0}
-                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border transition-colors ${
+                                        className={`inline-flex items-center gap-1 hover:underline underline-offset-2 transition-colors duration-100 disabled:opacity-40 ${
                                           hasFlower
-                                            ? 'bg-emerald-600 border-emerald-600 text-white font-semibold'
-                                            : 'border-slate-200 dark:border-slate-700 hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-40'
+                                            ? 'text-[var(--theme-accent-text)] font-semibold'
+                                            : 'hover:text-[var(--theme-accent-text)]'
                                         }`}
                                       >
                                         <Flower2 className="w-3 h-3" />
@@ -3301,37 +3297,41 @@ export function PostFeedSubsite({
                                       <button
                                         type="button"
                                         onClick={() => onVoteKarma(`comment:${c.id}`, 1)}
-                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border transition-colors ${
+                                        className={`inline-flex items-center gap-1 hover:underline underline-offset-2 transition-colors duration-100 ${
                                           cVote === 1
-                                            ? 'theme-accent-btn border-transparent font-semibold'
-                                            : 'border-[var(--portal-border)] dark:border-[var(--portal-border)] hover:border-emerald-500'
+                                            ? 'text-[var(--theme-accent-text)] font-semibold'
+                                            : 'hover:text-slate-800 dark:hover:text-slate-200'
                                         }`}
                                       >
                                         <ThumbsUp className="w-3 h-3" />
                                         <span>עצה מומלצת ({cKarma})</span>
                                       </button>
                                     ) : (
-                                      <>
+                                      <span className="inline-flex items-center gap-1 select-none">
                                         <button
                                           type="button"
                                           onClick={() => onVoteKarma(`comment:${c.id}`, 1)}
-                                          className={`inline-flex items-center gap-0.5 hover:text-emerald-600 ${
+                                          aria-label="הצבע למעלה לתגובה"
+                                          className={`hover:text-[var(--theme-accent-text)] transition-colors duration-100 ${
                                             cVote === 1 ? 'text-[var(--theme-accent-text)] font-bold' : ''
                                           }`}
                                         >
-                                          <ArrowBigUp className="w-3.5 h-3.5" />
+                                          ▲
                                         </button>
-                                        <span className="font-mono tabular-nums">{cKarma}</span>
+                                        <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                          {cKarma}
+                                        </span>
                                         <button
                                           type="button"
                                           onClick={() => onVoteKarma(`comment:${c.id}`, -1)}
-                                          className={`inline-flex items-center gap-0.5 hover:text-rose-600 ${
+                                          aria-label="הצבע למטה לתגובה"
+                                          className={`hover:text-rose-600 transition-colors duration-100 ${
                                             cVote === -1 ? 'text-rose-600 dark:text-rose-400 font-bold' : ''
                                           }`}
                                         >
-                                          <ArrowBigDown className="w-3.5 h-3.5" />
+                                          ▼
                                         </button>
-                                      </>
+                                      </span>
                                     )}
                                   </div>
                                 </div>
@@ -3340,7 +3340,7 @@ export function PostFeedSubsite({
                                 <button
                                   type="button"
                                   onClick={() => void onDeleteComment(post.id, c.id)}
-                                  className="text-[11px] text-rose-600 dark:text-rose-400 hover:underline shrink-0"
+                                  className="text-[11px] text-rose-600 dark:text-rose-400 hover:underline underline-offset-2 shrink-0"
                                 >
                                   מחק
                                 </button>
@@ -3356,15 +3356,18 @@ export function PostFeedSubsite({
                         כותב הפוסט נעל תגובות חדשות באשכול זה.
                       </p>
                     ) : (
-                      <div className="space-y-2 pt-1">
-                        <LazyGifQuickBar
-                          onQuickSendGif={(token) => {
-                            void handleSendComment(post, token);
-                          }}
-                          onOpenFullPicker={() =>
-                            setCommentTool(commentTool === 'gif' ? 'none' : 'gif')
-                          }
-                        />
+                      <div className="space-y-1.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/80">
+                        {/* Collapsible Quick GIF / Reactions Drawer (Collapsed by default so thread reads cleanly) */}
+                        {quickGifsOpen && (
+                          <LazyGifQuickBar
+                            onQuickSendGif={(token) => {
+                              void handleSendComment(post, token);
+                            }}
+                            onOpenFullPicker={() =>
+                              setCommentTool(commentTool === 'gif' ? 'none' : 'gif')
+                            }
+                          />
+                        )}
                         {commentTool === 'emoji' && (
                           <EmojiPickerPopover
                             onSelect={(emoji) => setCommentInput((prev) => `${prev}${emoji}`)}
@@ -3383,7 +3386,7 @@ export function PostFeedSubsite({
                         {(isTypingComment || liveTypingHint) && (
                           <div
                             aria-live="polite"
-                            className="flex items-center gap-2 text-[11px] font-medium text-slate-600 dark:text-slate-300 px-1"
+                            className="flex items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400"
                           >
                             <span className="writing-dots text-[var(--theme-accent-text)] shrink-0" aria-hidden="true">
                               <span />
@@ -3397,7 +3400,8 @@ export function PostFeedSubsite({
                             </span>
                           </div>
                         )}
-                        <div className="relative flex items-center gap-1.5">
+                        {/* Fast, Minimal Keyboard-First Inline Reply Composer */}
+                        <div className="relative flex items-center gap-1 rounded-[3px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1412] px-1.5 py-0.5 focus-within:border-[var(--theme-accent)] focus-within:ring-1 focus-within:ring-[var(--theme-accent)]/25 transition-colors duration-100">
                           <ProfileMentionPicker
                             value={commentInput}
                             forceOpen={commentTool === 'mention'}
@@ -3409,38 +3413,10 @@ export function PostFeedSubsite({
                                 ),
                               );
                               setCommentTool('none');
+                              commentInputRef.current?.focus();
                             }}
                             onClose={() => setCommentTool('none')}
                           />
-                          <button
-                            type="button"
-                            onClick={() => setCommentTool(commentTool === 'mention' ? 'none' : 'mention')}
-                            aria-label="תייג חבר/ה עם @"
-                            title="תייג פרופיל מהקהילה (@) לקבלת תגובה ישירה"
-                            className={`h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
-                              commentTool === 'mention'
-                                ? 'border-[var(--theme-accent)] theme-accent-btn'
-                                : 'border-[var(--portal-border)] dark:border-[var(--portal-border)] bg-white dark:bg-[var(--theme-accent-soft)] text-slate-500 hover:text-[var(--theme-accent-text)]'
-                            }`}
-                          >
-                            <AtSign className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCommentTool(commentTool === 'emoji' ? 'none' : 'emoji')}
-                            aria-label="הוסף אימוג׳י לתגובה"
-                            className="h-9 w-9 rounded-xl border border-[var(--portal-border)] dark:border-[var(--portal-border)] bg-white dark:bg-[var(--theme-accent-soft)] text-slate-500 hover:text-[var(--theme-accent-text)] flex items-center justify-center shrink-0 transition-colors"
-                          >
-                            <Smile className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCommentTool(commentTool === 'gif' ? 'none' : 'gif')}
-                            aria-label="הוסף GIF לתגובה"
-                            className="h-9 w-9 rounded-xl border border-[var(--portal-border)] dark:border-[var(--portal-border)] bg-white dark:bg-[var(--theme-accent-soft)] text-slate-500 hover:text-[var(--theme-accent-text)] flex items-center justify-center shrink-0 transition-colors"
-                          >
-                            <Film className="w-4 h-4" />
-                          </button>
                           <input
                             ref={commentInputRef}
                             type="text"
@@ -3448,16 +3424,75 @@ export function PostFeedSubsite({
                             value={commentInput}
                             onChange={(e) => setCommentInput(e.target.value)}
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.shiftKey) {
+                              if (e.key === 'Enter' && (!e.shiftKey || e.ctrlKey || e.metaKey)) {
                                 e.preventDefault();
                                 void handleSendComment(post);
                               }
                             }}
-                            placeholder="כתוב תגובה, תייג @שם לתגובה אישית, או צרף GIF..."
-                            className="flex-1 h-9 px-3 rounded-xl bg-white dark:bg-[var(--theme-accent-soft)] border border-[var(--portal-border)] dark:border-[var(--portal-border)] text-xs text-slate-900 dark:text-slate-100"
+                            placeholder="כתוב תגובה..."
+                            className="flex-1 min-w-0 h-7.5 px-1.5 bg-transparent text-[12.5px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
                           />
+
+                          {/* Subtle Inline Monochrome Tool Buttons */}
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setCommentTool(commentTool === 'mention' ? 'none' : 'mention')}
+                              aria-label="תייג חבר/ה עם @"
+                              title="תייג פרופיל (@)"
+                              className={`h-6.5 w-6.5 rounded-[2px] flex items-center justify-center transition-colors duration-100 ${
+                                commentTool === 'mention'
+                                  ? 'text-[var(--theme-accent-text)] bg-slate-100 dark:bg-slate-800'
+                                  : 'text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <AtSign className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCommentTool(commentTool === 'emoji' ? 'none' : 'emoji')}
+                              aria-label="הוסף אימוג׳י לתגובה"
+                              title="אימוג׳י"
+                              className={`h-6.5 w-6.5 rounded-[2px] flex items-center justify-center transition-colors duration-100 ${
+                                commentTool === 'emoji'
+                                  ? 'text-[var(--theme-accent-text)] bg-slate-100 dark:bg-slate-800'
+                                  : 'text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <Smile className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCommentTool(commentTool === 'gif' ? 'none' : 'gif')}
+                              aria-label="הוסף GIF לתגובה"
+                              title="חיפוש GIF"
+                              className={`h-6.5 w-6.5 rounded-[2px] flex items-center justify-center transition-colors duration-100 ${
+                                commentTool === 'gif'
+                                  ? 'text-[var(--theme-accent-text)] bg-slate-100 dark:bg-slate-800'
+                                  : 'text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <Film className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setQuickGifsOpen((v) => !v)}
+                              aria-expanded={quickGifsOpen}
+                              aria-label="פתח או סגור תגובות GIF מהירות"
+                              title="GIF / תגובות מהירות"
+                              className={`h-6.5 px-1.5 rounded-[2px] inline-flex items-center gap-0.5 text-[10.5px] font-medium transition-colors duration-100 whitespace-nowrap ${
+                                quickGifsOpen
+                                  ? 'text-[var(--theme-accent-text)] bg-slate-100 dark:bg-slate-800'
+                                  : 'text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <Zap className="w-3 h-3" />
+                              <span className="hidden sm:inline">תגובות</span>
+                            </button>
+                          </div>
+
                           {(subsite === 'ask' || subsite === 'tips') && (
-                            <label className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 shrink-0 cursor-pointer">
+                            <label className="text-[10.5px] text-slate-500 dark:text-slate-400 flex items-center gap-1 px-1 shrink-0 cursor-pointer border-r border-slate-200 dark:border-slate-800">
                               <input
                                 type="checkbox"
                                 checked={commentAnon}
@@ -3466,15 +3501,16 @@ export function PostFeedSubsite({
                               אנונימי
                             </label>
                           )}
+
                           <button
                             type="button"
                             disabled={submittingComment || !commentInput.trim()}
                             onClick={() => void handleSendComment(post)}
                             aria-label="שלח תגובה"
-                            className="h-9 px-3 rounded-xl theme-accent-btn disabled:opacity-50 text-xs font-medium inline-flex items-center gap-1 shrink-0 transition-colors"
+                            className="h-7 px-2.5 rounded-[2px] theme-accent-btn disabled:opacity-40 text-[11.5px] font-semibold inline-flex items-center gap-1 shrink-0 transition-opacity duration-100 active:opacity-80"
                           >
-                            <Send className="w-3.5 h-3.5" />
-                            שלח
+                            <Send className="w-3 h-3" />
+                            <span>שלח</span>
                           </button>
                         </div>
                       </div>

@@ -20,6 +20,7 @@ export interface ThreadChatTurn {
 export interface CoherentChatReplyParams {
   threadId: string;
   userId?: string | null;
+  chamberId?: string;
   personaId: string;
   personaName: string;
   personaBio: string;
@@ -36,6 +37,7 @@ export interface CoherentChatReplyResult {
   text: string;
   fromServer: boolean;
   mode: 'live_ai' | 'prefab_fallback';
+  quotaFallback?: boolean;
 }
 
 const PERSONA_REPLY_ENDPOINT = '/api/ai/persona-reply';
@@ -817,20 +819,28 @@ export async function requestCoreOsChatReply(
     cleanUserMessage,
   );
 
+  let detectedQuotaFallback = false;
+
   if (typeof window !== 'undefined' && Date.now() >= endpointMissingUntil) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), PERSONA_TIMEOUT_MS);
     try {
+      const payload: Record<string, string> = {
+        userId,
+        personaId: params.personaId,
+        personaName: params.personaName,
+        personaTrait,
+        message: cleanUserMessage,
+      };
+      if (params.chamberId && params.chamberId.trim()) {
+        payload.chamberId = params.chamberId.trim();
+      }
+
       const res = await fetch(PERSONA_REPLY_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({
-          userId,
-          personaName: params.personaName,
-          personaTrait,
-          message: cleanUserMessage,
-        }),
+        body: JSON.stringify(payload),
       });
       window.clearTimeout(timer);
 
@@ -838,11 +848,25 @@ export async function requestCoreOsChatReply(
       if ((res.ok || res.status === 429) && ct.includes('application/json')) {
         const data = (await res.json()) as {
           mode?: unknown;
+          reason?: unknown;
+          fallbackReason?: unknown;
+          quota_fallback?: unknown;
           reply?: unknown;
           text?: unknown;
           message?: unknown;
         };
         const rawMode = typeof data.mode === 'string' ? data.mode : '';
+        const rawReason = typeof data.reason === 'string' ? data.reason : '';
+        const rawFallbackReason =
+          typeof data.fallbackReason === 'string' ? data.fallbackReason : '';
+        const isQuotaFallback =
+          rawMode === 'quota_fallback' ||
+          rawReason === 'quota_fallback' ||
+          rawFallbackReason === 'quota_fallback' ||
+          data.quota_fallback === true ||
+          res.status === 429;
+        detectedQuotaFallback = isQuotaFallback;
+
         const mode: 'live_ai' | 'prefab_fallback' =
           rawMode === 'live_ai' ? 'live_ai' : 'prefab_fallback';
         const rawReply =
@@ -863,7 +887,7 @@ export async function requestCoreOsChatReply(
           );
           if (mode === 'live_ai' && !isConsecutiveDup) {
             rememberThreadReply(params.threadId, cleanReply);
-            return { text: cleanReply, fromServer: true, mode: 'live_ai' };
+            return { text: cleanReply, fromServer: true, mode: 'live_ai', quotaFallback: false };
           }
           if (
             mode === 'prefab_fallback' &&
@@ -871,7 +895,12 @@ export async function requestCoreOsChatReply(
             !hasBeenSaidInThread(cleanReply, params.threadId, last8)
           ) {
             rememberThreadReply(params.threadId, cleanReply);
-            return { text: cleanReply, fromServer: true, mode: 'prefab_fallback' };
+            return {
+              text: cleanReply,
+              fromServer: true,
+              mode: 'prefab_fallback',
+              quotaFallback: isQuotaFallback,
+            };
           }
         }
       } else if (res.status === 404 || !ct.includes('application/json')) {
@@ -887,6 +916,7 @@ export async function requestCoreOsChatReply(
     text: generateCoherentLocalReply({ ...params, recentMessages: last8 }),
     fromServer: false,
     mode: 'prefab_fallback',
+    quotaFallback: detectedQuotaFallback,
   };
 }
 

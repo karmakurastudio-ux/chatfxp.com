@@ -101,10 +101,21 @@ export interface SocialInteractionEventDetail {
   subsite?: SubsiteId;
 }
 
+export interface ChamberPersonaOverride {
+  id: string;
+  nameHe: string;
+  roleHe: string;
+  cityHe?: string;
+  gender?: 'f' | 'm';
+  avatarUrl?: string;
+}
+
 export interface ChatInteractionContext {
   threadId?: string;
   userId?: string | null;
   lockedPersonaId?: CirclePersonaId | null;
+  chamberId?: string;
+  overridePersona?: ChamberPersonaOverride | null;
   recentMessages?: ThreadChatTurn[];
   suppressReply?: boolean;
 }
@@ -462,6 +473,7 @@ export function useMaslowSocialCircle(options: {
   const [state, setState] = useState<MaslowSocialState>(loadState);
   const [typingIndicator, setTypingIndicator] = useState<CircleTypingIndicator | null>(null);
   const [latestBubbleToast, setLatestBubbleToast] = useState<CircleChatMessage | null>(null);
+  const [quotaFallbackActive, setQuotaFallbackActive] = useState(false);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -754,6 +766,15 @@ export function useMaslowSocialCircle(options: {
         }
 
         const persona = CIRCLE_PERSONAS[responderId];
+        const chamberOverride = !lockedId ? chatContext?.overridePersona ?? null : null;
+        const activePersonaId = chamberOverride?.id || persona.uid;
+        const activePersonaName = chamberOverride?.nameHe || persona.nameHe;
+        const activePersonaGender = chamberOverride?.gender || persona.gender;
+        const activePersonaCity = chamberOverride?.cityHe || persona.cityHe;
+        const activePersonaBio = chamberOverride
+          ? `${chamberOverride.roleHe}${chamberOverride.cityHe ? ` · ${chamberOverride.cityHe}` : ''}`
+          : `${persona.roleHe} · ${persona.cityHe}`;
+        const activePersonaAvatar = chamberOverride?.avatarUrl || persona.avatarUrl;
         onRecordPersonaTurn?.(responderId);
 
         // Build exact last-8-message history isolated to this exact roomId
@@ -788,6 +809,7 @@ export function useMaslowSocialCircle(options: {
         if (
           oppositeNudge &&
           !lockedId &&
+          !chamberOverride &&
           !hasBeenSaidInThread(oppositeNudge.messageHe, threadId, recentMessages)
         ) {
           const nudgeResponderId: CirclePersonaId = prev.acceptedFriends.includes(
@@ -814,12 +836,12 @@ export function useMaslowSocialCircle(options: {
         const seq = chatReplySeqRef.current + 1;
         chatReplySeqRef.current = seq;
 
-        const verb = persona.gender === 'f' ? 'מקלידה...' : 'מקליד...';
+        const verb = activePersonaGender === 'f' ? 'מקלידה...' : 'מקליד...';
         setTypingIndicator({
           roomId: threadId,
           personaId: persona.id,
-          displayName: persona.nameHe,
-          labelHe: `${persona.nameHe} ${verb}`,
+          displayName: activePersonaName,
+          labelHe: `${activePersonaName} ${verb}`,
         });
 
         const startedAt = Date.now();
@@ -828,11 +850,12 @@ export function useMaslowSocialCircle(options: {
         void requestPersonaReply({
           threadId,
           userId: chatContext?.userId ?? currentUserIdRef.current,
-          personaId: persona.uid,
-          personaName: persona.nameHe,
-          personaBio: `${persona.roleHe} · ${persona.cityHe}`,
-          personaGender: persona.gender,
-          personaCity: persona.cityHe,
+          chamberId: chatContext?.chamberId,
+          personaId: activePersonaId,
+          personaName: activePersonaName,
+          personaBio: activePersonaBio,
+          personaGender: activePersonaGender,
+          personaCity: activePersonaCity,
           personaRole: personaIdToRole(persona.id),
           recentMessages,
           userMessage: (userText || '').trim(),
@@ -842,6 +865,7 @@ export function useMaslowSocialCircle(options: {
             setTypingIndicator(null);
             return;
           }
+          setQuotaFallbackActive(Boolean(result.quotaFallback));
           const elapsed = Date.now() - startedAt;
           const remainingDelay = Math.max(0, targetDelayMs - elapsed);
 
@@ -852,12 +876,12 @@ export function useMaslowSocialCircle(options: {
               return;
             }
             const msg: CircleChatMessage = {
-              id: `circle-${persona.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              id: `circle-${activePersonaId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               roomId: threadId,
               personaId: persona.id,
-              senderId: persona.uid,
-              senderName: persona.nameHe,
-              senderAvatar: persona.avatarUrl,
+              senderId: activePersonaId,
+              senderName: activePersonaName,
+              senderAvatar: activePersonaAvatar,
               text: result.text,
               stage: nextStage,
               createdAtMs: Date.now(),
@@ -1090,6 +1114,7 @@ export function useMaslowSocialCircle(options: {
       : null,
     typingIndicator,
     latestBubbleToast,
+    quotaFallbackActive,
     recordInteraction,
     signalUserTyping,
     setPersonalDmLocked,

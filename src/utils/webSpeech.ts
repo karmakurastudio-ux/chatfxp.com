@@ -100,8 +100,58 @@ function pickBestVoice(lang: SpeechLang): SpeechSynthesisVoice | null {
   const prefix = lang.slice(0, 2).toLowerCase();
   const exact = voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase());
   if (exact) return exact;
-  const byPrefix = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+  const byPrefix = voices.find((v) => {
+    const code = v.lang.toLowerCase();
+    return code.startsWith(prefix) || (prefix === 'he' && code.startsWith('iw'));
+  });
   return byPrefix || null;
+}
+
+export function getHebrewVoiceStatus(): 'available' | 'missing' | 'loading' | 'unsupported' {
+  if (!isTtsSupported()) return 'unsupported';
+  try {
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return 'loading';
+    const hasHe = voices.some((v) => {
+      const code = v.lang.toLowerCase();
+      return code.startsWith('he') || code.startsWith('iw');
+    });
+    return hasHe ? 'available' : 'missing';
+  } catch {
+    return 'unsupported';
+  }
+}
+
+export function speakChamberReply(options: {
+  id: string;
+  text: string;
+  lang?: SpeechLang;
+}): { spoken: boolean; fallbackNoticeHe?: string } {
+  if (!isTtsSupported()) {
+    return {
+      spoken: false,
+      fallbackNoticeHe: 'הדפדפן לא תומך בהקראה קולית — ממשיכים בטקסט.',
+    };
+  }
+  const clean = sanitizeTextForSpeech(options.text);
+  if (!clean) return { spoken: false };
+
+  const lang = options.lang || detectSpeechLang(clean);
+  const heStatus = lang === 'he-IL' ? getHebrewVoiceStatus() : 'available';
+  if (lang === 'he-IL' && heStatus === 'missing') {
+    return {
+      spoken: false,
+      fallbackNoticeHe: 'אין קול עברי טבעי במכשיר — מוצג מענה בטקסט בלבד.',
+    };
+  }
+
+  const started = speakText({
+    id: options.id,
+    title: '',
+    text: clean,
+    lang,
+  });
+  return { spoken: started };
 }
 
 function speakChunkAt(index: number, token: number) {

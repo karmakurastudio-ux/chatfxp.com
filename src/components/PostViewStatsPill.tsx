@@ -151,15 +151,15 @@ export function PostViewStatsPill({ post, className = '' }: PostViewStatsPillPro
         aria-expanded={open}
         aria-label={`${stats.totalViews.toLocaleString('he-IL')} צפיות — פילוח לפי מדינה`}
         title="פילוח צפיות לפי מדינה"
-        className={`inline-flex items-center flex-wrap gap-x-1.5 gap-y-0.5 px-2 py-0.5 rounded-lg text-[11px] leading-tight transition-colors ${
+        className={`inline-flex items-center flex-wrap gap-x-1.5 gap-y-0.5 py-0.5 rounded-[2px] text-[10.5px] leading-tight transition-colors duration-100 ${
           open
-            ? 'bg-emerald-500/12 dark:bg-emerald-500/20 text-[#0f5e43] dark:text-emerald-300'
-            : 'text-slate-500 dark:text-slate-400 hover:bg-[#f2f4ef] dark:hover:bg-[#132922] hover:text-slate-800 dark:hover:text-slate-200'
+            ? 'text-[var(--theme-accent-text)] underline underline-offset-2'
+            : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:underline underline-offset-2'
         }`}
       >
-        <span className="inline-flex items-center gap-1 font-medium">
-          <Eye className="w-3 h-3 opacity-80 shrink-0" aria-hidden="true" />
-          <span className="font-mono tabular-nums font-semibold">
+        <span className="inline-flex items-center gap-1">
+          <Eye className="w-3 h-3 opacity-70 shrink-0" aria-hidden="true" />
+          <span className="font-mono tabular-nums">
             {stats.totalViews.toLocaleString('he-IL')}
           </span>
           <span>צפיות</span>
@@ -168,9 +168,9 @@ export function PostViewStatsPill({ post, className = '' }: PostViewStatsPillPro
         {stats.topCountries.length > 0 && (
           <>
             <span aria-hidden="true" className="opacity-50">
-              •
+              ·
             </span>
-            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums opacity-85">
               {stats.topCountries.map((c) => (
                 <span key={c.code} className="inline-flex items-center gap-0.5 whitespace-nowrap">
                   <span aria-hidden="true">{c.flag}</span>
@@ -197,18 +197,18 @@ export function PostViewStatsPill({ post, className = '' }: PostViewStatsPillPro
               position: 'fixed',
               top: coords.top,
               left: coords.left,
-              width: 232,
+              width: 224,
               transform: coords.placement === 'above' ? 'translateY(-100%)' : 'none',
             }}
-            className="z-[90] rounded-2xl border border-white/75 dark:border-emerald-200/20 bg-white/92 dark:bg-[#0b1c17]/94 shadow-xl p-3 text-right space-y-2"
+            className="z-[90] rounded-[4px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1412] shadow-sm p-2.5 text-right space-y-2"
           >
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#e5eae2] dark:border-[#1c352c]">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-900 dark:text-white">
-                <Globe className="w-3.5 h-3.5 text-[#0f5e43] dark:text-emerald-400 shrink-0" />
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-900 dark:text-slate-100">
+                <Globe className="w-3 h-3 text-[var(--theme-accent-text)] shrink-0" />
                 <span>צפיות לפי מדינה</span>
               </span>
-              <span className="text-[10.5px] font-mono tabular-nums font-semibold text-slate-500 dark:text-slate-400">
-                {stats.totalViews.toLocaleString('he-IL')} צפיות
+              <span className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                {stats.totalViews.toLocaleString('he-IL')}
               </span>
             </div>
 
@@ -216,7 +216,7 @@ export function PostViewStatsPill({ post, className = '' }: PostViewStatsPillPro
               {stats.countries.map((country) => (
                 <div key={country.code} className="space-y-0.5">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="inline-flex items-center gap-1.5 min-w-0 text-slate-700 dark:text-slate-200 font-medium truncate">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 text-slate-700 dark:text-slate-200 truncate">
                       <span aria-hidden="true" className="shrink-0">
                         {country.flag}
                       </span>
@@ -229,9 +229,9 @@ export function PostViewStatsPill({ post, className = '' }: PostViewStatsPillPro
                       </span>
                     </span>
                   </div>
-                  <div className="h-1 w-full rounded-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden">
+                  <div className="h-1 w-full rounded-[1px] bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#0f5e43] dark:bg-emerald-400 transition-all duration-300"
+                      className="h-full bg-[var(--theme-accent)] transition-all duration-150"
                       style={{ width: `${Math.max(4, country.pct)}%` }}
                     />
                   </div>

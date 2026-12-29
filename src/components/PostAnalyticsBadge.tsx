@@ -46,61 +46,64 @@ export function PostAnalyticsBadge({
 
   return (
     <div className="inline-flex flex-col items-start max-w-full">
-      <div className="inline-flex items-center flex-wrap gap-2">
+      <div className="inline-flex items-center flex-wrap gap-x-2 gap-y-0.5">
         <PostViewStatsPill post={post} />
+        <span aria-hidden="true" className="text-[10.5px] text-slate-300 dark:text-slate-700">
+          ·
+        </span>
         <button
           type="button"
           onClick={handleToggle}
           title="פירוט אזורים וגילאי צופים"
           aria-expanded={open}
-          className={`inline-flex items-center gap-1 text-[11px] transition-colors whitespace-nowrap ${
+          className={`inline-flex items-center gap-1 text-[10.5px] transition-colors duration-100 whitespace-nowrap hover:underline underline-offset-2 ${
             open
-              ? 'text-blue-600 dark:text-blue-400 font-semibold'
-              : 'text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400'
+              ? 'text-[var(--theme-accent-text)] font-medium'
+              : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
           }`}
         >
-          <BarChart3 className="w-3 h-3 opacity-75 shrink-0" />
-          {!compact && <span>פילוח אזורי</span>}
+          <BarChart3 className="w-3 h-3 opacity-70 shrink-0" />
+          {!compact && <span>{open ? 'הסתר פילוח אזורי' : 'פילוח אזורי'}</span>}
         </button>
       </div>
 
       {open && (
-        <div className="mt-2.5 w-full min-w-[270px] sm:min-w-[380px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/90 p-3.5 text-right space-y-3">
+        <div className="mt-2 w-full min-w-[260px] sm:min-w-[360px] rounded-[3px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1412] p-3 text-right space-y-2.5">
           {/* Top Metric Summary */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-slate-800">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
-              <BarChart3 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-800">
+            <div className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-900 dark:text-slate-100">
+              <BarChart3 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span>סטטיסטיקות חשיפה לפוסט</span>
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+            <div className="flex items-center gap-2 text-[10.5px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
               <span>{stat.viewsCount.toLocaleString('he-IL')} צפיות</span>
               <span aria-hidden="true">·</span>
               <span>{engagementPct}% מעורבות</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {/* Viewer Origin ("מאיפה צפו") */}
             <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                <Globe className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                 <span>מאיפה צפו (אזורים)</span>
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 {ORIGIN_META.map((item) => {
                   const val = stat[item.key] || 0;
                   const pct = totalOrigins > 0 ? Math.round((val / totalOrigins) * 100) : 0;
                   return (
                     <div key={item.key} className="space-y-0.5">
-                      <div className="flex items-center justify-between text-[11px]">
+                      <div className="flex items-center justify-between text-[10.5px]">
                         <span className="text-slate-600 dark:text-slate-300 truncate">{item.labelHe}</span>
                         <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
                           {pct}% ({val.toLocaleString('he-IL')})
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                      <div className="h-1 w-full rounded-[1px] bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${item.color} transition-all duration-300`}
+                          className={`h-full ${item.color} transition-all duration-150`}
                           style={{ width: `${Math.max(pct, val > 0 ? 4 : 0)}%` }}
                         />
                       </div>
@@ -112,25 +115,25 @@ export function PostAnalyticsBadge({
 
             {/* Viewer Age Distribution ("גילאי צופים") */}
             <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                <Users className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                <Users className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                 <span>גילאי הצופים</span>
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 {AGE_META.map((item) => {
                   const val = stat[item.key] || 0;
                   const pct = totalAges > 0 ? Math.round((val / totalAges) * 100) : 0;
                   return (
                     <div key={item.key} className="space-y-0.5">
-                      <div className="flex items-center justify-between text-[11px]">
+                      <div className="flex items-center justify-between text-[10.5px]">
                         <span className="text-slate-600 dark:text-slate-300 truncate">{item.labelHe}</span>
                         <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
                           {pct}% ({val.toLocaleString('he-IL')})
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                      <div className="h-1 w-full rounded-[1px] bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${item.color} transition-all duration-300`}
+                          className={`h-full ${item.color} transition-all duration-150`}
                           style={{ width: `${Math.max(pct, val > 0 ? 4 : 0)}%` }}
                         />
                       </div>
