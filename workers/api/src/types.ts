@@ -98,3 +98,69 @@ export interface ContentTaskRow {
   created_at: string;
   updated_at: string;
 }
+
+export type CompanionId =
+  | 'dog'
+  | 'cat'
+  | 'bird'
+  | 'capybara'
+  | 'fox'
+  | 'red_panda'
+  | 'pigeon'
+  | 'owl'
+  | 'bat'
+  | 'hamster';
+
+export type CompanionActionId = 'pet' | 'throw_ball' | 'throw_mango';
+
+export interface CompanionSpec {
+  id: CompanionId;
+  shortLabelHe: string;
+  nameHe: string;
+  emoji: string;
+  movementStyle: 'walk' | 'fly' | 'glide' | 'scurry';
+  isAerial: boolean;
+  isLegacy: boolean;
+  assetUrl: string;
+  supportedActions: readonly CompanionActionId[];
+  palette: {
+    bgFrom: string;
+    bgTo: string;
+    accent: string;
+  };
+}
+
+export interface CompanionLevelInfo {
+  totalXp: number;
+  level: number;
+  xpInLevel: number;
+  xpPerLevel: number;
+  xpToNextLevel: number;
+  progressPct: number;
+}
+
+export interface CompanionInteractionStats {
+  pet: number;
+  throw_ball: number;
+  throw_mango: number;
+}
+
+export interface CompanionUserState {
+  companionId: CompanionId;
+  petId: CompanionId;
+  companion: CompanionSpec;
+  xp: number;
+  totalXp: number;
+  level: number;
+  levelInfo: CompanionLevelInfo;
+  combo: number;
+  lastCatchAtMs: number;
+  quietMode: boolean;
+  petVisible: boolean;
+  interactions: CompanionInteractionStats;
+  lastAction: CompanionActionId | null;
+  lastInteractionAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+

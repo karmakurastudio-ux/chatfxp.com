@@ -15,6 +15,7 @@ import {
 } from './lib/feeds';
 import { errorResponse, handleOptions, jsonResponse, logError, logInfo, readJsonBody } from './lib/http';
 import { handleAdminAiRoutes } from './routes/adminAi';
+import { handleCompanionRoutes } from './routes/companions';
 import { handleGrowthRoutes } from './routes/growth';
 import { handleLocationContextRoute } from './routes/locationContext';
 import { handleNightlifeRoutes } from './routes/nightlife';
@@ -166,6 +167,10 @@ export default {
       // Geo-aware Tonight & Nearby Nightlife feed
       const nightlifeResponse = await handleNightlifeRoutes(request, url, env, ctx);
       if (nightlifeResponse) return nightlifeResponse;
+
+      // Companion pet registry, validation, XP/level-up & state persistence routes
+      const companionResponse = await handleCompanionRoutes(request, url, env);
+      if (companionResponse) return companionResponse;
 
       // Per-post view tracking & country breakdown stats
       const postViewsResponse = await handlePostViewRoutes(request, url, env, ctx);
