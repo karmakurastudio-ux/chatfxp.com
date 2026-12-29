@@ -192,6 +192,8 @@ function isApiServiceRoute(path: string): boolean {
     path.startsWith('/api/auth/') ||
     path === '/api/posts' ||
     path.startsWith('/api/posts/') ||
+    path === '/api/companions' ||
+    path.startsWith('/api/companions/') ||
     path.startsWith('/api/admin/')
   );
 }
@@ -414,6 +416,16 @@ function getPublicEdgeCachePolicy(path: string, method: string): EdgeCachePolicy
   if (path === '/api/nightlife/tonight') return { maxAge: 300, swr: 1800 };
   if (path === '/api/location/context') return { maxAge: 300, swr: 900 };
   if (path === '/api/posts/stats' || /^\/api\/posts\/[^/]+\/stats$/.test(path)) return { maxAge: 60, swr: 300 };
+  if (
+    path === '/api/companions' ||
+    path === '/api/companions/catalog' ||
+    /^\/api\/companions\/(dog|cat|bird|capybara|fox|red_panda|pigeon|owl|bat|hamster)$/i.test(path)
+  ) {
+    return { maxAge: 60, swr: 300 };
+  }
+  if (/^\/api\/companions\/(dog|cat|bird|capybara|fox|red_panda|pigeon|owl|bat|hamster)\/asset\.svg$/i.test(path)) {
+    return { maxAge: 300, swr: 3600 };
+  }
   if (path === '/api/daily-pulse' || path === '/api/micro-drops') return { maxAge: 300, swr: 3600 };
   if (path === '/api/link-preview') return { maxAge: 1800, swr: 3600 };
   if (path === '/api/feed/ai-workers') return { maxAge: 180, swr: 600 };
@@ -770,12 +782,51 @@ async function handleWorkerRequest(request: CfRequest, env: WorkerEnv, ctx?: CfE
     }
 
     // 7. Serve static assets via env.ASSETS or pinned CDN origin, injecting per-subsite SEO via HTMLRewriter
+    const companionStaticMatch = path.match(
+      /^\/(?:(?:images|assets)\/)?companions\/(dog|cat|bird|capybara|fox|red_panda|pigeon|owl|bat|hamster)\.(svg|json)$/i,
+    );
+    const isCompanionStaticPath =
+      /^\/(?:(?:images|assets)\/)?companions\/[^/]+\.[a-z0-9]{2,8}$/i.test(path);
+
     if (env.ASSETS) {
       const assetRes = await env.ASSETS.fetch(request);
-      if ((assetRes.headers.get('Content-Type') || '').includes('text/html')) {
+      const assetContentType = (assetRes.headers.get('Content-Type') || '').toLowerCase();
+      if (assetContentType.includes('text/html')) {
+        if (companionStaticMatch && env.API_SERVICE) {
+          const companionId = companionStaticMatch[1].toLowerCase();
+          const ext = companionStaticMatch[2].toLowerCase();
+          const targetPath = ext === 'svg' ? `/api/companions/${companionId}/asset.svg` : `/api/companions/${companionId}`;
+          const targetUrl = new URL(targetPath, url.origin);
+          return env.API_SERVICE.fetch(new Request(targetUrl.toString(), { method: request.method, headers: request.headers }));
+        }
+        if (isCompanionStaticPath) {
+          return new Response(JSON.stringify({ ok: false, error: 'Companion asset not found' }), {
+            status: 404,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+              'X-Content-Type-Options': 'nosniff',
+            },
+          });
+        }
         return applyHtmlRewriter(assetRes, url, rootDomain, meta);
       }
+      if (isCompanionStaticPath && path.toLowerCase().endsWith('.json')) {
+        const headers = new Headers(assetRes.headers);
+        headers.set('Content-Type', 'application/json; charset=utf-8');
+        headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300, must-revalidate');
+        headers.set('X-Content-Type-Options', 'nosniff');
+        return new Response(assetRes.body, { status: assetRes.status, headers });
+      }
       return assetRes;
+    }
+
+    if (companionStaticMatch && env.API_SERVICE) {
+      const companionId = companionStaticMatch[1].toLowerCase();
+      const ext = companionStaticMatch[2].toLowerCase();
+      const targetPath = ext === 'svg' ? `/api/companions/${companionId}/asset.svg` : `/api/companions/${companionId}`;
+      const targetUrl = new URL(targetPath, url.origin);
+      return env.API_SERVICE.fetch(new Request(targetUrl.toString(), { method: request.method, headers: request.headers }));
     }
 
     // Serve /index.html directly from EMBEDDED_INDEX_HTML with no-cache so Workbox & SPA never mismatch
