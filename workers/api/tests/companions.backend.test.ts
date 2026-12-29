@@ -14,10 +14,10 @@ import {
   normalizeCompanionAction,
   normalizeCompanionId,
   resetCompanionsTableReadyForTests,
-} from '../workers/api/src/lib/companions.ts';
-import { signSessionToken } from '../workers/api/src/lib/auth.ts';
-import apiWorker from '../workers/api/src/index.ts';
-import edgeWorker from '../worker/index.ts';
+} from '../src/lib/companions.ts';
+import { signSessionToken } from '../src/lib/auth.ts';
+import apiWorker from '../src/index.ts';
+import edgeWorker from '../../../worker/index.ts';
 
 // Cloudflare Workers exposes crypto.subtle.timingSafeEqual; polyfill under Node.js test runner
 const subtleWithTiming = crypto.subtle as SubtleCrypto & {
