@@ -1,8 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   fetchLiveCryptoQuotes,
+  fetchLiveForexRates,
   fetchLiveStockQuotes,
+  getCachedForexSnapshot,
   getCachedMarkets,
+  type ForexFeedSnapshot,
   type MarketQuoteItem,
 } from '../services/marketsService';
 import { fetchResilientRssFeed, getCachedRssArticles } from '../services/rssService';
@@ -15,6 +18,7 @@ interface DataFeedContextValue {
   cultureArticles: RssArticle[];
   cryptoQuotes: MarketQuoteItem[];
   stockQuotes: MarketQuoteItem[];
+  forexSnapshot: ForexFeedSnapshot;
   calendarEvents: ApiCalendarEvent[];
   loading: boolean;
   lastUpdatedAt: number;
@@ -30,6 +34,7 @@ export function DataFeedProvider({ children }: { children: ReactNode }) {
   const [articles, setArticles] = useState<RssArticle[]>(() => getCachedRssArticles());
   const [cryptoQuotes, setCryptoQuotes] = useState<MarketQuoteItem[]>(() => getCachedMarkets().crypto);
   const [stockQuotes, setStockQuotes] = useState<MarketQuoteItem[]>(() => getCachedMarkets().stocks);
+  const [forexSnapshot, setForexSnapshot] = useState<ForexFeedSnapshot>(() => getCachedForexSnapshot());
   const [calendarEvents, setCalendarEvents] = useState<ApiCalendarEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number>(() => Date.now());
@@ -44,12 +49,14 @@ export function DataFeedProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshMarkets = useCallback(async (force = false) => {
-    const [crypto, stocks] = await Promise.all([
+    const [crypto, stocks, forex] = await Promise.all([
       fetchLiveCryptoQuotes(force),
       fetchLiveStockQuotes(force),
+      fetchLiveForexRates(force),
     ]);
     if (crypto.length > 0) setCryptoQuotes(crypto);
     if (stocks.length > 0) setStockQuotes(stocks);
+    setForexSnapshot(forex);
     setLastUpdatedAt(Date.now());
   }, []);
 
@@ -71,7 +78,7 @@ export function DataFeedProvider({ children }: { children: ReactNode }) {
     [refreshRss, refreshMarkets, refreshEvents],
   );
 
-  // Initial hydration + RSS every 5m + Markets every 5m (matching Worker edge cache TTL)
+  // Initial hydration + RSS every 5m + Markets/Forex every 5m (matching Worker edge cache TTL)
   useEffect(() => {
     void refreshAll(false);
     const rssTimer = window.setInterval(() => void refreshRss(true), 5 * 60_000);
@@ -114,6 +121,7 @@ export function DataFeedProvider({ children }: { children: ReactNode }) {
       cultureArticles,
       cryptoQuotes,
       stockQuotes,
+      forexSnapshot,
       calendarEvents,
       loading,
       lastUpdatedAt,
@@ -128,6 +136,7 @@ export function DataFeedProvider({ children }: { children: ReactNode }) {
       cultureArticles,
       cryptoQuotes,
       stockQuotes,
+      forexSnapshot,
       calendarEvents,
       loading,
       lastUpdatedAt,

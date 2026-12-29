@@ -3,7 +3,7 @@
  * floating popovers, top-bar dropdowns, bottom-bar info popups, mobile sheets,
  * and quick modals so two popups can never stack or overlap.
  */
-export type BottomInfoPopupId = 'stocks' | 'news' | 'weather' | 'calendar';
+export type BottomInfoPopupId = 'stocks' | 'forex' | 'news' | 'weather' | 'calendar';
 
 export type PopupId =
   | 'music'
@@ -90,5 +90,5 @@ export const popupStore = {
 };
 
 export function isBottomInfoPopupId(id: PopupId | null): id is BottomInfoPopupId {
-  return id === 'stocks' || id === 'news' || id === 'weather' || id === 'calendar';
+  return id === 'stocks' || id === 'forex' || id === 'news' || id === 'weather' || id === 'calendar';
 }

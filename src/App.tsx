@@ -811,6 +811,7 @@ export function App() {
   const dockPetBtnRef = useRef<HTMLButtonElement | null>(null);
   const dockThemesBtnRef = useRef<HTMLButtonElement | null>(null);
   const dockStocksBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dockForexBtnRef = useRef<HTMLButtonElement | null>(null);
   const dockNewsBtnRef = useRef<HTMLButtonElement | null>(null);
   const dockWeatherBtnRef = useRef<HTMLButtonElement | null>(null);
   const dockCalendarBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -7628,7 +7629,7 @@ export function App() {
                     setMobileMoreOpen(false);
                     openDockPopover('stocks');
                   }}
-                  className="min-h-[48px] px-3 py-2 rounded-2xl border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
+                  className="min-h-[48px] px-3 py-2 rounded-[5px] border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
                 >
                   <TrendingUp className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
                   <span>מניות וקריפטו</span>
@@ -7638,9 +7639,21 @@ export function App() {
                   type="button"
                   onClick={() => {
                     setMobileMoreOpen(false);
+                    openDockPopover('forex');
+                  }}
+                  className="min-h-[48px] px-3 py-2 rounded-[5px] border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
+                >
+                  <span className="font-mono font-black text-sm text-[var(--theme-accent-text)] shrink-0">₪</span>
+                  <span>מט״ח (שקל)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
                     openDockPopover('news');
                   }}
-                  className="min-h-[48px] px-3 py-2 rounded-2xl border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
+                  className="min-h-[48px] px-3 py-2 rounded-[5px] border border-[var(--portal-border)] bg-white dark:bg-white/5 text-slate-900 dark:text-white text-xs font-bold flex items-center gap-2.5 text-right hover:border-[var(--theme-accent)] transition-colors"
                 >
                   <Newspaper className="w-4 h-4 text-[var(--theme-accent-text)] shrink-0" />
                   <span>חדשות ומבזקים</span>
@@ -7829,13 +7842,42 @@ export function App() {
                   : undefined
               }
               aria-label="מניות וקריפטו"
-              className={`h-9 w-9 rounded-xl text-xs font-bold inline-flex items-center justify-center whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+              className={`h-9 w-9 rounded-[4px] text-xs font-bold inline-flex items-center justify-center whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                 activeDockPopover === 'stocks'
                   ? ''
                   : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
               }`}
             >
               <TrendingUp className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
+            </button>
+
+            <button
+              ref={dockForexBtnRef}
+              type="button"
+              data-dock-popover-trigger="forex"
+              onClick={(e) => toggleDockPopover('forex', e.currentTarget)}
+              aria-expanded={activeDockPopover === 'forex'}
+              title="מט״ח · שערי חליפין מול השקל (₪)"
+              style={
+                activeDockPopover === 'forex'
+                  ? {
+                      backgroundColor: 'var(--theme-accent-soft)',
+                      color: 'var(--theme-accent-text)',
+                      borderColor: 'color-mix(in srgb, var(--theme-accent) 40%, transparent)',
+                    }
+                  : undefined
+              }
+              aria-label="מט״ח · שערי חליפין מול השקל"
+              className={`h-9 px-2 rounded-[4px] text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                activeDockPopover === 'forex'
+                  ? ''
+                  : 'border-transparent bg-black/[0.04] dark:bg-white/[0.07] text-slate-800 dark:text-slate-100 hover:bg-black/[0.08] dark:hover:bg-white/[0.14]'
+              }`}
+            >
+              <span className="font-mono font-black text-[13px] leading-none text-[var(--theme-accent)]">
+                ₪
+              </span>
+              <span className="hidden xl:inline">מט״ח</span>
             </button>
 
             <button
@@ -8130,10 +8172,11 @@ export function App() {
         </div>
       </AnchoredBottomPopover>
 
-      {/* ── 4 FOCUSED BOTTOM-BAR INFO POPUPS (One open at a time, zero background blur) ── */}
+      {/* ── FOCUSED BOTTOM-BAR INFO POPUPS (One open at a time, zero background blur) ── */}
       <BottomBarInfoPopups
         activeKind={
           activeDockPopover === 'stocks' ||
+          activeDockPopover === 'forex' ||
           activeDockPopover === 'news' ||
           activeDockPopover === 'weather' ||
           activeDockPopover === 'calendar'
@@ -8144,13 +8187,15 @@ export function App() {
           infoPopupAnchorEl ??
           (activeDockPopover === 'stocks'
             ? dockStocksBtnRef.current
-            : activeDockPopover === 'news'
-              ? dockNewsBtnRef.current
-              : activeDockPopover === 'weather'
-                ? dockWeatherBtnRef.current
-                : activeDockPopover === 'calendar'
-                  ? dockCalendarBtnRef.current
-                  : null)
+            : activeDockPopover === 'forex'
+              ? dockForexBtnRef.current
+              : activeDockPopover === 'news'
+                ? dockNewsBtnRef.current
+                : activeDockPopover === 'weather'
+                  ? dockWeatherBtnRef.current
+                  : activeDockPopover === 'calendar'
+                    ? dockCalendarBtnRef.current
+                    : null)
         }
         onClose={closeAllDockPopovers}
         onStartTopicFromHeadline={handleStartTopicFromHeadline}

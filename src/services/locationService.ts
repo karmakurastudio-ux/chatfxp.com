@@ -1,7 +1,7 @@
 import { getDeviceTimeZone } from '../features/locale';
 import { ISRAEL_ONLY_CITIES, WORLD_CITIES, type IsraelCity } from '../types/portal';
 import { findNearestGlobalCity, findNearestIsraelCity } from '../utils/formatters';
-import { readTtlCache, writeTtlCache } from './ttlCache';
+import { clearTtlCache, readTtlCache, writeTtlCache } from './ttlCache';
 
 export interface HolidayInfo {
   titleHe: string;
@@ -74,12 +74,12 @@ export const LOCATION_PRESETS: readonly LocationPreset[] = [
 ];
 
 export const DEFAULT_RESOLVED_LOCATION: ResolvedLocation = {
-  city: 'תל אביב-יפו',
-  displayLabel: 'תל אביב-יפו',
-  cityAccurate: true,
-  region: 'תל אביב והמרכז',
-  country: 'ישראל',
-  countryCode: 'IL',
+  city: '',
+  displayLabel: '',
+  cityAccurate: false,
+  region: '',
+  country: '',
+  countryCode: '',
   timeZone: getDeviceTimeZone(),
   locale: 'he-IL',
   coords: { lat: 32.0853, lng: 34.7818 },
@@ -417,6 +417,17 @@ export function persistLocation(loc: ResolvedLocation): void {
   writeTtlCache(CACHE_KEY, loc, loc.source === 'manual' || loc.source === 'gps' ? MANUAL_TTL_MS : IP_TTL_MS);
 }
 
+export function clearStoredLocationOverride(): void {
+  clearTtlCache(CACHE_KEY);
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem(SESSION_CONTEXT_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
 function normalizeCoordsToLocation(
   lat: number,
   lng: number,
@@ -715,6 +726,19 @@ export async function detectIpLocation(): Promise<ResolvedLocation> {
         displayLabel: cached.value.displayLabel || cached.value.city || cached.value.country,
       }
     : DEFAULT_RESOLVED_LOCATION;
+}
+
+/**
+ * Clears any manual/GPS city override and re-detects visitor location via Auto (IP).
+ */
+export async function resetLocationToAutoIp(): Promise<ResolvedLocation> {
+  clearStoredLocationOverride();
+  const apiContext = await fetchLocationContextFromApi(true);
+  if (apiContext) {
+    persistLocation(apiContext);
+    return apiContext;
+  }
+  return detectIpLocation();
 }
 
 export function requestBrowserGpsLocation(): Promise<ResolvedLocation> {

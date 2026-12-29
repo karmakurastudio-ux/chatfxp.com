@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   getDeviceTimeZone,
   resolveUserTimeZone,
@@ -8,13 +8,15 @@ import {
   DEFAULT_RESOLVED_LOCATION,
   detectIpLocation,
   getCachedLocation,
+  persistLocation,
   presetToLocation,
   requestBrowserGpsLocation,
+  resetLocationToAutoIp,
   type LocationPreset,
   type ResolvedLocation,
 } from '../services/locationService';
 import {
-  fetchOpenMeteoWeather,
+  fetchCurrentWeather,
   getCachedWeather,
   type LiveWeatherSnapshot,
 } from '../services/weatherService';
@@ -41,6 +43,7 @@ interface LocationContextValue {
   clock: LiveClockSnapshot;
   selectLocationPreset: (preset: LocationPreset | string) => ResolvedLocation;
   upgradeToBrowserGps: () => Promise<ResolvedLocation | null>;
+  resetToAutoLocation: () => Promise<ResolvedLocation | null>;
   refreshWeather: (force?: boolean) => Promise<void>;
 }
 
@@ -130,6 +133,49 @@ function buildClock(
   }
 }
 
+function mergeWeatherResolvedLocation(
+  prev: ResolvedLocation,
+  snap: LiveWeatherSnapshot,
+): ResolvedLocation | null {
+  // Never overwrite an explicit manual or GPS override with auto-IP metadata
+  if (prev.source === 'manual' || prev.source === 'gps') return null;
+  const label = snap.resolvedDisplayLabel || snap.resolvedCity;
+  if (!label && !snap.resolvedCoords) return null;
+
+  const nextCity = snap.resolvedCity || label || prev.city;
+  const nextDisplay = label || nextCity || prev.displayLabel;
+  const nextCountry = snap.resolvedCountry || prev.country;
+  const nextCountryCode = snap.resolvedCountryCode || prev.countryCode;
+  const nextTz = snap.timezone || prev.timeZone || getDeviceTimeZone();
+  const nextCoords = snap.resolvedCoords || prev.coords;
+
+  if (
+    prev.source === 'ip' &&
+    prev.displayLabel === nextDisplay &&
+    prev.countryCode === nextCountryCode &&
+    prev.timeZone === nextTz &&
+    Math.abs(prev.coords.lat - nextCoords.lat) < 0.01 &&
+    Math.abs(prev.coords.lng - nextCoords.lng) < 0.01
+  ) {
+    return null;
+  }
+
+  const next: ResolvedLocation = {
+    ...prev,
+    city: nextCity,
+    displayLabel: nextDisplay,
+    cityAccurate: Boolean(snap.resolvedCity || label),
+    country: nextCountry,
+    countryCode: nextCountryCode,
+    region: prev.region || nextCountry || '',
+    timeZone: nextTz,
+    coords: nextCoords,
+    source: 'ip',
+  };
+  persistLocation(next);
+  return next;
+}
+
 export function LocationProvider({ children }: { children: ReactNode }) {
   const [location, setLocation] = useState<ResolvedLocation>(
     () => getCachedLocation() || DEFAULT_RESOLVED_LOCATION,
@@ -143,8 +189,12 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     return getCachedWeather(loc.coords.lat, loc.coords.lng);
   });
   const [loadingWeather, setLoadingWeather] = useState(false);
+  const weatherReqSeqRef = useRef(0);
 
-  const effectiveTimeZone = useMemo(() => resolveEffectiveTimeZone(location), [location]);
+  const effectiveTimeZone = useMemo(
+    () => weather?.timezone || resolveEffectiveTimeZone(location),
+    [location, weather?.timezone],
+  );
 
   const [clock, setClock] = useState<LiveClockSnapshot>(() => {
     const loc = getCachedLocation() || DEFAULT_RESOLVED_LOCATION;
@@ -157,7 +207,10 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     detectIpLocation()
       .then((resolved) => {
         if (!active) return;
-        setLocation(resolved);
+        setLocation((prev) => {
+          if (prev.source === 'manual' || prev.source === 'gps') return prev;
+          return resolved;
+        });
       })
       .finally(() => {
         if (active) setLoadingLocation(false);
@@ -177,32 +230,66 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(id);
   }, [effectiveTimeZone]);
 
-  const refreshWeather = useCallback(
-    async (force = false) => {
+  const refreshWeatherForLocation = useCallback(
+    async (target: ResolvedLocation, force = false) => {
+      const seq = ++weatherReqSeqRef.current;
       setLoadingWeather(true);
       try {
-        const snap = await fetchOpenMeteoWeather(
-          location.coords.lat,
-          location.coords.lng,
-          location.locale,
-          force,
-        );
-        if (snap) setWeather(snap);
+        const mode: 'auto' | 'manual' | 'gps' =
+          target.source === 'manual'
+            ? 'manual'
+            : target.source === 'gps'
+              ? 'gps'
+              : 'auto';
+
+        const snap = await fetchCurrentWeather({
+          mode,
+          city: target.city || target.displayLabel || undefined,
+          lat: target.coords.lat,
+          lng: target.coords.lng,
+          timeZone: target.timeZone,
+          locale: target.locale,
+          forceRefresh: force,
+        });
+        if (seq !== weatherReqSeqRef.current) return;
+        if (snap) {
+          setWeather(snap);
+          if (mode === 'auto') {
+            setLocation((prev) => mergeWeatherResolvedLocation(prev, snap) ?? prev);
+          }
+        }
       } finally {
-        setLoadingWeather(false);
+        if (seq === weatherReqSeqRef.current) {
+          setLoadingWeather(false);
+        }
       }
     },
-    [location.coords.lat, location.coords.lng, location.locale],
+    [],
+  );
+
+  const refreshWeather = useCallback(
+    async (force = false) => {
+      await refreshWeatherForLocation(location, force);
+    },
+    [location, refreshWeatherForLocation],
   );
 
   // Live weather refresh on location change + every 10 minutes
   useEffect(() => {
     const cached = getCachedWeather(location.coords.lat, location.coords.lng);
-    if (cached) setWeather(cached);
-    void refreshWeather(false);
-    const id = window.setInterval(() => void refreshWeather(true), 10 * 60_000);
+    if (cached && location.source !== 'default') {
+      setWeather(cached);
+    }
+    void refreshWeatherForLocation(location, false);
+    const id = window.setInterval(() => void refreshWeatherForLocation(location, true), 10 * 60_000);
     return () => window.clearInterval(id);
-  }, [location.coords.lat, location.coords.lng, refreshWeather]);
+  }, [
+    location.coords.lat,
+    location.coords.lng,
+    location.city,
+    location.source,
+    refreshWeatherForLocation,
+  ]);
 
   const selectLocationPreset = useCallback((preset: LocationPreset | string) => {
     const next = presetToLocation(preset);
@@ -226,6 +313,38 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const resetToAutoLocation = useCallback(async () => {
+    setLocationError(null);
+    setLoadingLocation(true);
+    try {
+      // First query `/api/weather/current` in pure Auto (IP) mode AND refresh IP context
+      const autoSnap = await fetchCurrentWeather({
+        mode: 'auto',
+        locale: 'he-IL',
+        forceRefresh: true,
+      });
+      const resolvedIp = await resetLocationToAutoIp();
+      const mergedFromWeather = autoSnap
+        ? mergeWeatherResolvedLocation(
+            { ...resolvedIp, source: resolvedIp.source === 'manual' ? 'ip' : resolvedIp.source },
+            autoSnap,
+          )
+        : null;
+      const finalLoc = mergedFromWeather || resolvedIp;
+      setLocation(finalLoc);
+      if (autoSnap) {
+        setWeather(autoSnap);
+      } else {
+        await refreshWeatherForLocation(finalLoc, true);
+      }
+      return finalLoc;
+    } catch {
+      return null;
+    } finally {
+      setLoadingLocation(false);
+    }
+  }, [refreshWeatherForLocation]);
+
   const value = useMemo<LocationContextValue>(
     () => ({
       location,
@@ -237,6 +356,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       clock,
       selectLocationPreset,
       upgradeToBrowserGps,
+      resetToAutoLocation,
       refreshWeather,
     }),
     [
@@ -249,6 +369,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       clock,
       selectLocationPreset,
       upgradeToBrowserGps,
+      resetToAutoLocation,
       refreshWeather,
     ],
   );

@@ -2580,3 +2580,79 @@ html.dark[data-ambiance='renaissance_davinci'] {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ── Weather Popover: Lightweight Day/Night Sun Arc & Moon Phase Motion ── */
+@keyframes weatherSunHaloPulse {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.22;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.42;
+  }
+}
+
+@keyframes weatherStarTwinkle {
+  0%, 100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes weatherMoonSheen {
+  0%, 100% {
+    filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.24));
+  }
+  50% {
+    filter: drop-shadow(0 0 5px rgba(253, 224, 71, 0.46));
+  }
+}
+
+.weather-arc-progress {
+  transition: stroke-dashoffset 750ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.weather-celestial-orb {
+  transition: transform 750ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.weather-sun-halo {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: weatherSunHaloPulse 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.weather-star-twinkle {
+  animation: weatherStarTwinkle 3.2s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.weather-moon-disc {
+  animation: weatherMoonSheen 5.2s ease-in-out infinite;
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 420ms ease;
+}
+
+html.a11y-pause-motion .weather-sun-halo,
+html.a11y-pause-motion .weather-star-twinkle,
+html.a11y-pause-motion .weather-moon-disc {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-sun-halo,
+  .weather-star-twinkle,
+  .weather-moon-disc {
+    animation: none !important;
+  }
+  .weather-arc-progress,
+  .weather-celestial-orb,
+  .weather-moon-disc {
+    transition: none !important;
+  }
+}
+

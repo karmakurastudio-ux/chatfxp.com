@@ -16,6 +16,7 @@ import {
   MessageSquarePlus,
   Moon,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Sun,
   TrendingDown,
@@ -27,7 +28,8 @@ import { useLocationContext } from '../contexts/LocationContext';
 import { getDeviceTimeZone, resolveUserTimeZone } from '../features/locale';
 import { type LocationPreset } from '../services/locationService';
 import { GlobalLocationPicker } from './GlobalLocationPicker';
-import { formatMarketPrice } from '../services/marketsService';
+import { WeatherCelestialWidget } from './WeatherCelestialWidget';
+import { formatIlsRate, formatMarketPrice } from '../services/marketsService';
 import { fetchShabbatAndZmanim, getDualDateInfo } from '../services/portalUtilitiesService';
 import { computeActivePrayerAlert } from '../services/traditionModeService';
 import { wmoCodeToHebrew } from '../services/weatherService';
@@ -127,15 +129,19 @@ export function HeaderCompactPulseChip({
   const { calendarEvents } = useDataFeedContext();
   const {
     location,
+    loadingLocation,
     weather,
+    loadingWeather,
     clock,
     gpsBusy: ctxGpsBusy,
     selectLocationPreset,
     upgradeToBrowserGps,
+    resetToAutoLocation,
     refreshWeather,
   } = useLocationContext();
 
   const [popoverMode, setPopoverMode] = useState<PopoverMode>('closed');
+  const [autoIpBusy, setAutoIpBusy] = useState(false);
   const [pulse, setPulse] = useState<IsraelPulseData | null>(null);
   const [shabbatInfo, setShabbatInfo] = useState<ShabbatZmanimInfo | null>(null);
   const [calMonthOffset, setCalMonthOffset] = useState(0);
@@ -147,16 +153,26 @@ export function HeaderCompactPulseChip({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const prevTempRef = useRef<number | null>(null);
 
-  const effectiveCity = location.city || city || location.country || 'ישראל';
+  const effectiveCity = location.city || weather?.resolvedCity || city || location.country || '';
+  const effectiveCountry = location.country || weather?.resolvedCountry || countryLabel || '';
   const effectiveDisplayLabel =
-    location.displayLabel || location.city || city || location.country || 'ישראל';
-  const effectiveCountry = location.country || countryLabel || 'ישראל';
+    location.displayLabel ||
+    weather?.resolvedDisplayLabel ||
+    location.city ||
+    weather?.resolvedCity ||
+    city ||
+    effectiveCountry ||
+    (loadingLocation ? 'מזהה מיקום...' : 'מיקום אוטומטי');
   const effectiveTz =
-    location.source === 'gps' || location.source === 'ip' || location.source === 'manual'
+    weather?.timezone ||
+    (location.source === 'gps' || location.source === 'ip' || location.source === 'manual'
       ? resolveUserTimeZone(location)
-      : userTimeZone || getDeviceTimeZone();
+      : userTimeZone || getDeviceTimeZone());
   const effectiveLocale = location.locale || userLocale || 'he-IL';
   const effectiveGpsBusy = propGpsBusy || ctxGpsBusy;
+  const isWeatherDaytime =
+    typeof weather?.isDay === 'boolean' ? weather.isDay : clock.isDaytime;
+  const isManualOverride = location.source === 'manual' || location.source === 'gps';
 
   // Close popovers on outside click / Escape
   useEffect(() => {
@@ -176,6 +192,12 @@ export function HeaderCompactPulseChip({
       document.removeEventListener('keydown', onKey);
     };
   }, [popoverMode]);
+
+  // Refresh live same-origin `/api/weather/current` whenever the weather popover opens
+  useEffect(() => {
+    if (popoverMode !== 'weather') return;
+    void refreshWeather(true);
+  }, [popoverMode, refreshWeather]);
 
   // Supplementary holidays/events from relative /api/israel-pulse endpoint
   useEffect(() => {
@@ -367,14 +389,13 @@ export function HeaderCompactPulseChip({
           type="button"
           onClick={() => setPopoverMode((m) => (m === 'weather' ? 'closed' : 'weather'))}
           title={`מזג אוויר חי · ${effectiveDisplayLabel} · לחץ לתחזית 3 ימים`}
-          key={`w-${tempDelta.key}`}
           className={`h-6 px-1.5 rounded-lg inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums transition-colors ${
             popoverMode === 'weather'
               ? 'bg-white dark:bg-[#19352b] text-[#8c621b] dark:text-[#e2b35b] shadow-xs'
               : 'hover:bg-white dark:hover:bg-[#19352b] text-[#8c621b] dark:text-[#e2b35b]'
           }`}
         >
-          {clock.isDaytime ? (
+          {isWeatherDaytime ? (
             <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           ) : (
             <Moon className="w-3.5 h-3.5 text-indigo-400 dark:text-sky-300 shrink-0" />
@@ -549,7 +570,7 @@ export function HeaderCompactPulseChip({
               </div>
               <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
                 <span>
-                  {location.source === 'manual' ? 'מיקום נבחר ידנית' : location.source === 'gps' ? 'מיקום GPS מזוהה' : 'מיקום נוכחי מזוהה'}
+                  {location.source === 'manual' ? 'בחירה ידנית' : location.source === 'gps' ? 'מיקום GPS' : 'אוטומטי (IP)'}
                 </span>
                 {profileCity && profileCity !== effectiveDisplayLabel && (
                   <span className="px-1.5 py-0.2 rounded bg-emerald-500/10 text-[#0f5e43] dark:text-emerald-300 font-semibold">
@@ -561,36 +582,43 @@ export function HeaderCompactPulseChip({
                 {conditionText || 'טוען תחזית חיה...'}
               </div>
               <div className="flex items-center gap-2.5 mt-1 text-[10px] text-slate-600 dark:text-slate-300">
-                {typeof weather?.humidity === 'number' && (
-                  <span className="inline-flex items-center gap-0.5">
-                    <Droplets className="w-3 h-3 text-sky-500" />
-                    {weather.humidity}%
-                  </span>
-                )}
-                {typeof weather?.windKmh === 'number' && (
-                  <span className="inline-flex items-center gap-0.5">
-                    <Wind className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                    {weather.windKmh} קמ״ש
-                  </span>
-                )}
+                <span className="inline-flex items-center gap-0.5">
+                  <Droplets className="w-3 h-3 text-sky-500" />
+                  {typeof weather?.humidity === 'number' ? `${weather.humidity}%` : '--'}
+                </span>
+                <span className="inline-flex items-center gap-0.5">
+                  <Wind className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                  {typeof weather?.windKmh === 'number' ? `${weather.windKmh} קמ״ש` : '--'}
+                </span>
               </div>
             </div>
             <div className="text-left shrink-0">
-              <div className="font-mono text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">
+              <div dir="ltr" className="font-mono text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">
                 {tempRounded !== null ? `${tempRounded}°` : '--'}
               </div>
               <button
                 type="button"
                 onClick={() => void refreshWeather(true)}
-                className="text-[10px] text-[#0f5e43] dark:text-emerald-300 hover:underline inline-flex items-center gap-0.5"
+                className="text-[10px] text-[#0f5e43] dark:text-emerald-300 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
               >
-                <RefreshCw className="w-2.5 h-2.5" />
+                <RefreshCw className={`w-2.5 h-2.5 ${loadingWeather ? 'animate-spin' : ''}`} />
                 רענן
               </button>
             </div>
           </div>
 
-          {/* 3-Day Open-Meteo Forecast */}
+          {/* Animated Day/Night Sun Arc, Sunrise/Sunset & Moon Phase */}
+          <WeatherCelestialWidget
+            sunrise={weather?.sunrise}
+            sunset={weather?.sunset}
+            nowMs={clock.nowMs}
+            timeZone={effectiveTz}
+            isDay={isWeatherDaytime}
+            moonPhase={weather?.moonPhase}
+            compact
+          />
+
+          {/* 3-Day Forecast */}
           {Array.isArray(weather?.daily) && weather.daily.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5">
               {weather.daily.slice(0, 3).map((day, idx) => (
@@ -604,7 +632,7 @@ export function HeaderCompactPulseChip({
                   <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
                     {day?.conditionHe ?? '--'}
                   </div>
-                  <div className="font-mono text-[11px] font-bold tabular-nums text-slate-900 dark:text-white">
+                  <div dir="ltr" className="font-mono text-[11px] font-bold tabular-nums text-slate-900 dark:text-white">
                     {day?.tempMax ?? '--'}°{' '}
                     <span className="font-normal text-slate-500 dark:text-slate-400">{day?.tempMin ?? '--'}°</span>
                   </div>
@@ -613,8 +641,27 @@ export function HeaderCompactPulseChip({
             </div>
           )}
 
-          {/* Global City Search + GPS */}
-          <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/15">
+          {/* Global City Search + Auto (IP) Reset + GPS */}
+          <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/15 space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[10.5px]">
+              <span className="font-bold text-slate-600 dark:text-slate-300">החלפת עיר</span>
+              <button
+                type="button"
+                disabled={autoIpBusy}
+                onClick={() => {
+                  setAutoIpBusy(true);
+                  void resetToAutoLocation().finally(() => setAutoIpBusy(false));
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                  isManualOverride
+                    ? 'bg-emerald-500/15 text-[#0f5e43] dark:text-emerald-300 hover:bg-emerald-500/25'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <RotateCcw className={`w-2.5 h-2.5 ${autoIpBusy ? 'animate-spin' : ''}`} />
+                <span>{autoIpBusy ? 'מאתר...' : 'אוטומטי (IP)'}</span>
+              </button>
+            </div>
             <GlobalLocationPicker
               inline
               value={effectiveCity}
@@ -821,25 +868,26 @@ interface ContextRssAutoFlipBarProps {
   inlineBottom?: boolean;
   onStartTopicFromHeadline: (headline: string, url: string) => void;
   onOpenNewsHub: () => void;
-  onOpenInfoPopup?: (kind: 'news' | 'stocks', triggerEl: HTMLElement | null) => void;
+  onOpenInfoPopup?: (kind: 'news' | 'stocks' | 'forex', triggerEl: HTMLElement | null) => void;
   compact?: boolean;
 }
 
-type TickerTab = 'news' | 'stocks' | 'crypto' | 'culture';
+type TickerTab = 'news' | 'markets' | 'forex' | 'culture';
 
 const TICKER_TABS: ReadonlyArray<{ id: TickerTab; labelHe: string }> = [
   { id: 'news', labelHe: 'חדשות' },
-  { id: 'stocks', labelHe: 'מניות' },
-  { id: 'crypto', labelHe: 'קריפטו' },
+  { id: 'markets', labelHe: 'מניות וקריפטו' },
+  { id: 'forex', labelHe: 'מט״ח' },
   { id: 'culture', labelHe: 'תרבות' },
 ];
 
 /**
  * Bottom Multi-Tab Live Ticker:
- * - Tabs: חדשות / מניות / קריפטו / תרבות
+ * - Tabs: חדשות / מניות וקריפטו / מט״ח (בסיס ₪ ILS) / תרבות
  * - Pause on hover
- * - Green/Red % change badges for Crypto & Stocks (CoinGecko + markets refreshed every 60s)
- * - Clicking any headline opens the in-app frosted-glass ArticleReaderModal
+ * - Green/Red % change badges for consolidated Stocks & Crypto
+ * - Compact ILS-based Forex strip (USD/ILS, EUR/ILS, AED/ILS + optional GBP/CHF)
+ * - Clicking any headline opens the in-app ArticleReaderModal
  */
 export function ContextRssAutoFlipBar({
   compactOnScroll = false,
@@ -854,6 +902,7 @@ export function ContextRssAutoFlipBar({
     cultureArticles,
     cryptoQuotes,
     stockQuotes,
+    forexSnapshot,
     openArticleReader,
     refreshAll,
   } = useDataFeedContext();
@@ -865,9 +914,19 @@ export function ContextRssAutoFlipBar({
   const [headlinesPopoverOpen, setHeadlinesPopoverOpen] = useState(false);
 
   const activeArticles: RssArticle[] = tab === 'culture' ? cultureArticles : newsArticles;
-  const activeMarkets = tab === 'crypto' ? cryptoQuotes : stockQuotes;
-  const isMarketTab = tab === 'stocks' || tab === 'crypto';
-  const listLength = isMarketTab ? activeMarkets.length : activeArticles.length;
+  const combinedMarkets = useMemo(() => {
+    const pureStocks = stockQuotes.filter((q) => !q.symbol.toUpperCase().includes('/ILS'));
+    return [...pureStocks, ...cryptoQuotes];
+  }, [stockQuotes, cryptoQuotes]);
+  const forexRates = forexSnapshot.rates;
+  const isMarketsTab = tab === 'markets';
+  const isForexTab = tab === 'forex';
+  const isQuoteTab = isMarketsTab || isForexTab;
+  const listLength = isMarketsTab
+    ? combinedMarkets.length
+    : isForexTab
+      ? forexRates.length
+      : activeArticles.length;
   const topHeadlines = activeArticles.slice(0, 8);
 
   useEffect(() => {
@@ -878,9 +937,9 @@ export function ContextRssAutoFlipBar({
     if (paused || headlinesPopoverOpen || listLength <= 1) return;
     const id = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % listLength);
-    }, isMarketTab ? 4500 : 6500);
+    }, isQuoteTab ? 4500 : 6500);
     return () => window.clearInterval(id);
-  }, [paused, headlinesPopoverOpen, listLength, isMarketTab]);
+  }, [paused, headlinesPopoverOpen, listLength, isQuoteTab]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -891,8 +950,7 @@ export function ContextRssAutoFlipBar({
     }
   }, [refreshAll]);
 
-  const currentArticle = !isMarketTab && activeArticles.length > 0 ? activeArticles[index % activeArticles.length] : null;
-  const currentQuote = isMarketTab && activeMarkets.length > 0 ? activeMarkets[index % activeMarkets.length] : null;
+  const currentArticle = !isQuoteTab && activeArticles.length > 0 ? activeArticles[index % activeArticles.length] : null;
   const currentSourceName = currentArticle ? cleanDisplayText(currentArticle.sourceName) : '';
   const currentHeadlineText = currentArticle ? cleanDisplayText(currentArticle.title) : '';
 
@@ -906,24 +964,25 @@ export function ContextRssAutoFlipBar({
           inlineBottom
             ? 'flex-1 h-11 px-1'
             : compact
-              ? 'px-3 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80'
+              ? 'px-3 py-1.5 rounded-[4px] bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80'
               : 'px-3 sm:px-6 lg:px-8 h-10 border-b border-[#e2e5dc]/80 dark:border-[#1c352c]/80 bg-[#f8f7f2]/95 dark:bg-[#0a1915]/95'
         }`}
       >
-        {/* Spacious Category Switcher */}
-        <div className="hidden sm:flex items-center gap-1 shrink-0 bg-black/[0.04] dark:bg-white/[0.06] rounded-xl p-1 border border-black/[0.07] dark:border-white/10">
+        {/* Slim Retro Category Switcher */}
+        <div className="hidden sm:flex items-center gap-0.5 shrink-0 bg-black/[0.03] dark:bg-white/[0.04] rounded-[4px] p-0.5 border border-black/[0.08] dark:border-white/10">
           {TICKER_TABS.map((t) => {
             const active = tab === t.id;
             return (
               <button
                 key={t.id}
                 type="button"
+                data-ticker-tab={t.id}
                 onClick={() => setTab(t.id)}
                 style={active ? { color: 'var(--theme-accent-text)' } : undefined}
-                className={`h-7 px-2 rounded-lg text-[11.5px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`h-7 px-2 rounded-[3px] text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-white dark:bg-[#132922] shadow-xs'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#132922] border border-black/10 dark:border-white/12'
+                    : 'border border-transparent text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
                 {t.labelHe}
@@ -934,9 +993,9 @@ export function ContextRssAutoFlipBar({
 
         {/* Main Content Slot — gets 100% of remaining horizontal space at rest */}
         <div className="relative flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
-          {isMarketTab ? (
-            <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar px-1">
-              {activeMarkets.map((q) => {
+          {isMarketsTab ? (
+            <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto no-scrollbar px-1">
+              {combinedMarkets.map((q) => {
                 const up = q.changePct24h >= 0;
                 return (
                   <button
@@ -950,28 +1009,71 @@ export function ContextRssAutoFlipBar({
                         onOpenNewsHub();
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/85 dark:bg-[#10241e]/85 border border-black/10 dark:border-white/10 text-xs whitespace-nowrap shrink-0 hover:border-[var(--theme-accent)] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[3px] bg-white/90 dark:bg-[#10241e]/90 border border-black/10 dark:border-white/12 text-[11.5px] whitespace-nowrap shrink-0 hover:border-[var(--theme-accent)] transition-colors cursor-pointer"
                   >
                     <span className="font-bold text-slate-950 dark:text-white">{q.symbol}</span>
-                    <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100">
+                    <span dir="ltr" className="font-mono tabular-nums text-slate-800 dark:text-slate-100">
                       {formatMarketPrice(q)}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-0.5 font-mono font-bold tabular-nums text-[11px] px-1.5 rounded ${
+                      dir="ltr"
+                      className={`inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums text-[10.5px] ${
                         up
-                          ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                          : 'bg-rose-500/15 text-rose-800 dark:text-rose-300'
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-rose-700 dark:text-rose-300'
                       }`}
                     >
-                      {up ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                      {up ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
                       {up ? '+' : ''}
                       {q.changePct24h.toFixed(2)}%
                     </span>
                   </button>
                 );
               })}
-              {!currentQuote && (
+              {combinedMarkets.length === 0 && (
                 <span className="text-xs text-slate-600 dark:text-slate-300">טוען נתוני שוק...</span>
+              )}
+            </div>
+          ) : isForexTab ? (
+            <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto no-scrollbar px-1">
+              <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 pe-1 border-e border-black/10 dark:border-white/10">
+                בסיס ₪
+              </span>
+              {forexRates.length > 0 ? (
+                forexRates.map((fx) => (
+                  <button
+                    key={fx.id}
+                    type="button"
+                    data-dock-popover-trigger="forex"
+                    onClick={(e) => {
+                      if (onOpenInfoPopup) {
+                        onOpenInfoPopup('forex', e.currentTarget);
+                      } else {
+                        onOpenNewsHub();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[3px] bg-white/90 dark:bg-[#10241e]/90 border border-black/10 dark:border-white/12 text-[11.5px] whitespace-nowrap shrink-0 hover:border-[var(--theme-accent)] transition-colors cursor-pointer"
+                  >
+                    <span dir="ltr" className="font-mono font-bold text-slate-950 dark:text-white">
+                      {fx.pair}
+                    </span>
+                    <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      {fx.symbol}
+                    </span>
+                    <span dir="ltr" className="font-mono font-bold tabular-nums text-emerald-800 dark:text-emerald-300">
+                      {formatIlsRate(fx.ilsPerUnit)}
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <button
+                  type="button"
+                  data-dock-popover-trigger="forex"
+                  onClick={(e) => onOpenInfoPopup?.('forex', e.currentTarget)}
+                  className="text-xs text-slate-600 dark:text-slate-300 hover:underline cursor-pointer truncate"
+                >
+                  שערי מט״ח מול השקל מתעדכנים — לחץ לפתיחת הלוח
+                </button>
               )}
             </div>
           ) : currentArticle ? (
