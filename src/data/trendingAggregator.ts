@@ -757,7 +757,7 @@ export function buildShuffledHomeStream(options: {
     .sort((a, b) => b.score - a.score)
     .map((entry) => entry.item);
 
-  const shuffledPosts = [...filteredPosts]
+  const shuffledPosts = [...(filteredPosts ?? [])]
     .map((post) => ({ post, score: rand() }))
     .sort((a, b) => b.score - a.score)
     .map((entry) => entry.post);

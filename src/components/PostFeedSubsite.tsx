@@ -789,8 +789,8 @@ export function PostFeedSubsite({
     };
 
     if (activePost.isDemo) {
-      const base = SEED_POST_COMMENTS[activePost.id] || [];
-      const liveOrch = orchestratedComments[activePost.id] || [];
+      const base = SEED_POST_COMMENTS[activePost.id] ?? [];
+      const liveOrch = orchestratedComments[activePost.id] ?? [];
       setComments(mergeUnique([...base, ...liveOrch], localSaved));
       return;
     }
