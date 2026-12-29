@@ -783,7 +783,7 @@ export function PortalHomeHub({
   const activeZone = getGlobalTravelZone(travelZoneId);
 
   const feedPosts = useMemo(() => {
-    let base = [...recentPosts];
+    let base = [...(recentPosts ?? [])];
     const bestOfSpec = BEST_OF_CURATED_INTERESTS.find((b) => b.id === selectedBestOfId);
     if (bestOfSpec && bestOfSpec.subsites.length > 0) {
       const matched = base.filter((p) => bestOfSpec.subsites.includes(p.subsite));

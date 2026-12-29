@@ -776,7 +776,7 @@ export function PostFeedSubsite({
     const localSaved = localCommentsByPost[activePost.id] || [];
     const mergeUnique = (baseList: PostComment[], extras: PostComment[]): PostComment[] => {
       const out: PostComment[] = [];
-      for (const item of [...baseList, ...extras]) {
+      for (const item of [...(baseList ?? []), ...(extras ?? [])]) {
         const dup = out.some(
           (existing) =>
             existing.id === item.id ||
@@ -788,8 +788,8 @@ export function PostFeedSubsite({
     };
 
     if (activePost.isDemo) {
-      const base = SEED_POST_COMMENTS[activePost.id] || [];
-      const liveOrch = orchestratedComments[activePost.id] || [];
+      const base = SEED_POST_COMMENTS[activePost.id] ?? [];
+      const liveOrch = orchestratedComments[activePost.id] ?? [];
       setComments(mergeUnique([...base, ...liveOrch], localSaved));
       return;
     }

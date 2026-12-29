@@ -497,7 +497,7 @@ export function ReelsAndVideoHub({
       const fallbackMatches = INITIAL_REELS.filter(
         (r) => !ids.has(r.id) && (apiCat === 'הכל' || r.categoryHe === apiCat),
       );
-      return [...cached, ...fallbackMatches];
+      return [...(cached ?? []), ...fallbackMatches];
     }
     return [...INITIAL_REELS];
   }, [reelTopicFilter, reelsCacheByCategory]);
@@ -509,7 +509,7 @@ export function ReelsAndVideoHub({
       reelTopicFilter === 'saved'
         ? Array.from(
             new Map(
-              [...Object.values(reelsCacheByCategory).flat(), ...INITIAL_REELS].map((r) => [r.id, r]),
+              [...Object.values(reelsCacheByCategory ?? {}).flat(), ...INITIAL_REELS].map((r) => [r.id, r]),
             ).values(),
           )
         : activeCategoryReels;
